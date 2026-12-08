@@ -17,6 +17,8 @@ string ExpressionTypeToString(ExpressionType type) {
 		return "IS_NOT_NULL";
 	case ExpressionType::OPERATOR_UNPACK:
 		return "UNPACK";
+	case ExpressionType::OPERATOR_UNPACK_NAMED:
+		return "UNPACK_NAMED";
 	case ExpressionType::COMPARE_EQUAL:
 		return "EQUAL";
 	case ExpressionType::COMPARE_NOTEQUAL:

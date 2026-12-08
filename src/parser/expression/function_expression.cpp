@@ -1,4 +1,5 @@
 #include "duckdb/parser/expression/function_expression.hpp"
+#include "duckdb/parser/expression/operator_expression.hpp"
 
 #include <utility>
 #include "duckdb/common/string_util.hpp"
@@ -81,8 +82,16 @@ string FunctionExpression::ToString() const {
 	if (distinct) {
 		result += "DISTINCT ";
 	}
-	result += StringUtil::Join(arguments, arguments.size(), ", ",
-	                           [&](const FunctionArgument &child) { return child.ToString(); });
+	result += StringUtil::Join(arguments, arguments.size(), ", ", [&](const FunctionArgument &child) {
+		auto &expr = child.GetExpression();
+		if (!child.HasName() && expr.GetExpressionType() == ExpressionType::OPERATOR_UNPACK) {
+			auto &unpacked = *expr.Cast<OperatorExpression>().GetChildren()[0];
+			if (unpacked.GetExpressionClass() != ExpressionClass::STAR) {
+				return "*" + unpacked.ToString();
+			}
+		}
+		return child.ToString();
+	});
 	// ordered aggregate - WITHIN GROUP is only accepted for mode, other aggregates take the ORDER BY as an argument
 	if (order_bys && !order_bys->orders.empty()) {
 		if (arguments.empty() && qualified_name.Name() == Identifier("mode")) {

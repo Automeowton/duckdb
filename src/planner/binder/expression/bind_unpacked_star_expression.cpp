@@ -76,6 +76,14 @@ static void ReplaceInOperator(unique_ptr<ParsedExpression> &expr, expression_lis
                               optional_ptr<duckdb_re2::RE2> regex) {
 	auto &operator_expr = expr->Cast<OperatorExpression>();
 
+	bool has_unpacked_child = false;
+	for (auto &child : operator_expr.GetChildren()) {
+		has_unpacked_child = has_unpacked_child || StarExpression::IsColumnsUnpacked(*child);
+	}
+	if (!has_unpacked_child) {
+		return;
+	}
+
 	vector<ExpressionType> allowed_types({
 	    ExpressionType::OPERATOR_COALESCE,
 	    ExpressionType::COMPARE_IN,

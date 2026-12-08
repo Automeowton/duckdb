@@ -124,6 +124,8 @@ enum class ExpressionType : uint8_t {
 	ARROW = 157,
 	OPERATOR_TRY = 158,
 	OPERATOR_HAS_ERROR = 159,
+	// unpack operator that passes the members of a struct as named arguments
+	OPERATOR_UNPACK_NAMED = 160,
 
 	// -----------------------------
 	// Subquery IN/EXISTS

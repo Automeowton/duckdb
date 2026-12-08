@@ -1,0 +1,435 @@
+# name: test/sql/function/generic/test_unpack_arguments.test
+# description: Test unpacking a TUPLE or STRUCT into the arguments of a scalar function with * and **
+# group: [generic]
+
+statement ok
+CREATE TABLE tbl AS SELECT i, (i, 'x' || i) AS t, {'a': i, 'b': i * 10} AS s FROM range(3) r(i);
+
+# positional unpacking of a tuple
+query I
+SELECT concat(*t) FROM tbl ORDER BY i
+----
+0x0
+1x1
+2x2
+
+# positional unpacking of a struct ignores the member names
+query I
+SELECT concat(*s) FROM tbl ORDER BY i
+----
+00
+110
+220
+
+# the function call syntax works as well
+query II
+SELECT concat(UNPACK(t)), [UNPACK(s)] FROM tbl ORDER BY i
+----
+0x0	[0, 0]
+1x1	[1, 10]
+2x2	[2, 20]
+
+# unpacked arguments mix with regular arguments
+query I
+SELECT concat('<', *t, '-', i, '>') FROM tbl ORDER BY i
+----
+<0x0-0>
+<1x1-1>
+<2x2-2>
+
+# multiple unpacked arguments
+query I
+SELECT concat(*t, *s) FROM tbl ORDER BY i
+----
+0x000
+1x1110
+2x2220
+
+query I
+SELECT greatest(*s, 15) FROM tbl ORDER BY i
+----
+15
+15
+20
+
+# method call syntax
+query I
+SELECT i.concat(*t) FROM tbl ORDER BY i
+----
+00x0
+11x1
+22x2
+
+# the operand is a full expression
+query I
+SELECT concat(*t.t, *struct_pack(k := 'c' || 'd')) FROM (SELECT ('a', 'b') AS t) t
+----
+abcd
+
+query I
+SELECT list_value(*CASE WHEN i = 1 THEN (i, 100) ELSE (i, 200) END) FROM tbl ORDER BY i
+----
+[0, 200]
+[1, 100]
+[2, 200]
+
+# constants
+query II
+SELECT concat(*(1, 'a')), concat(*{'x': 1, 'y': 2})
+----
+1a	12
+
+# constant arguments stay constant for functions that require them
+query I
+SELECT strftime(*(DATE '1992-03-02', '%Y/%m'))
+----
+1992/03
+
+query I
+SELECT strftime(*(d,), '%Y') FROM (SELECT DATE '1992-03-02' d)
+----
+1992
+
+# nested unpacking
+query I
+SELECT concat(*(concat(*t), 'y')) FROM tbl ORDER BY i
+----
+0x0y
+1x1y
+2x2y
+
+# a NULL struct unpacks into NULL arguments
+query II
+SELECT concat('a', *NULL::STRUCT(a INTEGER, b VARCHAR)), list_value(*NULL::TUPLE(INTEGER, INTEGER))
+----
+a	[NULL, NULL]
+
+query I
+SELECT list_value(*CASE WHEN i = 1 THEN NULL ELSE (i, i) END) FROM tbl ORDER BY i
+----
+[0, 0]
+[NULL, NULL]
+[2, 2]
+
+# named unpacking of a struct
+query I
+SELECT struct_pack(**s) FROM tbl ORDER BY i
+----
+{'a': 0, 'b': 0}
+{'a': 1, 'b': 10}
+{'a': 2, 'b': 20}
+
+query I
+SELECT struct_pack(z := i, **s) FROM tbl ORDER BY i
+----
+{'z': 0, 'a': 0, 'b': 0}
+{'z': 1, 'a': 1, 'b': 10}
+{'z': 2, 'a': 2, 'b': 20}
+
+query I
+SELECT struct_pack(**{'k': 1}, **{'v': 'x'})
+----
+{'k': 1, 'v': x}
+
+# named arguments are matched by name
+query II
+SELECT date_diff(**{'part': 'day', 'enddate': DATE '1992-03-05', 'startdate': DATE '1992-03-02'}),
+       date_diff('day', **{'enddate': DATE '1992-03-05', 'startdate': DATE '1992-03-02'})
+----
+3	3
+
+statement error
+SELECT date_diff(**{'part': 'day', 'nope': 1})
+----
+<REGEX>:Binder Error:.*nope.*
+
+statement error
+SELECT struct_pack(**s, *t) FROM tbl
+----
+<REGEX>:Binder Error:.*cannot follow named arguments.*
+
+# column names
+query II
+SELECT column_name, column_type
+FROM (DESCRIBE SELECT concat(*t, i), concat(UNPACK(s)), struct_pack(**s) FROM tbl)
+----
+concat(*t, i)	VARCHAR
+concat(*s)	VARCHAR
+struct_pack(**s)	STRUCT(a BIGINT, b BIGINT)
+
+# the unpacked expression is evaluated once
+statement ok
+CREATE SEQUENCE seq START 1;
+
+query II
+SELECT bool_and(l[1] = l[2]), count(DISTINCT l[1]) FROM (
+	SELECT list_value(*invoke(lambda x: (x, x), nextval('seq'))) AS l FROM range(1000)
+)
+----
+true	1000
+
+query II
+SELECT count(*), count(DISTINCT x) FROM (
+	SELECT unnest(list_value(*(nextval('seq'), nextval('seq')))) AS x FROM range(1000)
+)
+----
+2000	2000
+
+# subqueries
+query I
+SELECT concat(*(SELECT t FROM tbl WHERE i = 2), '!')
+----
+2x2!
+
+query I
+SELECT concat(*(SELECT t FROM tbl t2 WHERE t2.i = tbl.i), i) FROM tbl ORDER BY i
+----
+0x00
+1x11
+2x22
+
+# aggregates, windows and grouping
+query II
+SELECT i % 2, concat(*max(t), sum(i)) FROM tbl GROUP BY ALL ORDER BY ALL
+----
+0	2x22
+1	1x11
+
+query II
+SELECT concat(*t) AS c, count(*) FROM tbl GROUP BY c ORDER BY c
+----
+0x0	1
+1x1	1
+2x2	1
+
+query I
+SELECT concat(*lag(t) OVER (ORDER BY i), i) FROM tbl ORDER BY i
+----
+0
+0x01
+1x12
+
+# filters and joins
+query I
+SELECT i FROM tbl WHERE starts_with(*(t[2], 'x1'))
+----
+1
+
+query I
+SELECT t1.i FROM tbl t1 JOIN tbl t2 ON greatest(*t1.s) = least(*t2.s) + 10 ORDER BY 1
+----
+1
+
+# ordering and updates
+query I
+SELECT i FROM tbl ORDER BY greatest(*s) DESC
+----
+2
+1
+0
+
+statement ok
+CREATE TABLE upd AS SELECT i, s FROM tbl
+
+statement ok
+UPDATE upd SET i = greatest(*s)
+
+query I
+SELECT i FROM upd ORDER BY i
+----
+0
+10
+20
+
+# inside a lambda
+query I
+SELECT list_transform([i, i + 1], lambda x: concat(*t, *(x, 'k'))) FROM tbl ORDER BY i
+----
+[0x00k, 0x01k]
+[1x11k, 1x12k]
+[2x22k, 2x23k]
+
+# correlated arguments
+query I
+SELECT (SELECT concat(*tbl.t, *t2.s) FROM tbl t2 WHERE t2.i = tbl.i + 1) FROM tbl ORDER BY i
+----
+0x0110
+1x1220
+NULL
+
+# an unpacked column is evaluated through a lambda, which index keys do not support
+statement error
+CREATE INDEX idx ON tbl (greatest(*s))
+----
+<REGEX>:Binder Error:.*Index keys cannot contain lambda functions.*
+
+# a star with modifiers is still a star
+statement error
+SELECT count(* EXCLUDE (i)) FROM tbl
+----
+<REGEX>:Binder Error:.*STAR expression is only allowed as the root element.*
+
+statement error
+SELECT count(* REPLACE (i + 1 AS i)) FROM tbl
+----
+<REGEX>:Binder Error:.*STAR expression is only allowed as the root element.*
+
+statement error
+SELECT count(* RENAME (i AS j)) FROM tbl
+----
+<REGEX>:Binder Error:.*STAR expression is only allowed as the root element.*
+
+query I
+SELECT concat(*struct_pack(r := replace(t[2], 'x', 'y'))) FROM tbl ORDER BY i
+----
+y0
+y1
+y2
+
+# mixed with *COLUMNS
+query I
+SELECT concat(*COLUMNS('i'), *t) FROM tbl ORDER BY i
+----
+00x0
+11x1
+22x2
+
+# prepared statement parameters
+statement ok
+PREPARE p1 AS SELECT concat(*t, ?) FROM tbl ORDER BY i
+
+query I
+EXECUTE p1('!')
+----
+0x0!
+1x1!
+2x2!
+
+statement ok
+PREPARE p2 AS SELECT concat(*?::TUPLE(INTEGER, VARCHAR), '!')
+
+query I
+EXECUTE p2((1, 'a'))
+----
+1a!
+
+# an untyped parameter is unpacked once its value is known
+statement ok
+PREPARE p3 AS SELECT concat(*?, '!')
+
+query I
+EXECUTE p3((1, 'a'))
+----
+1a!
+
+query I
+EXECUTE p3({'x': 'b', 'y': 2, 'z': 3})
+----
+b23!
+
+statement error
+EXECUTE p3(42)
+----
+<REGEX>:Binder Error:.*Cannot unpack an argument of type INTEGER.*
+
+# views and macros keep the unpack
+statement ok
+CREATE VIEW v AS SELECT concat(*t, *s) AS c, struct_pack(**s) AS p FROM tbl
+
+query II
+SELECT c, p FROM v ORDER BY c
+----
+0x000	{'a': 0, 'b': 0}
+1x1110	{'a': 1, 'b': 10}
+2x2220	{'a': 2, 'b': 20}
+
+query I
+SELECT sql FROM duckdb_views() WHERE view_name = 'v'
+----
+CREATE VIEW v AS SELECT concat(*t, *s) AS c, struct_pack(**s) AS p FROM tbl;
+
+statement ok
+CREATE MACRO unpack_concat(x) AS concat(*x, '!')
+
+query I
+SELECT unpack_concat(t) FROM tbl ORDER BY i
+----
+0x0!
+1x1!
+2x2!
+
+# generated columns and constraints
+statement ok
+CREATE TABLE gen (t TUPLE(INTEGER, INTEGER), g AS (greatest(*t)), CHECK (least(*t) > 0))
+
+statement ok
+INSERT INTO gen VALUES ((1, 5))
+
+statement error
+INSERT INTO gen VALUES ((0, 5))
+----
+<REGEX>:Constraint Error:.*CHECK constraint failed.*
+
+query I
+SELECT g FROM gen
+----
+5
+
+# errors
+statement error
+SELECT concat(*i) FROM tbl
+----
+<REGEX>:Binder Error:.*Cannot unpack an argument of type BIGINT.*
+
+statement error
+SELECT concat(*[1, 2])
+----
+<REGEX>:Binder Error:.*Cannot unpack an argument of type INTEGER\[\].*
+
+statement error
+SELECT struct_pack(**t) FROM tbl
+----
+<REGEX>:Binder Error:.*Cannot unpack an argument of type TUPLE\(BIGINT, VARCHAR\) into named arguments.*
+
+statement error
+SELECT concat(*NULL)
+----
+<REGEX>:Binder Error:.*Cannot unpack an argument of type.*
+
+statement error
+SELECT concat(x := UNPACK(t)) FROM tbl
+----
+<REGEX>:Binder Error:.*An unpacked argument cannot be named.*
+
+# the mismatch is reported on the expanded arguments
+statement error
+SELECT strlen(*t) FROM tbl
+----
+<REGEX>:Binder Error:.*strlen\(BIGINT, VARCHAR\).*
+
+# only scalar functions support unpacking
+statement error
+SELECT sum(*t) FROM tbl
+----
+<REGEX>:Binder Error:.*UNPACK can only be used.*
+
+statement error
+SELECT list_transform(*([1, 2],), lambda x: x + 1)
+----
+<REGEX>:Binder Error:.*UNPACK can only be used.*
+
+statement error
+SELECT UNPACK(t) FROM tbl
+----
+<REGEX>:Binder Error:.*UNPACK can only be used.*
+
+statement error
+SELECT * FROM range(*(1, 5))
+----
+<REGEX>:.*UNPACK can only be used.*
+
+# count(*) and exponentiation are unaffected
+query III
+SELECT count(*), 2 ** 3, concat(*(2 ** 3, 1)) FROM tbl
+----
+3	8.0	8.01

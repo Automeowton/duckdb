@@ -220,7 +220,10 @@ BindResult ExpressionBinder::BindOperator(const ParsedExpression &op, Expression
 	string function_name;
 	switch (operator_type) {
 	case ExpressionType::OPERATOR_UNPACK:
-		return BindResult("UNPACK not allowed here, should have been resolved earlier");
+	case ExpressionType::OPERATOR_UNPACK_NAMED:
+		return BindResult(BinderException(
+		    op, "UNPACK can only be used in combination with a STAR (*) expression or COLUMNS expression, or to "
+		        "unpack a STRUCT or TUPLE into the arguments of a scalar function"));
 	case ExpressionType::ARRAY_EXTRACT: {
 		auto &b_exp = *children[0];
 		const auto &b_exp_type = b_exp.GetReturnType();

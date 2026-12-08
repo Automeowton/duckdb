@@ -712,6 +712,12 @@ FunctionArgument:
   rules:
     - FunctionArgument
     - NamedFunctionArgument
+    - ModifiedStarFunctionArgument
+    - ExcludedStarFunctionArgument
+    - ReplacedStarFunctionArgument
+    - RenamedStarFunctionArgument
+    - NamedUnpackFunctionArgument
+    - UnpackFunctionArgument
     - PositionalFunctionArgument
     - StructField
 

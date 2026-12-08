@@ -1,5 +1,6 @@
 #include "duckdb/common/enum_util.hpp"
 #include "duckdb/parser/expression/columnref_expression.hpp"
+#include "duckdb/parser/expression/operator_expression.hpp"
 #include "duckdb/parser/expression/star_expression.hpp"
 #include "duckdb/parser/result_modifier.hpp"
 #include "duckdb/common/string_util.hpp"
@@ -327,6 +328,38 @@ FunctionArgument PEGTransformerFactory::TransformNamedFunctionArgument(PEGTransf
                                                                        unique_ptr<ParsedExpression> expression) {
 	expression->SetAlias(type_func_name);
 	return FunctionArgument(type_func_name, std::move(expression));
+}
+
+FunctionArgument PEGTransformerFactory::TransformExcludedStarFunctionArgument(
+    PEGTransformer &transformer, const qualified_column_set_t &exclude_list,
+    optional<case_insensitive_map_t<unique_ptr<ParsedExpression>>> replace_list,
+    const optional<qualified_column_map_t<string>> &rename_list) {
+	return FunctionArgument(
+	    TransformStarExpression(transformer, nullopt, exclude_list, std::move(replace_list), rename_list));
+}
+
+FunctionArgument PEGTransformerFactory::TransformReplacedStarFunctionArgument(
+    PEGTransformer &transformer, case_insensitive_map_t<unique_ptr<ParsedExpression>> replace_list,
+    const optional<qualified_column_map_t<string>> &rename_list) {
+	return FunctionArgument(
+	    TransformStarExpression(transformer, nullopt, nullopt, std::move(replace_list), rename_list));
+}
+
+FunctionArgument
+PEGTransformerFactory::TransformRenamedStarFunctionArgument(PEGTransformer &transformer,
+                                                            const qualified_column_map_t<string> &rename_list) {
+	return FunctionArgument(TransformStarExpression(transformer, nullopt, nullopt, nullopt, rename_list));
+}
+
+FunctionArgument PEGTransformerFactory::TransformNamedUnpackFunctionArgument(PEGTransformer &transformer,
+                                                                             unique_ptr<ParsedExpression> expression) {
+	return FunctionArgument(
+	    make_uniq<OperatorExpression>(ExpressionType::OPERATOR_UNPACK_NAMED, std::move(expression)));
+}
+
+FunctionArgument PEGTransformerFactory::TransformUnpackFunctionArgument(PEGTransformer &transformer,
+                                                                        unique_ptr<ParsedExpression> expression) {
+	return FunctionArgument(make_uniq<OperatorExpression>(ExpressionType::OPERATOR_UNPACK, std::move(expression)));
 }
 
 FunctionArgument PEGTransformerFactory::TransformPositionalFunctionArgument(PEGTransformer &transformer,

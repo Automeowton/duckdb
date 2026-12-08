@@ -243,7 +243,7 @@ from (select 21 a, 42 b, 1337 c)
 ----
 Multiple different STAR/COLUMNS in the same expression are not supported
 
-# An UNPACK without a COLUMNS inside of it
+# An UNPACK without a COLUMNS inside of it unpacks a STRUCT or TUPLE into function arguments
 statement error
 select
 	[
@@ -255,7 +255,18 @@ select
 	]
 from (select 21 a, 42 b, 1337 c)
 ----
-UNPACK can only be used in combination with a STAR (*) expression or COLUMNS expression
+Cannot unpack an argument of type VARCHAR[]
+
+query I
+select
+	[
+		UNPACK(
+			(a, b)
+		)
+	]
+from (select 21 a, 42 b, 1337 c)
+----
+[21, 42]
 
 statement error
 select

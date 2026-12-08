@@ -2476,6 +2476,16 @@ public:
 	static arena_ptr<TransformResultValue> FinalizeNamedFunctionArgumentTrampoline(PEGTransformer &transformer,
 	                                                                               GeneratedTransformProcess &process);
 	static arena_ptr<TransformResultValue>
+	FinalizeExcludedStarFunctionArgumentTrampoline(PEGTransformer &transformer, GeneratedTransformProcess &process);
+	static arena_ptr<TransformResultValue>
+	FinalizeReplacedStarFunctionArgumentTrampoline(PEGTransformer &transformer, GeneratedTransformProcess &process);
+	static arena_ptr<TransformResultValue>
+	FinalizeRenamedStarFunctionArgumentTrampoline(PEGTransformer &transformer, GeneratedTransformProcess &process);
+	static arena_ptr<TransformResultValue>
+	FinalizeNamedUnpackFunctionArgumentTrampoline(PEGTransformer &transformer, GeneratedTransformProcess &process);
+	static arena_ptr<TransformResultValue> FinalizeUnpackFunctionArgumentTrampoline(PEGTransformer &transformer,
+	                                                                                GeneratedTransformProcess &process);
+	static arena_ptr<TransformResultValue>
 	FinalizePositionalFunctionArgumentTrampoline(PEGTransformer &transformer, GeneratedTransformProcess &process);
 	static arena_ptr<TransformResultValue> FinalizeNamedParameterTrampoline(PEGTransformer &transformer,
 	                                                                        GeneratedTransformProcess &process);
@@ -4392,6 +4402,20 @@ public:
 	static FunctionArgument TransformNamedFunctionArgument(PEGTransformer &transformer,
 	                                                       const Identifier &type_func_name,
 	                                                       unique_ptr<ParsedExpression> expression);
+	static FunctionArgument
+	TransformExcludedStarFunctionArgument(PEGTransformer &transformer, const qualified_column_set_t &exclude_list,
+	                                      optional<case_insensitive_map_t<unique_ptr<ParsedExpression>>> replace_list,
+	                                      const optional<qualified_column_map_t<string>> &rename_list);
+	static FunctionArgument
+	TransformReplacedStarFunctionArgument(PEGTransformer &transformer,
+	                                      case_insensitive_map_t<unique_ptr<ParsedExpression>> replace_list,
+	                                      const optional<qualified_column_map_t<string>> &rename_list);
+	static FunctionArgument TransformRenamedStarFunctionArgument(PEGTransformer &transformer,
+	                                                             const qualified_column_map_t<string> &rename_list);
+	static FunctionArgument TransformNamedUnpackFunctionArgument(PEGTransformer &transformer,
+	                                                             unique_ptr<ParsedExpression> expression);
+	static FunctionArgument TransformUnpackFunctionArgument(PEGTransformer &transformer,
+	                                                        unique_ptr<ParsedExpression> expression);
 	static FunctionArgument TransformPositionalFunctionArgument(PEGTransformer &transformer,
 	                                                            unique_ptr<ParsedExpression> expression);
 	static MacroParameter TransformNamedParameter(PEGTransformer &transformer, const Identifier &type_func_name,

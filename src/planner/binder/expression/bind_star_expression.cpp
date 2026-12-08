@@ -69,6 +69,10 @@ StarExpressionType Binder::FindStarExpression(unique_ptr<ParsedExpression> &expr
 	if (expr->GetExpressionType() == ExpressionType::OPERATOR_UNPACK) {
 		auto &operator_expr = expr->Cast<OperatorExpression>();
 		auto res = FindStarExpression(operator_expr.GetChildrenMutable()[0], star, is_root, in_columns);
+		if (res == StarExpressionType::NONE) {
+			// unpacks a value into function arguments, which is resolved when the function is bound
+			return StarExpressionType::NONE;
+		}
 		if (res != StarExpressionType::STAR && res != StarExpressionType::COLUMNS) {
 			throw BinderException(
 			    "UNPACK can only be used in combination with a STAR (*) expression or COLUMNS expression");
