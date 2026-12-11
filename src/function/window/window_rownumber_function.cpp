@@ -1,3 +1,4 @@
+#include "duckdb/common/atomic.hpp"
 #include "duckdb/function/window/window_executor.hpp"
 #include "duckdb/function/window/window_shared_expressions.hpp"
 #include "duckdb/function/window/window_token_tree.hpp"
@@ -146,6 +147,53 @@ WindowFunction RowNumberFun::GetFunction() {
 	fun.SetCanLimitCallback(WindowRowNumberExecutor::CanLimit);
 	fun.SetStreamingStateCallback(WindowRowNumberExecutor::GetStreamingState);
 	fun.SetStreamingDataCallback(WindowRowNumberExecutor::StreamData);
+
+	return fun;
+}
+
+//===--------------------------------------------------------------------===//
+// WindowAnyRowNumberExecutor
+//===--------------------------------------------------------------------===//
+// ANY_ROW_NUMBER is ROW_NUMBER without a defined order, so streaming can number the chunks as they arrive
+class WindowAnyRowNumberStreamingState : public WindowExecutorStreamingState {
+public:
+	void Evaluate(idx_t count, Vector &result) {
+		// Claim a block of row numbers for the chunk
+		auto row_number = next_row_number.fetch_add(UnsafeNumericCast<int64_t>(count));
+		auto rdata = FlatVector::Writer<int64_t>(result, count);
+		for (idx_t i = 0; i < count; i++) {
+			rdata.WriteValue(row_number++);
+		}
+	}
+	//! The next unclaimed row number, shared by all threads
+	atomic<int64_t> next_row_number {1};
+};
+
+struct WindowAnyRowNumberExecutor : public WindowRowNumberExecutor {
+	static unique_ptr<WindowExecutorStreamingState> GetStreamingState(ClientContext &client, DataChunk &input,
+	                                                                  const BoundWindowExpression &wexpr) {
+		return make_uniq<WindowAnyRowNumberStreamingState>();
+	}
+	static void StreamData(ExecutionContext &context, DataChunk &input, DataChunk &delayed, idx_t delayed_capacity,
+	                       Vector &result, WindowExecutorStreamingState &state) {
+		state.Cast<WindowAnyRowNumberStreamingState>().Evaluate(input.size(), result);
+	}
+};
+
+WindowFunction AnyRowNumberFun::GetFunction() {
+	WindowFunction fun(Name, {}, LogicalType::BIGINT, ExpressionType::WINDOW_FUNCTION, nullptr,
+	                   WindowAnyRowNumberExecutor::GetBounds, WindowAnyRowNumberExecutor::GetSharing,
+	                   WindowAnyRowNumberExecutor::GetGlobal, WindowAnyRowNumberExecutor::GetLocal,
+	                   WindowRowNumberLocalState::Sinker, WindowRowNumberLocalState::Finalizer,
+	                   WindowAnyRowNumberExecutor::GetData);
+	fun.SetIsRanking(true);
+	fun.SetCanOrderBy(false);
+	// The numbering differs between evaluations
+	fun.SetVolatile();
+	fun.SetCanStreamCallback(WindowAnyRowNumberExecutor::CanStream);
+	fun.SetCanStreamInParallel(true);
+	fun.SetStreamingStateCallback(WindowAnyRowNumberExecutor::GetStreamingState);
+	fun.SetStreamingDataCallback(WindowAnyRowNumberExecutor::StreamData);
 
 	return fun;
 }
