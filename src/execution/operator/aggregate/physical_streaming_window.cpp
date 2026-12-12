@@ -15,13 +15,19 @@ PhysicalStreamingWindow::PhysicalStreamingWindow(PhysicalPlan &physical_plan, ve
                                                  idx_t estimated_cardinality, optional_idx partition_limit)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::STREAMING_WINDOW, std::move(types), estimated_cardinality),
       select_list(std::move(select_list)), partition_limit(partition_limit) {
+	// A partition limit has to count the rows in a single state
+	parallel = !partition_limit.IsValid();
+	for (auto &expr : this->select_list) {
+		auto &wexpr = expr->Cast<BoundWindowExpression>();
+		parallel = parallel && wexpr.WindowFunction() && wexpr.WindowFunction()->CanStreamInParallel();
+	}
 }
 
 class StreamingWindowGlobalState : public GlobalOperatorState {
 public:
 	explicit StreamingWindowGlobalState(ClientContext &client);
 
-	//! The single local state
+	//! The single local state, shared by all threads
 	unique_ptr<OperatorState> local_state;
 };
 
@@ -215,7 +221,16 @@ bool PhysicalStreamingWindow::IsStreamingFunction(ClientContext &client, BoundWi
 }
 
 unique_ptr<GlobalOperatorState> PhysicalStreamingWindow::GetGlobalOperatorState(ClientContext &client) const {
-	return make_uniq<StreamingWindowGlobalState>(client);
+	auto result = make_uniq<StreamingWindowGlobalState>(client);
+	if (parallel) {
+		// Threads must not race to initialize the shared state on their first chunk
+		DataChunk input;
+		input.InitializeEmpty(children[0].get().GetTypes());
+		auto &state = result->local_state->Cast<StreamingWindowState>();
+		state.Initialize(client, input, select_list);
+		D_ASSERT(!state.lead_count);
+	}
+	return std::move(result);
 }
 
 void StreamingWindowState::AggregateState::Execute(ExecutionContext &context, DataChunk &input, Vector &result) {
@@ -435,6 +450,11 @@ OperatorResultType PhysicalStreamingWindow::Execute(ExecutionContext &context, D
 	}
 
 	auto &delayed = state.delayed;
+	if (parallel) {
+		// Only the function states are shared, and they are thread-safe
+		ExecuteInput(context, delayed, input, output, gstate_p);
+		return OperatorResultType::NEED_MORE_INPUT;
+	}
 	if (!state.lead_count) {
 		// Without LEAD nothing is ever delayed (the delayed buffer is not even initialized), so emit the input
 		// directly.
@@ -481,7 +501,7 @@ OperatorFinalizeResultType PhysicalStreamingWindow::FinalExecute(ExecutionContex
 	auto &gstate = gstate_p.Cast<StreamingWindowGlobalState>();
 	auto &state = gstate.local_state->Cast<StreamingWindowState>();
 
-	if (state.initialized && state.lead_count) {
+	if (!parallel && state.initialized && state.lead_count) {
 		auto &delayed = state.delayed;
 		//	There are no more input rows
 		auto &input = state.shifted;
@@ -511,6 +531,9 @@ InsertionOrderPreservingMap<string> PhysicalStreamingWindow::ParamsToString() co
 	result["Projections"] = projections;
 	if (partition_limit.IsValid()) {
 		result["Limit"] = to_string(partition_limit.GetIndex());
+	}
+	if (parallel) {
+		result["Parallel"] = "true";
 	}
 
 	SetEstimatedCardinality(result, estimated_cardinality);

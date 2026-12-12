@@ -199,6 +199,8 @@ public:
 	bool is_ranking = false;
 	//! Does the function read the ORDER BY values, so that a redundant key must be kept?
 	bool requires_ordering = false;
+	//! Can threads call the streaming function concurrently on one shared streaming state?
+	bool can_stream_in_parallel = false;
 };
 
 class BaseWindowFunction {
@@ -238,6 +240,7 @@ public: // Properties
 	bool CanIgnoreNulls() const { return properties.can_ignore_nulls; }
 	bool IsRanking() const { return properties.is_ranking; }
 	bool RequiresOrdering() const { return properties.requires_ordering; }
+	bool CanStreamInParallel() const { return properties.can_stream_in_parallel; }
 
 	void SetCanDistinct(bool value) { properties.can_distinct = value; }
 	void SetCanFilter(bool value) { properties.can_filter = value; }
@@ -246,6 +249,7 @@ public: // Properties
 	void SetCanIgnoreNulls(bool value) { properties.can_ignore_nulls = value; }
 	void SetIsRanking(bool value) { properties.is_ranking = value; }
 	void SetRequiresOrdering(bool value) { properties.requires_ordering = value; }
+	void SetCanStreamInParallel(bool value) { properties.can_stream_in_parallel = value; }
 
 public: // Callbacks
 

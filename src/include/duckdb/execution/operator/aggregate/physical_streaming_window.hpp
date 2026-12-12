@@ -30,6 +30,8 @@ public:
 	vector<unique_ptr<Expression>> select_list;
 	//! The partition size limit (if any)
 	optional_idx partition_limit;
+	//! Whether every function can stream in parallel
+	bool parallel = false;
 
 public:
 	PipelineSourceConsumption GetSourceConsumption() const override;
@@ -43,11 +45,15 @@ public:
 	                                        OperatorState &state) const final;
 
 	bool RequiresFinalExecute() const final {
-		return true;
+		return !parallel;
+	}
+
+	bool ParallelOperator() const override {
+		return parallel;
 	}
 
 	OrderPreservationType OperatorOrder() const override {
-		return OrderPreservationType::FIXED_ORDER;
+		return parallel ? OrderPreservationType::INSERTION_ORDER : OrderPreservationType::FIXED_ORDER;
 	}
 
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
