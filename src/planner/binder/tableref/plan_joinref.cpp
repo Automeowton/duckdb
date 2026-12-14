@@ -535,7 +535,7 @@ static unique_ptr<LogicalOperator> TryPlanLateralNearestJoin(Binder &binder, Bou
 
 	// the ranking can reference the left side and the columns of the target
 	auto &ranking = projection.expressions[ranking_index];
-	if (ranking->HasSubquery() || ranking->IsVolatile()) {
+	if (ranking->HasSubquery()) {
 		return nullptr;
 	}
 	unordered_set<TableIndex> left_bindings;

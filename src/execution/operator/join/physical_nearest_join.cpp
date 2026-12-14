@@ -714,21 +714,24 @@ static void EmitMatches(const PhysicalNearestJoin &op, NearestJoinGlobalSinkStat
 	if (!op.output_ranking) {
 		return;
 	}
+	auto &ranking_vector = result.data.back();
 	if (!state.ranks_by_sort_key) {
-		heaps.WriteRankings(state.matches, count, result.data.back());
+		heaps.WriteRankings(state.matches, count, ranking_vector);
 		return;
 	}
-	// a sort key does not decode to the exact ranking: evaluate the ranking of the matches again
-	auto &ranking_input = state.ranking_input;
-	const auto left_width = op.ranking_left_columns.size();
-	for (idx_t i = 0; i < left_width; i++) {
-		ranking_input.data[i].Reference(result.data[op.ranking_left_columns[i]]);
+	// the heaps keep the sort keys of the rankings
+	state.sort_keys.Reset();
+	auto &sort_keys = state.sort_keys.data[0];
+	heaps.WriteRankings(state.matches, count, sort_keys);
+	for (auto entry : sort_keys.Values<string_t>()) {
+		if (entry.IsValid()) {
+			CreateSortKeyHelpers::DecodeSortKey(entry.GetValue(), ranking_vector, entry.GetIndex(),
+			                                    state.sort_key_modifiers);
+		} else {
+			FlatVector::SetNull(ranking_vector, entry.GetIndex(), true);
+		}
 	}
-	for (idx_t i = 0; i < op.ranking_right_columns.size(); i++) {
-		ranking_input.data[left_width + i].Reference(result.data[input.ColumnCount() + op.ranking_right_columns[i]]);
-	}
-	ranking_input.SetCardinalityUnsafe(count);
-	state.executor.ExecuteExpression(ranking_input, result.data.back());
+	FlatVector::SetSize(ranking_vector, count);
 }
 
 //! Returns the left rows of the batch that have no match, with NULLs for the other columns

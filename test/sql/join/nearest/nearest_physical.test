@@ -416,11 +416,105 @@ SELECT q.id, u.* FROM q, LATERAL (SELECT tag, l AS r FROM t ORDER BY r DESC LIMI
 1	d	[]
 1	c	NULL
 
+# Returned rankings of the types that rank by sort key
 query II
-SELECT q.id, u.r FROM q, LATERAL (SELECT [y * -0.0::DOUBLE, q.x] AS r FROM t ORDER BY r LIMIT 2) u WHERE q.id = 1;
+SELECT q.id, u.r FROM q, LATERAL (SELECT {'d': abs(q.x - y), 's': tag} AS r FROM t ORDER BY r LIMIT 2) u ORDER BY ALL;
 ----
-1	[-0.0, 10.0]
-1	[-0.0, 10.0]
+1	{'d': 1, 's': a}
+1	{'d': 9, 's': b}
+2	{'d': 1, 's': b}
+2	{'d': 5, 's': c}
+3	{'d': NULL, 's': a}
+3	{'d': NULL, 's': b}
+
+query II
+SELECT q.id, u.r FROM q, LATERAL (SELECT [q.x, y]::INT[2] AS r FROM t ORDER BY r DESC LIMIT 1) u ORDER BY ALL;
+----
+1	[10, NULL]
+2	[20, NULL]
+3	[NULL, NULL]
+
+query II
+SELECT q.id, u.r FROM q, LATERAL (SELECT MAP {tag: q.x + y} AS r FROM t ORDER BY r LIMIT 1) u ORDER BY ALL;
+----
+1	{a=21}
+2	{a=31}
+3	{a=NULL}
+
+query II
+SELECT q.id, u.r FROM q, LATERAL (SELECT (q.x * y)::BIGNUM AS r FROM t ORDER BY r DESC LIMIT 1) u ORDER BY ALL;
+----
+1	1000
+2	2000
+3	NULL
+
+query II
+SELECT q.id, u.r FROM q, LATERAL (SELECT (q.x + y)::VARIANT AS r FROM t ORDER BY r LIMIT 1) u ORDER BY ALL;
+----
+1	21
+2	31
+3	NULL
+
+# A volatile ranking is evaluated once per pair, with either side as the larger one
+statement ok
+CREATE SEQUENCE pairs;
+
+query I
+SELECT count(*) FROM range(3) l(i) JOIN range(4) r(j) NEAREST 2 BY DISTANCE nextval('pairs') + i + j;
+----
+6
+
+query I
+SELECT currval('pairs');
+----
+12
+
+query I
+SELECT count(*) FROM range(4) l(i) JOIN range(3) r(j) NEAREST 2 BY DISTANCE nextval('pairs') + i + j;
+----
+8
+
+query I
+SELECT currval('pairs');
+----
+24
+
+query II
+EXPLAIN SELECT * FROM range(3) l(i) JOIN range(4) r(j) NEAREST 2 BY DISTANCE random();
+----
+physical_plan	<REGEX>:.*Nearest Join.*
+
+# The left rows do not get the same matches for a volatile ranking
+query I
+SELECT count(DISTINCT j) > 1 FROM range(100) l(i) JOIN range(1000) r(j) NEAREST 1 BY DISTANCE random();
+----
+true
+
+# A returned volatile ranking is the one that was ranked by, also for a nested ranking
+statement ok
+CREATE SEQUENCE ranked;
+
+query II
+SELECT l.i, u.r FROM range(2) l(i), LATERAL (SELECT nextval('ranked') + i * 100 AS r FROM range(3) ORDER BY r LIMIT 2) u
+ORDER BY ALL;
+----
+0	1
+0	2
+1	104
+1	105
+
+statement ok
+CREATE SEQUENCE ranked_nested;
+
+query II
+SELECT l.i, u.r
+FROM range(2) l(i), LATERAL (SELECT [nextval('ranked_nested') + i * 100] AS r FROM range(3) ORDER BY r LIMIT 2) u
+ORDER BY ALL;
+----
+0	[1]
+0	[2]
+1	[104]
+1	[105]
 
 # No rows to match
 query II
