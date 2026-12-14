@@ -2530,7 +2530,7 @@ namespace {
 template <>
 struct EnumStringInfo<ExpressionType> {
 	static constexpr const char *NAME = "ExpressionType";
-	static constexpr uint32_t COUNT = 80;
+	static constexpr uint32_t COUNT = 81;
 	static const StringUtil::EnumStringLiteral *Values() {
 	static constexpr StringUtil::EnumStringLiteral values[] {
 		{ static_cast<uint32_t>(ExpressionType::INVALID), "INVALID" },
