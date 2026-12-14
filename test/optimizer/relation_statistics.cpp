@@ -18,6 +18,7 @@
 #include "duckdb/planner/operator/logical_expression_get.hpp"
 #include "duckdb/planner/operator/logical_set_operation.hpp"
 #include "duckdb/function/aggregate/distributive_function_utils.hpp"
+#include "duckdb/function/builtin_function_lookup.hpp"
 #include "duckdb/function/function_binder.hpp"
 #include "duckdb/optimizer/relation_properties.hpp"
 #include "duckdb/optimizer/join_order/cardinality_estimator.hpp"
@@ -2342,14 +2343,17 @@ TEST_CASE("Projection and aggregate statistics do not render a nested VARIANT co
 	vector<unique_ptr<Expression>> first_children;
 	first_children.push_back(make_uniq<BoundConstantExpression>(deep));
 	vector<unique_ptr<Expression>> aggregates;
-	aggregates.push_back(function_binder.BindAggregateFunction(FirstFunctionGetter::GetFunction(deep.type()),
-	                                                           std::move(first_children), nullptr,
-	                                                           AggregateType::NON_DISTINCT));
+	// the aggregate is looked up in the catalog
+	connection.BeginTransaction();
+	aggregates.push_back(
+	    function_binder.BindAggregateFunction(GetBuiltinAggregateFunction(*connection.context, "first", {deep.type()}),
+	                                          std::move(first_children), nullptr, AggregateType::NON_DISTINCT));
 	LogicalAggregate aggregate(TableIndex(30), TableIndex(40), std::move(aggregates));
 	aggregate.groups.push_back(make_uniq<BoundConstantExpression>(deep));
 	auto aggregated = RelationStatisticsHelper::ExtractAggregationStats(aggregate, child_stats, *connection.context);
 	REQUIRE(aggregated);
 	REQUIRE(aggregated->columns.size() == 2);
+	connection.Rollback();
 }
 
 #ifndef DEBUG
