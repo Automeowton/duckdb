@@ -448,6 +448,7 @@ BindResult ExpressionBinder::BindUnpackedFunction(const FunctionExpression &func
 	vector<pair<Identifier, unique_ptr<Expression>>> arguments;
 	vector<unique_ptr<Expression>> invoke_arguments;
 	vector<Identifier> parameter_names;
+	identifier_set_t used_parameter_names;
 	for (auto &call_arg : call_arguments) {
 		auto &type = call_arg.expr->GetReturnType();
 		unique_ptr<Expression> parameter;
@@ -458,6 +459,11 @@ BindResult ExpressionBinder::BindUnpackedFunction(const FunctionExpression &func
 			auto parameter_name = call_arg.expr->GetAlias();
 			if (parameter_name.empty()) {
 				parameter_name = Identifier("arg" + to_string(parameter_names.size() + 1));
+			}
+			// the lambda is rebound from its SQL representation, which requires unique parameter names
+			const auto base_name = parameter_name.GetIdentifierName();
+			for (idx_t suffix = 1; !used_parameter_names.insert(parameter_name).second; suffix++) {
+				parameter_name = Identifier(base_name + "_" + to_string(suffix));
 			}
 			if (call_arg.unpack) {
 				parameter->SetAlias(parameter_name);
