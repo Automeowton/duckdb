@@ -80,6 +80,13 @@ MacroBindResult MacroFunction::BindMacroFunction(
 	auto saved_correlated_columns = binder.correlated_columns;
 	for (auto &arg : function_expr.GetArguments()) {
 		auto &arg_expr = arg.GetExpression();
+		if (arg_expr.GetExpressionType() == ExpressionType::OPERATOR_UNPACK ||
+		    arg_expr.GetExpressionType() == ExpressionType::OPERATOR_UNPACK_NAMED) {
+			return MacroBindResult(StringUtil::Format(
+			    "Macro %s() cannot be called with an unpacked argument: a STRUCT or TUPLE can only be unpacked into "
+			    "the arguments of a scalar function",
+			    name));
+		}
 		LogicalType arg_type = LogicalType::UNKNOWN;
 		if (requires_bind) {
 			// bind at the same scope depth as the macro call: "depth" counts subquery scopes, not expression nesting

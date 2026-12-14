@@ -249,6 +249,44 @@ SELECT list_transform([i, i + 1], lambda x: concat(*t, *(x, 'k'))) FROM tbl ORDE
 [1x11k, 1x12k]
 [2x22k, 2x23k]
 
+# nested lambdas, with the parameters of both in the unpacked arguments
+query I
+SELECT list_transform([i, i + 1], lambda x: list_transform([10], lambda y: concat(*(x, y), *t))) FROM tbl ORDER BY i
+----
+[[0100x0], [1100x0]]
+[[1101x1], [2101x1]]
+[[2102x2], [3102x2]]
+
+query I
+SELECT list_reduce([i, i + 1], lambda acc, x: greatest(*(acc, x), *s)) FROM tbl ORDER BY i
+----
+1
+10
+20
+
+# the same value unpacked more than once
+query I
+SELECT concat(*t, *t, i) FROM tbl ORDER BY i
+----
+0x00x00
+1x11x11
+2x22x22
+
+# an alias of the same SELECT list
+query II
+SELECT (i, i + 1) AS x, greatest(*x) FROM tbl ORDER BY i
+----
+(0, 1)	1
+(1, 2)	2
+(2, 3)	3
+
+query II
+SELECT greatest(*s), count(*) FROM tbl GROUP BY greatest(*s) ORDER BY 1
+----
+0	1
+10	1
+20	1
+
 # correlated arguments
 query I
 SELECT (SELECT concat(*tbl.t, *t2.s) FROM tbl t2 WHERE t2.i = tbl.i + 1) FROM tbl ORDER BY i
@@ -357,6 +395,33 @@ SELECT unpack_concat(t) FROM tbl ORDER BY i
 0x0!
 1x1!
 2x2!
+
+# the arguments of a macro call cannot be unpacked
+statement ok
+CREATE MACRO add_default(a, b := 5) AS a + b
+
+statement error
+SELECT unpack_concat(*t) FROM tbl
+----
+<REGEX>:Binder Error:.*cannot be called with an unpacked argument.*
+
+statement error
+SELECT add_default(**{'a': 1, 'b': 2})
+----
+<REGEX>:Binder Error:.*cannot be called with an unpacked argument.*
+
+statement ok
+CREATE MACRO unpack_table(x) AS TABLE SELECT concat(*x) AS c
+
+query I
+SELECT c FROM unpack_table((1, 'a'))
+----
+1a
+
+statement error
+SELECT c FROM unpack_table(*((1, 'a'),))
+----
+<REGEX>:Binder Error:.*cannot be called with an unpacked argument.*
 
 # generated columns and constraints
 statement ok
