@@ -1,0 +1,196 @@
+# name: test/sql/join/nearest/nearest_modes.test
+# description: NEAREST BY joins with a small left side, which is materialized
+# group: [nearest]
+
+statement ok
+CREATE TABLE q AS
+SELECT range AS id, CASE WHEN range % 11 = 0 THEN NULL ELSE (range * 7919) % 10007 END AS x FROM range(300);
+
+statement ok
+CREATE TABLE t AS
+SELECT range AS rid, CASE WHEN range % 13 = 0 THEN NULL ELSE (range * 104729) % 10007 END AS y, 'tag' || range AS tag,
+       [range, range + 1] AS l
+FROM range(20000);
+
+statement ok
+CREATE TABLE few AS SELECT range AS rid, (range * 104729) % 10007 AS y FROM range(40);
+
+statement ok
+CREATE TABLE wide AS
+SELECT range AS rid, (range * 104729) % 1000003 AS y, 'w' || ((range * 7919) % 600011) AS name FROM range(600000);
+
+statement ok
+CREATE TABLE probes AS SELECT range AS id, (range * 48271) % 1000003 AS x FROM range(2);
+
+statement ok
+CREATE TABLE empty_t AS SELECT * FROM t WHERE false;
+
+statement ok
+CREATE VIEW modes AS
+SELECT info.mode AS mode, info.capacity::BIGINT AS capacity, info.batch_size::BIGINT AS batch_size
+FROM duckdb_logs_parsed('PhysicalOperator') WHERE class = 'PhysicalNearestJoin' AND event = 'Finalize';
+
+# A small left side is materialized. On one thread, the right rows are ranked as they are streamed
+statement ok
+SET threads=1;
+
+statement ok
+CALL enable_logging('PhysicalOperator');
+
+query IIIII
+SELECT count(*), count(t.rid), sum(abs(q.x - t.y)), bool_and(t.tag = 'tag' || t.rid), bool_and(t.l[2] = t.rid + 1)
+FROM q LEFT JOIN t NEAREST 3 BY DISTANCE abs(q.x - t.y);
+----
+844	816	311	true	true
+
+query III
+SELECT count(*), sum(abs(q.x - t.y)), bool_and(t.tag = 'tag' || t.rid)
+FROM q JOIN t NEAREST 5 BY SIMILARITY abs(q.x - t.y);
+----
+1360	10199905	true
+
+statement ok
+CALL disable_logging();
+
+query III
+SELECT * FROM modes;
+----
+STREAM_RIGHT	3	300
+STREAM_RIGHT	5	300
+
+statement ok
+CALL truncate_duckdb_logs();
+
+# Left rows without a match, as there are no right rows or no rankings
+query III
+SELECT count(*), count(t.rid), count(DISTINCT q.id) FROM q LEFT JOIN empty_t t NEAREST 3 BY DISTANCE abs(q.x - t.y);
+----
+300	0	300
+
+query I
+SELECT count(*) FROM q JOIN empty_t t NEAREST 3 BY DISTANCE abs(q.x - t.y);
+----
+0
+
+query III
+SELECT count(*), count(t.rid), count(DISTINCT q.id) FROM q LEFT JOIN t NEAREST 3 BY DISTANCE q.x + NULL;
+----
+300	0	300
+
+query I
+SELECT count(*) FROM (SELECT * FROM q WHERE false) q LEFT JOIN t NEAREST 3 BY DISTANCE abs(q.x - t.y);
+----
+0
+
+# More matches are requested than there are right rows
+query II
+SELECT count(*), sum(abs(q.x - few.y)) FROM q JOIN few NEAREST 100 BY DISTANCE abs(q.x - few.y);
+----
+10880	36416552
+
+# The heaps of all left rows do not fit in memory: both sides are materialized, and the left rows joined in batches
+statement ok
+SET memory_limit='50MB';
+
+statement ok
+CALL enable_logging('PhysicalOperator');
+
+query II
+SELECT count(*), sum(abs(q.x - t.y)) FROM q JOIN t NEAREST 15000 BY DISTANCE abs(q.x - t.y);
+----
+4080000	10531286960
+
+statement ok
+CALL disable_logging();
+
+query III
+SELECT mode, capacity, batch_size < 300 FROM modes;
+----
+MATERIALIZE	15000	true
+
+statement ok
+CALL truncate_duckdb_logs();
+
+statement ok
+RESET memory_limit;
+
+# On several threads, the right rows of a small scan are materialized, and the left rows are joined in batches
+statement ok
+SET threads=4;
+
+statement ok
+CALL enable_logging('PhysicalOperator');
+
+query IIIII
+SELECT count(*), count(t.rid), sum(abs(q.x - t.y)), bool_and(t.tag = 'tag' || t.rid), bool_and(t.l[2] = t.rid + 1)
+FROM q LEFT JOIN t NEAREST 3 BY DISTANCE abs(q.x - t.y);
+----
+844	816	311	true	true
+
+query III
+SELECT count(*), sum(abs(q.x - t.y)), bool_and(t.tag = 'tag' || t.rid)
+FROM q JOIN t NEAREST 5 BY SIMILARITY abs(q.x - t.y);
+----
+1360	10199905	true
+
+statement ok
+CALL disable_logging();
+
+query III
+SELECT * FROM modes;
+----
+MATERIALIZE	3	75
+MATERIALIZE	5	75
+
+statement ok
+CALL truncate_duckdb_logs();
+
+query III
+SELECT count(*), count(t.rid), count(DISTINCT q.id) FROM q LEFT JOIN empty_t t NEAREST 3 BY DISTANCE abs(q.x - t.y);
+----
+300	0	300
+
+query I
+SELECT count(*) FROM q JOIN empty_t t NEAREST 3 BY DISTANCE abs(q.x - t.y);
+----
+0
+
+query III
+SELECT count(*), count(t.rid), count(DISTINCT q.id) FROM q LEFT JOIN t NEAREST 3 BY DISTANCE q.x + NULL;
+----
+300	0	300
+
+# For fewer left rows than threads, the right rows are ranked as they are streamed, and the threads merge their
+# matches
+statement ok
+CALL enable_logging('PhysicalOperator');
+
+query III
+SELECT count(*), sum(abs(p.x - w.y)), bool_and(w.name = 'w' || ((w.rid * 7919) % 600011))
+FROM probes p JOIN wide w NEAREST 4 BY DISTANCE abs(p.x - w.y);
+----
+8	15	true
+
+statement ok
+CALL disable_logging();
+
+query III
+SELECT * FROM modes;
+----
+STREAM_RIGHT	4	2
+
+statement ok
+CALL truncate_duckdb_logs();
+
+# with a string and with a nested ranking, which is returned
+query IIII
+SELECT count(*), min(u.r), max(u.r), count(DISTINCT u.r)
+FROM probes p, LATERAL (SELECT w.name || p.id % 3 AS r FROM wide w ORDER BY r LIMIT 3) u;
+----
+6	w00	w100001	6
+
+query III
+SELECT count(*), min(u.r), max(u.r)
+FROM probes p, LATERAL (SELECT [w.y % 1000, p.id] AS r FROM wide w ORDER BY r DESC LIMIT 2) u;
+----
+4	[999, 0]	[999, 1]

@@ -15,7 +15,7 @@ CREATE TABLE r AS SELECT range AS rid, (range * 104729) % 10007 AS y, 'tag' || r
 statement ok
 CREATE TABLE few AS SELECT range AS rid, (range * 1009) % 10007 AS y FROM range(50);
 
-# The left rows are joined in batches when the matches of a whole chunk do not fit in memory
+# The left rows are joined in smaller batches when the matches of a batch per thread do not fit in memory
 statement ok
 SET memory_limit='100MB';
 
@@ -31,11 +31,12 @@ FROM l LEFT JOIN r NEAREST 5000 BY DISTANCE abs(l.x - r.y);
 statement ok
 CALL disable_logging();
 
-query II
-SELECT info.capacity, info.batch_size::BIGINT < 2048
+# a batch per thread would have 750 left rows
+query III
+SELECT info.mode, info.capacity, info.batch_size::BIGINT < 750
 FROM duckdb_logs_parsed('PhysicalOperator') WHERE class = 'PhysicalNearestJoin' AND event = 'Finalize';
 ----
-2148	true
+MATERIALIZE	2148	true
 
 query III
 SELECT count(*), count(DISTINCT l.id), sum(abs(l.x - r.y)) FROM l JOIN r NEAREST 2000 BY SIMILARITY abs(l.x - r.y);

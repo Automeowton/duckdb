@@ -3,6 +3,7 @@
 #include "duckdb/common/algorithm.hpp"
 #include "duckdb/common/enum_util.hpp"
 #include "duckdb/common/operator/comparison_operators.hpp"
+#include "duckdb/common/operator/multiply.hpp"
 #include "duckdb/common/set.hpp"
 #include "duckdb/common/types/column/column_data_collection.hpp"
 #include "duckdb/common/types/datetime.hpp"
@@ -30,13 +31,15 @@ namespace duckdb {
 PhysicalNearestJoin::PhysicalNearestJoin(PhysicalPlan &physical_plan, LogicalOperator &op, PhysicalOperator &left,
                                          PhysicalOperator &right, unique_ptr<Expression> ranking_p, JoinType join_type,
                                          idx_t nearest_count, OrderType order_type, bool include_null_rankings,
-                                         bool output_ranking, bool approx, idx_t estimated_cardinality)
+                                         bool output_ranking, bool approx, bool materialize_left,
+                                         idx_t estimated_cardinality)
     : PhysicalJoin(physical_plan, op, PhysicalOperatorType::NEAREST_JOIN, join_type, estimated_cardinality),
       nearest_count(nearest_count), order_type(order_type), include_null_rankings(include_null_rankings),
-      output_ranking(output_ranking), approx(approx) {
+      output_ranking(output_ranking), approx(approx), materialize_left(materialize_left) {
 	D_ASSERT(join_type == JoinType::INNER || join_type == JoinType::LEFT);
-	children.push_back(left);
-	children.push_back(right);
+	// the materialized side is the second child, as the build side of any join
+	children.push_back(materialize_left ? right : left);
+	children.push_back(materialize_left ? left : right);
 
 	// planning can change the types of the children
 	auto &left_types = left.GetTypes();
@@ -72,6 +75,14 @@ PhysicalNearestJoin::PhysicalNearestJoin(PhysicalPlan &physical_plan, LogicalOpe
 	    });
 }
 
+const PhysicalOperator &PhysicalNearestJoin::LeftChild() const {
+	return children[materialize_left ? 1 : 0].get();
+}
+
+const PhysicalOperator &PhysicalNearestJoin::RightChild() const {
+	return children[materialize_left ? 0 : 1].get();
+}
+
 //===--------------------------------------------------------------------===//
 // Top-K Heaps
 //===--------------------------------------------------------------------===//
@@ -79,7 +90,7 @@ PhysicalNearestJoin::PhysicalNearestJoin(PhysicalPlan &physical_plan, LogicalOpe
 template <class T>
 struct NearestJoinEntry {
 	T value;
-	//! The chunk of the right row and its offset in that chunk, with NULL_RANKING set if the ranking is NULL
+	//! The collection of the right row and its position in it, with NULL_RANKING set if the ranking is NULL
 	idx_t row_id;
 
 	void Initialize() {
@@ -117,22 +128,25 @@ struct NearestJoinEntry<string_t> {
 	}
 };
 
-//! One heap per left row of a batch, each keeping the best right rows seen so far.
+//! One heap per left row, each keeping the best right rows seen so far.
 //! The root of a heap is the worst row it keeps, which is the one that a better row replaces.
 class NearestJoinHeaps {
 public:
 	static constexpr idx_t NULL_RANKING = idx_t(1) << 63;
+	//! A row id is the position of a right row in a collection, below the index of that collection
+	static constexpr idx_t COLLECTION_SHIFT = 48;
+	static constexpr idx_t POSITION_MASK = (idx_t(1) << COLLECTION_SHIFT) - 1;
 
 public:
-	NearestJoinHeaps(Allocator &allocator, idx_t batch_size, idx_t capacity, idx_t entry_size)
-	    : capacity(capacity), counts(batch_size, 0), entries(allocator.Allocate(batch_size * capacity * entry_size)),
+	NearestJoinHeaps(Allocator &allocator, idx_t left_count, idx_t capacity, idx_t entry_size)
+	    : capacity(capacity), counts(left_count, 0), entries(allocator.Allocate(left_count * capacity * entry_size)),
 	      arena(allocator) {
 	}
 	virtual ~NearestJoinHeaps() = default;
 
 public:
-	void Reset(idx_t batch_count) {
-		std::fill_n(counts.begin(), batch_count, idx_t(0));
+	void Reset(idx_t left_count) {
+		std::fill_n(counts.begin(), left_count, idx_t(0));
 		arena.Reset();
 	}
 	idx_t MatchCount(idx_t left_row) const {
@@ -143,12 +157,16 @@ public:
 		return left_row * capacity + match;
 	}
 
-	//! Offers the right rows starting at `first_row_id` to a left row, given their rankings for that row
-	virtual void InsertRightRows(idx_t left_row, const Vector &rankings, idx_t first_row_id) = 0;
-	//! Offers a right row to all left rows, given its ranking for each of them
-	virtual void InsertLeftRows(const Vector &rankings, idx_t row_id) = 0;
+	//! Offers the right rows starting at `first_row_id` to a left row, given their rankings for that row.
+	//! Sets `kept` for the right rows that the left row keeps
+	virtual void InsertRightRows(idx_t left_row, const Vector &rankings, idx_t first_row_id, bool kept[]) = 0;
+	//! Offers a right row to the left rows starting at `first_left_row`, given its ranking for each of them.
+	//! Returns whether a left row keeps the right row
+	virtual bool InsertLeftRows(idx_t first_left_row, const Vector &rankings, idx_t row_id) = 0;
+	//! Offers the rows that other heaps keep for the same left rows
+	virtual void Merge(const NearestJoinHeaps &other, idx_t left_count) = 0;
 	//! Sorts the matches of every left row, best first
-	virtual void Sort(idx_t batch_count) = 0;
+	virtual void Sort(idx_t left_count) = 0;
 	//! Returns the right rows of the matches
 	virtual void GetRowIds(const unsafe_vector<idx_t> &matches, idx_t count, unsafe_vector<idx_t> &row_ids) const = 0;
 	//! Writes the rankings of the matches
@@ -171,33 +189,58 @@ class TypedNearestJoinHeaps final : public NearestJoinHeaps {
 	using Entry = NearestJoinEntry<T>;
 
 public:
-	TypedNearestJoinHeaps(Allocator &allocator, idx_t batch_size, idx_t capacity, bool include_null_rankings)
-	    : NearestJoinHeaps(allocator, batch_size, capacity, sizeof(Entry)),
+	TypedNearestJoinHeaps(Allocator &allocator, idx_t left_count, idx_t capacity, bool include_null_rankings)
+	    : NearestJoinHeaps(allocator, left_count, capacity, sizeof(Entry)),
 	      include_null_rankings(include_null_rankings) {
 	}
 
 public:
-	void InsertRightRows(idx_t left_row, const Vector &rankings, idx_t first_row_id) override {
+	void InsertRightRows(idx_t left_row, const Vector &rankings, idx_t first_row_id, bool kept[]) override {
 		auto heap = Entries() + left_row * capacity;
 		auto &count = counts[left_row];
 		auto values = rankings.Values<T>();
 		for (auto entry : values) {
-			Insert(heap, count, entry.IsValid(), entry.GetValueUnsafe(), first_row_id + entry.GetIndex());
+			if (entry.IsValid() && Rejects(heap, count, entry.GetValueUnsafe())) {
+				continue;
+			}
+			if (Insert(heap, count, entry.IsValid(), entry.GetValueUnsafe(), first_row_id + entry.GetIndex())) {
+				kept[entry.GetIndex()] = true;
+			}
 		}
 	}
 
-	void InsertLeftRows(const Vector &rankings, idx_t row_id) override {
-		auto heap = Entries();
+	bool InsertLeftRows(idx_t first_left_row, const Vector &rankings, idx_t row_id) override {
+		auto heap = Entries() + first_left_row * capacity;
+		bool kept = false;
 		auto values = rankings.Values<T>();
 		for (auto entry : values) {
-			Insert(heap + entry.GetIndex() * capacity, counts[entry.GetIndex()], entry.IsValid(),
-			       entry.GetValueUnsafe(), row_id);
+			auto left_heap = heap + entry.GetIndex() * capacity;
+			auto &count = counts[first_left_row + entry.GetIndex()];
+			if (entry.IsValid() && Rejects(left_heap, count, entry.GetValueUnsafe())) {
+				continue;
+			}
+			kept |= Insert(left_heap, count, entry.IsValid(), entry.GetValueUnsafe(), row_id);
+		}
+		return kept;
+	}
+
+	void Merge(const NearestJoinHeaps &other_p, idx_t left_count) override {
+		auto &other = static_cast<const TypedNearestJoinHeaps &>(other_p);
+		auto heap = Entries();
+		auto other_heap = other.Entries();
+		for (idx_t left_row = 0; left_row < left_count; left_row++) {
+			for (idx_t i = 0; i < other.counts[left_row]; i++) {
+				auto &entry = other_heap[i];
+				Insert(heap, counts[left_row], !IsNull(entry), entry.value, entry.row_id & ~NULL_RANKING);
+			}
+			heap += capacity;
+			other_heap += capacity;
 		}
 	}
 
-	void Sort(idx_t batch_count) override {
+	void Sort(idx_t left_count) override {
 		auto heap = Entries();
-		for (idx_t left_row = 0; left_row < batch_count; left_row++) {
+		for (idx_t left_row = 0; left_row < left_count; left_row++) {
 			std::sort_heap(heap, heap + counts[left_row], RanksBefore);
 			heap += capacity;
 		}
@@ -249,11 +292,16 @@ private:
 		return left.row_id < right.row_id;
 	}
 
-	//! Rows are offered in the order of their row ids, so a row that ties with the root never replaces it
-	void Insert(Entry *heap, idx_t &count, bool is_valid, const T &value, idx_t row_id) {
+	//! Whether a full heap keeps its rows over a row with the ranking, which is what happens to most rows
+	bool Rejects(const Entry *heap, idx_t count, const T &value) const {
+		return count == capacity && !IsNull(heap[0]) && !OP::Operation(value, heap[0].value);
+	}
+
+	//! Returns whether the row is kept. A row that ties with the root does not replace it
+	bool Insert(Entry *heap, idx_t &count, bool is_valid, const T &value, idx_t row_id) {
 		if (count < capacity) {
 			if (!is_valid && !include_null_rankings) {
-				return;
+				return false;
 			}
 			auto &entry = heap[count];
 			entry.Initialize();
@@ -266,20 +314,21 @@ private:
 			}
 			count++;
 			std::push_heap(heap, heap + count, RanksBefore);
-			return;
+			return true;
 		}
 		if (!is_valid) {
-			return;
+			return false;
 		}
 		auto &root = heap[0];
 		if (!IsNull(root) && !OP::Operation(value, root.value)) {
-			return;
+			return false;
 		}
 		// the row takes the place of the root, and its buffer
 		auto entry = root;
 		entry.SetValue(arena, value);
 		entry.row_id = row_id;
 		ReplaceRoot(heap, count, entry);
+		return true;
 	}
 
 	static void ReplaceRoot(Entry *heap, idx_t count, const Entry &entry) {
@@ -371,72 +420,129 @@ static idx_t NearestJoinEntrySize(const LogicalType &type) {
 
 template <class T>
 static unique_ptr<NearestJoinHeaps> CreateTypedHeaps(Allocator &allocator, const PhysicalNearestJoin &op,
-                                                     idx_t batch_size, idx_t capacity) {
+                                                     idx_t left_count, idx_t capacity) {
 	if (op.order_type == OrderType::DESCENDING) {
-		return make_uniq<TypedNearestJoinHeaps<T, GreaterThan>>(allocator, batch_size, capacity,
+		return make_uniq<TypedNearestJoinHeaps<T, GreaterThan>>(allocator, left_count, capacity,
 		                                                        op.include_null_rankings);
 	}
-	return make_uniq<TypedNearestJoinHeaps<T, LessThan>>(allocator, batch_size, capacity, op.include_null_rankings);
+	return make_uniq<TypedNearestJoinHeaps<T, LessThan>>(allocator, left_count, capacity, op.include_null_rankings);
 }
 
-static unique_ptr<NearestJoinHeaps> CreateHeaps(Allocator &allocator, const PhysicalNearestJoin &op, idx_t batch_size,
+static unique_ptr<NearestJoinHeaps> CreateHeaps(Allocator &allocator, const PhysicalNearestJoin &op, idx_t left_count,
                                                 idx_t capacity) {
 	auto &type = op.ranking->GetReturnType();
 	if (type.id() == LogicalTypeId::TIME_TZ) {
 		// compares the times in UTC instead of their bits
-		return CreateTypedHeaps<dtime_tz_t>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<dtime_tz_t>(allocator, op, left_count, capacity);
 	}
 	if (RanksBySortKey(type)) {
 		// the sort keys are created for the order of the join, the lowest ones rank first
-		return make_uniq<TypedNearestJoinHeaps<string_t, LessThan>>(allocator, batch_size, capacity,
+		return make_uniq<TypedNearestJoinHeaps<string_t, LessThan>>(allocator, left_count, capacity,
 		                                                            op.include_null_rankings);
 	}
 	switch (type.InternalType()) {
 	case PhysicalType::BOOL:
-		return CreateTypedHeaps<bool>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<bool>(allocator, op, left_count, capacity);
 	case PhysicalType::INT8:
-		return CreateTypedHeaps<int8_t>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<int8_t>(allocator, op, left_count, capacity);
 	case PhysicalType::INT16:
-		return CreateTypedHeaps<int16_t>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<int16_t>(allocator, op, left_count, capacity);
 	case PhysicalType::INT32:
-		return CreateTypedHeaps<int32_t>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<int32_t>(allocator, op, left_count, capacity);
 	case PhysicalType::INT64:
-		return CreateTypedHeaps<int64_t>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<int64_t>(allocator, op, left_count, capacity);
 	case PhysicalType::UINT8:
-		return CreateTypedHeaps<uint8_t>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<uint8_t>(allocator, op, left_count, capacity);
 	case PhysicalType::UINT16:
-		return CreateTypedHeaps<uint16_t>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<uint16_t>(allocator, op, left_count, capacity);
 	case PhysicalType::UINT32:
-		return CreateTypedHeaps<uint32_t>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<uint32_t>(allocator, op, left_count, capacity);
 	case PhysicalType::UINT64:
-		return CreateTypedHeaps<uint64_t>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<uint64_t>(allocator, op, left_count, capacity);
 	case PhysicalType::INT128:
-		return CreateTypedHeaps<hugeint_t>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<hugeint_t>(allocator, op, left_count, capacity);
 	case PhysicalType::UINT128:
-		return CreateTypedHeaps<uhugeint_t>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<uhugeint_t>(allocator, op, left_count, capacity);
 	case PhysicalType::FLOAT:
-		return CreateTypedHeaps<float>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<float>(allocator, op, left_count, capacity);
 	case PhysicalType::DOUBLE:
-		return CreateTypedHeaps<double>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<double>(allocator, op, left_count, capacity);
 	case PhysicalType::INTERVAL:
-		return CreateTypedHeaps<interval_t>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<interval_t>(allocator, op, left_count, capacity);
 	default:
-		return CreateTypedHeaps<string_t>(allocator, op, batch_size, capacity);
+		return CreateTypedHeaps<string_t>(allocator, op, left_count, capacity);
 	}
 }
 
 //===--------------------------------------------------------------------===//
 // Sink
 //===--------------------------------------------------------------------===//
+//! Rows of the right side that matches are gathered from
+struct NearestJoinRightRows {
+	NearestJoinRightRows(ClientContext &context, const vector<LogicalType> &types, idx_t collection_index,
+	                     bool keeps_all_rows)
+	    : rows(context, types), first_row_id(collection_index << NearestJoinHeaps::COLLECTION_SHIFT),
+	      keeps_all_rows(keeps_all_rows) {
+		rows.InitializeAppend(append_state);
+	}
+
+	ColumnDataCollection rows;
+	ColumnDataAppendState append_state;
+	//! The row id of the first right row
+	const idx_t first_row_id;
+	//! Whether `rows` has all right rows. Otherwise it has the rows at `kept_positions`, in that order
+	const bool keeps_all_rows;
+	//! The number of right rows that were ranked as they were streamed
+	idx_t position_count = 0;
+	unsafe_vector<idx_t> kept_positions;
+	//! The heaps of the thread that ranked the rows as they were streamed
+	unique_ptr<NearestJoinHeaps> heaps;
+};
+
 class NearestJoinGlobalSinkState : public GlobalSinkState {
 public:
 	NearestJoinGlobalSinkState(ClientContext &context, const PhysicalNearestJoin &op)
-	    : right_data(context, op.children[1].get().GetTypes()) {
+	    : left_data(context, op.LeftChild().GetTypes()) {
+		left_data.InitializeAppend(left_append_state);
+		auto &memory_context = context.GetContext();
+		temporary_memory_state = TemporaryMemoryManager::Get(memory_context).Register(memory_context);
+	}
+
+	NearestJoinRightRows &AddRightRows(ClientContext &context, const PhysicalNearestJoin &op, bool keeps_all_rows) {
+		right_rows.push_back(
+		    make_uniq<NearestJoinRightRows>(context, op.RightChild().GetTypes(), right_rows.size(), keeps_all_rows));
+		return *right_rows.back();
+	}
+
+	//! The collection that all right rows are materialized in
+	NearestJoinRightRows &AllRightRows() {
+		D_ASSERT(right_rows.size() == 1 && right_rows[0]->keeps_all_rows);
+		return *right_rows[0];
+	}
+
+	//! Returns the row id of a match as the position of the right row in the rows of its collection
+	idx_t GetRowPosition(idx_t row_id) const {
+		auto &collection = *right_rows[row_id >> NearestJoinHeaps::COLLECTION_SHIFT];
+		if (collection.keeps_all_rows) {
+			return row_id;
+		}
+		auto &kept_positions = collection.kept_positions;
+		const auto position = row_id & NearestJoinHeaps::POSITION_MASK;
+		auto entry = std::lower_bound(kept_positions.begin(), kept_positions.end(), position);
+		D_ASSERT(entry != kept_positions.end() && *entry == position);
+		return collection.first_row_id + NumericCast<idx_t>(entry - kept_positions.begin());
 	}
 
 	mutex lock;
-	//! The rows of the right side
-	ColumnDataCollection right_data;
+	//! The rows of the left side, if that is the materialized side
+	ColumnDataCollection left_data;
+	ColumnDataAppendState left_append_state;
+	//! The rows of the right side: all of them, or per thread the ones that it kept while it ranked the rows as they
+	//! were streamed
+	vector<unique_ptr<NearestJoinRightRows>> right_rows;
+	//! Whether the right rows are ranked as they are streamed, with heaps for all left rows per thread.
+	//! Otherwise they are ranked once all of them are materialized, for a batch of left rows at a time
+	bool ranks_stream = false;
 	//! The number of right rows that are kept per left row
 	idx_t capacity = 0;
 	//! The number of left rows that are joined per scan of the right side
@@ -446,46 +552,104 @@ public:
 };
 
 unique_ptr<GlobalSinkState> PhysicalNearestJoin::GetGlobalSinkState(ClientContext &context) const {
-	return make_uniq<NearestJoinGlobalSinkState>(context, *this);
+	auto result = make_uniq<NearestJoinGlobalSinkState>(context, *this);
+	if (!materialize_left) {
+		result->AddRightRows(context, *this, true);
+	}
+	return std::move(result);
 }
 
 SinkResultType PhysicalNearestJoin::Sink(ExecutionContext &context, DataChunk &chunk, OperatorSinkInput &input) const {
 	auto &gstate = input.global_state.Cast<NearestJoinGlobalSinkState>();
 	lock_guard<mutex> guard(gstate.lock);
-	gstate.right_data.Append(chunk);
+	if (materialize_left) {
+		gstate.left_data.Append(gstate.left_append_state, chunk);
+	} else {
+		auto &right_rows = gstate.AllRightRows();
+		right_rows.rows.Append(right_rows.append_state, chunk);
+	}
 	return SinkResultType::NEED_MORE_INPUT;
 }
 
 //===--------------------------------------------------------------------===//
 // Finalize
 //===--------------------------------------------------------------------===//
+static idx_t SaturatingMultiply(idx_t left, idx_t right) {
+	idx_t result;
+	return TryMultiplyOperator::Operation(left, right, result) ? result : NumericLimits<idx_t>::Maximum();
+}
+
+static idx_t GetThreadCount(ClientContext &context) {
+	return NumericCast<idx_t>(TaskScheduler::GetScheduler(context).NumberOfThreads());
+}
+
+//! Whether to rank the right rows as they are streamed, which takes heaps for all left rows per thread
+static bool RanksStream(ClientContext &context, const PhysicalNearestJoin &op, NearestJoinGlobalSinkState &gstate) {
+	const auto thread_count = GetThreadCount(context);
+	const auto left_count = gstate.left_data.Count();
+	// the stream has to be about as parallel as ranking the batches of left rows would be
+	const auto stream_threads = MinValue<idx_t>(op.RightChild().EstimatedThreadCount(), thread_count);
+	if (2 * stream_threads < MinValue<idx_t>(left_count, thread_count)) {
+		return false;
+	}
+	// and the heaps have to fit in memory
+	auto heap_size = SaturatingMultiply(left_count, op.nearest_count);
+	heap_size = SaturatingMultiply(heap_size, NearestJoinEntrySize(op.ranking->GetReturnType()));
+	const auto total_size = SaturatingMultiply(heap_size, thread_count);
+	if (total_size > BufferManager::GetBufferManager(context).GetMaxMemory()) {
+		return false;
+	}
+	auto &memory_state = *gstate.temporary_memory_state;
+	memory_state.SetRemainingSizeAndUpdateReservation(context.GetContext(), total_size);
+	return memory_state.GetReservation() >= total_size;
+}
+
+//! Sizes the batches of left rows so that the heaps of all threads fit in the reservation
+static void SetBatchSize(ClientContext &context, const PhysicalNearestJoin &op, NearestJoinGlobalSinkState &gstate,
+                         idx_t max_batch_size) {
+	const auto thread_count = GetThreadCount(context);
+	const auto row_size = gstate.capacity * NearestJoinEntrySize(op.ranking->GetReturnType());
+	auto &memory_state = *gstate.temporary_memory_state;
+	memory_state.SetRemainingSizeAndUpdateReservation(context.GetContext(), thread_count * max_batch_size * row_size);
+	const auto batch_size = memory_state.GetReservation() / thread_count / row_size;
+	gstate.batch_size = MaxValue<idx_t>(MinValue<idx_t>(batch_size, max_batch_size), 1);
+}
+
+static void LogFinalize(ClientContext &context, const PhysicalNearestJoin &op, NearestJoinGlobalSinkState &gstate,
+                        const char *mode) {
+	DUCKDB_LOG(context, PhysicalOperatorLogType, op, "PhysicalNearestJoin", "Finalize",
+	           {{"mode", mode},
+	            {"capacity", to_string(gstate.capacity)},
+	            {"batch_size", to_string(gstate.batch_size)},
+	            {"reservation", to_string(gstate.temporary_memory_state->GetReservation())}});
+}
+
 SinkFinalizeType PhysicalNearestJoin::Finalize(Pipeline &pipeline, Event &event, ClientContext &context,
                                                OperatorSinkFinalizeInput &input) const {
 	auto &gstate = input.global_state.Cast<NearestJoinGlobalSinkState>();
-	gstate.capacity = MinValue<idx_t>(nearest_count, gstate.right_data.Count());
+	if (materialize_left) {
+		gstate.ranks_stream = gstate.left_data.Count() > 0 && RanksStream(context, *this, gstate);
+		if (gstate.ranks_stream) {
+			gstate.capacity = nearest_count;
+			gstate.batch_size = gstate.left_data.Count();
+			LogFinalize(context, *this, gstate, "STREAM_RIGHT");
+		} else {
+			gstate.AddRightRows(context, *this, true);
+		}
+		return gstate.left_data.Count() == 0 ? SinkFinalizeType::NO_OUTPUT_POSSIBLE : SinkFinalizeType::READY;
+	}
+
+	gstate.capacity = MinValue<idx_t>(nearest_count, gstate.AllRightRows().rows.Count());
 	if (gstate.capacity == 0) {
 		return EmptyResultIfRHSIsEmpty() ? SinkFinalizeType::NO_OUTPUT_POSSIBLE : SinkFinalizeType::READY;
 	}
-
-	// size the batches of left rows so that the heaps of all threads fit in the reservation
-	const auto thread_count = NumericCast<idx_t>(TaskScheduler::GetScheduler(context).NumberOfThreads());
-	const auto row_size = gstate.capacity * NearestJoinEntrySize(ranking->GetReturnType());
-	auto &memory_context = context.GetContext();
-	gstate.temporary_memory_state = TemporaryMemoryManager::Get(memory_context).Register(memory_context);
-	gstate.temporary_memory_state->SetRemainingSizeAndUpdateReservation(memory_context,
-	                                                                    thread_count * STANDARD_VECTOR_SIZE * row_size);
-	const auto reservation = gstate.temporary_memory_state->GetReservation();
-	gstate.batch_size =
-	    MaxValue<idx_t>(MinValue<idx_t>(reservation / thread_count / row_size, STANDARD_VECTOR_SIZE), 1);
-	DUCKDB_LOG(context, PhysicalOperatorLogType, *this, "PhysicalNearestJoin", "Finalize",
-	           {{"capacity", to_string(gstate.capacity)},
-	            {"batch_size", to_string(gstate.batch_size)},
-	            {"reservation", to_string(reservation)}});
+	SetBatchSize(context, *this, gstate, STANDARD_VECTOR_SIZE);
+	LogFinalize(context, *this, gstate, "STREAM_LEFT");
 	return SinkFinalizeType::READY;
 }
 
 //===--------------------------------------------------------------------===//
-// Operator
+// Ranking
 //===--------------------------------------------------------------------===//
 enum class NearestJoinStage : uint8_t {
 	//! Rank the right rows for the next batch of left rows
@@ -496,16 +660,17 @@ enum class NearestJoinStage : uint8_t {
 	UNMATCHED
 };
 
-class NearestJoinOperatorState : public CachingOperatorState {
-public:
-	NearestJoinOperatorState(ExecutionContext &context, const PhysicalNearestJoin &op, NearestJoinGlobalSinkState &sink)
-	    : executor(context.client, *op.ranking), ranks_by_sort_key(RanksBySortKey(op.ranking->GetReturnType())),
-	      sort_key_modifiers(op.order_type, OrderByNullType::NULLS_LAST), left_sel(STANDARD_VECTOR_SIZE),
+//! What a thread needs to rank pairs of rows, and to return the rows of a batch of left rows
+struct NearestJoinLocalState {
+	NearestJoinLocalState(ClientContext &context, const PhysicalNearestJoin &op)
+	    : executor(context, *op.ranking), ranks_by_sort_key(RanksBySortKey(op.ranking->GetReturnType())),
+	      sort_key_modifiers(op.order_type, OrderByNullType::NULLS_LAST),
+	      kept(make_unsafe_uniq_array<bool>(STANDARD_VECTOR_SIZE)), left_sel(STANDARD_VECTOR_SIZE),
 	      fetch_sel(STANDARD_VECTOR_SIZE), gather_sel(STANDARD_VECTOR_SIZE), matches(STANDARD_VECTOR_SIZE),
 	      row_ids(STANDARD_VECTOR_SIZE), gather_order(STANDARD_VECTOR_SIZE) {
-		auto &allocator = Allocator::Get(context.client);
-		auto &left_types = op.children[0].get().GetTypes();
-		auto &right_types = op.children[1].get().GetTypes();
+		auto &allocator = Allocator::Get(context);
+		auto &left_types = op.LeftChild().GetTypes();
+		auto &right_types = op.RightChild().GetTypes();
 
 		vector<LogicalType> ranking_input_types;
 		for (auto &column : op.ranking_left_columns) {
@@ -519,13 +684,24 @@ public:
 		if (ranks_by_sort_key) {
 			sort_keys.Initialize(allocator, {LogicalType::BLOB});
 		}
-
-		sink.right_data.InitializeScan(scan_state, op.ranking_right_columns);
-		sink.right_data.InitializeScanChunk(scan_state, right_scan);
 		if (!right_types.empty()) {
 			fetch_chunk.Initialize(allocator, right_types);
 			gather_chunk.Initialize(allocator, right_types);
 		}
+	}
+
+	//! Prepares to rank the rows of the materialized side, which are scanned, with chunks of the other side
+	void InitializeRanking(const PhysicalNearestJoin &op, const ColumnDataCollection &materialized, bool scans_left) {
+		auto &scan_columns = scans_left ? op.ranking_left_columns : op.ranking_right_columns;
+		auto &other_columns = scans_left ? op.ranking_right_columns : op.ranking_left_columns;
+		auto &other_types = scans_left ? op.RightChild().GetTypes() : op.LeftChild().GetTypes();
+		vector<LogicalType> types;
+		for (auto &column : other_columns) {
+			types.push_back(other_types[column]);
+		}
+		other_chunk.InitializeEmpty(types);
+		materialized.InitializeScan(scan_state, scan_columns);
+		materialized.InitializeScanChunk(scan_state, scan_chunk);
 	}
 
 	//! Evaluates the ranking on [referenced left columns, referenced right columns]
@@ -536,15 +712,21 @@ public:
 	const bool ranks_by_sort_key;
 	const OrderModifiers sort_key_modifiers;
 	DataChunk sort_keys;
-	//! Scans the right columns that the ranking references
+	//! The columns that the ranking references: scanned from the materialized side, and of a chunk of the other side
 	ColumnDataScanState scan_state;
-	DataChunk right_scan;
+	DataChunk scan_chunk;
+	DataChunk other_chunk;
+	//! Which rows of a right chunk are kept by a left row
+	unsafe_unique_array<bool> kept;
+	//! The heaps of a batch of left rows
 	unique_ptr<NearestJoinHeaps> heaps;
 
 	NearestJoinStage stage = NearestJoinStage::RANK;
-	//! The left rows of the input that are in the current batch
+	//! The left rows of the chunk that are in the current batch
 	idx_t batch_offset = 0;
 	idx_t batch_count = 0;
+	//! The heap of the first left row of the batch
+	idx_t first_heap = 0;
 	//! The number of left rows in the batch without a match (LEFT joins only)
 	idx_t unmatched_count = 0;
 	//! The next match to return: a left row of the batch, and one of its matches
@@ -565,7 +747,7 @@ public:
 };
 
 //! Evaluates the ranking on the ranking input, and returns the values that the heaps compare
-static const Vector &ComputeRankings(NearestJoinOperatorState &state) {
+static const Vector &ComputeRankings(NearestJoinLocalState &state) {
 	state.rankings.Reset();
 	state.executor.Execute(state.ranking_input, state.rankings);
 	if (!state.ranks_by_sort_key) {
@@ -577,87 +759,132 @@ static const Vector &ComputeRankings(NearestJoinOperatorState &state) {
 	return state.sort_keys.data[0];
 }
 
-unique_ptr<OperatorState> PhysicalNearestJoin::GetOperatorState(ExecutionContext &context) const {
-	auto &sink = sink_state->Cast<NearestJoinGlobalSinkState>();
-	return make_uniq<NearestJoinOperatorState>(context, *this, sink);
+//! Ranks the rows of a right chunk for `left_count` rows of a left chunk, evaluating the ranking once per pair of
+//! rows. The chunks have the columns that the ranking references
+static void RankChunks(NearestJoinLocalState &state, NearestJoinHeaps &heaps, DataChunk &left, idx_t left_offset,
+                       idx_t left_count, idx_t first_heap, DataChunk &right, idx_t first_row_id) {
+	auto &ranking_input = state.ranking_input;
+	const auto left_width = left.ColumnCount();
+	const auto right_width = right.ColumnCount();
+	const auto right_count = right.size();
+	// as in a cross product, the smaller side is the one that is repeated as constants
+	if (right_count >= left_count) {
+		for (idx_t i = 0; i < right_width; i++) {
+			ranking_input.data[left_width + i].Reference(right.data[i]);
+		}
+		ranking_input.SetCardinalityUnsafe(right_count);
+		for (idx_t left_row = 0; left_row < left_count; left_row++) {
+			for (idx_t i = 0; i < left_width; i++) {
+				ConstantVector::Reference(ranking_input.data[i], count_t(right_count), left.data[i],
+				                          left_offset + left_row, left.size());
+			}
+			heaps.InsertRightRows(first_heap + left_row, ComputeRankings(state), first_row_id, state.kept.get());
+		}
+		return;
+	}
+	for (idx_t i = 0; i < left_width; i++) {
+		ranking_input.data[i].Slice(left.data[i], left_offset, left_offset + left_count);
+	}
+	ranking_input.SetCardinalityUnsafe(left_count);
+	for (idx_t right_row = 0; right_row < right_count; right_row++) {
+		for (idx_t i = 0; i < right_width; i++) {
+			ConstantVector::Reference(ranking_input.data[left_width + i], count_t(left_count), right.data[i], right_row,
+			                          right_count);
+		}
+		if (heaps.InsertLeftRows(first_heap, ComputeRankings(state), first_row_id + right_row)) {
+			state.kept[right_row] = true;
+		}
+	}
 }
 
-//! Ranks all right rows for the left rows of the batch, evaluating the ranking once per pair of rows
-static void RankBatch(ExecutionContext &context, const PhysicalNearestJoin &op, NearestJoinGlobalSinkState &sink,
-                      NearestJoinOperatorState &state, DataChunk &input) {
-	if (!state.heaps) {
-		state.heaps = CreateHeaps(BufferAllocator::Get(context.client), op, sink.batch_size, sink.capacity);
-	}
-	auto &heaps = *state.heaps;
-	const auto batch_offset = state.batch_offset;
-	const auto batch_count = state.batch_count;
-	heaps.Reset(batch_count);
-
-	auto &ranking_input = state.ranking_input;
-	auto &right_scan = state.right_scan;
-	const auto left_width = op.ranking_left_columns.size();
-	const auto right_width = op.ranking_right_columns.size();
-
-	sink.right_data.InitializeScan(state.scan_state, op.ranking_right_columns);
-	idx_t chunk_index = 0;
-	while (sink.right_data.Scan(state.scan_state, right_scan)) {
-		context.client.InterruptCheck();
-		const auto right_count = right_scan.size();
-		const auto first_row_id = chunk_index * STANDARD_VECTOR_SIZE;
-		chunk_index++;
-		if (right_count == 0) {
-			continue;
-		}
-		// as in a cross product, the smaller side is the one that is repeated as constants
-		if (right_count >= batch_count) {
-			for (idx_t i = 0; i < right_width; i++) {
-				ranking_input.data[left_width + i].Reference(right_scan.data[i]);
-			}
-			ranking_input.SetCardinalityUnsafe(right_count);
-			for (idx_t left_row = 0; left_row < batch_count; left_row++) {
-				for (idx_t i = 0; i < left_width; i++) {
-					ConstantVector::Reference(ranking_input.data[i], count_t(right_count),
-					                          input.data[op.ranking_left_columns[i]], batch_offset + left_row,
-					                          input.size());
-				}
-				heaps.InsertRightRows(left_row, ComputeRankings(state), first_row_id);
-			}
-		} else {
-			for (idx_t i = 0; i < left_width; i++) {
-				ranking_input.data[i].Slice(input.data[op.ranking_left_columns[i]], batch_offset,
-				                            batch_offset + batch_count);
-			}
-			ranking_input.SetCardinalityUnsafe(batch_count);
-			for (idx_t right_row = 0; right_row < right_count; right_row++) {
-				for (idx_t i = 0; i < right_width; i++) {
-					ConstantVector::Reference(ranking_input.data[left_width + i], count_t(batch_count),
-					                          right_scan.data[i], right_row, right_count);
-				}
-				heaps.InsertLeftRows(ComputeRankings(state), first_row_id + right_row);
-			}
-		}
-	}
-	heaps.Sort(batch_count);
-
+//! Starts to return the rows of the batch, given the heap of its first left row
+static void StartOutput(const PhysicalNearestJoin &op, NearestJoinLocalState &state, const NearestJoinHeaps &heaps,
+                        idx_t first_heap) {
+	state.first_heap = first_heap;
 	state.unmatched_count = 0;
 	if (op.join_type == JoinType::LEFT) {
-		for (idx_t left_row = 0; left_row < batch_count; left_row++) {
-			if (heaps.MatchCount(left_row) == 0) {
+		for (idx_t left_row = 0; left_row < state.batch_count; left_row++) {
+			if (heaps.MatchCount(first_heap + left_row) == 0) {
 				state.unmatched_count++;
 			}
 		}
 	}
 	state.output_row = 0;
 	state.output_match = 0;
+	state.stage = NearestJoinStage::MATCHES;
 }
 
+//! Ranks all right rows, which are materialized, for the left rows of the batch
+static void RankBatch(ExecutionContext &context, const PhysicalNearestJoin &op, NearestJoinGlobalSinkState &sink,
+                      NearestJoinLocalState &state, DataChunk &input) {
+	if (!state.heaps) {
+		state.heaps = CreateHeaps(BufferAllocator::Get(context.client), op, sink.batch_size, sink.capacity);
+	}
+	auto &heaps = *state.heaps;
+	heaps.Reset(state.batch_count);
+	state.other_chunk.ReferenceColumns(input, op.ranking_left_columns);
+
+	auto &right_data = sink.AllRightRows().rows;
+	right_data.InitializeScan(state.scan_state, op.ranking_right_columns);
+	idx_t chunk_index = 0;
+	while (right_data.Scan(state.scan_state, state.scan_chunk)) {
+		context.client.InterruptCheck();
+		const auto first_row_id = chunk_index * STANDARD_VECTOR_SIZE;
+		chunk_index++;
+		if (state.scan_chunk.size() == 0) {
+			continue;
+		}
+		RankChunks(state, heaps, state.other_chunk, state.batch_offset, state.batch_count, 0, state.scan_chunk,
+		           first_row_id);
+	}
+	heaps.Sort(state.batch_count);
+	StartOutput(op, state, heaps, 0);
+}
+
+//! Ranks a chunk of right rows for all left rows, which are materialized, and keeps the right rows that a left row
+//! keeps
+static void RankStream(ExecutionContext &context, const PhysicalNearestJoin &op, NearestJoinGlobalSinkState &sink,
+                       NearestJoinLocalState &state, NearestJoinRightRows &kept_rows, DataChunk &input) {
+	if (!kept_rows.heaps) {
+		kept_rows.heaps = CreateHeaps(BufferAllocator::Get(context.client), op, sink.left_data.Count(), sink.capacity);
+	}
+	const auto right_count = input.size();
+	const auto first_row_id = kept_rows.first_row_id + kept_rows.position_count;
+	std::fill_n(state.kept.get(), right_count, false);
+	state.other_chunk.ReferenceColumns(input, op.ranking_right_columns);
+
+	sink.left_data.InitializeScan(state.scan_state, op.ranking_left_columns);
+	idx_t left_row = 0;
+	while (sink.left_data.Scan(state.scan_state, state.scan_chunk)) {
+		const auto left_count = state.scan_chunk.size();
+		RankChunks(state, *kept_rows.heaps, state.scan_chunk, 0, left_count, left_row, state.other_chunk, first_row_id);
+		left_row += left_count;
+	}
+
+	idx_t kept_count = 0;
+	for (idx_t i = 0; i < right_count; i++) {
+		if (state.kept[i]) {
+			state.fetch_sel.set_index(kept_count++, i);
+			kept_rows.kept_positions.push_back(kept_rows.position_count + i);
+		}
+	}
+	if (kept_count > 0 && kept_rows.rows.ColumnCount() > 0) {
+		kept_rows.rows.Append(kept_rows.append_state, input, state.fetch_sel, kept_count);
+	}
+	kept_rows.position_count += right_count;
+}
+
+//===--------------------------------------------------------------------===//
+// Output
+//===--------------------------------------------------------------------===//
 //! Gathers the right rows of `count` matches into the right columns of the result, fetching every chunk once
-static void GatherRightRows(NearestJoinGlobalSinkState &sink, NearestJoinOperatorState &state, idx_t count,
-                            DataChunk &result, idx_t result_offset) {
+static void GatherRightRows(NearestJoinGlobalSinkState &sink, NearestJoinLocalState &state,
+                            const NearestJoinHeaps &heaps, idx_t count, DataChunk &result, idx_t result_offset) {
 	auto &row_ids = state.row_ids;
 	auto &gather_order = state.gather_order;
-	state.heaps->GetRowIds(state.matches, count, row_ids);
+	heaps.GetRowIds(state.matches, count, row_ids);
 	for (idx_t i = 0; i < count; i++) {
+		row_ids[i] = sink.GetRowPosition(row_ids[i]);
 		gather_order[i] = i;
 	}
 	std::sort(gather_order.begin(), gather_order.begin() + NumericCast<int64_t>(count),
@@ -666,17 +893,20 @@ static void GatherRightRows(NearestJoinGlobalSinkState &sink, NearestJoinOperato
 	state.gather_chunk.Reset();
 	idx_t position = 0;
 	while (position < count) {
-		const auto chunk_index = row_ids[gather_order[position]] / STANDARD_VECTOR_SIZE;
+		// the row ids of the rows of a chunk differ in their offset in the chunk
+		const auto chunk_id = row_ids[gather_order[position]] / STANDARD_VECTOR_SIZE;
 		idx_t fetch_count = 0;
 		for (; position < count; position++) {
 			const auto match = gather_order[position];
-			if (row_ids[match] / STANDARD_VECTOR_SIZE != chunk_index) {
+			if (row_ids[match] / STANDARD_VECTOR_SIZE != chunk_id) {
 				break;
 			}
 			state.fetch_sel.set_index(fetch_count++, row_ids[match] % STANDARD_VECTOR_SIZE);
 			state.gather_sel.set_index(match, position);
 		}
-		sink.right_data.FetchChunk(chunk_index, state.fetch_chunk);
+		const auto row_id = chunk_id * STANDARD_VECTOR_SIZE;
+		auto &collection = sink.right_rows[row_id >> NearestJoinHeaps::COLLECTION_SHIFT]->rows;
+		collection.FetchChunk((row_id & NearestJoinHeaps::POSITION_MASK) / STANDARD_VECTOR_SIZE, state.fetch_chunk);
 		state.gather_chunk.Append(state.fetch_chunk, state.fetch_sel, fetch_count);
 	}
 	// return the gathered rows in the order of the matches
@@ -686,12 +916,12 @@ static void GatherRightRows(NearestJoinGlobalSinkState &sink, NearestJoinOperato
 }
 
 //! Returns the next matches of the batch: the left rows in order, each with its matches from best to worst
-static void EmitMatches(const PhysicalNearestJoin &op, NearestJoinGlobalSinkState &sink,
-                        NearestJoinOperatorState &state, DataChunk &input, DataChunk &result) {
-	auto &heaps = *state.heaps;
+static void EmitMatches(const PhysicalNearestJoin &op, NearestJoinGlobalSinkState &sink, NearestJoinLocalState &state,
+                        const NearestJoinHeaps &heaps, DataChunk &input, DataChunk &result) {
 	idx_t count = 0;
 	while (state.output_row < state.batch_count) {
-		if (state.output_match == heaps.MatchCount(state.output_row)) {
+		const auto heap = state.first_heap + state.output_row;
+		if (state.output_match == heaps.MatchCount(heap)) {
 			state.output_row++;
 			state.output_match = 0;
 			continue;
@@ -700,7 +930,7 @@ static void EmitMatches(const PhysicalNearestJoin &op, NearestJoinGlobalSinkStat
 			break;
 		}
 		state.left_sel.set_index(count, state.batch_offset + state.output_row);
-		state.matches[count] = heaps.MatchIndex(state.output_row, state.output_match);
+		state.matches[count] = heaps.MatchIndex(heap, state.output_match);
 		state.output_match++;
 		count++;
 	}
@@ -708,8 +938,8 @@ static void EmitMatches(const PhysicalNearestJoin &op, NearestJoinGlobalSinkStat
 		return;
 	}
 	result.Slice(input, state.left_sel, count);
-	if (sink.right_data.ColumnCount() > 0) {
-		GatherRightRows(sink, state, count, result, input.ColumnCount());
+	if (state.gather_chunk.ColumnCount() > 0) {
+		GatherRightRows(sink, state, heaps, count, result, input.ColumnCount());
 	}
 	if (!op.output_ranking) {
 		return;
@@ -735,10 +965,11 @@ static void EmitMatches(const PhysicalNearestJoin &op, NearestJoinGlobalSinkStat
 }
 
 //! Returns the left rows of the batch that have no match, with NULLs for the other columns
-static void EmitUnmatched(NearestJoinOperatorState &state, DataChunk &input, DataChunk &result) {
+static void EmitUnmatched(NearestJoinLocalState &state, const NearestJoinHeaps &heaps, DataChunk &input,
+                          DataChunk &result) {
 	idx_t count = 0;
 	for (idx_t left_row = 0; left_row < state.batch_count; left_row++) {
-		if (state.heaps->MatchCount(left_row) == 0) {
+		if (heaps.MatchCount(state.first_heap + left_row) == 0) {
 			state.left_sel.set_index(count++, state.batch_offset + left_row);
 		}
 	}
@@ -749,11 +980,70 @@ static void EmitUnmatched(NearestJoinOperatorState &state, DataChunk &input, Dat
 	}
 }
 
+//! Returns the next rows of the batch, and whether these are its last ones
+static bool EmitBatch(const PhysicalNearestJoin &op, NearestJoinGlobalSinkState &sink, NearestJoinLocalState &state,
+                      const NearestJoinHeaps &heaps, DataChunk &input, DataChunk &result) {
+	if (state.stage == NearestJoinStage::MATCHES) {
+		EmitMatches(op, sink, state, heaps, input, result);
+		if (state.output_row < state.batch_count) {
+			return false;
+		}
+		if (state.unmatched_count > 0 && result.size() > 0) {
+			// the unmatched rows are returned as a separate chunk
+			state.stage = NearestJoinStage::UNMATCHED;
+			return false;
+		}
+	}
+	if (state.unmatched_count > 0) {
+		EmitUnmatched(state, heaps, input, result);
+	}
+	state.stage = NearestJoinStage::RANK;
+	return true;
+}
+
+//===--------------------------------------------------------------------===//
+// Operator
+//===--------------------------------------------------------------------===//
+class NearestJoinOperatorState : public CachingOperatorState {
+public:
+	//! Not set if the right rows are streamed, and materialized instead of ranked
+	unique_ptr<NearestJoinLocalState> local;
+	//! The right rows that the thread keeps, if it ranks the right rows as they are streamed
+	optional_ptr<NearestJoinRightRows> kept_rows;
+};
+
+unique_ptr<OperatorState> PhysicalNearestJoin::GetOperatorState(ExecutionContext &context) const {
+	auto &sink = sink_state->Cast<NearestJoinGlobalSinkState>();
+	auto result = make_uniq<NearestJoinOperatorState>();
+	if (!materialize_left) {
+		result->local = make_uniq<NearestJoinLocalState>(context.client, *this);
+		result->local->InitializeRanking(*this, sink.AllRightRows().rows, false);
+	} else if (sink.ranks_stream) {
+		result->local = make_uniq<NearestJoinLocalState>(context.client, *this);
+		result->local->InitializeRanking(*this, sink.left_data, true);
+		lock_guard<mutex> guard(sink.lock);
+		result->kept_rows = sink.AddRightRows(context.client, *this, false);
+	}
+	return std::move(result);
+}
+
 OperatorResultType PhysicalNearestJoin::ExecuteInternal(ExecutionContext &context, DataChunk &input, DataChunk &chunk,
                                                         GlobalOperatorState &gstate, OperatorState &state_p) const {
 	D_ASSERT(input.size() > 0);
 	auto &state = state_p.Cast<NearestJoinOperatorState>();
 	auto &sink = sink_state->Cast<NearestJoinGlobalSinkState>();
+
+	if (materialize_left) {
+		// the right rows are streamed: the join returns its rows as a source, after the last right row
+		if (sink.ranks_stream) {
+			RankStream(context, *this, sink, *state.local, *state.kept_rows, input);
+		} else {
+			lock_guard<mutex> guard(sink.lock);
+			auto &right_rows = sink.AllRightRows();
+			right_rows.rows.Append(right_rows.append_state, input);
+		}
+		return OperatorResultType::NEED_MORE_INPUT;
+	}
 
 	if (sink.capacity == 0) {
 		// there are no right rows to match
@@ -764,34 +1054,153 @@ OperatorResultType PhysicalNearestJoin::ExecuteInternal(ExecutionContext &contex
 		return OperatorResultType::NEED_MORE_INPUT;
 	}
 
-	if (state.stage == NearestJoinStage::RANK) {
-		state.batch_count = MinValue<idx_t>(sink.batch_size, input.size() - state.batch_offset);
-		RankBatch(context, *this, sink, state, input);
-		state.stage = NearestJoinStage::MATCHES;
+	auto &local = *state.local;
+	if (local.stage == NearestJoinStage::RANK) {
+		local.batch_count = MinValue<idx_t>(sink.batch_size, input.size() - local.batch_offset);
+		RankBatch(context, *this, sink, local, input);
 	}
-	if (state.stage == NearestJoinStage::MATCHES) {
-		EmitMatches(*this, sink, state, input, chunk);
-		if (state.output_row < state.batch_count) {
-			return OperatorResultType::HAVE_MORE_OUTPUT;
-		}
-		if (state.unmatched_count > 0 && chunk.size() > 0) {
-			// the unmatched rows are returned as a separate chunk
-			state.stage = NearestJoinStage::UNMATCHED;
-			return OperatorResultType::HAVE_MORE_OUTPUT;
-		}
-	}
-	if (state.unmatched_count > 0) {
-		EmitUnmatched(state, input, chunk);
-	}
-
-	// move on to the next batch of the input
-	state.stage = NearestJoinStage::RANK;
-	state.batch_offset += state.batch_count;
-	if (state.batch_offset < input.size()) {
+	if (!EmitBatch(*this, sink, local, *local.heaps, input, chunk)) {
 		return OperatorResultType::HAVE_MORE_OUTPUT;
 	}
-	state.batch_offset = 0;
+	// move on to the next batch of the input
+	local.batch_offset += local.batch_count;
+	if (local.batch_offset < input.size()) {
+		return OperatorResultType::HAVE_MORE_OUTPUT;
+	}
+	local.batch_offset = 0;
 	return OperatorResultType::NEED_MORE_INPUT;
+}
+
+//===--------------------------------------------------------------------===//
+// Source
+//===--------------------------------------------------------------------===//
+class NearestJoinGlobalSourceState : public GlobalSourceState {
+public:
+	idx_t MaxThreads() override {
+		return MaxValue<idx_t>((left_count + batch_size - 1) / batch_size, 1);
+	}
+
+	//! Claims the next batch of left rows, which are rows of one chunk of the left side
+	bool ClaimBatch(idx_t &chunk_index, idx_t &offset, idx_t &count) {
+		lock_guard<mutex> guard(batch_lock);
+		if (next_row >= left_count) {
+			return false;
+		}
+		chunk_index = next_row / STANDARD_VECTOR_SIZE;
+		offset = next_row % STANDARD_VECTOR_SIZE;
+		count = MinValue<idx_t>(MinValue<idx_t>(batch_size, STANDARD_VECTOR_SIZE - offset), left_count - next_row);
+		next_row += count;
+		return true;
+	}
+
+	mutex batch_lock;
+	idx_t left_count = 0;
+	idx_t batch_size = STANDARD_VECTOR_SIZE;
+	idx_t next_row = 0;
+	//! Whether there are right rows to match
+	bool has_right_rows = false;
+	//! The heaps of all left rows, if the right rows were ranked as they were streamed
+	unique_ptr<NearestJoinHeaps> heaps;
+};
+
+class NearestJoinLocalSourceState : public LocalSourceState {
+public:
+	NearestJoinLocalSourceState(ClientContext &context, const PhysicalNearestJoin &op, NearestJoinGlobalSinkState &sink)
+	    : local(context, op) {
+		left_chunk.Initialize(Allocator::Get(context), op.LeftChild().GetTypes());
+		if (!sink.ranks_stream) {
+			local.InitializeRanking(op, sink.AllRightRows().rows, false);
+		}
+	}
+
+	NearestJoinLocalState local;
+	//! The chunk of the left side that the batch is in
+	DataChunk left_chunk;
+	optional_idx left_chunk_index;
+};
+
+unique_ptr<GlobalSourceState> PhysicalNearestJoin::GetGlobalSourceState(ClientContext &context) const {
+	auto &sink = sink_state->Cast<NearestJoinGlobalSinkState>();
+	auto result = make_uniq<NearestJoinGlobalSourceState>();
+	const auto left_count = sink.left_data.Count();
+	result->left_count = left_count;
+	if (sink.ranks_stream) {
+		// merge the heaps of the threads
+		for (auto &right_rows : sink.right_rows) {
+			if (!right_rows->heaps) {
+				continue;
+			}
+			if (!result->heaps) {
+				result->heaps = std::move(right_rows->heaps);
+			} else {
+				result->heaps->Merge(*right_rows->heaps, left_count);
+				right_rows->heaps.reset();
+			}
+		}
+		if (result->heaps) {
+			result->heaps->Sort(left_count);
+			result->has_right_rows = true;
+		}
+		return std::move(result);
+	}
+	sink.capacity = MinValue<idx_t>(nearest_count, sink.AllRightRows().rows.Count());
+	if (sink.capacity > 0) {
+		// a batch per thread joins fewer left rows than there are threads times a chunk on all threads
+		const auto thread_count = GetThreadCount(context);
+		const auto max_batch_size =
+		    MinValue<idx_t>((left_count + thread_count - 1) / thread_count, STANDARD_VECTOR_SIZE);
+		SetBatchSize(context, *this, sink, MaxValue<idx_t>(max_batch_size, 1));
+		LogFinalize(context, *this, sink, "MATERIALIZE");
+		result->batch_size = sink.batch_size;
+		result->has_right_rows = true;
+	}
+	return std::move(result);
+}
+
+unique_ptr<LocalSourceState> PhysicalNearestJoin::GetLocalSourceState(ExecutionContext &context,
+                                                                      GlobalSourceState &gstate) const {
+	auto &sink = sink_state->Cast<NearestJoinGlobalSinkState>();
+	return make_uniq<NearestJoinLocalSourceState>(context.client, *this, sink);
+}
+
+SourceResultType PhysicalNearestJoin::GetDataInternal(ExecutionContext &context, DataChunk &chunk,
+                                                      OperatorSourceInput &input) const {
+	auto &sink = sink_state->Cast<NearestJoinGlobalSinkState>();
+	auto &gstate = input.global_state.Cast<NearestJoinGlobalSourceState>();
+	auto &lstate = input.local_state.Cast<NearestJoinLocalSourceState>();
+	auto &state = lstate.local;
+	auto &left_chunk = lstate.left_chunk;
+	if (!gstate.has_right_rows && EmptyResultIfRHSIsEmpty()) {
+		return SourceResultType::FINISHED;
+	}
+
+	while (chunk.size() == 0) {
+		if (state.stage == NearestJoinStage::RANK) {
+			idx_t chunk_index;
+			if (!gstate.ClaimBatch(chunk_index, state.batch_offset, state.batch_count)) {
+				return SourceResultType::FINISHED;
+			}
+			if (!lstate.left_chunk_index.IsValid() || lstate.left_chunk_index.GetIndex() != chunk_index) {
+				sink.left_data.FetchChunk(chunk_index, left_chunk);
+				lstate.left_chunk_index = chunk_index;
+			}
+			D_ASSERT(state.batch_offset + state.batch_count <= left_chunk.size());
+			if (!gstate.has_right_rows) {
+				// there are no right rows to match
+				D_ASSERT(state.batch_count == left_chunk.size());
+				PhysicalComparisonJoin::ConstructEmptyJoinResult(join_type, false, left_chunk, chunk);
+				continue;
+			}
+			if (sink.ranks_stream) {
+				StartOutput(*this, state, *gstate.heaps, chunk_index * STANDARD_VECTOR_SIZE + state.batch_offset);
+			} else {
+				RankBatch(context, *this, sink, state, left_chunk);
+			}
+		}
+		auto &heaps = sink.ranks_stream ? *gstate.heaps : *state.heaps;
+		EmitBatch(*this, sink, state, heaps, left_chunk, chunk);
+	}
+	return SourceResultType::HAVE_MORE_OUTPUT;
 }
 
 InsertionOrderPreservingMap<string> PhysicalNearestJoin::ParamsToString() const {

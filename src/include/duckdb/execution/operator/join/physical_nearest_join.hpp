@@ -14,8 +14,11 @@
 namespace duckdb {
 
 //! PhysicalNearestJoin joins every row of the left child with the `nearest_count` rows of the right child that rank
-//! first according to the ranking expression. The right child is materialized, and the ranking is evaluated once for
-//! every pair of rows while a top-k heap per left row keeps the best right rows seen so far.
+//! first according to the ranking expression. The ranking is evaluated once for every pair of rows, while a top-k heap
+//! per left row keeps the best right rows seen so far. One side is materialized, and the other side is streamed:
+//! - the left side is streamed: every batch of left rows is joined with a scan of the right rows
+//! - the right side is streamed: the join returns its rows as a source, after the last right row. The right rows are
+//!   ranked as they are streamed, or once they are materialized as well if the left rows are too many for that
 class PhysicalNearestJoin : public PhysicalJoin {
 public:
 	static constexpr const PhysicalOperatorType TYPE = PhysicalOperatorType::NEAREST_JOIN;
@@ -25,7 +28,7 @@ public:
 	PhysicalNearestJoin(PhysicalPlan &physical_plan, LogicalOperator &op, PhysicalOperator &left,
 	                    PhysicalOperator &right, unique_ptr<Expression> ranking, JoinType join_type,
 	                    idx_t nearest_count, OrderType order_type, bool include_null_rankings, bool output_ranking,
-	                    bool approx, idx_t estimated_cardinality);
+	                    bool approx, bool materialize_left, idx_t estimated_cardinality);
 
 	//! The ranking expression, referencing the columns of [ranking_left_columns, ranking_right_columns]
 	unique_ptr<Expression> ranking;
@@ -42,6 +45,12 @@ public:
 	bool output_ranking;
 	//! Whether approximate results are acceptable (unused, the results are always exact)
 	bool approx;
+	//! Whether the left side is the materialized one (children[1]), and the right side the streamed one (children[0])
+	bool materialize_left;
+
+public:
+	const PhysicalOperator &LeftChild() const;
+	const PhysicalOperator &RightChild() const;
 
 public:
 	// Operator Interface
@@ -67,6 +76,21 @@ public:
 		return true;
 	}
 	bool ParallelSink() const override {
+		return true;
+	}
+
+public:
+	// Source interface
+	unique_ptr<GlobalSourceState> GetGlobalSourceState(ClientContext &context) const override;
+	unique_ptr<LocalSourceState> GetLocalSourceState(ExecutionContext &context,
+	                                                 GlobalSourceState &gstate) const override;
+	SourceResultType GetDataInternal(ExecutionContext &context, DataChunk &chunk,
+	                                 OperatorSourceInput &input) const override;
+
+	bool IsSource() const override {
+		return materialize_left;
+	}
+	bool ParallelSource() const override {
 		return true;
 	}
 

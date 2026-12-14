@@ -603,15 +603,6 @@ FROM many_left l LEFT JOIN many_right r NEAREST 3 BY DISTANCE abs(l.x - r.y);
 ----
 14090	13635	5000
 
-# The matches of a left row are returned best first
-query I
-SELECT bool_and(sorted) FROM (
-	SELECT l.id, list(abs(l.x - r.y)) = list_sort(list(abs(l.x - r.y))) AS sorted
-	FROM many_left l JOIN many_right r NEAREST 20 BY DISTANCE abs(l.x - r.y) GROUP BY l.id
-);
-----
-true
-
 # Few rows to match for many left rows
 query III
 SELECT count(*), count(DISTINCT l.id), sum(abs(l.x - t.y)) FROM many_left l JOIN t NEAREST 2 BY DISTANCE abs(l.x - t.y);

@@ -5,6 +5,7 @@
 #include "duckdb/execution/operator/join/physical_blockwise_nl_join.hpp"
 #include "duckdb/execution/operator/join/physical_delim_join.hpp"
 #include "duckdb/execution/operator/join/physical_hash_join.hpp"
+#include "duckdb/execution/operator/join/physical_nearest_join.hpp"
 #include "duckdb/execution/operator/join/physical_nested_loop_join.hpp"
 #include "duckdb/execution/operator/join/physical_recursive_cte_key_join.hpp"
 #include "duckdb/execution/operator/scan/physical_column_data_scan.hpp"
@@ -991,8 +992,12 @@ FindInvariantRecursiveMetaPipelines(const vector<shared_ptr<MetaPipeline>> &meta
 			break;
 		}
 		case PhysicalOperatorType::CROSS_PRODUCT:
-		case PhysicalOperatorType::NEAREST_JOIN:
 			can_cache_build = meta_pipeline->Type() == MetaPipelineType::JOIN_BUILD;
+			break;
+		case PhysicalOperatorType::NEAREST_JOIN:
+			// a join that streams its right side adds to what it built
+			can_cache_build = meta_pipeline->Type() == MetaPipelineType::JOIN_BUILD &&
+			                  !sink->Cast<PhysicalNearestJoin>().materialize_left;
 			break;
 		default:
 			break;
