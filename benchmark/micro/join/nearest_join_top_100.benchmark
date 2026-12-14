@@ -1,0 +1,16 @@
+# name: benchmark/micro/join/nearest_join_top_100.benchmark
+# description: NEAREST BY join that keeps the 100 nearest rows of every left row
+# group: [join]
+
+name Nearest Join (100 matches per left row)
+group join
+
+load
+CREATE TABLE queries AS SELECT range AS id, (range * 7919) % 1000003 AS x FROM range(2000);
+CREATE TABLE targets AS SELECT range AS id, (range * 104729) % 1000003 AS y FROM range(1000000);
+
+run
+SELECT count(*), sum(abs(q.x - t.y)) FROM queries q JOIN targets t NEAREST 100 BY DISTANCE abs(q.x - t.y);
+
+result II
+200000	5002489
