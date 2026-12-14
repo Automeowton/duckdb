@@ -66,7 +66,7 @@ SELECT q.id, t.y FROM lnums q JOIN rnums t NEAREST 2 BY DISTANCE abs(q.x - t.y) 
 2	19
 2	25
 
-# Both sides can be the materialized side of the fallback plan
+# The target can have more or fewer rows than the left side
 query II
 SELECT q.id, t.y FROM lnums q JOIN big t NEAREST 3 BY DISTANCE abs(q.x - t.y) ORDER BY ALL;
 ----
@@ -143,13 +143,11 @@ SELECT count(*) FROM lnums q JOIN rnums t NEAREST 100 BY DISTANCE abs(q.x - t.y)
 ----
 8
 
-# Non-numeric ranking
-query II
+# Rankings that are not of a fixed-width type are not supported yet
+statement error
 SELECT q.id, t.tag FROM lnums q JOIN rnums t NEAREST 1 BY SIMILARITY t.tag ORDER BY ALL;
 ----
-1	e
-2	e
-3	e
+Not implemented Error: NEAREST BY joins cannot rank by values of type VARCHAR yet
 
 # Hidden columns of the target are accessible
 query II

@@ -1,0 +1,81 @@
+//===----------------------------------------------------------------------===//
+//                         DuckDB
+//
+// duckdb/execution/operator/join/physical_nearest_join.hpp
+//
+//
+//===----------------------------------------------------------------------===//
+
+#pragma once
+
+#include "duckdb/common/enums/order_type.hpp"
+#include "duckdb/execution/operator/join/physical_join.hpp"
+
+namespace duckdb {
+
+//! PhysicalNearestJoin joins every row of the left child with the `nearest_count` rows of the right child that rank
+//! first according to the ranking expression. The right child is materialized, and the ranking is evaluated once for
+//! every pair of rows while a top-k heap per left row keeps the best right rows seen so far.
+class PhysicalNearestJoin : public PhysicalJoin {
+public:
+	static constexpr const PhysicalOperatorType TYPE = PhysicalOperatorType::NEAREST_JOIN;
+
+public:
+	//! The ranking references the columns of the left child followed by the columns of the right child
+	PhysicalNearestJoin(PhysicalPlan &physical_plan, LogicalOperator &op, PhysicalOperator &left,
+	                    PhysicalOperator &right, unique_ptr<Expression> ranking, JoinType join_type,
+	                    idx_t nearest_count, OrderType order_type, bool include_null_rankings, bool output_ranking,
+	                    bool approx, idx_t estimated_cardinality);
+
+	//! The ranking expression, referencing the columns of [ranking_left_columns, ranking_right_columns]
+	unique_ptr<Expression> ranking;
+	//! The columns of the left and of the right child that the ranking references
+	vector<idx_t> ranking_left_columns;
+	vector<column_t> ranking_right_columns;
+	//! How many rows of the right child to return per left row
+	idx_t nearest_count;
+	//! ASCENDING returns the lowest ranking rows, DESCENDING the highest ones
+	OrderType order_type;
+	//! Whether right rows with a NULL ranking can match, ranked after all other rows
+	bool include_null_rankings;
+	//! Whether the ranking is returned as the last column, after the right columns
+	bool output_ranking;
+	//! Whether approximate results are acceptable (unused, the results are always exact)
+	bool approx;
+
+public:
+	//! Whether the operator can rank by values of the given type
+	static bool SupportsRankingType(const LogicalType &type);
+
+public:
+	// Operator Interface
+	unique_ptr<OperatorState> GetOperatorState(ExecutionContext &context) const override;
+
+	bool ParallelOperator() const override {
+		return true;
+	}
+
+protected:
+	// CachingOperatorState Interface
+	OperatorResultType ExecuteInternal(ExecutionContext &context, DataChunk &input, DataChunk &chunk,
+	                                   GlobalOperatorState &gstate, OperatorState &state) const override;
+
+public:
+	// Sink interface
+	unique_ptr<GlobalSinkState> GetGlobalSinkState(ClientContext &context) const override;
+	SinkResultType Sink(ExecutionContext &context, DataChunk &chunk, OperatorSinkInput &input) const override;
+	SinkFinalizeType Finalize(Pipeline &pipeline, Event &event, ClientContext &context,
+	                          OperatorSinkFinalizeInput &input) const override;
+
+	bool IsSink() const override {
+		return true;
+	}
+	bool ParallelSink() const override {
+		return true;
+	}
+
+public:
+	InsertionOrderPreservingMap<string> ParamsToString() const override;
+};
+
+} // namespace duckdb

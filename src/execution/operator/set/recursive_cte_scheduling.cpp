@@ -991,6 +991,7 @@ FindInvariantRecursiveMetaPipelines(const vector<shared_ptr<MetaPipeline>> &meta
 			break;
 		}
 		case PhysicalOperatorType::CROSS_PRODUCT:
+		case PhysicalOperatorType::NEAREST_JOIN:
 			can_cache_build = meta_pipeline->Type() == MetaPipelineType::JOIN_BUILD;
 			break;
 		default:

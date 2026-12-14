@@ -1,0 +1,404 @@
+# name: test/sql/join/nearest/nearest_physical.test
+# description: NEAREST BY joins are executed by the PhysicalNearestJoin operator
+# group: [nearest]
+
+statement ok
+CREATE TABLE q AS SELECT * FROM (VALUES (1, 10), (2, 20), (3, NULL)) v(id, x);
+
+statement ok
+CREATE TABLE t AS SELECT * FROM (VALUES
+	(11, 'a', [1, 2]), (19, 'b', [3]), (25, 'c', NULL), (100, 'd', []), (NULL, 'e', [NULL])) v(y, tag, l);
+
+statement ok
+SET explain_output='physical_only';
+
+query II
+EXPLAIN SELECT q.id, t.y FROM q JOIN t NEAREST 2 BY DISTANCE abs(q.x - t.y);
+----
+physical_plan	<REGEX>:.*Nearest Join.*BY DISTANCE.*Count: 2.*
+
+query II
+EXPLAIN SELECT q.id, t.y FROM q LEFT JOIN t NEAREST 3 BY SIMILARITY abs(q.x - t.y);
+----
+physical_plan	<REGEX>:.*Nearest Join.*LEFT.*BY SIMILARITY.*Count: 3.*
+
+# All columns of the matches are returned, also the ones that are not ranked by
+query IIII
+SELECT q.id, t.* FROM q JOIN t NEAREST 2 BY DISTANCE abs(q.x - t.y) ORDER BY ALL;
+----
+1	11	a	[1, 2]
+1	19	b	[3]
+2	19	b	[3]
+2	25	c	NULL
+
+query IIII
+SELECT q.id, t.* FROM q LEFT JOIN t NEAREST 2 BY SIMILARITY abs(q.x - t.y) ORDER BY ALL;
+----
+1	25	c	NULL
+1	100	d	[]
+2	11	a	[1, 2]
+2	100	d	[]
+3	NULL	NULL	NULL
+
+# Only columns of one side are ranked by
+query II
+SELECT q.id, t.y FROM q JOIN t NEAREST 2 BY DISTANCE t.y ORDER BY ALL;
+----
+1	11
+1	19
+2	11
+2	19
+3	11
+3	19
+
+query II
+SELECT q.id, t.tag FROM q LEFT JOIN t NEAREST 5 BY DISTANCE q.x ORDER BY ALL;
+----
+1	a
+1	b
+1	c
+1	d
+1	e
+2	a
+2	b
+2	c
+2	d
+2	e
+3	NULL
+
+# The ranking is NULL for all rows
+query II
+SELECT q.id, t.y FROM q JOIN t NEAREST 1 BY DISTANCE NULL::INT;
+----
+
+query II
+SELECT q.id, t.y FROM q LEFT JOIN t NEAREST 1 BY DISTANCE NULL::INT ORDER BY ALL;
+----
+1	NULL
+2	NULL
+3	NULL
+
+# A lateral top-k returns rows with a NULL ranking after all other rows, and can return the ranking
+query IIII
+SELECT q.id, u.* FROM q LEFT JOIN LATERAL (SELECT y, tag, abs(q.x - t.y) AS r FROM t ORDER BY r LIMIT 5) u ON true
+ORDER BY q.id, u.r, u.y;
+----
+1	11	a	1
+1	19	b	9
+1	25	c	15
+1	100	d	90
+1	NULL	e	NULL
+2	19	b	1
+2	25	c	5
+2	11	a	9
+2	100	d	80
+2	NULL	e	NULL
+3	11	a	NULL
+3	19	b	NULL
+3	25	c	NULL
+3	100	d	NULL
+3	NULL	e	NULL
+
+query III
+SELECT q.id, u.* FROM q JOIN LATERAL (SELECT tag, abs(q.x - t.y) AS r FROM t ORDER BY r DESC LIMIT 2) u ON true
+ORDER BY q.id, u.r DESC, u.tag;
+----
+1	d	90
+1	c	15
+2	d	80
+2	a	9
+3	a	NULL
+3	b	NULL
+
+# Rows with a NULL ranking only fill the places that the other rows leave
+query III
+SELECT q.id, u.* FROM q JOIN LATERAL (SELECT tag, abs(q.x - t.y) AS r FROM t ORDER BY r LIMIT 4) u ON true
+WHERE q.id = 1 ORDER BY ALL;
+----
+1	a	1
+1	b	9
+1	c	15
+1	d	90
+
+# The ranking types
+foreach type TINYINT SMALLINT INTEGER BIGINT HUGEINT UTINYINT USMALLINT UINTEGER UBIGINT UHUGEINT FLOAT DOUBLE DECIMAL(4,1) DECIMAL(9,2) DECIMAL(18,3) DECIMAL(38,4)
+
+query II
+SELECT q.id, t.y FROM q JOIN t NEAREST 1 BY DISTANCE abs(q.x - t.y)::${type} ORDER BY ALL;
+----
+1	11
+2	19
+
+query II
+SELECT q.id, t.y FROM q LEFT JOIN t NEAREST 2 BY SIMILARITY abs(q.x - t.y)::${type} ORDER BY ALL;
+----
+1	25
+1	100
+2	11
+2	100
+3	NULL
+
+endloop
+
+query II
+SELECT q.id, t.y FROM q JOIN t NEAREST 1 BY DISTANCE abs(q.x - t.y)::HUGEINT * 100000000000000000000000 ORDER BY ALL;
+----
+1	11
+2	19
+
+query II
+SELECT q.id, t.y FROM q JOIN t NEAREST 2 BY DISTANCE q.x > t.y ORDER BY ALL;
+----
+1	11
+1	19
+2	25
+2	100
+
+query II
+SELECT q.id, t.y FROM q JOIN t NEAREST 1 BY SIMILARITY DATE '2020-01-01' + (q.x - t.y) ORDER BY ALL;
+----
+1	11
+2	11
+
+query II
+SELECT q.id, t.y FROM q JOIN t NEAREST 1 BY SIMILARITY TIMESTAMP '2020-01-01' - to_hours(abs(q.x - t.y)) ORDER BY ALL;
+----
+1	11
+2	19
+
+query II
+SELECT q.id, t.y FROM q JOIN t NEAREST 1 BY DISTANCE TIME '12:00:00' + to_minutes(abs(q.x - t.y)) ORDER BY ALL;
+----
+1	11
+2	19
+
+# Intervals are compared by their length: 25 days is less than a month, which is less than 31 days
+statement ok
+CREATE TABLE intervals AS SELECT * FROM (VALUES
+	(INTERVAL 31 DAYS), (INTERVAL 1 MONTH), (INTERVAL 25 DAYS), (NULL), (INTERVAL 720 HOURS)) v(i);
+
+query II
+SELECT q.id, t.i FROM q JOIN intervals t NEAREST 1 BY DISTANCE t.i WHERE q.id = 1;
+----
+1	25 days
+
+query II
+SELECT q.id, t.i FROM q JOIN intervals t NEAREST 1 BY SIMILARITY t.i WHERE q.id = 1;
+----
+1	31 days
+
+query I
+SELECT count(*) FROM q JOIN intervals t NEAREST 3 BY DISTANCE t.i WHERE q.id = 1 AND t.i IN (INTERVAL 1 MONTH, INTERVAL 720 HOURS);
+----
+2
+
+# TIME WITH TIME ZONE is compared in UTC
+statement ok
+CREATE TABLE times AS SELECT * FROM (VALUES
+	('10:00:00+00'::TIMETZ), ('12:00:00+05'::TIMETZ), ('09:00:00-03'::TIMETZ), (NULL)) v(tz);
+
+query II
+SELECT q.id, t.tz FROM q JOIN times t NEAREST 1 BY DISTANCE t.tz WHERE q.id = 1;
+----
+1	12:00:00+05
+
+query II
+SELECT q.id, t.tz FROM q JOIN times t NEAREST 1 BY SIMILARITY t.tz WHERE q.id = 1;
+----
+1	09:00:00-03
+
+# Enums are compared by their position
+statement ok
+CREATE TYPE mood AS ENUM ('sad', 'ok', 'happy');
+
+statement ok
+CREATE TABLE moods AS SELECT * FROM (VALUES ('ok'::mood), ('happy'::mood), (NULL), ('sad'::mood)) v(m);
+
+query II
+SELECT q.id, t.m FROM q JOIN moods t NEAREST 1 BY DISTANCE t.m WHERE q.id = 1;
+----
+1	sad
+
+query II
+SELECT q.id, t.m FROM q JOIN moods t NEAREST 2 BY SIMILARITY t.m WHERE q.id = 1 ORDER BY ALL;
+----
+1	ok
+1	happy
+
+statement ok
+CREATE TABLE uuids AS SELECT * FROM (VALUES
+	('ffffffff-ffff-ffff-ffff-ffffffffffff'::UUID), ('00000000-0000-0000-0000-000000000001'::UUID),
+	('80000000-0000-0000-0000-000000000000'::UUID)) v(u);
+
+query II
+SELECT q.id, t.u FROM q JOIN uuids t NEAREST 1 BY DISTANCE t.u WHERE q.id = 1;
+----
+1	00000000-0000-0000-0000-000000000001
+
+query II
+SELECT q.id, t.u FROM q JOIN uuids t NEAREST 1 BY SIMILARITY t.u WHERE q.id = 1;
+----
+1	ffffffff-ffff-ffff-ffff-ffffffffffff
+
+# Floating point rankings: NaN is the greatest value, and the sign of a zero is kept
+statement ok
+CREATE TABLE doubles AS SELECT * FROM (VALUES
+	(1, 'nan'::DOUBLE), (2, 'inf'::DOUBLE), (3, '-inf'::DOUBLE), (4, -0.0::DOUBLE), (5, 1.5::DOUBLE), (6, NULL)) v(i, d);
+
+query II
+SELECT t.i, t.d FROM q JOIN doubles t NEAREST 6 BY DISTANCE t.d WHERE q.id = 1 ORDER BY t.d;
+----
+3	-inf
+4	-0.0
+5	1.5
+2	inf
+1	nan
+
+query II
+SELECT t.i, t.d FROM q JOIN doubles t NEAREST 2 BY SIMILARITY t.d WHERE q.id = 1 ORDER BY t.d;
+----
+2	inf
+1	nan
+
+query II
+SELECT t.i, t.d::FLOAT FROM q JOIN doubles t NEAREST 2 BY SIMILARITY t.d::FLOAT WHERE q.id = 1 ORDER BY t.d;
+----
+2	inf
+1	nan
+
+query III
+SELECT q.id, u.* FROM q JOIN LATERAL (SELECT i, t.d * q.x AS r FROM doubles t ORDER BY r LIMIT 2) u ON true
+WHERE q.id = 1 ORDER BY ALL;
+----
+1	3	-inf
+1	4	-0.0
+
+# Rankings that are not of a fixed-width type are not supported yet
+statement error
+SELECT q.id, t.y FROM q JOIN t NEAREST 1 BY DISTANCE t.tag;
+----
+Not implemented Error: NEAREST BY joins cannot rank by values of type VARCHAR yet
+
+statement error
+SELECT q.id, t.y FROM q JOIN t NEAREST 1 BY DISTANCE t.tag::BLOB;
+----
+Not implemented Error: NEAREST BY joins cannot rank by values of type BLOB yet
+
+statement error
+SELECT q.id, t.y FROM q JOIN t NEAREST 1 BY DISTANCE t.l;
+----
+Not implemented Error: NEAREST BY joins cannot rank by values of type INTEGER[] yet
+
+statement error
+SELECT q.id, t.y FROM q LEFT JOIN t NEAREST 1 BY SIMILARITY {'y': t.y};
+----
+Not implemented Error: NEAREST BY joins cannot rank by values of type STRUCT(y INTEGER) yet
+
+# No rows to match
+query II
+SELECT q.id, t.y FROM q JOIN (SELECT * FROM t WHERE y > 1000) t NEAREST 2 BY DISTANCE abs(q.x - t.y);
+----
+
+query II
+SELECT q.id, t.y FROM q LEFT JOIN (SELECT * FROM t WHERE y > 1000) t NEAREST 2 BY DISTANCE abs(q.x - t.y) ORDER BY ALL;
+----
+1	NULL
+2	NULL
+3	NULL
+
+query II
+SELECT q.id, t.y FROM (SELECT * FROM q WHERE id > 1000) q LEFT JOIN t NEAREST 2 BY DISTANCE abs(q.x - t.y);
+----
+
+# More matches are requested than there are rows
+query I
+SELECT count(*) FROM q JOIN t NEAREST 9223372036854775807 BY DISTANCE abs(q.x - t.y);
+----
+8
+
+# Ties are broken arbitrarily, every row matches at most once
+statement ok
+CREATE TABLE ties AS SELECT range AS i, 7 AS y FROM range(5000);
+
+query III
+SELECT count(*), count(DISTINCT t.i), min(t.y) FROM q JOIN ties t NEAREST 3000 BY DISTANCE abs(q.x - t.y) GROUP BY q.id ORDER BY ALL;
+----
+3000	3000	7
+3000	3000	7
+
+# The join in the recursive part of a CTE
+query II
+WITH RECURSIVE c(i, y) AS (
+	SELECT 1, 10
+	UNION ALL
+	SELECT c.i + 1, t.y FROM c JOIN t NEAREST 1 BY DISTANCE abs(c.y + 7 - t.y) WHERE c.i < 5
+)
+SELECT * FROM c ORDER BY i;
+----
+1	10
+2	19
+3	25
+4	25
+5	25
+
+# Many rows on both sides
+statement ok
+CREATE TABLE many_left AS
+SELECT range AS id, CASE WHEN range % 11 = 0 THEN NULL ELSE (range * 7919) % 10007 END AS x FROM range(5000);
+
+statement ok
+CREATE TABLE many_right AS
+SELECT range AS rid, CASE WHEN range % 13 = 0 THEN NULL ELSE (range * 104729) % 10007 END AS y, 'tag' || range AS tag
+FROM range(7000);
+
+statement ok
+CREATE TABLE expected AS
+SELECT id, r FROM (
+	SELECT l.id, abs(l.x - r.y) AS r, row_number() OVER (PARTITION BY l.id ORDER BY abs(l.x - r.y)) AS rn
+	FROM many_left l, many_right r WHERE abs(l.x - r.y) IS NOT NULL
+) WHERE rn <= 3;
+
+query IIII
+SELECT count(*), count(DISTINCT l.id), bool_and(r.tag = 'tag' || r.rid), sum(abs(l.x - r.y))
+FROM many_left l JOIN many_right r NEAREST 3 BY DISTANCE abs(l.x - r.y);
+----
+13635	4545	true	24230
+
+query I
+SELECT count(*) FROM (
+	(SELECT l.id, abs(l.x - r.y) FROM many_left l JOIN many_right r NEAREST 3 BY DISTANCE abs(l.x - r.y)
+	 EXCEPT ALL SELECT * FROM expected)
+	UNION ALL
+	(SELECT * FROM expected
+	 EXCEPT ALL SELECT l.id, abs(l.x - r.y) FROM many_left l JOIN many_right r NEAREST 3 BY DISTANCE abs(l.x - r.y))
+);
+----
+0
+
+query III
+SELECT count(*), count(r.rid), count(DISTINCT l.id)
+FROM many_left l LEFT JOIN many_right r NEAREST 3 BY DISTANCE abs(l.x - r.y);
+----
+14090	13635	5000
+
+# The matches of a left row are returned best first
+query I
+SELECT bool_and(sorted) FROM (
+	SELECT l.id, list(abs(l.x - r.y)) = list_sort(list(abs(l.x - r.y))) AS sorted
+	FROM many_left l JOIN many_right r NEAREST 20 BY DISTANCE abs(l.x - r.y) GROUP BY l.id
+);
+----
+true
+
+# Few rows to match for many left rows
+query III
+SELECT count(*), count(DISTINCT l.id), sum(abs(l.x - t.y)) FROM many_left l JOIN t NEAREST 2 BY DISTANCE abs(l.x - t.y);
+----
+9090	4545	44954865
+
+query I
+SELECT sum(d) FROM (
+	SELECT unnest(list_sort(list(abs(l.x - t.y)))[1:2]) AS d FROM many_left l, t WHERE abs(l.x - t.y) IS NOT NULL GROUP BY l.id
+);
+----
+44954865
