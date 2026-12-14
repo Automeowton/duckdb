@@ -44,10 +44,6 @@ public:
 	bool approx;
 
 public:
-	//! Whether the operator can rank by values of the given type
-	static bool SupportsRankingType(const LogicalType &type);
-
-public:
 	// Operator Interface
 	unique_ptr<OperatorState> GetOperatorState(ExecutionContext &context) const override;
 

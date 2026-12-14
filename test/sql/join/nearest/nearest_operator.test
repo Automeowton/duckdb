@@ -143,11 +143,13 @@ SELECT count(*) FROM lnums q JOIN rnums t NEAREST 100 BY DISTANCE abs(q.x - t.y)
 ----
 8
 
-# Rankings that are not of a fixed-width type are not supported yet
-statement error
+# Non-numeric ranking
+query II
 SELECT q.id, t.tag FROM lnums q JOIN rnums t NEAREST 1 BY SIMILARITY t.tag ORDER BY ALL;
 ----
-Not implemented Error: NEAREST BY joins cannot rank by values of type VARCHAR yet
+1	e
+2	e
+3	e
 
 # Hidden columns of the target are accessible
 query II

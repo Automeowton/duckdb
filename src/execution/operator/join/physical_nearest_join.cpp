@@ -15,11 +15,13 @@
 #include "duckdb/common/vector/vector_writer.hpp"
 #include "duckdb/execution/expression_executor.hpp"
 #include "duckdb/execution/operator/join/physical_comparison_join.hpp"
+#include "duckdb/function/create_sort_key.hpp"
 #include "duckdb/logging/log_manager.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/parallel/task_scheduler.hpp"
 #include "duckdb/planner/expression/bound_reference_expression.hpp"
 #include "duckdb/planner/expression_iterator.hpp"
+#include "duckdb/storage/arena_allocator.hpp"
 #include "duckdb/storage/buffer_manager.hpp"
 #include "duckdb/storage/temporary_memory_manager.hpp"
 
@@ -33,7 +35,6 @@ PhysicalNearestJoin::PhysicalNearestJoin(PhysicalPlan &physical_plan, LogicalOpe
       nearest_count(nearest_count), order_type(order_type), include_null_rankings(include_null_rankings),
       output_ranking(output_ranking), approx(approx) {
 	D_ASSERT(join_type == JoinType::INNER || join_type == JoinType::LEFT);
-	D_ASSERT(SupportsRankingType(ranking_p->GetReturnType()));
 	children.push_back(left);
 	children.push_back(right);
 
@@ -80,6 +81,40 @@ struct NearestJoinEntry {
 	T value;
 	//! The chunk of the right row and its offset in that chunk, with NULL_RANKING set if the ranking is NULL
 	idx_t row_id;
+
+	void Initialize() {
+	}
+	void SetValue(ArenaAllocator &, const T &new_value) {
+		value = new_value;
+	}
+};
+
+//! A ranking that is not inlined is copied into a buffer that the entry owns, and reuses for its later rankings
+template <>
+struct NearestJoinEntry<string_t> {
+	string_t value;
+	idx_t row_id;
+	data_ptr_t buffer;
+	idx_t buffer_size;
+
+	void Initialize() {
+		buffer = nullptr;
+		buffer_size = 0;
+	}
+	void SetValue(ArenaAllocator &arena, const string_t &new_value) {
+		if (new_value.IsInlined()) {
+			value = new_value;
+			return;
+		}
+		const auto size = new_value.GetSize();
+		if (size > buffer_size) {
+			// grow in steps, so that a buffer is not replaced for every ranking that is a bit longer
+			buffer_size = NextPowerOfTwo(size);
+			buffer = arena.Allocate(buffer_size);
+		}
+		memcpy(buffer, new_value.GetData(), size);
+		value = string_t(const_char_ptr_cast(buffer), UnsafeNumericCast<uint32_t>(size));
+	}
 };
 
 //! One heap per left row of a batch, each keeping the best right rows seen so far.
@@ -90,13 +125,15 @@ public:
 
 public:
 	NearestJoinHeaps(Allocator &allocator, idx_t batch_size, idx_t capacity, idx_t entry_size)
-	    : capacity(capacity), counts(batch_size, 0), entries(allocator.Allocate(batch_size * capacity * entry_size)) {
+	    : capacity(capacity), counts(batch_size, 0), entries(allocator.Allocate(batch_size * capacity * entry_size)),
+	      arena(allocator) {
 	}
 	virtual ~NearestJoinHeaps() = default;
 
 public:
 	void Reset(idx_t batch_count) {
 		std::fill_n(counts.begin(), batch_count, idx_t(0));
+		arena.Reset();
 	}
 	idx_t MatchCount(idx_t left_row) const {
 		return counts[left_row];
@@ -124,6 +161,8 @@ protected:
 	unsafe_vector<idx_t> counts;
 	//! The heaps, `capacity` entries per left row
 	AllocatedData entries;
+	//! The buffers of the rankings that do not fit in an entry
+	ArenaAllocator arena;
 };
 
 //! OP is LessThan to keep the lowest rankings, and GreaterThan to keep the highest ones
@@ -213,12 +252,17 @@ private:
 	//! Rows are offered in the order of their row ids, so a row that ties with the root never replaces it
 	void Insert(Entry *heap, idx_t &count, bool is_valid, const T &value, idx_t row_id) {
 		if (count < capacity) {
-			if (is_valid) {
-				heap[count] = Entry {value, row_id};
-			} else if (include_null_rankings) {
-				heap[count] = Entry {T(), row_id | NULL_RANKING};
-			} else {
+			if (!is_valid && !include_null_rankings) {
 				return;
+			}
+			auto &entry = heap[count];
+			entry.Initialize();
+			if (is_valid) {
+				entry.SetValue(arena, value);
+				entry.row_id = row_id;
+			} else {
+				entry.value = T();
+				entry.row_id = row_id | NULL_RANKING;
 			}
 			count++;
 			std::push_heap(heap, heap + count, RanksBefore);
@@ -231,7 +275,11 @@ private:
 		if (!IsNull(root) && !OP::Operation(value, root.value)) {
 			return;
 		}
-		ReplaceRoot(heap, count, Entry {value, row_id});
+		// the row takes the place of the root, and its buffer
+		auto entry = root;
+		entry.SetValue(arena, value);
+		entry.row_id = row_id;
+		ReplaceRoot(heap, count, entry);
 	}
 
 	static void ReplaceRoot(Entry *heap, idx_t count, const Entry &entry) {
@@ -257,7 +305,32 @@ private:
 	const bool include_null_rankings;
 };
 
-//! The size of a heap entry for rankings of the given type, or 0 if the type is not supported
+//! Whether rankings of the type are compared as sort keys: all types but the fixed-width ones, strings and blobs
+static bool RanksBySortKey(const LogicalType &type) {
+	switch (type.InternalType()) {
+	case PhysicalType::VARCHAR:
+		return type.id() != LogicalTypeId::VARCHAR && type.id() != LogicalTypeId::BLOB;
+	case PhysicalType::BOOL:
+	case PhysicalType::INT8:
+	case PhysicalType::INT16:
+	case PhysicalType::INT32:
+	case PhysicalType::INT64:
+	case PhysicalType::UINT8:
+	case PhysicalType::UINT16:
+	case PhysicalType::UINT32:
+	case PhysicalType::UINT64:
+	case PhysicalType::INT128:
+	case PhysicalType::UINT128:
+	case PhysicalType::FLOAT:
+	case PhysicalType::DOUBLE:
+	case PhysicalType::INTERVAL:
+		return false;
+	default:
+		return true;
+	}
+}
+
+//! The size of a heap entry for rankings of the given type
 static idx_t NearestJoinEntrySize(const LogicalType &type) {
 	if (type.id() == LogicalTypeId::TIME_TZ) {
 		return sizeof(NearestJoinEntry<dtime_tz_t>);
@@ -292,7 +365,7 @@ static idx_t NearestJoinEntrySize(const LogicalType &type) {
 	case PhysicalType::INTERVAL:
 		return sizeof(NearestJoinEntry<interval_t>);
 	default:
-		return 0;
+		return sizeof(NearestJoinEntry<string_t>);
 	}
 }
 
@@ -312,6 +385,11 @@ static unique_ptr<NearestJoinHeaps> CreateHeaps(Allocator &allocator, const Phys
 	if (type.id() == LogicalTypeId::TIME_TZ) {
 		// compares the times in UTC instead of their bits
 		return CreateTypedHeaps<dtime_tz_t>(allocator, op, batch_size, capacity);
+	}
+	if (RanksBySortKey(type)) {
+		// the sort keys are created for the order of the join, the lowest ones rank first
+		return make_uniq<TypedNearestJoinHeaps<string_t, LessThan>>(allocator, batch_size, capacity,
+		                                                            op.include_null_rankings);
 	}
 	switch (type.InternalType()) {
 	case PhysicalType::BOOL:
@@ -343,12 +421,8 @@ static unique_ptr<NearestJoinHeaps> CreateHeaps(Allocator &allocator, const Phys
 	case PhysicalType::INTERVAL:
 		return CreateTypedHeaps<interval_t>(allocator, op, batch_size, capacity);
 	default:
-		throw InternalException("Unsupported ranking type %s for PhysicalNearestJoin", type.ToString());
+		return CreateTypedHeaps<string_t>(allocator, op, batch_size, capacity);
 	}
-}
-
-bool PhysicalNearestJoin::SupportsRankingType(const LogicalType &type) {
-	return NearestJoinEntrySize(type) != 0;
 }
 
 //===--------------------------------------------------------------------===//
@@ -425,9 +499,10 @@ enum class NearestJoinStage : uint8_t {
 class NearestJoinOperatorState : public CachingOperatorState {
 public:
 	NearestJoinOperatorState(ExecutionContext &context, const PhysicalNearestJoin &op, NearestJoinGlobalSinkState &sink)
-	    : executor(context.client, *op.ranking), left_sel(STANDARD_VECTOR_SIZE), fetch_sel(STANDARD_VECTOR_SIZE),
-	      gather_sel(STANDARD_VECTOR_SIZE), matches(STANDARD_VECTOR_SIZE), row_ids(STANDARD_VECTOR_SIZE),
-	      gather_order(STANDARD_VECTOR_SIZE) {
+	    : executor(context.client, *op.ranking), ranks_by_sort_key(RanksBySortKey(op.ranking->GetReturnType())),
+	      sort_key_modifiers(op.order_type, OrderByNullType::NULLS_LAST), left_sel(STANDARD_VECTOR_SIZE),
+	      fetch_sel(STANDARD_VECTOR_SIZE), gather_sel(STANDARD_VECTOR_SIZE), matches(STANDARD_VECTOR_SIZE),
+	      row_ids(STANDARD_VECTOR_SIZE), gather_order(STANDARD_VECTOR_SIZE) {
 		auto &allocator = Allocator::Get(context.client);
 		auto &left_types = op.children[0].get().GetTypes();
 		auto &right_types = op.children[1].get().GetTypes();
@@ -441,6 +516,9 @@ public:
 		}
 		ranking_input.InitializeEmpty(ranking_input_types);
 		rankings.Initialize(allocator, {op.ranking->GetReturnType()});
+		if (ranks_by_sort_key) {
+			sort_keys.Initialize(allocator, {LogicalType::BLOB});
+		}
 
 		sink.right_data.InitializeScan(scan_state, op.ranking_right_columns);
 		sink.right_data.InitializeScanChunk(scan_state, right_scan);
@@ -454,6 +532,10 @@ public:
 	ExpressionExecutor executor;
 	DataChunk ranking_input;
 	DataChunk rankings;
+	//! Whether the rankings are compared as sort keys, which are created for the order of the join
+	const bool ranks_by_sort_key;
+	const OrderModifiers sort_key_modifiers;
+	DataChunk sort_keys;
 	//! Scans the right columns that the ranking references
 	ColumnDataScanState scan_state;
 	DataChunk right_scan;
@@ -481,6 +563,19 @@ public:
 	unsafe_vector<idx_t> row_ids;
 	unsafe_vector<idx_t> gather_order;
 };
+
+//! Evaluates the ranking on the ranking input, and returns the values that the heaps compare
+static const Vector &ComputeRankings(NearestJoinOperatorState &state) {
+	state.rankings.Reset();
+	state.executor.Execute(state.ranking_input, state.rankings);
+	if (!state.ranks_by_sort_key) {
+		return state.rankings.data[0];
+	}
+	state.sort_keys.Reset();
+	CreateSortKeyHelpers::CreateSortKeyWithValidity(state.rankings.data[0], state.sort_keys.data[0],
+	                                                state.sort_key_modifiers, state.ranking_input.size());
+	return state.sort_keys.data[0];
+}
 
 unique_ptr<OperatorState> PhysicalNearestJoin::GetOperatorState(ExecutionContext &context) const {
 	auto &sink = sink_state->Cast<NearestJoinGlobalSinkState>();
@@ -525,9 +620,7 @@ static void RankBatch(ExecutionContext &context, const PhysicalNearestJoin &op, 
 					                          input.data[op.ranking_left_columns[i]], batch_offset + left_row,
 					                          input.size());
 				}
-				state.rankings.Reset();
-				state.executor.Execute(ranking_input, state.rankings);
-				heaps.InsertRightRows(left_row, state.rankings.data[0], first_row_id);
+				heaps.InsertRightRows(left_row, ComputeRankings(state), first_row_id);
 			}
 		} else {
 			for (idx_t i = 0; i < left_width; i++) {
@@ -540,9 +633,7 @@ static void RankBatch(ExecutionContext &context, const PhysicalNearestJoin &op, 
 					ConstantVector::Reference(ranking_input.data[left_width + i], count_t(batch_count),
 					                          right_scan.data[i], right_row, right_count);
 				}
-				state.rankings.Reset();
-				state.executor.Execute(ranking_input, state.rankings);
-				heaps.InsertLeftRows(state.rankings.data[0], first_row_id + right_row);
+				heaps.InsertLeftRows(ComputeRankings(state), first_row_id + right_row);
 			}
 		}
 	}
@@ -620,9 +711,24 @@ static void EmitMatches(const PhysicalNearestJoin &op, NearestJoinGlobalSinkStat
 	if (sink.right_data.ColumnCount() > 0) {
 		GatherRightRows(sink, state, count, result, input.ColumnCount());
 	}
-	if (op.output_ranking) {
-		heaps.WriteRankings(state.matches, count, result.data.back());
+	if (!op.output_ranking) {
+		return;
 	}
+	if (!state.ranks_by_sort_key) {
+		heaps.WriteRankings(state.matches, count, result.data.back());
+		return;
+	}
+	// a sort key does not decode to the exact ranking: evaluate the ranking of the matches again
+	auto &ranking_input = state.ranking_input;
+	const auto left_width = op.ranking_left_columns.size();
+	for (idx_t i = 0; i < left_width; i++) {
+		ranking_input.data[i].Reference(result.data[op.ranking_left_columns[i]]);
+	}
+	for (idx_t i = 0; i < op.ranking_right_columns.size(); i++) {
+		ranking_input.data[left_width + i].Reference(result.data[input.ColumnCount() + op.ranking_right_columns[i]]);
+	}
+	ranking_input.SetCardinalityUnsafe(count);
+	state.executor.ExecuteExpression(ranking_input, result.data.back());
 }
 
 //! Returns the left rows of the batch that have no match, with NULLs for the other columns

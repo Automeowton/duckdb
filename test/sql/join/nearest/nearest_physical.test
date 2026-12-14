@@ -124,13 +124,13 @@ WHERE q.id = 1 ORDER BY ALL;
 foreach type TINYINT SMALLINT INTEGER BIGINT HUGEINT UTINYINT USMALLINT UINTEGER UBIGINT UHUGEINT FLOAT DOUBLE DECIMAL(4,1) DECIMAL(9,2) DECIMAL(18,3) DECIMAL(38,4)
 
 query II
-SELECT q.id, t.y FROM q JOIN t NEAREST 1 BY DISTANCE abs(q.x - t.y)::${type} ORDER BY ALL;
+SELECT q.id, t.y FROM q JOIN t NEAREST 1 BY DISTANCE abs(q.x - t.y)::{type} ORDER BY ALL;
 ----
 1	11
 2	19
 
 query II
-SELECT q.id, t.y FROM q LEFT JOIN t NEAREST 2 BY SIMILARITY abs(q.x - t.y)::${type} ORDER BY ALL;
+SELECT q.id, t.y FROM q LEFT JOIN t NEAREST 2 BY SIMILARITY abs(q.x - t.y)::{type} ORDER BY ALL;
 ----
 1	25
 1	100
@@ -273,26 +273,154 @@ WHERE q.id = 1 ORDER BY ALL;
 1	3	-inf
 1	4	-0.0
 
-# Rankings that are not of a fixed-width type are not supported yet
-statement error
-SELECT q.id, t.y FROM q JOIN t NEAREST 1 BY DISTANCE t.tag;
+# Strings and blobs
+query II
+SELECT q.id, t.tag FROM q JOIN t NEAREST 1 BY SIMILARITY t.tag ORDER BY ALL;
 ----
-Not implemented Error: NEAREST BY joins cannot rank by values of type VARCHAR yet
+1	e
+2	e
+3	e
 
-statement error
-SELECT q.id, t.y FROM q JOIN t NEAREST 1 BY DISTANCE t.tag::BLOB;
+query II
+SELECT q.id, t.tag FROM q JOIN t NEAREST 2 BY DISTANCE t.tag || repeat('x', q.x) ORDER BY ALL;
 ----
-Not implemented Error: NEAREST BY joins cannot rank by values of type BLOB yet
+1	a
+1	b
+2	a
+2	b
 
-statement error
-SELECT q.id, t.y FROM q JOIN t NEAREST 1 BY DISTANCE t.l;
+query II
+SELECT q.id, t.tag FROM q LEFT JOIN t NEAREST 2 BY SIMILARITY (t.tag || repeat('z', q.x))::BLOB ORDER BY ALL;
 ----
-Not implemented Error: NEAREST BY joins cannot rank by values of type INTEGER[] yet
+1	d
+1	e
+2	d
+2	e
+3	NULL
 
-statement error
-SELECT q.id, t.y FROM q LEFT JOIN t NEAREST 1 BY SIMILARITY {'y': t.y};
+query III
+SELECT q.id, u.* FROM q, LATERAL (SELECT y, tag || repeat('-', q.x) AS r FROM t ORDER BY r DESC LIMIT 2) u
+WHERE q.id < 3 ORDER BY ALL;
 ----
-Not implemented Error: NEAREST BY joins cannot rank by values of type STRUCT(y INTEGER) yet
+1	100	d----------
+1	NULL	e----------
+2	100	d--------------------
+2	NULL	e--------------------
+
+# Strings of different lengths take the place of each other
+statement ok
+CREATE TABLE strings AS SELECT repeat('k', (range % 300)::INT) || range::VARCHAR AS s FROM range(5000);
+
+query I
+SELECT list(t.s ORDER BY t.s) = (SELECT list(s ORDER BY s) FROM (SELECT s FROM strings ORDER BY s DESC LIMIT 50))
+FROM q JOIN strings t NEAREST 50 BY SIMILARITY t.s WHERE q.id = 1;
+----
+true
+
+query I
+SELECT list(t.s ORDER BY t.s) = (SELECT list(s ORDER BY s) FROM (SELECT s FROM strings ORDER BY s LIMIT 50))
+FROM q JOIN strings t NEAREST 50 BY DISTANCE t.s WHERE q.id = 1;
+----
+true
+
+# A lateral top-k by a string
+query II
+EXPLAIN SELECT * FROM range(3) l(i),
+	LATERAL (SELECT s FROM (SELECT range::VARCHAR AS s FROM range(5)) r ORDER BY s || l.i::VARCHAR DESC LIMIT 2) u;
+----
+physical_plan	<REGEX>:.*Nearest Join.*
+
+query II
+SELECT * FROM range(3) l(i),
+	LATERAL (SELECT s FROM (SELECT range::VARCHAR AS s FROM range(5)) r ORDER BY s || l.i::VARCHAR DESC LIMIT 2) u
+ORDER BY ALL;
+----
+0	3
+0	4
+1	3
+1	4
+2	3
+2	4
+
+# Nested types rank like ORDER BY orders them
+query IIII
+SELECT q.id, t.* FROM q JOIN t NEAREST 2 BY DISTANCE t.l WHERE q.id = 1 ORDER BY t.l;
+----
+1	100	d	[]
+1	11	a	[1, 2]
+
+query IIII
+SELECT q.id, t.* FROM q JOIN t NEAREST 3 BY SIMILARITY t.l WHERE q.id = 1 ORDER BY t.l DESC;
+----
+1	NULL	e	[NULL]
+1	19	b	[3]
+1	11	a	[1, 2]
+
+query I
+SELECT tag FROM t ORDER BY l DESC LIMIT 3;
+----
+e
+b
+a
+
+query II
+SELECT q.id, t.tag FROM q LEFT JOIN t NEAREST 2 BY SIMILARITY {'a': q.x - t.y, 'b': t.tag} ORDER BY ALL;
+----
+1	a
+1	e
+2	a
+2	e
+3	d
+3	e
+
+query II
+SELECT q.id, t.y FROM q JOIN t NEAREST 2 BY DISTANCE [t.y, q.x]::INT[2] WHERE q.id = 1 ORDER BY ALL;
+----
+1	11
+1	19
+
+query II
+SELECT q.id, t.y FROM q JOIN t NEAREST 2 BY SIMILARITY MAP {t.tag: t.y} WHERE q.id = 1 ORDER BY ALL;
+----
+1	100
+1	NULL
+
+query II
+SELECT q.id, t.y FROM q JOIN t NEAREST 2 BY DISTANCE (t.y - 30)::BIGNUM WHERE q.id = 1 ORDER BY ALL;
+----
+1	11
+1	19
+
+query II
+SELECT q.id, t.y FROM q JOIN t NEAREST 2 BY DISTANCE t.y::VARIANT WHERE q.id = 1 ORDER BY ALL;
+----
+1	11
+1	19
+
+# A lateral top-k returns the nested ranking as it is, rows with a NULL ranking are last
+query III
+SELECT q.id, u.* FROM q, LATERAL (SELECT tag, l AS r FROM t ORDER BY r LIMIT 5) u WHERE q.id = 1 ORDER BY u.r;
+----
+1	d	[]
+1	a	[1, 2]
+1	b	[3]
+1	e	[NULL]
+1	c	NULL
+
+query III
+SELECT q.id, u.* FROM q, LATERAL (SELECT tag, l AS r FROM t ORDER BY r DESC LIMIT 5) u WHERE q.id = 1 ORDER BY u.r DESC;
+----
+1	e	[NULL]
+1	b	[3]
+1	a	[1, 2]
+1	d	[]
+1	c	NULL
+
+query II
+SELECT q.id, u.r FROM q, LATERAL (SELECT [y * -0.0::DOUBLE, q.x] AS r FROM t ORDER BY r LIMIT 2) u WHERE q.id = 1;
+----
+1	[-0.0, 10.0]
+1	[-0.0, 10.0]
 
 # No rows to match
 query II
