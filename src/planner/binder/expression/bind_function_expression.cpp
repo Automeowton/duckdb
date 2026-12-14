@@ -371,8 +371,8 @@ static bool IsUnpackedArgument(const ParsedExpression &expr) {
 	       expr.GetExpressionType() == ExpressionType::OPERATOR_UNPACK_NAMED;
 }
 
-BindResult ExpressionBinder::BindUnpackedFunction(const FunctionExpression &function,
-                                                  ScalarFunctionCatalogEntry &func, idx_t depth) {
+BindResult ExpressionBinder::BindUnpackedFunction(const FunctionExpression &function, ScalarFunctionCatalogEntry &func,
+                                                  idx_t depth) {
 	struct CallArgument {
 		Identifier name;
 		unique_ptr<Expression> expr;

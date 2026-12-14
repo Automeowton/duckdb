@@ -125,7 +125,7 @@ The "[" at line 1, column 8 is not closed: a closing bracket "]" is missing
 statement error
 SELECT count(*
 ----
-The statement is incomplete. The "(" at line 1, column 13 is not closed
+The statement is incomplete. Expected an expression. The "(" at line 1, column 13 is not closed
 
 statement error
 SELECT a FROM t WHERE
