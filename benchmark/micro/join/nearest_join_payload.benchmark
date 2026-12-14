@@ -6,15 +6,15 @@ name Nearest Join (many matches, wide target rows)
 group join
 
 load
-CREATE TABLE queries AS SELECT range AS id, (range * 7919) % 1000003 AS x FROM range(5000);
+CREATE TABLE queries AS SELECT range AS id, (range * 7919) % 1000003 AS x FROM range(30000);
 CREATE TABLE targets AS
 SELECT range AS id, (range * 104729) % 1000003 AS y, 'target row number ' || range AS name,
        [range, range + 1, range + 2] AS neighbours
-FROM range(100000);
+FROM range(500000);
 
 run
 SELECT count(t.name), count(t.neighbours), sum(abs(q.x - t.y))
 FROM queries q JOIN targets t NEAREST 1000 BY DISTANCE abs(q.x - t.y);
 
 result III
-5000000	5000000	12542829982
+30000000	30000000	15010413843

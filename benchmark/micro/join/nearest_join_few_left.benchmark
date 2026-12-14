@@ -6,11 +6,11 @@ name Nearest Join (few left rows, large target)
 group join
 
 load
-CREATE TABLE queries AS SELECT range AS id, (range * 982451653) % 1000000007 AS x FROM range(200);
-CREATE TABLE targets AS SELECT range AS id, (range * 104729) % 1000000007 AS y FROM range(5000000);
+CREATE TABLE queries AS SELECT range AS id, (range * 982451653) % 1000000007 AS x FROM range(1800);
+CREATE TABLE targets AS SELECT range AS id, (range * 104729) % 1000000007 AS y FROM range(16000000);
 
 run
 SELECT count(*), sum(abs(q.x - t.y)) FROM queries q JOIN targets t NEAREST 1 BY DISTANCE abs(q.x - t.y);
 
 result II
-200	19351
+1800	33303
