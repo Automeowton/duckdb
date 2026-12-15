@@ -19,8 +19,6 @@ string ExpressionTypeToString(ExpressionType type) {
 		return "UNPACK";
 	case ExpressionType::OPERATOR_SPREAD:
 		return "SPREAD";
-	case ExpressionType::OPERATOR_SPREAD_KEYS:
-		return "SPREAD_KEYS";
 	case ExpressionType::COMPARE_EQUAL:
 		return "EQUAL";
 	case ExpressionType::COMPARE_NOTEQUAL:

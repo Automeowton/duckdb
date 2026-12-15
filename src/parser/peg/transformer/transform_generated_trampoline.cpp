@@ -6477,54 +6477,6 @@ static const TransformChildPlan FRAME_CHILDREN_NamedFunctionArgument[] = {{PEGRu
                                                                            {0, TRANSFORM_PATH_END, 0}}};
 static const TransformFramePlan FRAME_PLAN_NamedFunctionArgument = {
     FRAME_CHILDREN_NamedFunctionArgument, 2, 2, false, 0, {}};
-static const TransformChildPlan FRAME_CHILDREN_ExcludedStarFunctionArgument[] = {{PEGRuleId::RenameList,
-                                                                                  TransformChildKind::OPTIONAL,
-                                                                                  3,
-                                                                                  2,
-                                                                                  false,
-                                                                                  {0, TRANSFORM_PATH_END, 0},
-                                                                                  {0, TRANSFORM_PATH_END, 0}},
-                                                                                 {PEGRuleId::ReplaceList,
-                                                                                  TransformChildKind::OPTIONAL,
-                                                                                  2,
-                                                                                  1,
-                                                                                  false,
-                                                                                  {0, TRANSFORM_PATH_END, 0},
-                                                                                  {0, TRANSFORM_PATH_END, 0}},
-                                                                                 {PEGRuleId::ExcludeList,
-                                                                                  TransformChildKind::REQUIRED,
-                                                                                  1,
-                                                                                  0,
-                                                                                  false,
-                                                                                  {0, TRANSFORM_PATH_END, 0},
-                                                                                  {0, TRANSFORM_PATH_END, 0}}};
-static const TransformFramePlan FRAME_PLAN_ExcludedStarFunctionArgument = {
-    FRAME_CHILDREN_ExcludedStarFunctionArgument, 3, 3, false, 0, {}};
-static const TransformChildPlan FRAME_CHILDREN_ReplacedStarFunctionArgument[] = {{PEGRuleId::RenameList,
-                                                                                  TransformChildKind::OPTIONAL,
-                                                                                  2,
-                                                                                  1,
-                                                                                  false,
-                                                                                  {0, TRANSFORM_PATH_END, 0},
-                                                                                  {0, TRANSFORM_PATH_END, 0}},
-                                                                                 {PEGRuleId::ReplaceList,
-                                                                                  TransformChildKind::REQUIRED,
-                                                                                  1,
-                                                                                  0,
-                                                                                  false,
-                                                                                  {0, TRANSFORM_PATH_END, 0},
-                                                                                  {0, TRANSFORM_PATH_END, 0}}};
-static const TransformFramePlan FRAME_PLAN_ReplacedStarFunctionArgument = {
-    FRAME_CHILDREN_ReplacedStarFunctionArgument, 2, 2, false, 0, {}};
-static const TransformChildPlan FRAME_CHILDREN_RenamedStarFunctionArgument[] = {{PEGRuleId::RenameList,
-                                                                                 TransformChildKind::REQUIRED,
-                                                                                 1,
-                                                                                 0,
-                                                                                 false,
-                                                                                 {0, TRANSFORM_PATH_END, 0},
-                                                                                 {0, TRANSFORM_PATH_END, 0}}};
-static const TransformFramePlan FRAME_PLAN_RenamedStarFunctionArgument = {
-    FRAME_CHILDREN_RenamedStarFunctionArgument, 1, 1, false, 0, {}};
 static const TransformChildPlan FRAME_CHILDREN_NamedParameter[] = {{PEGRuleId::Expression,
                                                                     TransformChildKind::REQUIRED,
                                                                     3,
@@ -9438,18 +9390,6 @@ static const TransformFrameOps GENERATED_FRAME_OPS[] = {
      &PEGTransformerFactory::FinalizePassthroughTrampoline, &FRAME_PLAN_ChoiceThrow},
     {"NamedFunctionArgument", &PEGTransformerFactory::InitializePlannedTrampoline,
      &PEGTransformerFactory::FinalizeNamedFunctionArgumentTrampoline, &FRAME_PLAN_NamedFunctionArgument},
-    {"ModifiedStarFunctionArgument", &PEGTransformerFactory::InitializePlannedChoiceTrampoline,
-     &PEGTransformerFactory::FinalizePassthroughTrampoline, &FRAME_PLAN_ChoiceThrow},
-    {"ExcludedStarFunctionArgument", &PEGTransformerFactory::InitializePlannedTrampoline,
-     &PEGTransformerFactory::FinalizeExcludedStarFunctionArgumentTrampoline, &FRAME_PLAN_ExcludedStarFunctionArgument},
-    {"ReplacedStarFunctionArgument", &PEGTransformerFactory::InitializePlannedTrampoline,
-     &PEGTransformerFactory::FinalizeReplacedStarFunctionArgumentTrampoline, &FRAME_PLAN_ReplacedStarFunctionArgument},
-    {"RenamedStarFunctionArgument", &PEGTransformerFactory::InitializePlannedTrampoline,
-     &PEGTransformerFactory::FinalizeRenamedStarFunctionArgumentTrampoline, &FRAME_PLAN_RenamedStarFunctionArgument},
-    {"SpreadKeysFunctionArgument", &PEGTransformerFactory::InitializePlannedTrampoline,
-     &PEGTransformerFactory::FinalizeSpreadKeysFunctionArgumentTrampoline, &FRAME_PLAN_AndExpression},
-    {"SpreadFunctionArgument", &PEGTransformerFactory::InitializePlannedTrampoline,
-     &PEGTransformerFactory::FinalizeSpreadFunctionArgumentTrampoline, &FRAME_PLAN_AndExpression},
     {"PositionalFunctionArgument", &PEGTransformerFactory::InitializePlannedTrampoline,
      &PEGTransformerFactory::FinalizePositionalFunctionArgumentTrampoline, &FRAME_PLAN_DatabasePath},
     {"NamedParameter", &PEGTransformerFactory::InitializePlannedTrampoline,
@@ -19022,63 +18962,14 @@ PEGTransformerFactory::FinalizeNamedFunctionArgumentTrampoline(PEGTransformer &t
 }
 
 arena_ptr<TransformResultValue>
-PEGTransformerFactory::FinalizeExcludedStarFunctionArgumentTrampoline(PEGTransformer &transformer,
-                                                                      GeneratedTransformProcess &process) {
-	auto exclude_list = process.TakeResult<qualified_column_set_t>(0);
-	optional<case_insensitive_map_t<unique_ptr<ParsedExpression>>> replace_list {};
-	if (process.child_results[1]) {
-		replace_list = process.TakeResult<case_insensitive_map_t<unique_ptr<ParsedExpression>>>(1);
-	}
-	optional<qualified_column_map_t<string>> rename_list {};
-	if (process.child_results[2]) {
-		rename_list = process.TakeResult<qualified_column_map_t<string>>(2);
-	}
-	auto result =
-	    TransformExcludedStarFunctionArgument(transformer, exclude_list, std::move(replace_list), rename_list);
-	return transformer.MakeResult<FunctionArgument>(std::move(result));
-}
-
-arena_ptr<TransformResultValue>
-PEGTransformerFactory::FinalizeReplacedStarFunctionArgumentTrampoline(PEGTransformer &transformer,
-                                                                      GeneratedTransformProcess &process) {
-	auto replace_list = process.TakeResult<case_insensitive_map_t<unique_ptr<ParsedExpression>>>(0);
-	optional<qualified_column_map_t<string>> rename_list {};
-	if (process.child_results[1]) {
-		rename_list = process.TakeResult<qualified_column_map_t<string>>(1);
-	}
-	auto result = TransformReplacedStarFunctionArgument(transformer, std::move(replace_list), rename_list);
-	return transformer.MakeResult<FunctionArgument>(std::move(result));
-}
-
-arena_ptr<TransformResultValue>
-PEGTransformerFactory::FinalizeRenamedStarFunctionArgumentTrampoline(PEGTransformer &transformer,
-                                                                     GeneratedTransformProcess &process) {
-	auto rename_list = process.TakeResult<qualified_column_map_t<string>>(0);
-	auto result = TransformRenamedStarFunctionArgument(transformer, rename_list);
-	return transformer.MakeResult<FunctionArgument>(std::move(result));
-}
-
-arena_ptr<TransformResultValue>
-PEGTransformerFactory::FinalizeSpreadKeysFunctionArgumentTrampoline(PEGTransformer &transformer,
-                                                                    GeneratedTransformProcess &process) {
-	auto expression = process.TakeResult<unique_ptr<ParsedExpression>>(0);
-	auto result = TransformSpreadKeysFunctionArgument(transformer, std::move(expression));
-	return transformer.MakeResult<FunctionArgument>(std::move(result));
-}
-
-arena_ptr<TransformResultValue>
-PEGTransformerFactory::FinalizeSpreadFunctionArgumentTrampoline(PEGTransformer &transformer,
-                                                                GeneratedTransformProcess &process) {
-	auto expression = process.TakeResult<unique_ptr<ParsedExpression>>(0);
-	auto result = TransformSpreadFunctionArgument(transformer, std::move(expression));
-	return transformer.MakeResult<FunctionArgument>(std::move(result));
-}
-
-arena_ptr<TransformResultValue>
 PEGTransformerFactory::FinalizePositionalFunctionArgumentTrampoline(PEGTransformer &transformer,
                                                                     GeneratedTransformProcess &process) {
+	auto &list_pr = process.parse_result.Cast<ListParseResult>();
 	auto expression = process.TakeResult<unique_ptr<ParsedExpression>>(0);
-	auto result = TransformPositionalFunctionArgument(transformer, std::move(expression));
+	bool has_result {};
+	auto &has_result_opt = list_pr.GetChild(1).Cast<OptionalParseResult>();
+	has_result = has_result_opt.HasResult();
+	auto result = TransformPositionalFunctionArgument(transformer, std::move(expression), has_result);
 	return transformer.MakeResult<FunctionArgument>(std::move(result));
 }
 

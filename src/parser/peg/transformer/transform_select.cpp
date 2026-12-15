@@ -2,7 +2,6 @@
 #include "duckdb/parser/expression/columnref_expression.hpp"
 #include "duckdb/parser/expression/operator_expression.hpp"
 #include "duckdb/parser/expression/star_expression.hpp"
-#include "duckdb/parser/parsed_expression_iterator.hpp"
 #include "duckdb/parser/result_modifier.hpp"
 #include "duckdb/common/string_util.hpp"
 #include "duckdb/parser/expression_map.hpp"
@@ -331,51 +330,13 @@ FunctionArgument PEGTransformerFactory::TransformNamedFunctionArgument(PEGTransf
 	return FunctionArgument(type_func_name, std::move(expression));
 }
 
-FunctionArgument PEGTransformerFactory::TransformExcludedStarFunctionArgument(
-    PEGTransformer &transformer, const qualified_column_set_t &exclude_list,
-    optional<case_insensitive_map_t<unique_ptr<ParsedExpression>>> replace_list,
-    const optional<qualified_column_map_t<string>> &rename_list) {
-	return FunctionArgument(
-	    TransformStarExpression(transformer, nullopt, exclude_list, std::move(replace_list), rename_list));
-}
-
-FunctionArgument PEGTransformerFactory::TransformReplacedStarFunctionArgument(
-    PEGTransformer &transformer, case_insensitive_map_t<unique_ptr<ParsedExpression>> replace_list,
-    const optional<qualified_column_map_t<string>> &rename_list) {
-	return FunctionArgument(
-	    TransformStarExpression(transformer, nullopt, nullopt, std::move(replace_list), rename_list));
-}
-
-FunctionArgument
-PEGTransformerFactory::TransformRenamedStarFunctionArgument(PEGTransformer &transformer,
-                                                            const qualified_column_map_t<string> &rename_list) {
-	return FunctionArgument(TransformStarExpression(transformer, nullopt, nullopt, nullopt, rename_list));
-}
-
-FunctionArgument PEGTransformerFactory::TransformSpreadKeysFunctionArgument(PEGTransformer &transformer,
-                                                                            unique_ptr<ParsedExpression> expression) {
-	return FunctionArgument(make_uniq<OperatorExpression>(ExpressionType::OPERATOR_SPREAD_KEYS, std::move(expression)));
-}
-
-static bool ContainsStar(const ParsedExpression &expr) {
-	if (expr.GetExpressionClass() == ExpressionClass::STAR) {
-		return true;
-	}
-	bool contains_star = false;
-	ParsedExpressionIterator::EnumerateChildren(
-	    expr, [&](const ParsedExpression &child) { contains_star = contains_star || ContainsStar(child); });
-	return contains_star;
-}
-
-FunctionArgument PEGTransformerFactory::TransformSpreadFunctionArgument(PEGTransformer &transformer,
-                                                                        unique_ptr<ParsedExpression> expression) {
-	// over a COLUMNS expression the star unpacks the matched columns: *COLUMNS(...) is UNPACK(COLUMNS(...))
-	auto type = ContainsStar(*expression) ? ExpressionType::OPERATOR_UNPACK : ExpressionType::OPERATOR_SPREAD;
-	return FunctionArgument(make_uniq<OperatorExpression>(type, std::move(expression)));
-}
-
 FunctionArgument PEGTransformerFactory::TransformPositionalFunctionArgument(PEGTransformer &transformer,
-                                                                            unique_ptr<ParsedExpression> expression) {
+                                                                            unique_ptr<ParsedExpression> expression,
+                                                                            const bool &has_result) {
+	if (has_result) {
+		// expr... spreads the members of the expression into arguments
+		expression = make_uniq<OperatorExpression>(ExpressionType::OPERATOR_SPREAD, std::move(expression));
+	}
 	return FunctionArgument(std::move(expression));
 }
 

@@ -80,8 +80,7 @@ MacroBindResult MacroFunction::BindMacroFunction(
 	auto saved_correlated_columns = binder.correlated_columns;
 	for (auto &arg : function_expr.GetArguments()) {
 		auto &arg_expr = arg.GetExpression();
-		if (arg_expr.GetExpressionType() == ExpressionType::OPERATOR_SPREAD ||
-		    arg_expr.GetExpressionType() == ExpressionType::OPERATOR_SPREAD_KEYS) {
+		if (arg_expr.GetExpressionType() == ExpressionType::OPERATOR_SPREAD) {
 			return MacroBindResult(StringUtil::Format(
 			    "Macro %s() cannot be called with a spread argument: a STRUCT or TUPLE can only be spread into the "
 			    "arguments of a scalar function",

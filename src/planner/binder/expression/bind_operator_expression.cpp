@@ -222,7 +222,6 @@ BindResult ExpressionBinder::BindOperator(const ParsedExpression &op, Expression
 	case ExpressionType::OPERATOR_UNPACK:
 		return BindResult("UNPACK not allowed here, should have been resolved earlier");
 	case ExpressionType::OPERATOR_SPREAD:
-	case ExpressionType::OPERATOR_SPREAD_KEYS:
 		return BindResult(
 		    BinderException(op, "A STRUCT or TUPLE can only be spread into the arguments of a scalar function"));
 	case ExpressionType::ARRAY_EXTRACT: {

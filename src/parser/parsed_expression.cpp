@@ -86,7 +86,6 @@ static bool IsValidOperator(ExpressionType type, idx_t child_count) {
 		return child_count >= 2;
 	case ExpressionType::OPERATOR_UNPACK:
 	case ExpressionType::OPERATOR_SPREAD:
-	case ExpressionType::OPERATOR_SPREAD_KEYS:
 	case ExpressionType::OPERATOR_TRY:
 	case ExpressionType::OPERATOR_HAS_ERROR:
 	case ExpressionType::OPERATOR_NOT:

@@ -75,8 +75,7 @@ static void ReplaceInFunction(unique_ptr<ParsedExpression> &expr, expression_lis
 static void ReplaceInOperator(unique_ptr<ParsedExpression> &expr, expression_list_t &star_list, StarExpression &star,
                               optional_ptr<duckdb_re2::RE2> regex) {
 	auto &operator_expr = expr->Cast<OperatorExpression>();
-	if (operator_expr.GetExpressionType() == ExpressionType::OPERATOR_SPREAD ||
-	    operator_expr.GetExpressionType() == ExpressionType::OPERATOR_SPREAD_KEYS) {
+	if (operator_expr.GetExpressionType() == ExpressionType::OPERATOR_SPREAD) {
 		// spreads a value into function arguments, which is resolved when the function is bound
 		return;
 	}

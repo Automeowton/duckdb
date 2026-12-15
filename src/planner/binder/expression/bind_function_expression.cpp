@@ -367,8 +367,7 @@ BindResult ExpressionBinder::BindAggregateInEnclosingScope(const FunctionExpress
 }
 
 static bool IsSpreadArgument(const ParsedExpression &expr) {
-	return expr.GetExpressionType() == ExpressionType::OPERATOR_SPREAD ||
-	       expr.GetExpressionType() == ExpressionType::OPERATOR_SPREAD_KEYS;
+	return expr.GetExpressionType() == ExpressionType::OPERATOR_SPREAD;
 }
 
 BindResult ExpressionBinder::BindSpreadFunction(const FunctionExpression &function, ScalarFunctionCatalogEntry &func,
@@ -377,7 +376,6 @@ BindResult ExpressionBinder::BindSpreadFunction(const FunctionExpression &functi
 		Identifier name;
 		unique_ptr<Expression> expr;
 		bool spread = false;
-		bool spread_keys = false;
 		//! Set if the argument is evaluated as a parameter of the "invoke" that wraps the call
 		optional_idx parameter_index;
 	};
@@ -392,7 +390,6 @@ BindResult ExpressionBinder::BindSpreadFunction(const FunctionExpression &functi
 				throw BinderException(arg_expr, "A spread argument cannot be named");
 			}
 			call_arg.spread = true;
-			call_arg.spread_keys = arg_expr.GetExpressionType() == ExpressionType::OPERATOR_SPREAD_KEYS;
 			call_arg.expr = BindChild(*arg_expr.Cast<OperatorExpression>().GetChildren()[0], depth, error);
 		} else {
 			if (!function.IsLegacyFunctionCall()) {
@@ -412,6 +409,7 @@ BindResult ExpressionBinder::BindSpreadFunction(const FunctionExpression &functi
 
 	// a spread argument that is not foldable is evaluated once, as a parameter of an "invoke" around the call
 	bool needs_invoke = false;
+	bool spreads_names = false;
 	for (auto &call_arg : call_arguments) {
 		if (!call_arg.spread) {
 			continue;
@@ -420,18 +418,13 @@ BindResult ExpressionBinder::BindSpreadFunction(const FunctionExpression &functi
 		if (type.id() == LogicalTypeId::UNKNOWN) {
 			throw ParameterNotResolvedException();
 		}
-		if (!StructType::IsStruct(type)) {
+		if (type.id() != LogicalTypeId::STRUCT && type.id() != LogicalTypeId::TUPLE) {
 			throw BinderException(function,
 			                      "Cannot spread an argument of type %s: only a STRUCT or TUPLE can be "
 			                      "spread into function arguments",
 			                      type.ToString());
 		}
-		if (call_arg.spread_keys && type.id() != LogicalTypeId::STRUCT) {
-			throw BinderException(function,
-			                      "Cannot spread an argument of type %s into named arguments: this "
-			                      "requires a STRUCT, use * to spread into positional arguments",
-			                      type.ToString());
-		}
+		spreads_names = spreads_names || type.id() == LogicalTypeId::STRUCT;
 		needs_invoke = needs_invoke || !call_arg.expr->IsFoldable();
 	}
 	idx_t parameter_count = 0;
@@ -475,6 +468,7 @@ BindResult ExpressionBinder::BindSpreadFunction(const FunctionExpression &functi
 		}
 		if (call_arg.spread) {
 			auto &member_types = StructType::GetChildTypes(type);
+			// the members of a TUPLE are positional arguments, the members of a STRUCT are named arguments
 			const bool is_tuple = type.id() == LogicalTypeId::TUPLE;
 			for (idx_t i = 0; i < member_types.size(); i++) {
 				vector<unique_ptr<Expression>> extract_arguments;
@@ -485,7 +479,7 @@ BindResult ExpressionBinder::BindSpreadFunction(const FunctionExpression &functi
 				    Identifier::DefaultSchema(), Identifier(is_tuple ? "struct_extract" : "struct_extract_at"),
 				    std::move(extract_arguments));
 				Identifier member_name;
-				if (call_arg.spread_keys) {
+				if (!is_tuple) {
 					member->SetAlias(Identifier(member_types[i].first));
 					if (!function.IsLegacyFunctionCall()) {
 						member_name = Identifier(member_types[i].first);
@@ -504,6 +498,12 @@ BindResult ExpressionBinder::BindSpreadFunction(const FunctionExpression &functi
 	auto result = function_binder.BindScalarFunction(func, std::move(arguments), error, function.IsOperator(), &binder);
 	if (!result) {
 		error.AddQueryLocation(function);
+		if (spreads_names) {
+			throw Exception(error.ExtraInfo(), error.Type(),
+			                error.RawMessage() +
+			                    "\n\nThe members of a spread STRUCT are passed as named arguments. Use "
+			                    "struct_values to pass them by position, e.g. struct_values(s)...");
+		}
 		error.Throw();
 	}
 	if (result->GetExpressionClass() == ExpressionClass::BOUND_FUNCTION) {
