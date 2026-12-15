@@ -478,17 +478,27 @@ PEGTransformerFactory::TransformFilterClauseContents(PEGTransformer &transformer
 	return expression;
 }
 
-unique_ptr<ParsedExpression>
-PEGTransformerFactory::TransformParenthesisExpression(PEGTransformer &transformer,
-                                                      optional<vector<unique_ptr<ParsedExpression>>> expression) {
-	// ParenthesisExpression <- Parens(List(Expression)?)
+unique_ptr<ParsedExpression> PEGTransformerFactory::TransformParenthesisExpression(
+    PEGTransformer &transformer, optional<vector<unique_ptr<ParsedExpression>>> spreadable_expression) {
+	// ParenthesisExpression <- Parens(List(SpreadableExpression)?)
 	// Python-style tuples: (), (x,) and (a, b, ...) all build an (unnamed) row/TUPLE.
-	// A single (x) without a trailing comma is grouping and is handled earlier by ParensExpression.
+	// A single (x) or (x...) without a trailing comma is grouping and is handled earlier, by ParensExpression and
+	// SpreadParensExpression.
 	vector<unique_ptr<ParsedExpression>> children;
-	if (expression) {
-		children = std::move(*expression);
+	if (spreadable_expression) {
+		children = std::move(*spreadable_expression);
 	}
 	return make_uniq<FunctionExpression>("row", std::move(children));
+}
+
+unique_ptr<ParsedExpression>
+PEGTransformerFactory::TransformSpreadableExpression(PEGTransformer &transformer,
+                                                     unique_ptr<ParsedExpression> expression, const bool &has_result) {
+	if (has_result) {
+		// expr... spreads the members of the expression into arguments
+		expression = make_uniq<OperatorExpression>(ExpressionType::OPERATOR_SPREAD, std::move(expression));
+	}
+	return expression;
 }
 
 void PEGTransformerFactory::RemoveOrderQualificationRecursive(unique_ptr<ParsedExpression> &root_expr) {
@@ -670,11 +680,10 @@ FunctionArgument PEGTransformerFactory::TransformStructField(PEGTransformer &tra
 	return FunctionArgument(Identifier(std::move(alias)), std::move(expression));
 }
 
-vector<unique_ptr<ParsedExpression>>
-PEGTransformerFactory::TransformBoundedListExpression(PEGTransformer &transformer,
-                                                      optional<vector<unique_ptr<ParsedExpression>>> expression) {
-	if (expression) {
-		return std::move(*expression);
+vector<unique_ptr<ParsedExpression>> PEGTransformerFactory::TransformBoundedListExpression(
+    PEGTransformer &transformer, optional<vector<unique_ptr<ParsedExpression>>> spreadable_expression) {
+	if (spreadable_expression) {
+		return std::move(*spreadable_expression);
 	}
 	return vector<unique_ptr<ParsedExpression>>();
 }
@@ -2738,11 +2747,11 @@ PEGTransformerFactory::TransformNullIfArguments(PEGTransformer &transformer, uni
 
 unique_ptr<ParsedExpression>
 PEGTransformerFactory::TransformRowExpression(PEGTransformer &transformer,
-                                              optional<vector<unique_ptr<ParsedExpression>>> expression) {
-	if (!expression) {
+                                              optional<vector<unique_ptr<ParsedExpression>>> spreadable_expression) {
+	if (!spreadable_expression) {
 		return make_uniq<FunctionExpression>("row", vector<unique_ptr<ParsedExpression>>());
 	}
-	auto func_expr = make_uniq<FunctionExpression>("row", std::move(*expression));
+	auto func_expr = make_uniq<FunctionExpression>("row", std::move(*spreadable_expression));
 	return std::move(func_expr);
 }
 

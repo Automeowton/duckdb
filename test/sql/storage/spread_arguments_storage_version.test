@@ -27,6 +27,17 @@ CREATE VIEW old.v2 AS SELECT * FROM old.tbl WHERE i IN (SELECT greatest((1, 2)..
 ----
 Spread arguments (expr...) in stored expressions are not supported in storage versions prior to v2.1.0
 
+# in a tuple or list constructor
+statement error
+CREATE VIEW old.v3 AS SELECT (i, (1, 2)...) AS t, [i, (1, 2)...] AS l, ARRAY[(1, 2)...] AS a FROM old.tbl;
+----
+Spread arguments (expr...) in stored expressions are not supported in storage versions prior to v2.1.0
+
+statement error
+CREATE VIEW old.v4 AS SELECT struct_pack(z := i, s...) AS s FROM old.tbl;
+----
+Spread arguments (expr...) in stored expressions are not supported in storage versions prior to v2.1.0
+
 statement error
 CREATE OR REPLACE VIEW old.v1 AS SELECT concat('a', (i, i + 1)...) AS c FROM old.tbl;
 ----
@@ -110,6 +121,9 @@ statement ok
 CREATE VIEW v1 AS SELECT struct_pack(s...) AS p, concat('<', (i, i + 1)..., '>') AS c FROM tbl;
 
 statement ok
+CREATE VIEW v2 AS SELECT (i, (1, 2)...) AS t, [i, (1, 2)...] AS l, ARRAY[(1, 2)...] AS a, struct_pack(z := i, s...) AS s FROM tbl;
+
+statement ok
 CREATE MACRO m1(x) AS concat(x..., '!');
 
 statement ok
@@ -155,6 +169,13 @@ query I
 SELECT sql FROM duckdb_views() WHERE view_name = 'v1';
 ----
 CREATE VIEW v1 AS SELECT struct_pack(s...) AS p, concat('<', "row"(i, (i + 1))..., '>') AS c FROM tbl;
+
+query IIII
+SELECT t, l, a, s FROM v2 ORDER BY ALL;
+----
+(0, 1, 2)	[0, 1, 2]	[1, 2]	{'z': 0, 'a': 0, 'b': 1}
+(1, 1, 2)	[1, 1, 2]	[1, 2]	{'z': 1, 'a': 1, 'b': 2}
+(2, 1, 2)	[2, 1, 2]	[1, 2]	{'z': 2, 'a': 2, 'b': 3}
 
 query II
 SELECT m1((1, 'a')), (SELECT c FROM m2(('b', 2)));

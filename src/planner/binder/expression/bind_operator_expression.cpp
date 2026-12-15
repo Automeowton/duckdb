@@ -177,6 +177,21 @@ BindResult ExpressionBinder::BindExpression(const OperatorExpression &op, idx_t 
 		return BindGroupingFunction(op, depth);
 	}
 
+	if (operator_type == ExpressionType::ARRAY_CONSTRUCTOR) {
+		for (auto &child : op.GetChildren()) {
+			if (child->GetExpressionType() != ExpressionType::OPERATOR_SPREAD) {
+				continue;
+			}
+			// ARRAY[a, t...] spreads into the arguments of list_value, like [a, t...]
+			vector<unique_ptr<ParsedExpression>> arguments;
+			for (auto &argument : op.GetChildren()) {
+				arguments.push_back(argument->Copy());
+			}
+			FunctionExpression list_value("list_value", std::move(arguments));
+			list_value.SetQueryLocation(op.GetQueryLocation());
+			return BindExpression(list_value, depth);
+		}
+	}
 	if (operator_type == ExpressionType::OPERATOR_TRY) {
 		D_ASSERT(op.GetChildren().size() == 1);
 		auto &try_child = op.GetChildren()[0];

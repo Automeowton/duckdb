@@ -433,6 +433,98 @@ SELECT g FROM gen
 ----
 5
 
+# the tuple, ROW and list constructors take spread members
+query IIII
+SELECT (1, 2, (1, 2)...), (i, t...), ROW(t..., i), ROW((1, 2)...) FROM tbl ORDER BY i
+----
+(1, 2, 1, 2)	(0, 0, x0)	(0, x0, 0)	(1, 2)
+(1, 2, 1, 2)	(1, 1, x1)	(1, x1, 1)	(1, 2)
+(1, 2, 1, 2)	(2, 2, x2)	(2, x2, 2)	(1, 2)
+
+query III
+SELECT [i, (i + 1, i + 2)..., 9], ARRAY[i, (i + 1, i + 2)...], [struct_values(s)...] FROM tbl ORDER BY i
+----
+[0, 1, 2, 9]	[0, 1, 2]	[0, 0]
+[1, 2, 3, 9]	[1, 2, 3]	[1, 10]
+[2, 3, 4, 9]	[2, 3, 4]	[2, 20]
+
+# a struct literal does not: struct_pack is the constructor that takes spread members
+query III
+SELECT struct_pack(z := i, s...), struct_pack(s..., z := i), struct_pack(x := 1, {'y': 2}..., {'w': 3}...) FROM tbl ORDER BY i
+----
+{'z': 0, 'a': 0, 'b': 0}	{'a': 0, 'b': 0, 'z': 0}	{'x': 1, 'y': 2, 'w': 3}
+{'z': 1, 'a': 1, 'b': 10}	{'a': 1, 'b': 10, 'z': 1}	{'x': 1, 'y': 2, 'w': 3}
+{'z': 2, 'a': 2, 'b': 20}	{'a': 2, 'b': 20, 'z': 2}	{'x': 1, 'y': 2, 'w': 3}
+
+# (expr...) without a trailing comma is the expression itself, like (expr): only (expr...,) builds a tuple
+query IIIIII
+SELECT (t...), (t...,), (s...), typeof((t...)), typeof((t...,)), typeof((s...)) FROM tbl ORDER BY i LIMIT 1
+----
+(0, x0)	(0, x0)	{'a': 0, 'b': 0}	TUPLE(BIGINT, VARCHAR)	TUPLE(BIGINT, VARCHAR)	STRUCT(a BIGINT, b BIGINT)
+
+query II
+SELECT (i...), ((1, 2)...)[2] FROM tbl ORDER BY i LIMIT 1
+----
+0	2
+
+query I
+SELECT i FROM tbl WHERE (i, 'x1') = (t...,)
+----
+1
+
+# inside a lambda
+query I
+SELECT list_transform([1, 2], lambda x: [x, (x, i)...]) FROM tbl ORDER BY i
+----
+[[1, 1, 0], [2, 2, 0]]
+[[1, 1, 1], [2, 2, 1]]
+[[1, 1, 2], [2, 2, 2]]
+
+query I
+SELECT column_name FROM (DESCRIBE SELECT (1, t...), [(1, 2)...], ARRAY[(1, 2)...], (t...) FROM tbl)
+----
+"row"(1, t...)
+list_value("row"(1, 2)...)
+(ARRAY["row"(1, 2)...])
+t
+
+# the members of a struct are named, and a constructor takes them as it would take named arguments
+statement error
+SELECT (s...,) FROM tbl
+----
+<REGEX>:Binder Error:.*Use struct_values to pass them by position.*
+
+statement error
+SELECT [s...] FROM tbl
+----
+<REGEX>:Binder Error:.*Use struct_values to pass them by position.*
+
+statement error
+SELECT struct_pack(a := 1, s...) FROM tbl
+----
+<REGEX>:Binder Error:.*Duplicate named argument "a".*
+
+statement error
+SELECT {'z': 1, s...} FROM tbl
+----
+<REGEX>:Parser Error:.*syntax error.*
+
+statement error
+SELECT (i...,) FROM tbl
+----
+<REGEX>:Binder Error:.*Cannot spread an argument of type BIGINT.*
+
+statement error
+SELECT [t...] FROM tbl
+----
+<REGEX>:Binder Error:.*No function matches.*list_value\(BIGINT, VARCHAR\).*
+
+# a struct field without a name is still a syntax error
+statement error
+SELECT {s} FROM tbl
+----
+<REGEX>:Parser Error:.*syntax error.*
+
 # errors
 statement error
 SELECT concat(i...) FROM tbl
@@ -484,7 +576,7 @@ SELECT t... FROM tbl
 <REGEX>:Parser Error:.*syntax error.*
 
 statement error
-SELECT [t...] FROM tbl
+SELECT coalesce(t...) FROM tbl
 ----
 <REGEX>:Parser Error:.*syntax error.*
 

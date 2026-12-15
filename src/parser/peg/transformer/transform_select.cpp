@@ -1,6 +1,5 @@
 #include "duckdb/common/enum_util.hpp"
 #include "duckdb/parser/expression/columnref_expression.hpp"
-#include "duckdb/parser/expression/operator_expression.hpp"
 #include "duckdb/parser/expression/star_expression.hpp"
 #include "duckdb/parser/result_modifier.hpp"
 #include "duckdb/common/string_util.hpp"
@@ -331,12 +330,7 @@ FunctionArgument PEGTransformerFactory::TransformNamedFunctionArgument(PEGTransf
 }
 
 FunctionArgument PEGTransformerFactory::TransformPositionalFunctionArgument(PEGTransformer &transformer,
-                                                                            unique_ptr<ParsedExpression> expression,
-                                                                            const bool &has_result) {
-	if (has_result) {
-		// expr... spreads the members of the expression into arguments
-		expression = make_uniq<OperatorExpression>(ExpressionType::OPERATOR_SPREAD, std::move(expression));
-	}
+                                                                            unique_ptr<ParsedExpression> expression) {
 	return FunctionArgument(std::move(expression));
 }
 

@@ -460,6 +460,8 @@ Expression:
     - FilterClauseExpression
     - FilterClauseContents
     - ParenthesisExpression
+    - SpreadParensExpression
+    - SpreadableExpression
     - Indirection
     - CastOperator
     - DotOperator

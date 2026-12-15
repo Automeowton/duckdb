@@ -1649,6 +1649,8 @@ public:
 	                                                                      GeneratedTransformProcess &process);
 	static arena_ptr<TransformResultValue> FinalizeParenthesisExpressionTrampoline(PEGTransformer &transformer,
 	                                                                               GeneratedTransformProcess &process);
+	static arena_ptr<TransformResultValue> FinalizeSpreadableExpressionTrampoline(PEGTransformer &transformer,
+	                                                                              GeneratedTransformProcess &process);
 	static arena_ptr<TransformResultValue> FinalizeConstantLiteralTrampoline(PEGTransformer &transformer,
 	                                                                         GeneratedTransformProcess &process);
 	static arena_ptr<TransformResultValue> FinalizeNullLiteralTrampoline(PEGTransformer &transformer,
@@ -3536,7 +3538,10 @@ public:
 	static bool TransformRespectNulls(PEGTransformer &transformer);
 	static unique_ptr<ParsedExpression>
 	TransformParenthesisExpression(PEGTransformer &transformer,
-	                               optional<vector<unique_ptr<ParsedExpression>>> expression);
+	                               optional<vector<unique_ptr<ParsedExpression>>> spreadable_expression);
+	static unique_ptr<ParsedExpression> TransformSpreadableExpression(PEGTransformer &transformer,
+	                                                                  unique_ptr<ParsedExpression> expression,
+	                                                                  const bool &has_result);
 	static unique_ptr<ParsedExpression> TransformLiteralExpression(PEGTransformer &transformer,
 	                                                               ParseResult &choice_result);
 	static unique_ptr<ParsedExpression> TransformConstantLiteral(PEGTransformer &transformer, const Value &child);
@@ -3667,7 +3672,7 @@ public:
 	TransformArrayParensSelect(PEGTransformer &transformer, unique_ptr<SelectStatement> select_statement_internal);
 	static vector<unique_ptr<ParsedExpression>>
 	TransformBoundedListExpression(PEGTransformer &transformer,
-	                               optional<vector<unique_ptr<ParsedExpression>>> expression);
+	                               optional<vector<unique_ptr<ParsedExpression>>> spreadable_expression);
 	static unique_ptr<ParsedExpression> TransformStructExpression(PEGTransformer &transformer,
 	                                                              optional<vector<FunctionArgument>> struct_field);
 	static FunctionArgument TransformStructField(PEGTransformer &transformer, const Identifier &col_id_or_string,
@@ -3946,7 +3951,8 @@ public:
 	TransformPositionArguments(PEGTransformer &transformer, unique_ptr<ParsedExpression> other_operator_expression,
 	                           unique_ptr<ParsedExpression> expression);
 	static unique_ptr<ParsedExpression>
-	TransformRowExpression(PEGTransformer &transformer, optional<vector<unique_ptr<ParsedExpression>>> expression);
+	TransformRowExpression(PEGTransformer &transformer,
+	                       optional<vector<unique_ptr<ParsedExpression>>> spreadable_expression);
 	static unique_ptr<ParsedExpression>
 	TransformSubstringExpression(PEGTransformer &transformer, vector<unique_ptr<ParsedExpression>> substring_arguments);
 	static vector<unique_ptr<ParsedExpression>>
@@ -4393,8 +4399,7 @@ public:
 	                                                       const Identifier &type_func_name,
 	                                                       unique_ptr<ParsedExpression> expression);
 	static FunctionArgument TransformPositionalFunctionArgument(PEGTransformer &transformer,
-	                                                            unique_ptr<ParsedExpression> expression,
-	                                                            const bool &has_result);
+	                                                            unique_ptr<ParsedExpression> expression);
 	static MacroParameter TransformNamedParameter(PEGTransformer &transformer, const Identifier &type_func_name,
 	                                              const optional<LogicalType> &type,
 	                                              unique_ptr<ParsedExpression> expression);
