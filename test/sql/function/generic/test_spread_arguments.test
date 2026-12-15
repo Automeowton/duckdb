@@ -2,6 +2,9 @@
 # description: Test spreading a TUPLE or STRUCT into the arguments of a scalar function with a trailing ...
 # group: [generic]
 
+# stored TUPLE columns need storage v2.0.0, a stored spread argument (in a view, macro or constraint) v2.1.0
+load {TEST_DIR}/spread_arguments.db readwrite v2.1.0
+
 statement ok
 CREATE TABLE tbl AS SELECT i, (i, 'x' || i) AS t, {'a': i, 'b': i * 10} AS s FROM range(3) r(i);
 

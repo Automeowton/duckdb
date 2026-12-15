@@ -65,6 +65,13 @@ bool IsEmptySliceBoundExpression(const ParsedExpression &expr) {
 } // namespace
 
 void OperatorExpression::Serialize(Serializer &serializer) const {
+	if (GetExpressionType() == ExpressionType::OPERATOR_SPREAD && !serializer.ShouldSerialize(StorageVersion::V2_1_0)) {
+		// older versions cannot read the operator, refuse to write it instead
+		throw SerializationException(
+		    "Cannot serialize a spread argument (expr...) to storage version \"%s\" - spread arguments require "
+		    "storage version \"v2.1.0\" or newer",
+		    serializer.GetOptions().storage_compatibility.duckdb_version);
+	}
 	ParsedExpression::Serialize(serializer);
 	if (serializer.ShouldSerialize(StorageVersion::V2_0_0) || GetExpressionType() != ExpressionType::ARRAY_SLICE) {
 		serializer.WritePropertyWithDefault<vector<unique_ptr<ParsedExpression>>>(200, "children", children);

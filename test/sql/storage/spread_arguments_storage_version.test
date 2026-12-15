@@ -1,0 +1,181 @@
+# name: test/sql/storage/spread_arguments_storage_version.test
+# description: Stored expressions with a spread argument (expr...) need storage v2.1.0
+# group: [storage]
+
+load {TEST_DIR}/spread_arguments_storage_version.db readwrite v2.1.0
+
+statement ok
+CREATE TABLE tbl AS SELECT i, {'a': i, 'b': i + 1} AS s FROM range(3) r(i);
+
+# older storage versions cannot store a spread argument: their engines do not know the operator
+foreach version v1.0.0 v1.5.2 v2.0.0
+
+statement ok
+ATTACH '{TEST_DIR}/spread_arguments_storage_{version}.db' AS old (STORAGE_VERSION '{version}');
+
+statement ok
+CREATE TABLE old.tbl AS SELECT i, {'a': i, 'b': i + 1} AS s FROM range(3) r(i);
+
+statement error
+CREATE VIEW old.v1 AS SELECT struct_pack(s...) AS p FROM old.tbl;
+----
+Spread arguments (expr...) in stored expressions are not supported in storage versions prior to v2.1.0
+
+# in a subquery
+statement error
+CREATE VIEW old.v2 AS SELECT * FROM old.tbl WHERE i IN (SELECT greatest((1, 2)...));
+----
+Spread arguments (expr...) in stored expressions are not supported in storage versions prior to v2.1.0
+
+statement error
+CREATE OR REPLACE VIEW old.v1 AS SELECT concat('a', (i, i + 1)...) AS c FROM old.tbl;
+----
+Spread arguments (expr...) in stored expressions are not supported in storage versions prior to v2.1.0
+
+statement error
+CREATE MACRO old.m1(x) AS concat(x..., '!');
+----
+Spread arguments (expr...) in stored expressions are not supported in storage versions prior to v2.1.0
+
+statement error
+CREATE MACRO old.m2(x) AS TABLE SELECT concat(x...) AS c;
+----
+Spread arguments (expr...) in stored expressions are not supported in storage versions prior to v2.1.0
+
+statement error
+CREATE TABLE old.g(i INTEGER, j INTEGER, g AS (greatest((i, j)...)));
+----
+Spread arguments (expr...) in stored expressions are not supported in storage versions prior to v2.1.0
+
+statement error
+CREATE TABLE old.d(i INTEGER DEFAULT greatest((1, 2)...));
+----
+Spread arguments (expr...) in stored expressions are not supported in storage versions prior to v2.1.0
+
+statement error
+CREATE TABLE old.c(i INTEGER, j INTEGER, CHECK (least((i, j)...) > 0));
+----
+Spread arguments (expr...) in stored expressions are not supported in storage versions prior to v2.1.0
+
+statement error
+CREATE INDEX idx ON old.tbl (greatest((1, 2)..., i));
+----
+Spread arguments (expr...) in stored expressions are not supported in storage versions prior to v2.1.0
+
+statement error
+ALTER TABLE old.tbl ADD COLUMN j INTEGER DEFAULT greatest((1, 2)...);
+----
+Spread arguments (expr...) in stored expressions are not supported in storage versions prior to v2.1.0
+
+statement error
+ALTER TABLE old.tbl ALTER COLUMN i SET DEFAULT greatest((1, 2)...);
+----
+Spread arguments (expr...) in stored expressions are not supported in storage versions prior to v2.1.0
+
+# a query is not stored
+query I
+SELECT struct_pack(s...) FROM old.tbl ORDER BY i;
+----
+{'a': 0, 'b': 1}
+{'a': 1, 'b': 2}
+{'a': 2, 'b': 3}
+
+statement ok
+CREATE TABLE old.ctas AS SELECT greatest((i, 1)...) AS g FROM old.tbl;
+
+# neither are temporary views and macros
+statement ok
+CREATE OR REPLACE TEMP VIEW temp_view AS SELECT struct_pack(s...) AS p FROM old.tbl;
+
+statement ok
+CREATE OR REPLACE TEMP MACRO temp_macro(x) AS struct_pack(z := 1, x...);
+
+query I
+SELECT temp_macro(p) FROM temp_view ORDER BY ALL;
+----
+{'z': 1, 'a': 0, 'b': 1}
+{'z': 1, 'a': 1, 'b': 2}
+{'z': 1, 'a': 2, 'b': 3}
+
+statement ok
+DROP VIEW temp_view;
+
+statement ok
+DETACH old;
+
+endloop
+
+# storage v2.1.0 stores them
+statement ok
+CREATE VIEW v1 AS SELECT struct_pack(s...) AS p, concat('<', (i, i + 1)..., '>') AS c FROM tbl;
+
+statement ok
+CREATE MACRO m1(x) AS concat(x..., '!');
+
+statement ok
+CREATE MACRO m2(x) AS TABLE SELECT concat(x...) AS c;
+
+statement ok
+CREATE TABLE g(i INTEGER DEFAULT greatest((1, 2)...), j INTEGER, g AS (greatest((i, j)...)), CHECK (least((i, j)...) > 0));
+
+statement ok
+CREATE INDEX idx ON tbl (greatest((1, 2)..., i));
+
+statement ok
+INSERT INTO g (j) VALUES (5);
+
+# the stored expressions cannot be copied to an older storage version
+statement ok
+ATTACH '{TEST_DIR}/spread_arguments_storage_copy.db' AS old (STORAGE_VERSION 'v2.0.0');
+
+statement error
+COPY FROM DATABASE spread_arguments_storage_version TO old;
+----
+Spread arguments (expr...) in stored expressions are not supported in storage versions prior to v2.1.0
+
+statement ok
+DETACH old;
+
+# they survive a restart, from the WAL and from a checkpoint
+foreach pragma disable_checkpoint_on_shutdown force_checkpoint
+
+statement ok
+PRAGMA {pragma};
+
+restart
+
+query II
+SELECT p, c FROM v1 ORDER BY ALL;
+----
+{'a': 0, 'b': 1}	<01>
+{'a': 1, 'b': 2}	<12>
+{'a': 2, 'b': 3}	<23>
+
+query I
+SELECT sql FROM duckdb_views() WHERE view_name = 'v1';
+----
+CREATE VIEW v1 AS SELECT struct_pack(s...) AS p, concat('<', "row"(i, (i + 1))..., '>') AS c FROM tbl;
+
+query II
+SELECT m1((1, 'a')), (SELECT c FROM m2(('b', 2)));
+----
+1a!	b2
+
+query III
+SELECT i, j, g FROM g;
+----
+2	5	5
+
+statement error
+INSERT INTO g VALUES (0, 1);
+----
+<REGEX>:Constraint Error:.*CHECK constraint failed.*
+
+query I
+SELECT i FROM tbl WHERE greatest((1, 2)..., i) = 2 ORDER BY i;
+----
+0
+1
+2
+
+endloop

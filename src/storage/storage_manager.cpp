@@ -609,6 +609,8 @@ void StorageManager::CheckEmptyMemberNamesAreSupported(const LogicalType &type, 
 
 void StorageManager::CheckExpressionEmptyMemberNamesAreSupported(const ParsedExpression &expression,
                                                                  bool check_extract_keys) const {
+	static_assert(SPREAD_ARGUMENTS_VERSION_ADDED == EMPTY_MEMBER_NAMES_VERSION_ADDED,
+	              "the spread argument check below runs for storage versions before EMPTY_MEMBER_NAMES_VERSION_ADDED");
 	if (GetStorageVersion() >= EMPTY_MEMBER_NAMES_VERSION_ADDED) {
 		return;
 	}
@@ -622,6 +624,10 @@ void StorageManager::CheckExpressionEmptyMemberNamesAreSupported(const ParsedExp
 		work.pop_back();
 		if (HasEmptyName(expr, check_extract_keys)) {
 			ThrowEmptyMemberNamesNotSupported();
+		}
+		if (expr.GetExpressionType() == ExpressionType::OPERATOR_SPREAD) {
+			throw InvalidInputException(GetUnsupportedPriorToVersionReason(
+			    "Spread arguments (expr...) in stored expressions", SPREAD_ARGUMENTS_VERSION_ADDED));
 		}
 		switch (expr.GetExpressionClass()) {
 		case ExpressionClass::CAST: {
