@@ -93,16 +93,16 @@ QualifiedTableFunction <- CatalogReservedSchemaTableFunctionName / TableFunction
 CatalogReservedSchemaTableFunctionName <- CatalogQualification SchemaQualification* ReservedTableFunctionName
 TableFunctionNameAsQualifiedName <- TableFunctionName
 TableFunctionArguments <- Parens(List(FunctionArgument)?)
-FunctionArgument <- NamedFunctionArgument / ModifiedStarFunctionArgument / NamedUnpackFunctionArgument / UnpackFunctionArgument / PositionalFunctionArgument
+FunctionArgument <- NamedFunctionArgument / ModifiedStarFunctionArgument / SpreadKeysFunctionArgument / SpreadFunctionArgument / PositionalFunctionArgument
 NamedFunctionArgument <- TypeFuncName NamedParameterAssignment Expression
-# a star with modifiers takes precedence over unpacking an expression that starts with a modifier keyword
+# a star with modifiers takes precedence over spreading an expression that starts with a modifier keyword
 ModifiedStarFunctionArgument <- ExcludedStarFunctionArgument / ReplacedStarFunctionArgument / RenamedStarFunctionArgument
 ExcludedStarFunctionArgument <- '*' ExcludeList ReplaceList? RenameList?
 ReplacedStarFunctionArgument <- '*' ReplaceList RenameList?
 RenamedStarFunctionArgument <- '*' RenameList
-# '**' and '*' followed by an expression unpack a STRUCT or TUPLE into arguments; a lone '*' is a star expression
-NamedUnpackFunctionArgument <- '**' Expression
-UnpackFunctionArgument <- '*' Expression
+# '**' and '*' followed by an expression spread a STRUCT or TUPLE into arguments; a lone '*' is a star expression
+SpreadKeysFunctionArgument <- '**' Expression
+SpreadFunctionArgument <- '*' Expression
 PositionalFunctionArgument <- Expression
 NamedParameter <- TypeFuncName Type? NamedParameterAssignment Expression
 NamedParameterAssignment <- ':=' / '=>'

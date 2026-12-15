@@ -2,7 +2,6 @@
 
 #include "duckdb/common/sql_identifier.hpp"
 #include "duckdb/parser/expression/operator_expression.hpp"
-#include "duckdb/parser/parsed_expression_iterator.hpp"
 
 #include "duckdb/common/exception.hpp"
 
@@ -66,25 +65,11 @@ bool StarExpression::IsColumns(const ParsedExpression &a) {
 	return star.columns == true;
 }
 
-static bool ContainsStar(const ParsedExpression &expr) {
-	if (expr.GetExpressionClass() == ExpressionClass::STAR) {
-		return true;
-	}
-	bool contains_star = false;
-	ParsedExpressionIterator::EnumerateChildren(expr, [&](const ParsedExpression &child) {
-		if (!contains_star && ContainsStar(child)) {
-			contains_star = true;
-		}
-	});
-	return contains_star;
-}
-
 bool StarExpression::IsColumnsUnpacked(const ParsedExpression &a) {
 	if (a.GetExpressionType() != ExpressionType::OPERATOR_UNPACK) {
 		return false;
 	}
-	// an UNPACK without a star unpacks a value into function arguments instead
-	return ContainsStar(*a.Cast<OperatorExpression>().GetChildren()[0]);
+	return true;
 }
 
 unique_ptr<ParsedExpression>

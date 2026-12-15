@@ -86,7 +86,10 @@ public:
 		case ExpressionType::OPERATOR_UNPACK: {
 			return StringUtil::Format("UNPACK(%s)", children[0]->ToString());
 		}
-		case ExpressionType::OPERATOR_UNPACK_NAMED: {
+		case ExpressionType::OPERATOR_SPREAD: {
+			return StringUtil::Format("*%s", children[0]->ToString());
+		}
+		case ExpressionType::OPERATOR_SPREAD_KEYS: {
 			return StringUtil::Format("**%s", children[0]->ToString());
 		}
 		case ExpressionType::OPERATOR_TRY: {

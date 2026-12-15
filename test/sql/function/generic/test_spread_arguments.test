@@ -1,11 +1,11 @@
-# name: test/sql/function/generic/test_unpack_arguments.test
-# description: Test unpacking a TUPLE or STRUCT into the arguments of a scalar function with * and **
+# name: test/sql/function/generic/test_spread_arguments.test
+# description: Test spreading a TUPLE or STRUCT into the arguments of a scalar function with * and **
 # group: [generic]
 
 statement ok
 CREATE TABLE tbl AS SELECT i, (i, 'x' || i) AS t, {'a': i, 'b': i * 10} AS s FROM range(3) r(i);
 
-# positional unpacking of a tuple
+# positional spreading of a tuple
 query I
 SELECT concat(*t) FROM tbl ORDER BY i
 ----
@@ -13,7 +13,7 @@ SELECT concat(*t) FROM tbl ORDER BY i
 1x1
 2x2
 
-# positional unpacking of a struct ignores the member names
+# positional spreading of a struct ignores the member names
 query I
 SELECT concat(*s) FROM tbl ORDER BY i
 ----
@@ -21,15 +21,7 @@ SELECT concat(*s) FROM tbl ORDER BY i
 110
 220
 
-# the function call syntax works as well
-query II
-SELECT concat(UNPACK(t)), [UNPACK(s)] FROM tbl ORDER BY i
-----
-0x0	[0, 0]
-1x1	[1, 10]
-2x2	[2, 20]
-
-# unpacked arguments mix with regular arguments
+# spread arguments mix with regular arguments
 query I
 SELECT concat('<', *t, '-', i, '>') FROM tbl ORDER BY i
 ----
@@ -37,7 +29,7 @@ SELECT concat('<', *t, '-', i, '>') FROM tbl ORDER BY i
 <1x1-1>
 <2x2-2>
 
-# multiple unpacked arguments
+# multiple spread arguments
 query I
 SELECT concat(*t, *s) FROM tbl ORDER BY i
 ----
@@ -90,7 +82,7 @@ SELECT strftime(*(d,), '%Y') FROM (SELECT DATE '1992-03-02' d)
 ----
 1992
 
-# nested unpacking
+# nested spreading
 query I
 SELECT concat(*(concat(*t), 'y')) FROM tbl ORDER BY i
 ----
@@ -98,7 +90,7 @@ SELECT concat(*(concat(*t), 'y')) FROM tbl ORDER BY i
 1x1y
 2x2y
 
-# a NULL struct unpacks into NULL arguments
+# a NULL struct spreads into NULL arguments
 query II
 SELECT concat('a', *NULL::STRUCT(a INTEGER, b VARCHAR)), list_value(*NULL::TUPLE(INTEGER, INTEGER))
 ----
@@ -111,7 +103,7 @@ SELECT list_value(*CASE WHEN i = 1 THEN NULL ELSE (i, i) END) FROM tbl ORDER BY 
 [NULL, NULL]
 [2, 2]
 
-# named unpacking of a struct
+# named spreading of a struct
 query I
 SELECT struct_pack(**s) FROM tbl ORDER BY i
 ----
@@ -151,13 +143,13 @@ SELECT struct_pack(**s, *t) FROM tbl
 # column names
 query II
 SELECT column_name, column_type
-FROM (DESCRIBE SELECT concat(*t, i), concat(UNPACK(s)), struct_pack(**s) FROM tbl)
+FROM (DESCRIBE SELECT concat(*t, i), concat(*s), struct_pack(**s) FROM tbl)
 ----
 concat(*t, i)	VARCHAR
 concat(*s)	VARCHAR
 struct_pack(**s)	STRUCT(a BIGINT, b BIGINT)
 
-# the unpacked expression is evaluated once
+# the spread expression is evaluated once
 statement ok
 CREATE SEQUENCE seq START 1;
 
@@ -249,7 +241,7 @@ SELECT list_transform([i, i + 1], lambda x: concat(*t, *(x, 'k'))) FROM tbl ORDE
 [1x11k, 1x12k]
 [2x22k, 2x23k]
 
-# nested lambdas, with the parameters of both in the unpacked arguments
+# nested lambdas, with the parameters of both in the spread arguments
 query I
 SELECT list_transform([i, i + 1], lambda x: list_transform([10], lambda y: concat(*(x, y), *t))) FROM tbl ORDER BY i
 ----
@@ -264,7 +256,7 @@ SELECT list_reduce([i, i + 1], lambda acc, x: greatest(*(acc, x), *s)) FROM tbl 
 10
 20
 
-# the same value unpacked more than once
+# the same value spread more than once
 query I
 SELECT concat(*t, *t, i) FROM tbl ORDER BY i
 ----
@@ -295,7 +287,7 @@ SELECT (SELECT concat(*tbl.t, *t2.s) FROM tbl t2 WHERE t2.i = tbl.i + 1) FROM tb
 1x1220
 NULL
 
-# an unpacked column is evaluated through a lambda, which index keys do not support
+# a spread column is evaluated through a lambda, which index keys do not support
 statement error
 CREATE INDEX idx ON tbl (greatest(*s))
 ----
@@ -324,14 +316,6 @@ y0
 y1
 y2
 
-# mixed with *COLUMNS
-query I
-SELECT concat(*COLUMNS('i'), *t) FROM tbl ORDER BY i
-----
-00x0
-11x1
-22x2
-
 # prepared statement parameters
 statement ok
 PREPARE p1 AS SELECT concat(*t, ?) FROM tbl ORDER BY i
@@ -351,7 +335,7 @@ EXECUTE p2((1, 'a'))
 ----
 1a!
 
-# an untyped parameter is unpacked once its value is known
+# an untyped parameter is spread once its value is known
 statement ok
 PREPARE p3 AS SELECT concat(*?, '!')
 
@@ -368,9 +352,9 @@ b23!
 statement error
 EXECUTE p3(42)
 ----
-<REGEX>:Binder Error:.*Cannot unpack an argument of type INTEGER.*
+<REGEX>:Binder Error:.*Cannot spread an argument of type INTEGER.*
 
-# views and macros keep the unpack
+# views and macros keep the spread
 statement ok
 CREATE VIEW v AS SELECT concat(*t, *s) AS c, struct_pack(**s) AS p FROM tbl
 
@@ -387,41 +371,41 @@ SELECT sql FROM duckdb_views() WHERE view_name = 'v'
 CREATE VIEW v AS SELECT concat(*t, *s) AS c, struct_pack(**s) AS p FROM tbl;
 
 statement ok
-CREATE MACRO unpack_concat(x) AS concat(*x, '!')
+CREATE MACRO spread_concat(x) AS concat(*x, '!')
 
 query I
-SELECT unpack_concat(t) FROM tbl ORDER BY i
+SELECT spread_concat(t) FROM tbl ORDER BY i
 ----
 0x0!
 1x1!
 2x2!
 
-# the arguments of a macro call cannot be unpacked
+# the arguments of a macro call cannot be spread
 statement ok
 CREATE MACRO add_default(a, b := 5) AS a + b
 
 statement error
-SELECT unpack_concat(*t) FROM tbl
+SELECT spread_concat(*t) FROM tbl
 ----
-<REGEX>:Binder Error:.*cannot be called with an unpacked argument.*
+<REGEX>:Binder Error:.*cannot be called with a spread argument.*
 
 statement error
 SELECT add_default(**{'a': 1, 'b': 2})
 ----
-<REGEX>:Binder Error:.*cannot be called with an unpacked argument.*
+<REGEX>:Binder Error:.*cannot be called with a spread argument.*
 
 statement ok
-CREATE MACRO unpack_table(x) AS TABLE SELECT concat(*x) AS c
+CREATE MACRO spread_table(x) AS TABLE SELECT concat(*x) AS c
 
 query I
-SELECT c FROM unpack_table((1, 'a'))
+SELECT c FROM spread_table((1, 'a'))
 ----
 1a
 
 statement error
-SELECT c FROM unpack_table(*((1, 'a'),))
+SELECT c FROM spread_table(*((1, 'a'),))
 ----
-<REGEX>:Binder Error:.*cannot be called with an unpacked argument.*
+<REGEX>:Binder Error:.*cannot be called with a spread argument.*
 
 # generated columns and constraints
 statement ok
@@ -444,27 +428,22 @@ SELECT g FROM gen
 statement error
 SELECT concat(*i) FROM tbl
 ----
-<REGEX>:Binder Error:.*Cannot unpack an argument of type BIGINT.*
+<REGEX>:Binder Error:.*Cannot spread an argument of type BIGINT.*
 
 statement error
 SELECT concat(*[1, 2])
 ----
-<REGEX>:Binder Error:.*Cannot unpack an argument of type INTEGER\[\].*
+<REGEX>:Binder Error:.*Cannot spread an argument of type INTEGER\[\].*
 
 statement error
 SELECT struct_pack(**t) FROM tbl
 ----
-<REGEX>:Binder Error:.*Cannot unpack an argument of type TUPLE\(BIGINT, VARCHAR\) into named arguments.*
+<REGEX>:Binder Error:.*Cannot spread an argument of type TUPLE\(BIGINT, VARCHAR\) into named arguments.*
 
 statement error
 SELECT concat(*NULL)
 ----
-<REGEX>:Binder Error:.*Cannot unpack an argument of type.*
-
-statement error
-SELECT concat(x := UNPACK(t)) FROM tbl
-----
-<REGEX>:Binder Error:.*An unpacked argument cannot be named.*
+<REGEX>:Binder Error:.*Cannot spread an argument of type.*
 
 # the mismatch is reported on the expanded arguments
 statement error
@@ -472,26 +451,42 @@ SELECT strlen(*t) FROM tbl
 ----
 <REGEX>:Binder Error:.*strlen\(BIGINT, VARCHAR\).*
 
-# only scalar functions support unpacking
+# only scalar functions support spreading
 statement error
 SELECT sum(*t) FROM tbl
 ----
-<REGEX>:Binder Error:.*UNPACK can only be used.*
+<REGEX>:Binder Error:.*can only be spread into the arguments of a scalar function.*
 
 statement error
 SELECT list_transform(*([1, 2],), lambda x: x + 1)
 ----
-<REGEX>:Binder Error:.*UNPACK can only be used.*
-
-statement error
-SELECT UNPACK(t) FROM tbl
-----
-<REGEX>:Binder Error:.*UNPACK can only be used.*
+<REGEX>:Binder Error:.*can only be spread into the arguments of a scalar function.*
 
 statement error
 SELECT * FROM range(*(1, 5))
 ----
-<REGEX>:.*UNPACK can only be used.*
+<REGEX>:.*can only be spread into the arguments of a scalar function.*
+
+# UNPACK is not a spread: it only applies to a STAR or COLUMNS expression
+statement error
+SELECT concat(UNPACK(t)) FROM tbl
+----
+<REGEX>:Binder Error:.*UNPACK can only be used in combination with a STAR.*
+
+# *COLUMNS(...) still unpacks the matched columns, also next to a spread argument
+query I
+SELECT concat(*COLUMNS('i'), *t) FROM tbl ORDER BY i
+----
+00x0
+11x1
+22x2
+
+query I
+SELECT concat(*COLUMNS('^(i|t)$')) FROM tbl ORDER BY i
+----
+0(0, x0)
+1(1, x1)
+2(2, x2)
 
 # count(*) and exponentiation are unaffected
 query III

@@ -351,8 +351,8 @@ protected:
 	virtual BindResult BindFunction(const FunctionExpression &expr, ScalarFunctionCatalogEntry &function, idx_t depth);
 	virtual BindResult BindLambdaFunction(const FunctionExpression &expr, ScalarFunctionCatalogEntry &function,
 	                                      idx_t depth);
-	//! Binds a scalar function call in which a STRUCT or TUPLE is unpacked into arguments (*expr or **expr)
-	BindResult BindUnpackedFunction(const FunctionExpression &expr, ScalarFunctionCatalogEntry &function, idx_t depth);
+	//! Binds a scalar function call in which a STRUCT or TUPLE is spread into arguments (*expr or **expr)
+	BindResult BindSpreadFunction(const FunctionExpression &expr, ScalarFunctionCatalogEntry &function, idx_t depth);
 	virtual BindResult BindAggregate(const FunctionExpression &expr, AggregateFunctionCatalogEntry &function,
 	                                 idx_t depth);
 	virtual BindResult BindWindow(const FunctionExpression &expr, WindowFunctionCatalogEntry &function, idx_t depth);

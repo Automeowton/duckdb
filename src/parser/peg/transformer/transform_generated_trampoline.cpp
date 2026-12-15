@@ -9446,10 +9446,10 @@ static const TransformFrameOps GENERATED_FRAME_OPS[] = {
      &PEGTransformerFactory::FinalizeReplacedStarFunctionArgumentTrampoline, &FRAME_PLAN_ReplacedStarFunctionArgument},
     {"RenamedStarFunctionArgument", &PEGTransformerFactory::InitializePlannedTrampoline,
      &PEGTransformerFactory::FinalizeRenamedStarFunctionArgumentTrampoline, &FRAME_PLAN_RenamedStarFunctionArgument},
-    {"NamedUnpackFunctionArgument", &PEGTransformerFactory::InitializePlannedTrampoline,
-     &PEGTransformerFactory::FinalizeNamedUnpackFunctionArgumentTrampoline, &FRAME_PLAN_AndExpression},
-    {"UnpackFunctionArgument", &PEGTransformerFactory::InitializePlannedTrampoline,
-     &PEGTransformerFactory::FinalizeUnpackFunctionArgumentTrampoline, &FRAME_PLAN_AndExpression},
+    {"SpreadKeysFunctionArgument", &PEGTransformerFactory::InitializePlannedTrampoline,
+     &PEGTransformerFactory::FinalizeSpreadKeysFunctionArgumentTrampoline, &FRAME_PLAN_AndExpression},
+    {"SpreadFunctionArgument", &PEGTransformerFactory::InitializePlannedTrampoline,
+     &PEGTransformerFactory::FinalizeSpreadFunctionArgumentTrampoline, &FRAME_PLAN_AndExpression},
     {"PositionalFunctionArgument", &PEGTransformerFactory::InitializePlannedTrampoline,
      &PEGTransformerFactory::FinalizePositionalFunctionArgumentTrampoline, &FRAME_PLAN_DatabasePath},
     {"NamedParameter", &PEGTransformerFactory::InitializePlannedTrampoline,
@@ -19059,18 +19059,18 @@ PEGTransformerFactory::FinalizeRenamedStarFunctionArgumentTrampoline(PEGTransfor
 }
 
 arena_ptr<TransformResultValue>
-PEGTransformerFactory::FinalizeNamedUnpackFunctionArgumentTrampoline(PEGTransformer &transformer,
-                                                                     GeneratedTransformProcess &process) {
+PEGTransformerFactory::FinalizeSpreadKeysFunctionArgumentTrampoline(PEGTransformer &transformer,
+                                                                    GeneratedTransformProcess &process) {
 	auto expression = process.TakeResult<unique_ptr<ParsedExpression>>(0);
-	auto result = TransformNamedUnpackFunctionArgument(transformer, std::move(expression));
+	auto result = TransformSpreadKeysFunctionArgument(transformer, std::move(expression));
 	return transformer.MakeResult<FunctionArgument>(std::move(result));
 }
 
 arena_ptr<TransformResultValue>
-PEGTransformerFactory::FinalizeUnpackFunctionArgumentTrampoline(PEGTransformer &transformer,
+PEGTransformerFactory::FinalizeSpreadFunctionArgumentTrampoline(PEGTransformer &transformer,
                                                                 GeneratedTransformProcess &process) {
 	auto expression = process.TakeResult<unique_ptr<ParsedExpression>>(0);
-	auto result = TransformUnpackFunctionArgument(transformer, std::move(expression));
+	auto result = TransformSpreadFunctionArgument(transformer, std::move(expression));
 	return transformer.MakeResult<FunctionArgument>(std::move(result));
 }
 

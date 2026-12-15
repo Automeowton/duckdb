@@ -2482,8 +2482,8 @@ public:
 	static arena_ptr<TransformResultValue>
 	FinalizeRenamedStarFunctionArgumentTrampoline(PEGTransformer &transformer, GeneratedTransformProcess &process);
 	static arena_ptr<TransformResultValue>
-	FinalizeNamedUnpackFunctionArgumentTrampoline(PEGTransformer &transformer, GeneratedTransformProcess &process);
-	static arena_ptr<TransformResultValue> FinalizeUnpackFunctionArgumentTrampoline(PEGTransformer &transformer,
+	FinalizeSpreadKeysFunctionArgumentTrampoline(PEGTransformer &transformer, GeneratedTransformProcess &process);
+	static arena_ptr<TransformResultValue> FinalizeSpreadFunctionArgumentTrampoline(PEGTransformer &transformer,
 	                                                                                GeneratedTransformProcess &process);
 	static arena_ptr<TransformResultValue>
 	FinalizePositionalFunctionArgumentTrampoline(PEGTransformer &transformer, GeneratedTransformProcess &process);
@@ -4412,9 +4412,9 @@ public:
 	                                      const optional<qualified_column_map_t<string>> &rename_list);
 	static FunctionArgument TransformRenamedStarFunctionArgument(PEGTransformer &transformer,
 	                                                             const qualified_column_map_t<string> &rename_list);
-	static FunctionArgument TransformNamedUnpackFunctionArgument(PEGTransformer &transformer,
-	                                                             unique_ptr<ParsedExpression> expression);
-	static FunctionArgument TransformUnpackFunctionArgument(PEGTransformer &transformer,
+	static FunctionArgument TransformSpreadKeysFunctionArgument(PEGTransformer &transformer,
+	                                                            unique_ptr<ParsedExpression> expression);
+	static FunctionArgument TransformSpreadFunctionArgument(PEGTransformer &transformer,
 	                                                        unique_ptr<ParsedExpression> expression);
 	static FunctionArgument TransformPositionalFunctionArgument(PEGTransformer &transformer,
 	                                                            unique_ptr<ParsedExpression> expression);

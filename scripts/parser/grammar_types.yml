@@ -716,8 +716,8 @@ FunctionArgument:
     - ExcludedStarFunctionArgument
     - ReplacedStarFunctionArgument
     - RenamedStarFunctionArgument
-    - NamedUnpackFunctionArgument
-    - UnpackFunctionArgument
+    - SpreadKeysFunctionArgument
+    - SpreadFunctionArgument
     - PositionalFunctionArgument
     - StructField
 

@@ -366,18 +366,18 @@ BindResult ExpressionBinder::BindAggregateInEnclosingScope(const FunctionExpress
 	return BindResult(std::move(bind_error));
 }
 
-static bool IsUnpackedArgument(const ParsedExpression &expr) {
-	return expr.GetExpressionType() == ExpressionType::OPERATOR_UNPACK ||
-	       expr.GetExpressionType() == ExpressionType::OPERATOR_UNPACK_NAMED;
+static bool IsSpreadArgument(const ParsedExpression &expr) {
+	return expr.GetExpressionType() == ExpressionType::OPERATOR_SPREAD ||
+	       expr.GetExpressionType() == ExpressionType::OPERATOR_SPREAD_KEYS;
 }
 
-BindResult ExpressionBinder::BindUnpackedFunction(const FunctionExpression &function, ScalarFunctionCatalogEntry &func,
-                                                  idx_t depth) {
+BindResult ExpressionBinder::BindSpreadFunction(const FunctionExpression &function, ScalarFunctionCatalogEntry &func,
+                                                idx_t depth) {
 	struct CallArgument {
 		Identifier name;
 		unique_ptr<Expression> expr;
-		bool unpack = false;
-		bool named_unpack = false;
+		bool spread = false;
+		bool spread_keys = false;
 		//! Set if the argument is evaluated as a parameter of the "invoke" that wraps the call
 		optional_idx parameter_index;
 	};
@@ -387,12 +387,12 @@ BindResult ExpressionBinder::BindUnpackedFunction(const FunctionExpression &func
 	for (auto &arg : function.GetArguments()) {
 		CallArgument call_arg;
 		auto &arg_expr = arg.GetExpression();
-		if (IsUnpackedArgument(arg_expr)) {
+		if (IsSpreadArgument(arg_expr)) {
 			if (arg.HasName()) {
-				throw BinderException(arg_expr, "An unpacked argument cannot be named");
+				throw BinderException(arg_expr, "A spread argument cannot be named");
 			}
-			call_arg.unpack = true;
-			call_arg.named_unpack = arg_expr.GetExpressionType() == ExpressionType::OPERATOR_UNPACK_NAMED;
+			call_arg.spread = true;
+			call_arg.spread_keys = arg_expr.GetExpressionType() == ExpressionType::OPERATOR_SPREAD_KEYS;
 			call_arg.expr = BindChild(*arg_expr.Cast<OperatorExpression>().GetChildren()[0], depth, error);
 		} else {
 			if (!function.IsLegacyFunctionCall()) {
@@ -410,10 +410,10 @@ BindResult ExpressionBinder::BindUnpackedFunction(const FunctionExpression &func
 		return BindResult(make_uniq<BoundConstantExpression>(Value(LogicalType::SQLNULL)));
 	}
 
-	// an unpacked argument that is not foldable is evaluated once, as a parameter of an "invoke" around the call
+	// a spread argument that is not foldable is evaluated once, as a parameter of an "invoke" around the call
 	bool needs_invoke = false;
 	for (auto &call_arg : call_arguments) {
-		if (!call_arg.unpack) {
+		if (!call_arg.spread) {
 			continue;
 		}
 		auto &type = call_arg.expr->GetReturnType();
@@ -422,14 +422,14 @@ BindResult ExpressionBinder::BindUnpackedFunction(const FunctionExpression &func
 		}
 		if (!StructType::IsStruct(type)) {
 			throw BinderException(function,
-			                      "Cannot unpack an argument of type %s: only a STRUCT or TUPLE can be "
-			                      "unpacked into function arguments",
+			                      "Cannot spread an argument of type %s: only a STRUCT or TUPLE can be "
+			                      "spread into function arguments",
 			                      type.ToString());
 		}
-		if (call_arg.named_unpack && type.id() != LogicalTypeId::STRUCT) {
+		if (call_arg.spread_keys && type.id() != LogicalTypeId::STRUCT) {
 			throw BinderException(function,
-			                      "Cannot unpack an argument of type %s into named arguments: this "
-			                      "requires a STRUCT, use * to unpack into positional arguments",
+			                      "Cannot spread an argument of type %s into named arguments: this "
+			                      "requires a STRUCT, use * to spread into positional arguments",
 			                      type.ToString());
 		}
 		needs_invoke = needs_invoke || !call_arg.expr->IsFoldable();
@@ -465,7 +465,7 @@ BindResult ExpressionBinder::BindUnpackedFunction(const FunctionExpression &func
 			for (idx_t suffix = 1; !used_parameter_names.insert(parameter_name).second; suffix++) {
 				parameter_name = Identifier(base_name + "_" + to_string(suffix));
 			}
-			if (call_arg.unpack) {
+			if (call_arg.spread) {
 				parameter->SetAlias(parameter_name);
 			} else {
 				// functions can capture the alias of an argument, so this one is kept as it is
@@ -473,7 +473,7 @@ BindResult ExpressionBinder::BindUnpackedFunction(const FunctionExpression &func
 			}
 			parameter_names.push_back(std::move(parameter_name));
 		}
-		if (call_arg.unpack) {
+		if (call_arg.spread) {
 			auto &member_types = StructType::GetChildTypes(type);
 			const bool is_tuple = type.id() == LogicalTypeId::TUPLE;
 			for (idx_t i = 0; i < member_types.size(); i++) {
@@ -485,7 +485,7 @@ BindResult ExpressionBinder::BindUnpackedFunction(const FunctionExpression &func
 				    Identifier::DefaultSchema(), Identifier(is_tuple ? "struct_extract" : "struct_extract_at"),
 				    std::move(extract_arguments));
 				Identifier member_name;
-				if (call_arg.named_unpack) {
+				if (call_arg.spread_keys) {
 					member->SetAlias(Identifier(member_types[i].first));
 					if (!function.IsLegacyFunctionCall()) {
 						member_name = Identifier(member_types[i].first);
@@ -531,8 +531,8 @@ BindResult ExpressionBinder::BindUnpackedFunction(const FunctionExpression &func
 BindResult ExpressionBinder::BindFunction(const FunctionExpression &function, ScalarFunctionCatalogEntry &func,
                                           idx_t depth) {
 	for (auto &arg : function.GetArguments()) {
-		if (IsUnpackedArgument(arg.GetExpression())) {
-			return BindUnpackedFunction(function, func, depth);
+		if (IsSpreadArgument(arg.GetExpression())) {
+			return BindSpreadFunction(function, func, depth);
 		}
 	}
 
