@@ -460,6 +460,8 @@ Expression:
     - FilterClauseExpression
     - FilterClauseContents
     - ParenthesisExpression
+    - SpreadParensExpression
+    - SpreadableExpression
     - Indirection
     - CastOperator
     - DotOperator
@@ -2091,6 +2093,7 @@ excluded_rules:
   - FirstOrNext
   - Recursive
   - StarSymbol
+  - SpreadSymbol
   - PlainIdentifier
   - QuotedIdentifier
   - CharacterType

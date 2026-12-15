@@ -89,6 +89,10 @@ bool Tokenizer::IsSingleByteOperator(char c) {
 	}
 }
 
+static bool IsEllipsis(const string &sql, idx_t pos) {
+	return pos + 2 < sql.size() && sql[pos] == '.' && sql[pos + 1] == '.' && sql[pos + 2] == '.';
+}
+
 bool Tokenizer::CharacterIsInitialNumber(char c) {
 	if (c >= '0' && c <= '9') {
 		return true;
@@ -566,6 +570,13 @@ bool Tokenizer::TokenizeInputInternal(TokenizerBehavior &behavior) const {
 				last_pos = i + 1;
 				break;
 			case StandardByteClass::NUMBER:
+				if (IsEllipsis(sql, i)) {
+					// '...' is a single token
+					tokens.emplace_back("...", last_pos, TokenType::OPERATOR);
+					i += 2;
+					last_pos = i + 1;
+					break;
+				}
 				// '.' starts a number only as a leading decimal (.5); otherwise it is the qualifier (t.a, t.*)
 				if (c == '.' && (i + 1 >= sql.size() || !StringUtil::CharacterIsDigit(sql[i + 1]))) {
 					// emit '.' as its own token, tokenize what follows independently
@@ -600,8 +611,8 @@ bool Tokenizer::TokenizeInputInternal(TokenizerBehavior &behavior) const {
 			}
 			break;
 		case TokenizeState::NUMERIC:
-			// Check for "always allowed" numeric characters
-			if (CharacterIsInitialNumber(c)) {
+			// Check for "always allowed" numeric characters - an ellipsis ends the number
+			if (CharacterIsInitialNumber(c) && !IsEllipsis(sql, i)) {
 				break; // Continue tokenizing
 			}
 			// A digit separator must sit between two digits

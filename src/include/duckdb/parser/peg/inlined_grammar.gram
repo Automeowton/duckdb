@@ -1664,7 +1664,12 @@ IgnoreOrRespectNulls <- IgnoreNulls / RespectNulls
 IgnoreNulls <- 'IGNORE' 'NULLS'
 RespectNulls <- 'RESPECT' 'NULLS'
 
-ParenthesisExpression <- Parens(List(Expression)?)
+ParenthesisExpression <- Parens(List(SpreadableExpression)?)
+# (expr...) without a trailing comma is the expression itself, like (expr)
+SpreadParensExpression <- '(' Expression SpreadSymbol ')'
+# a trailing '...' spreads the members of a STRUCT or TUPLE into arguments
+SpreadableExpression <- Expression SpreadSymbol?
+SpreadSymbol <- '...'
 LiteralExpression <- StringLiteral / NumberLiteral / ConstantLiteral
 ConstantLiteral <- NullLiteral / TrueLiteral / FalseLiteral
 NullLiteral <- 'NULL'
@@ -1748,7 +1753,7 @@ WindowPartition <- 'PARTITION' 'BY' List(Expression)
 ListExpression <- ArrayBoundedListExpression / ArrayParensSelect
 ArrayBoundedListExpression <- 'ARRAY'? BoundedListExpression
 ArrayParensSelect <- 'ARRAY' Parens(SelectStatementInternal)
-BoundedListExpression <- '[' List(Expression)? ']'
+BoundedListExpression <- '[' List(SpreadableExpression)? ']'
 StructExpression <- '{' List(StructField)? '}'
 StructField <- ColIdOrString ':' Expression
 MapExpression <- 'MAP' MapStructExpression
@@ -1782,6 +1787,7 @@ SingleExpression <-
 	Parameter /
     SubqueryExpression /
     SpecialFunctionExpression /
+    SpreadParensExpression /
     ParenthesisExpression /
     IntervalLiteral /
     TypeLiteral /
@@ -1983,7 +1989,7 @@ NullIfExpression <- 'NULLIF' Parens(NullIfArguments)
 NullIfArguments <- Expression ',' Expression
 PositionExpression <- 'POSITION' Parens(PositionArguments)
 PositionArguments <- OtherOperatorExpression 'IN' Expression
-RowExpression <- 'ROW' Parens(List(Expression)?)
+RowExpression <- 'ROW' Parens(List(SpreadableExpression)?)
 SubstringExpression <- 'SUBSTRING' Parens(SubstringArguments)
 SubstringArguments <- SubstringParameters / SubstringExpressionList
 SubstringExpressionList <- List(Expression)
@@ -2357,7 +2363,7 @@ TableFunctionNameAsQualifiedName <- TableFunctionName
 TableFunctionArguments <- Parens(List(FunctionArgument)?)
 FunctionArgument <- NamedFunctionArgument / PositionalFunctionArgument
 NamedFunctionArgument <- TypeFuncName NamedParameterAssignment Expression
-PositionalFunctionArgument <- Expression
+PositionalFunctionArgument <- SpreadableExpression
 NamedParameter <- TypeFuncName Type? NamedParameterAssignment Expression
 NamedParameterAssignment <- ':=' / '=>'
 

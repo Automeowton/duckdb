@@ -177,6 +177,21 @@ BindResult ExpressionBinder::BindExpression(const OperatorExpression &op, idx_t 
 		return BindGroupingFunction(op, depth);
 	}
 
+	if (operator_type == ExpressionType::ARRAY_CONSTRUCTOR) {
+		for (auto &child : op.GetChildren()) {
+			if (child->GetExpressionType() != ExpressionType::OPERATOR_SPREAD) {
+				continue;
+			}
+			// ARRAY[a, t...] spreads into the arguments of list_value, like [a, t...]
+			vector<unique_ptr<ParsedExpression>> arguments;
+			for (auto &argument : op.GetChildren()) {
+				arguments.push_back(argument->Copy());
+			}
+			FunctionExpression list_value("list_value", std::move(arguments));
+			list_value.SetQueryLocation(op.GetQueryLocation());
+			return BindExpression(list_value, depth);
+		}
+	}
 	if (operator_type == ExpressionType::OPERATOR_TRY) {
 		D_ASSERT(op.GetChildren().size() == 1);
 		auto &try_child = op.GetChildren()[0];
@@ -221,6 +236,9 @@ BindResult ExpressionBinder::BindOperator(const ParsedExpression &op, Expression
 	switch (operator_type) {
 	case ExpressionType::OPERATOR_UNPACK:
 		return BindResult("UNPACK not allowed here, should have been resolved earlier");
+	case ExpressionType::OPERATOR_SPREAD:
+		return BindResult(
+		    BinderException(op, "A STRUCT or TUPLE can only be spread into the arguments of a scalar function"));
 	case ExpressionType::ARRAY_EXTRACT: {
 		auto &b_exp = *children[0];
 		const auto &b_exp_type = b_exp.GetReturnType();

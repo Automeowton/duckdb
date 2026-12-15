@@ -366,8 +366,176 @@ BindResult ExpressionBinder::BindAggregateInEnclosingScope(const FunctionExpress
 	return BindResult(std::move(bind_error));
 }
 
+static bool IsSpreadArgument(const ParsedExpression &expr) {
+	return expr.GetExpressionType() == ExpressionType::OPERATOR_SPREAD;
+}
+
+BindResult ExpressionBinder::BindSpreadFunction(const FunctionExpression &function, ScalarFunctionCatalogEntry &func,
+                                                idx_t depth) {
+	struct CallArgument {
+		Identifier name;
+		unique_ptr<Expression> expr;
+		bool spread = false;
+		//! Set if the argument is evaluated as a parameter of the "invoke" that wraps the call
+		optional_idx parameter_index;
+	};
+
+	ErrorData error;
+	vector<CallArgument> call_arguments;
+	for (auto &arg : function.GetArguments()) {
+		CallArgument call_arg;
+		auto &arg_expr = arg.GetExpression();
+		if (IsSpreadArgument(arg_expr)) {
+			if (arg.HasName()) {
+				throw BinderException(arg_expr, "A spread argument cannot be named");
+			}
+			call_arg.spread = true;
+			call_arg.expr = BindChild(*arg_expr.Cast<OperatorExpression>().GetChildren()[0], depth, error);
+		} else {
+			if (!function.IsLegacyFunctionCall()) {
+				call_arg.name = arg.GetName();
+			}
+			call_arg.expr = BindChild(arg_expr, depth, error, arg.GetName());
+		}
+		call_arguments.push_back(std::move(call_arg));
+	}
+	if (error.HasError()) {
+		return BindResult(std::move(error));
+	}
+	if (binder.GetBindingMode() == BindingMode::EXTRACT_NAMES ||
+	    binder.GetBindingMode() == BindingMode::EXTRACT_QUALIFIED_NAMES) {
+		return BindResult(make_uniq<BoundConstantExpression>(Value(LogicalType::SQLNULL)));
+	}
+
+	// a spread argument that is not foldable is evaluated once, as a parameter of an "invoke" around the call
+	bool needs_invoke = false;
+	bool spreads_names = false;
+	for (auto &call_arg : call_arguments) {
+		if (!call_arg.spread) {
+			continue;
+		}
+		auto &type = call_arg.expr->GetReturnType();
+		if (type.id() == LogicalTypeId::UNKNOWN) {
+			throw ParameterNotResolvedException();
+		}
+		if (type.id() != LogicalTypeId::STRUCT && type.id() != LogicalTypeId::TUPLE) {
+			throw BinderException(function,
+			                      "Cannot spread an argument of type %s: only a STRUCT or TUPLE can be "
+			                      "spread into function arguments",
+			                      type.ToString());
+		}
+		spreads_names = spreads_names || type.id() == LogicalTypeId::STRUCT;
+		needs_invoke = needs_invoke || !call_arg.expr->IsFoldable();
+	}
+	idx_t parameter_count = 0;
+	for (auto &call_arg : call_arguments) {
+		// Foldable arguments stay in the call, as functions can require constant arguments. So does an untyped
+		// prepared statement parameter: its type is resolved by the function it is passed to.
+		if (needs_invoke && !call_arg.expr->IsFoldable() &&
+		    call_arg.expr->GetReturnType().id() != LogicalTypeId::UNKNOWN) {
+			call_arg.parameter_index = parameter_count++;
+		}
+	}
+
+	FunctionBinder function_binder(binder);
+	vector<pair<Identifier, unique_ptr<Expression>>> arguments;
+	vector<unique_ptr<Expression>> invoke_arguments;
+	vector<Identifier> parameter_names;
+	identifier_set_t used_parameter_names;
+	for (auto &call_arg : call_arguments) {
+		auto &type = call_arg.expr->GetReturnType();
+		unique_ptr<Expression> parameter;
+		if (call_arg.parameter_index.IsValid()) {
+			// the lambda body refers to its parameters in reverse order
+			parameter =
+			    make_uniq<BoundReferenceExpression>(type, parameter_count - 1 - call_arg.parameter_index.GetIndex());
+			auto parameter_name = call_arg.expr->GetAlias();
+			if (parameter_name.empty()) {
+				parameter_name = Identifier("arg" + to_string(parameter_names.size() + 1));
+			}
+			// the lambda is rebound from its SQL representation, which requires unique parameter names
+			const auto base_name = parameter_name.GetIdentifierName();
+			for (idx_t suffix = 1; !used_parameter_names.insert(parameter_name).second; suffix++) {
+				parameter_name = Identifier(base_name + "_" + to_string(suffix));
+			}
+			if (call_arg.spread) {
+				parameter->SetAlias(parameter_name);
+			} else {
+				// functions can capture the alias of an argument, so this one is kept as it is
+				parameter->SetAlias(call_arg.expr->GetAlias());
+			}
+			parameter_names.push_back(std::move(parameter_name));
+		}
+		if (call_arg.spread) {
+			auto &member_types = StructType::GetChildTypes(type);
+			// the members of a TUPLE are positional arguments, the members of a STRUCT are named arguments
+			const bool is_tuple = type.id() == LogicalTypeId::TUPLE;
+			for (idx_t i = 0; i < member_types.size(); i++) {
+				vector<unique_ptr<Expression>> extract_arguments;
+				extract_arguments.push_back(parameter ? parameter->Copy() : call_arg.expr->Copy());
+				extract_arguments.push_back(
+				    make_uniq<BoundConstantExpression>(Value::BIGINT(NumericCast<int64_t>(i + 1))));
+				auto member = function_binder.BindScalarFunction(
+				    Identifier::DefaultSchema(), Identifier(is_tuple ? "struct_extract" : "struct_extract_at"),
+				    std::move(extract_arguments));
+				Identifier member_name;
+				if (!is_tuple) {
+					member->SetAlias(Identifier(member_types[i].first));
+					if (!function.IsLegacyFunctionCall()) {
+						member_name = Identifier(member_types[i].first);
+					}
+				}
+				arguments.emplace_back(std::move(member_name), std::move(member));
+			}
+		} else {
+			arguments.emplace_back(call_arg.name, parameter ? parameter->Copy() : std::move(call_arg.expr));
+		}
+		if (parameter) {
+			invoke_arguments.push_back(std::move(call_arg.expr));
+		}
+	}
+
+	auto result = function_binder.BindScalarFunction(func, std::move(arguments), error, function.IsOperator(), &binder);
+	if (!result) {
+		error.AddQueryLocation(function);
+		if (spreads_names) {
+			throw Exception(error.ExtraInfo(), error.Type(),
+			                error.RawMessage() +
+			                    "\n\nThe members of a spread STRUCT are passed as named arguments. Use "
+			                    "struct_values to pass them by position, e.g. struct_values(s)...");
+		}
+		error.Throw();
+	}
+	if (result->GetExpressionClass() == ExpressionClass::BOUND_FUNCTION) {
+		auto &bound_function = result->Cast<BoundFunctionExpression>();
+		if (bound_function.Function().GetStability() == FunctionStability::CONSISTENT_WITHIN_QUERY) {
+			binder.SetAlwaysRequireRebind();
+		}
+	}
+	if (invoke_arguments.empty()) {
+		return BindResult(std::move(result));
+	}
+
+	auto lambda = make_uniq<BoundLambdaExpression>(ExpressionType::LAMBDA, LogicalType::LAMBDA, std::move(result),
+	                                               parameter_count);
+	lambda->SetParameterNames(std::move(parameter_names));
+	vector<unique_ptr<Expression>> invoke_children;
+	invoke_children.push_back(std::move(lambda));
+	for (auto &invoke_argument : invoke_arguments) {
+		invoke_children.push_back(std::move(invoke_argument));
+	}
+	return BindResult(function_binder.BindScalarFunction(Identifier::DefaultSchema(), Identifier("invoke"),
+	                                                     std::move(invoke_children)));
+}
+
 BindResult ExpressionBinder::BindFunction(const FunctionExpression &function, ScalarFunctionCatalogEntry &func,
                                           idx_t depth) {
+	for (auto &arg : function.GetArguments()) {
+		if (IsSpreadArgument(arg.GetExpression())) {
+			return BindSpreadFunction(function, func, depth);
+		}
+	}
+
 	// a legacy call that does not bind positionally is bound again with its names
 	bool named_fallback = false;
 	if (function.IsLegacyFunctionCall()) {

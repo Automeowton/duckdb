@@ -743,15 +743,14 @@ static const TransformChildPlan FRAME_CHILDREN_SchemaReservedFunctionName[] = {{
                                                                                 {0, TRANSFORM_PATH_END, 0}}};
 static const TransformFramePlan FRAME_PLAN_SchemaReservedFunctionName = {
     FRAME_CHILDREN_SchemaReservedFunctionName, 1, 1, false, 0, {}};
-static const TransformChildPlan FRAME_CHILDREN_ParenthesisExpression[] = {{PEGRuleId::Expression,
-                                                                           TransformChildKind::OPTIONAL_LIST,
-                                                                           0,
-                                                                           0,
-                                                                           false,
-                                                                           {1, TRANSFORM_PATH_END, 0},
-                                                                           {0, TRANSFORM_PATH_END, 0}}};
-static const TransformFramePlan FRAME_PLAN_ParenthesisExpression = {
-    FRAME_CHILDREN_ParenthesisExpression, 1, 1, true, 0, {}};
+static const TransformChildPlan FRAME_CHILDREN_TypeModifiers[] = {{PEGRuleId::Expression,
+                                                                   TransformChildKind::OPTIONAL_LIST,
+                                                                   0,
+                                                                   0,
+                                                                   false,
+                                                                   {1, TRANSFORM_PATH_END, 0},
+                                                                   {0, TRANSFORM_PATH_END, 0}}};
+static const TransformFramePlan FRAME_PLAN_TypeModifiers = {FRAME_CHILDREN_TypeModifiers, 1, 1, true, 0, {}};
 static const TransformChildPlan FRAME_CHILDREN_RowType[] = {{PEGRuleId::ColIdTypeList,
                                                              TransformChildKind::OPTIONAL,
                                                              1,
@@ -3095,6 +3094,15 @@ static const TransformChildPlan FRAME_CHILDREN_FilterClauseExpression[] = {{PEGR
                                                                             {0, TRANSFORM_PATH_END, 0}}};
 static const TransformFramePlan FRAME_PLAN_FilterClauseExpression = {
     FRAME_CHILDREN_FilterClauseExpression, 1, 1, false, 0, {}};
+static const TransformChildPlan FRAME_CHILDREN_ParenthesisExpression[] = {{PEGRuleId::SpreadableExpression,
+                                                                           TransformChildKind::OPTIONAL_LIST,
+                                                                           0,
+                                                                           0,
+                                                                           false,
+                                                                           {1, TRANSFORM_PATH_END, 0},
+                                                                           {0, TRANSFORM_PATH_END, 0}}};
+static const TransformFramePlan FRAME_PLAN_ParenthesisExpression = {
+    FRAME_CHILDREN_ParenthesisExpression, 1, 1, true, 0, {}};
 static const TransformChildPlan FRAME_CHILDREN_CastExpression[] = {{PEGRuleId::CastArguments,
                                                                     TransformChildKind::REQUIRED,
                                                                     1,
@@ -3514,7 +3522,7 @@ static const TransformChildPlan FRAME_CHILDREN_ArrayBoundedListExpression[] = {{
                                                                                 {0, TRANSFORM_PATH_END, 0}}};
 static const TransformFramePlan FRAME_PLAN_ArrayBoundedListExpression = {
     FRAME_CHILDREN_ArrayBoundedListExpression, 1, 1, false, 0, {}};
-static const TransformChildPlan FRAME_CHILDREN_BoundedListExpression[] = {{PEGRuleId::Expression,
+static const TransformChildPlan FRAME_CHILDREN_BoundedListExpression[] = {{PEGRuleId::SpreadableExpression,
                                                                            TransformChildKind::OPTIONAL_LIST,
                                                                            1,
                                                                            0,
@@ -4620,7 +4628,7 @@ static const TransformChildPlan FRAME_CHILDREN_PositionArguments[] = {{PEGRuleId
                                                                        {0, TRANSFORM_PATH_END, 0},
                                                                        {0, TRANSFORM_PATH_END, 0}}};
 static const TransformFramePlan FRAME_PLAN_PositionArguments = {FRAME_CHILDREN_PositionArguments, 2, 2, false, 0, {}};
-static const TransformChildPlan FRAME_CHILDREN_RowExpression[] = {{PEGRuleId::Expression,
+static const TransformChildPlan FRAME_CHILDREN_RowExpression[] = {{PEGRuleId::SpreadableExpression,
                                                                    TransformChildKind::OPTIONAL_LIST,
                                                                    1,
                                                                    0,
@@ -6477,6 +6485,15 @@ static const TransformChildPlan FRAME_CHILDREN_NamedFunctionArgument[] = {{PEGRu
                                                                            {0, TRANSFORM_PATH_END, 0}}};
 static const TransformFramePlan FRAME_PLAN_NamedFunctionArgument = {
     FRAME_CHILDREN_NamedFunctionArgument, 2, 2, false, 0, {}};
+static const TransformChildPlan FRAME_CHILDREN_PositionalFunctionArgument[] = {{PEGRuleId::SpreadableExpression,
+                                                                                TransformChildKind::REQUIRED,
+                                                                                0,
+                                                                                0,
+                                                                                false,
+                                                                                {0, TRANSFORM_PATH_END, 0},
+                                                                                {0, TRANSFORM_PATH_END, 0}}};
+static const TransformFramePlan FRAME_PLAN_PositionalFunctionArgument = {
+    FRAME_CHILDREN_PositionalFunctionArgument, 1, 1, false, 0, {}};
 static const TransformChildPlan FRAME_CHILDREN_NamedParameter[] = {{PEGRuleId::Expression,
                                                                     TransformChildKind::REQUIRED,
                                                                     3,
@@ -7613,7 +7630,7 @@ static const TransformFrameOps GENERATED_FRAME_OPS[] = {
     {"SchemaReservedTypeName", &PEGTransformerFactory::InitializePlannedTrampoline,
      &PEGTransformerFactory::FinalizeSchemaReservedTypeNameTrampoline, &FRAME_PLAN_SchemaReservedFunctionName},
     {"TypeModifiers", &PEGTransformerFactory::InitializePlannedTrampoline,
-     &PEGTransformerFactory::FinalizeTypeModifiersTrampoline, &FRAME_PLAN_ParenthesisExpression},
+     &PEGTransformerFactory::FinalizeTypeModifiersTrampoline, &FRAME_PLAN_TypeModifiers},
     {"NestedType", &PEGTransformerFactory::InitializePlannedTrampoline,
      &PEGTransformerFactory::FinalizeNestedTypeTrampoline, &FRAME_PLAN_NestedType},
     {"RowType", &PEGTransformerFactory::InitializePlannedTrampoline, &PEGTransformerFactory::FinalizeRowTypeTrampoline,
@@ -8341,6 +8358,10 @@ static const TransformFrameOps GENERATED_FRAME_OPS[] = {
      &PEGTransformerFactory::FinalizeRespectNullsTrampoline, &FRAME_PLAN_Leaf},
     {"ParenthesisExpression", &PEGTransformerFactory::InitializePlannedTrampoline,
      &PEGTransformerFactory::FinalizeParenthesisExpressionTrampoline, &FRAME_PLAN_ParenthesisExpression},
+    {"SpreadParensExpression", &PEGTransformerFactory::InitializePlannedTrampoline,
+     &PEGTransformerFactory::FinalizePassthroughTrampoline, &FRAME_PLAN_AndExpression},
+    {"SpreadableExpression", &PEGTransformerFactory::InitializePlannedTrampoline,
+     &PEGTransformerFactory::FinalizeSpreadableExpressionTrampoline, &FRAME_PLAN_DatabasePath},
     {"LiteralExpression", &PEGTransformerFactory::InitializeLiteralExpressionTrampoline,
      &PEGTransformerFactory::FinalizeLiteralExpressionTrampoline, nullptr},
     {"ConstantLiteral", &PEGTransformerFactory::InitializePlannedChoiceTrampoline,
@@ -9391,7 +9412,7 @@ static const TransformFrameOps GENERATED_FRAME_OPS[] = {
     {"NamedFunctionArgument", &PEGTransformerFactory::InitializePlannedTrampoline,
      &PEGTransformerFactory::FinalizeNamedFunctionArgumentTrampoline, &FRAME_PLAN_NamedFunctionArgument},
     {"PositionalFunctionArgument", &PEGTransformerFactory::InitializePlannedTrampoline,
-     &PEGTransformerFactory::FinalizePositionalFunctionArgumentTrampoline, &FRAME_PLAN_DatabasePath},
+     &PEGTransformerFactory::FinalizePositionalFunctionArgumentTrampoline, &FRAME_PLAN_PositionalFunctionArgument},
     {"NamedParameter", &PEGTransformerFactory::InitializePlannedTrampoline,
      &PEGTransformerFactory::FinalizeNamedParameterTrampoline, &FRAME_PLAN_NamedParameter},
     {"TableAlias", &PEGTransformerFactory::InitializePlannedChoiceTrampoline,
@@ -14254,17 +14275,29 @@ PEGTransformerFactory::FinalizeParenthesisExpressionTrampoline(PEGTransformer &t
 	if (dynamic_list_opt.HasResult()) {
 		dynamic_child_count = CountParseResultsFromList(dynamic_list_opt.GetResult());
 	}
-	optional<vector<unique_ptr<ParsedExpression>>> expression {};
-	auto &expression_opt = ExtractResultFromParens(list_pr.GetChild(0)).Cast<OptionalParseResult>();
-	if (expression_opt.HasResult()) {
-		vector<unique_ptr<ParsedExpression>> expression_value;
-		expression_value.reserve(dynamic_child_count);
+	optional<vector<unique_ptr<ParsedExpression>>> spreadable_expression {};
+	auto &spreadable_expression_opt = ExtractResultFromParens(list_pr.GetChild(0)).Cast<OptionalParseResult>();
+	if (spreadable_expression_opt.HasResult()) {
+		vector<unique_ptr<ParsedExpression>> spreadable_expression_value;
+		spreadable_expression_value.reserve(dynamic_child_count);
 		for (idx_t i = 0; i < 0 + dynamic_child_count; i++) {
-			expression_value.push_back(process.TakeResult<unique_ptr<ParsedExpression>>(i));
+			spreadable_expression_value.push_back(process.TakeResult<unique_ptr<ParsedExpression>>(i));
 		}
-		expression = std::move(expression_value);
+		spreadable_expression = std::move(spreadable_expression_value);
 	}
-	auto result = TransformParenthesisExpression(transformer, std::move(expression));
+	auto result = TransformParenthesisExpression(transformer, std::move(spreadable_expression));
+	return transformer.MakeResult<unique_ptr<ParsedExpression>>(std::move(result));
+}
+
+arena_ptr<TransformResultValue>
+PEGTransformerFactory::FinalizeSpreadableExpressionTrampoline(PEGTransformer &transformer,
+                                                              GeneratedTransformProcess &process) {
+	auto &list_pr = process.parse_result.Cast<ListParseResult>();
+	auto expression = process.TakeResult<unique_ptr<ParsedExpression>>(0);
+	bool has_result {};
+	auto &has_result_opt = list_pr.GetChild(1).Cast<OptionalParseResult>();
+	has_result = has_result_opt.HasResult();
+	auto result = TransformSpreadableExpression(transformer, std::move(expression), has_result);
 	return transformer.MakeResult<unique_ptr<ParsedExpression>>(std::move(result));
 }
 
@@ -14893,17 +14926,17 @@ PEGTransformerFactory::FinalizeBoundedListExpressionTrampoline(PEGTransformer &t
 	if (dynamic_list_opt.HasResult()) {
 		dynamic_child_count = CountParseResultsFromList(dynamic_list_opt.GetResult());
 	}
-	optional<vector<unique_ptr<ParsedExpression>>> expression {};
-	auto &expression_opt = list_pr.GetChild(1).Cast<OptionalParseResult>();
-	if (expression_opt.HasResult()) {
-		vector<unique_ptr<ParsedExpression>> expression_value;
-		expression_value.reserve(dynamic_child_count);
+	optional<vector<unique_ptr<ParsedExpression>>> spreadable_expression {};
+	auto &spreadable_expression_opt = list_pr.GetChild(1).Cast<OptionalParseResult>();
+	if (spreadable_expression_opt.HasResult()) {
+		vector<unique_ptr<ParsedExpression>> spreadable_expression_value;
+		spreadable_expression_value.reserve(dynamic_child_count);
 		for (idx_t i = 0; i < 0 + dynamic_child_count; i++) {
-			expression_value.push_back(process.TakeResult<unique_ptr<ParsedExpression>>(i));
+			spreadable_expression_value.push_back(process.TakeResult<unique_ptr<ParsedExpression>>(i));
 		}
-		expression = std::move(expression_value);
+		spreadable_expression = std::move(spreadable_expression_value);
 	}
-	auto result = TransformBoundedListExpression(transformer, std::move(expression));
+	auto result = TransformBoundedListExpression(transformer, std::move(spreadable_expression));
 	return transformer.MakeResult<vector<unique_ptr<ParsedExpression>>>(std::move(result));
 }
 
@@ -16599,17 +16632,17 @@ PEGTransformerFactory::FinalizeRowExpressionTrampoline(PEGTransformer &transform
 	if (dynamic_list_opt.HasResult()) {
 		dynamic_child_count = CountParseResultsFromList(dynamic_list_opt.GetResult());
 	}
-	optional<vector<unique_ptr<ParsedExpression>>> expression {};
-	auto &expression_opt = ExtractResultFromParens(list_pr.GetChild(1)).Cast<OptionalParseResult>();
-	if (expression_opt.HasResult()) {
-		vector<unique_ptr<ParsedExpression>> expression_value;
-		expression_value.reserve(dynamic_child_count);
+	optional<vector<unique_ptr<ParsedExpression>>> spreadable_expression {};
+	auto &spreadable_expression_opt = ExtractResultFromParens(list_pr.GetChild(1)).Cast<OptionalParseResult>();
+	if (spreadable_expression_opt.HasResult()) {
+		vector<unique_ptr<ParsedExpression>> spreadable_expression_value;
+		spreadable_expression_value.reserve(dynamic_child_count);
 		for (idx_t i = 0; i < 0 + dynamic_child_count; i++) {
-			expression_value.push_back(process.TakeResult<unique_ptr<ParsedExpression>>(i));
+			spreadable_expression_value.push_back(process.TakeResult<unique_ptr<ParsedExpression>>(i));
 		}
-		expression = std::move(expression_value);
+		spreadable_expression = std::move(spreadable_expression_value);
 	}
-	auto result = TransformRowExpression(transformer, std::move(expression));
+	auto result = TransformRowExpression(transformer, std::move(spreadable_expression));
 	return transformer.MakeResult<unique_ptr<ParsedExpression>>(std::move(result));
 }
 
@@ -18964,8 +18997,8 @@ PEGTransformerFactory::FinalizeNamedFunctionArgumentTrampoline(PEGTransformer &t
 arena_ptr<TransformResultValue>
 PEGTransformerFactory::FinalizePositionalFunctionArgumentTrampoline(PEGTransformer &transformer,
                                                                     GeneratedTransformProcess &process) {
-	auto expression = process.TakeResult<unique_ptr<ParsedExpression>>(0);
-	auto result = TransformPositionalFunctionArgument(transformer, std::move(expression));
+	auto spreadable_expression = process.TakeResult<unique_ptr<ParsedExpression>>(0);
+	auto result = TransformPositionalFunctionArgument(transformer, std::move(spreadable_expression));
 	return transformer.MakeResult<FunctionArgument>(std::move(result));
 }
 

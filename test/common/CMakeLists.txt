@@ -23,6 +23,7 @@ add_library_unity(
   test_column_data_compact.cpp
   test_columnref_expression.cpp
   test_shared_child_vector.cpp
+  test_spread_expression_serialization.cpp
   test_file_buffer_handle_group.cpp
   test_file_system.cpp
   test_fsst.cpp

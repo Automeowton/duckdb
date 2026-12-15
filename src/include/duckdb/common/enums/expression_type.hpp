@@ -124,6 +124,8 @@ enum class ExpressionType : uint8_t {
 	ARROW = 157,
 	OPERATOR_TRY = 158,
 	OPERATOR_HAS_ERROR = 159,
+	// spreads the members of a STRUCT or TUPLE into function arguments (expr...)
+	OPERATOR_SPREAD = 160,
 
 	// -----------------------------
 	// Subquery IN/EXISTS
