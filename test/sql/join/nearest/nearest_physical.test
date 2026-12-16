@@ -479,14 +479,15 @@ SELECT currval('pairs');
 ----
 24
 
+# A volatile ranking that references the left side is planned as a nearest join
 query II
-EXPLAIN SELECT * FROM range(3) l(i) JOIN range(4) r(j) NEAREST 2 BY DISTANCE random();
+EXPLAIN SELECT * FROM range(3) l(i) JOIN range(4) r(j) NEAREST 2 BY DISTANCE random() + i;
 ----
 physical_plan	<REGEX>:.*Nearest Join.*
 
 # The left rows do not get the same matches for a volatile ranking
 query I
-SELECT count(DISTINCT j) > 1 FROM range(100) l(i) JOIN range(1000) r(j) NEAREST 1 BY DISTANCE random();
+SELECT count(DISTINCT j) > 1 FROM range(100) l(i) JOIN range(1000) r(j) NEAREST 1 BY DISTANCE random() + i * 0;
 ----
 true
 

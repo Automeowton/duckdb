@@ -1,5 +1,5 @@
 # name: test/sql/join/nearest/nearest_memory_target.test_slow
-# description: The fallback plan of a NEAREST BY join keeps the rows of the target once
+# description: A NEAREST BY join keeps the rows of the target once
 # group: [nearest]
 
 load {TEST_DIR}/nearest_memory_target.db
