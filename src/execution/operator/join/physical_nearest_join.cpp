@@ -1,6 +1,7 @@
 #include "duckdb/execution/operator/join/physical_nearest_join.hpp"
 
 #include "duckdb/common/algorithm.hpp"
+#include "duckdb/common/atomic.hpp"
 #include "duckdb/common/enum_util.hpp"
 #include "duckdb/common/operator/comparison_operators.hpp"
 #include "duckdb/common/operator/multiply.hpp"
@@ -1099,6 +1100,9 @@ public:
 	idx_t next_row = 0;
 	//! Whether there are right rows to match
 	bool has_right_rows = false;
+	//! The progress is counted in matches: a left row is finished when it has returned this many
+	idx_t matches_per_row = 1;
+	atomic<idx_t> finished_matches {0};
 	//! The heaps of all left rows, if the right rows were ranked as they were streamed
 	unique_ptr<NearestJoinHeaps> heaps;
 };
@@ -1117,6 +1121,8 @@ public:
 	//! The chunk of the left side that the batch is in
 	DataChunk left_chunk;
 	optional_idx left_chunk_index;
+	//! The matches of the batch that are counted as finished
+	idx_t finished_matches = 0;
 };
 
 unique_ptr<GlobalSourceState> PhysicalNearestJoin::GetGlobalSourceState(ClientContext &context) const {
@@ -1140,6 +1146,7 @@ unique_ptr<GlobalSourceState> PhysicalNearestJoin::GetGlobalSourceState(ClientCo
 		if (result->heaps) {
 			result->heaps->Sort(left_count);
 			result->has_right_rows = true;
+			result->matches_per_row = sink.capacity;
 		}
 		return std::move(result);
 	}
@@ -1153,6 +1160,7 @@ unique_ptr<GlobalSourceState> PhysicalNearestJoin::GetGlobalSourceState(ClientCo
 		LogFinalize(context, *this, sink, "MATERIALIZE");
 		result->batch_size = sink.batch_size;
 		result->has_right_rows = true;
+		result->matches_per_row = sink.capacity;
 	}
 	return std::move(result);
 }
@@ -1189,6 +1197,7 @@ SourceResultType PhysicalNearestJoin::GetDataInternal(ExecutionContext &context,
 				// there are no right rows to match
 				D_ASSERT(state.batch_count == left_chunk.size());
 				PhysicalComparisonJoin::ConstructEmptyJoinResult(join_type, false, left_chunk, chunk);
+				gstate.finished_matches += state.batch_count;
 				continue;
 			}
 			if (sink.ranks_stream) {
@@ -1198,9 +1207,25 @@ SourceResultType PhysicalNearestJoin::GetDataInternal(ExecutionContext &context,
 			}
 		}
 		auto &heaps = sink.ranks_stream ? *gstate.heaps : *state.heaps;
-		EmitBatch(*this, sink, state, heaps, left_chunk, chunk);
+		const bool finished = EmitBatch(*this, sink, state, heaps, left_chunk, chunk);
+		const auto finished_rows = finished ? state.batch_count : state.output_row;
+		const auto finished_matches = finished_rows * gstate.matches_per_row + (finished ? 0 : state.output_match);
+		gstate.finished_matches += finished_matches - lstate.finished_matches;
+		lstate.finished_matches = finished ? 0 : finished_matches;
 	}
 	return SourceResultType::HAVE_MORE_OUTPUT;
+}
+
+ProgressData PhysicalNearestJoin::GetProgress(ClientContext &context, GlobalSourceState &gstate_p) const {
+	auto &gstate = gstate_p.Cast<NearestJoinGlobalSourceState>();
+	ProgressData result;
+	result.total = static_cast<double>(gstate.left_count) * static_cast<double>(gstate.matches_per_row);
+	result.done = static_cast<double>(gstate.finished_matches.load());
+	if (gstate.left_count == 0 || (!gstate.has_right_rows && EmptyResultIfRHSIsEmpty())) {
+		// there are no rows to return
+		result.done = result.total = 1;
+	}
+	return result;
 }
 
 InsertionOrderPreservingMap<string> PhysicalNearestJoin::ParamsToString() const {
