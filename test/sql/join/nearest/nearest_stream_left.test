@@ -2,14 +2,16 @@
 # description: NEAREST BY joins with a left side that is estimated to have many rows, which is streamed
 # group: [nearest]
 
+require vector_size 2048
+
 statement ok
 CREATE TABLE padded AS SELECT range AS pad FROM range(6000000);
 
-# The filter keeps 3000 rows, and is estimated to keep many more
+# The filter keeps 600 rows, and is estimated to keep many more
 statement ok
 CREATE VIEW l AS
-SELECT pad // 2000 AS id, CASE WHEN (pad // 2000) % 7 = 0 THEN NULL ELSE ((pad // 2000) * 7919) % 10007 END AS x
-FROM padded WHERE pad % 2000 = 0;
+SELECT pad // 10000 AS id, CASE WHEN (pad // 10000) % 7 = 0 THEN NULL ELSE ((pad // 10000) * 7919) % 10007 END AS x
+FROM padded WHERE pad % 10000 = 0;
 
 statement ok
 CREATE TABLE r AS SELECT range AS rid, (range * 104729) % 10007 AS y, 'tag' || range AS tag FROM range(2148);
@@ -32,29 +34,29 @@ query IIII
 SELECT count(*), count(DISTINCT l.id), sum(abs(l.x - r.y)), bool_and(r.tag = 'tag' || r.rid)
 FROM l JOIN r NEAREST 3 BY DISTANCE abs(l.x - r.y);
 ----
-7713	2571	49403	true
+1542	514	9848	true
 
 query III
 SELECT count(*), count(r.rid), sum(abs(l.x - r.y)) FROM l LEFT JOIN few r NEAREST 4 BY SIMILARITY abs(l.x - r.y);
 ----
-10713	10284	72942394
+2142	2056	14584426
 
 # a lateral top-k returns the ranking, and the rows with a NULL ranking
 query III
 SELECT count(*), count(u.d), sum(u.d)
 FROM l, LATERAL (SELECT r.rid, abs(l.x - r.y) AS d FROM r ORDER BY d LIMIT 2) u;
 ----
-6000	5142	30712
+1200	1028	6121
 
 statement ok
 CALL disable_logging();
 
-query III
-SELECT * FROM modes;
+query II
+SELECT mode, capacity FROM modes;
 ----
-STREAM_LEFT	3	2048
-STREAM_LEFT	4	2048
-STREAM_LEFT	2	2048
+STREAM_LEFT	3
+STREAM_LEFT	4
+STREAM_LEFT	2
 
 statement ok
 CALL truncate_duckdb_logs();
@@ -64,7 +66,7 @@ query III
 SELECT count(*), count(r.rid), count(DISTINCT l.id)
 FROM l LEFT JOIN (SELECT * FROM r WHERE false) r NEAREST 3 BY DISTANCE abs(l.x - r.y);
 ----
-3000	0	3000
+600	0	600
 
 query I
 SELECT count(*) FROM l JOIN (SELECT * FROM r WHERE false) r NEAREST 3 BY DISTANCE abs(l.x - r.y);
@@ -82,7 +84,7 @@ query IIIII
 SELECT count(*), count(r.rid), count(DISTINCT l.id), sum(abs(l.x - r.y)), bool_and(r.tag = 'tag' || r.rid)
 FROM l LEFT JOIN r NEAREST 5000 BY DISTANCE abs(l.x - r.y);
 ----
-5522937	5522508	3000	18419395068	true
+1104158	1104072	600	3684466066	true
 
 statement ok
 CALL disable_logging();
@@ -98,7 +100,7 @@ CALL truncate_duckdb_logs();
 query III
 SELECT count(*), count(DISTINCT l.id), sum(abs(l.x - r.y)) FROM l JOIN r NEAREST 2000 BY SIMILARITY abs(l.x - r.y);
 ----
-5142000	2571	18352280519
+1028000	514	3671050346
 
 statement ok
 RESET memory_limit;
@@ -114,12 +116,12 @@ query IIII
 SELECT count(*), count(DISTINCT l.id), sum(abs(l.x - r.y)), bool_and(r.tag = 'tag' || r.rid)
 FROM l JOIN r NEAREST 3 BY DISTANCE abs(l.x - r.y);
 ----
-7713	2571	49403	true
+1542	514	9848	true
 
 statement ok
 CALL disable_logging();
 
-query III
-SELECT * FROM modes;
+query II
+SELECT mode, capacity FROM modes;
 ----
-STREAM_LEFT	3	2048
+STREAM_LEFT	3

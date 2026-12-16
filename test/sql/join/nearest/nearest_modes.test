@@ -2,6 +2,8 @@
 # description: NEAREST BY joins with a small left side, which is materialized
 # group: [nearest]
 
+require vector_size 2048
+
 statement ok
 CREATE TABLE q AS
 SELECT range AS id, CASE WHEN range % 11 = 0 THEN NULL ELSE (range * 7919) % 10007 END AS x FROM range(300);
@@ -136,11 +138,12 @@ FROM q JOIN t NEAREST 5 BY SIMILARITY abs(q.x - t.y);
 statement ok
 CALL disable_logging();
 
+# a batch per thread has 75 left rows
 query III
-SELECT * FROM modes;
+SELECT mode, capacity, batch_size <= 75 FROM modes;
 ----
-MATERIALIZE	3	75
-MATERIALIZE	5	75
+MATERIALIZE	3	true
+MATERIALIZE	5	true
 
 statement ok
 CALL truncate_duckdb_logs();

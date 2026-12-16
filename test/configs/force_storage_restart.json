@@ -54,6 +54,9 @@
     {
       "reason": "Logging setting doesn't survive restarts",
       "paths": [
+        "test/sql/join/nearest/nearest_batches.test",
+        "test/sql/join/nearest/nearest_modes.test",
+        "test/sql/join/nearest/nearest_stream_left.test",
         "test/sql/copy/parquet/bloom_filter_coalesced_memory.test_slow",
         "test/sql/copy/parquet/bloom_filter_coalesced_reads.test",
         "test/sql/copy/parquet/bloom_filter_nested_stats_decided.test",

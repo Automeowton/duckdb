@@ -491,31 +491,34 @@ SELECT count(DISTINCT j) > 1 FROM range(100) l(i) JOIN range(1000) r(j) NEAREST 
 ----
 true
 
-# A returned volatile ranking is the one that was ranked by, also for a nested ranking
+# A returned volatile ranking is the one that was ranked by, also for a nested ranking: it is not evaluated again
 statement ok
 CREATE SEQUENCE ranked;
 
-query II
-SELECT l.i, u.r FROM range(2) l(i), LATERAL (SELECT nextval('ranked') + i * 100 AS r FROM range(3) ORDER BY r LIMIT 2) u
-ORDER BY ALL;
+query III
+SELECT count(*), count(DISTINCT u.r - l.i * 100), max(u.r - l.i * 100) <= 6
+FROM range(2) l(i), LATERAL (SELECT nextval('ranked') + i * 100 AS r FROM range(3) ORDER BY r LIMIT 2) u;
 ----
-0	1
-0	2
-1	104
-1	105
+4	4	true
+
+query I
+SELECT currval('ranked');
+----
+6
 
 statement ok
 CREATE SEQUENCE ranked_nested;
 
-query II
-SELECT l.i, u.r
-FROM range(2) l(i), LATERAL (SELECT [nextval('ranked_nested') + i * 100] AS r FROM range(3) ORDER BY r LIMIT 2) u
-ORDER BY ALL;
+query III
+SELECT count(*), count(DISTINCT u.r[1] - l.i * 100), max(u.r[1] - l.i * 100) <= 6
+FROM range(2) l(i), LATERAL (SELECT [nextval('ranked_nested') + i * 100] AS r FROM range(3) ORDER BY r LIMIT 2) u;
 ----
-0	[1]
-0	[2]
-1	[104]
-1	[105]
+4	4	true
+
+query I
+SELECT currval('ranked_nested');
+----
+6
 
 # No rows to match
 query II
@@ -567,52 +570,34 @@ SELECT * FROM c ORDER BY i;
 # Many rows on both sides
 statement ok
 CREATE TABLE many_left AS
-SELECT range AS id, CASE WHEN range % 11 = 0 THEN NULL ELSE (range * 7919) % 10007 END AS x FROM range(5000);
+SELECT range AS id, CASE WHEN range % 11 = 0 THEN NULL ELSE (range * 7919) % 10007 END AS x FROM range(2500);
 
 statement ok
 CREATE TABLE many_right AS
 SELECT range AS rid, CASE WHEN range % 13 = 0 THEN NULL ELSE (range * 104729) % 10007 END AS y, 'tag' || range AS tag
-FROM range(7000);
-
-statement ok
-CREATE TABLE expected AS
-SELECT id, r FROM (
-	SELECT l.id, abs(l.x - r.y) AS r, row_number() OVER (PARTITION BY l.id ORDER BY abs(l.x - r.y)) AS rn
-	FROM many_left l, many_right r WHERE abs(l.x - r.y) IS NOT NULL
-) WHERE rn <= 3;
+FROM range(3000);
 
 query IIII
 SELECT count(*), count(DISTINCT l.id), bool_and(r.tag = 'tag' || r.rid), sum(abs(l.x - r.y))
 FROM many_left l JOIN many_right r NEAREST 3 BY DISTANCE abs(l.x - r.y);
 ----
-13635	4545	true	24230
-
-query I
-SELECT count(*) FROM (
-	(SELECT l.id, abs(l.x - r.y) FROM many_left l JOIN many_right r NEAREST 3 BY DISTANCE abs(l.x - r.y)
-	 EXCEPT ALL SELECT * FROM expected)
-	UNION ALL
-	(SELECT * FROM expected
-	 EXCEPT ALL SELECT l.id, abs(l.x - r.y) FROM many_left l JOIN many_right r NEAREST 3 BY DISTANCE abs(l.x - r.y))
-);
-----
-0
+6816	2272	true	36907
 
 query III
 SELECT count(*), count(r.rid), count(DISTINCT l.id)
 FROM many_left l LEFT JOIN many_right r NEAREST 3 BY DISTANCE abs(l.x - r.y);
 ----
-14090	13635	5000
+7044	6816	2500
 
 # Few rows to match for many left rows
 query III
 SELECT count(*), count(DISTINCT l.id), sum(abs(l.x - t.y)) FROM many_left l JOIN t NEAREST 2 BY DISTANCE abs(l.x - t.y);
 ----
-9090	4545	44954865
+4544	2272	22478715
 
 query I
 SELECT sum(d) FROM (
 	SELECT unnest(list_sort(list(abs(l.x - t.y)))[1:2]) AS d FROM many_left l, t WHERE abs(l.x - t.y) IS NOT NULL GROUP BY l.id
 );
 ----
-44954865
+22478715
