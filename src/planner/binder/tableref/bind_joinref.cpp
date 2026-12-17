@@ -206,6 +206,9 @@ BoundStatement Binder::BindNearestJoin(JoinRef &ref) {
 				    expr = std::move(left_ref);
 			    }
 		    });
+		// the operator ranks by the collation of the ranking
+		const auto ranking_type = ranking->GetReturnType();
+		ExpressionBinder::PushCollation(context, ranking, ranking_type);
 		auto nearest_join = make_uniq<LogicalNearestJoin>(ref.type, std::move(ranking), ref.nearest_count,
 		                                                  ref.nearest_order_type, ref.nearest_approx);
 		nearest_join->children.push_back(std::move(join->left.plan));

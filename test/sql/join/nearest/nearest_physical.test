@@ -520,6 +520,44 @@ SELECT currval('ranked_nested');
 ----
 6
 
+# The ranking is ordered by its collation
+statement ok
+CREATE TABLE names(s VARCHAR COLLATE NOCASE);
+
+statement ok
+INSERT INTO names VALUES ('a'), ('B'), ('c'), ('D');
+
+query IT
+SELECT l.x, names.s FROM (VALUES (0), (1)) l(x) JOIN names NEAREST 2 BY DISTANCE CASE WHEN l.x >= 0 THEN names.s END
+ORDER BY ALL;
+----
+0	a
+0	B
+1	a
+1	B
+
+query IT
+SELECT l.x, names.s FROM (VALUES (0), (1)) l(x) JOIN names NEAREST 2 BY SIMILARITY CASE WHEN l.x >= 0 THEN names.s END
+ORDER BY ALL;
+----
+0	c
+0	D
+1	c
+1	D
+
+query II
+EXPLAIN SELECT l.x, names.s FROM (VALUES (0), (1)) l(x) JOIN names NEAREST 2 BY DISTANCE CASE WHEN l.x >= 0 THEN names.s END;
+----
+physical_plan	<REGEX>:.*Nearest Join.*
+
+# the ranking above the join is not the collated one
+query ITT
+SELECT l.x, names.s, CASE WHEN l.x >= 0 THEN names.s END
+FROM (VALUES (0)) l(x) JOIN names NEAREST 2 BY DISTANCE CASE WHEN l.x >= 0 THEN names.s END ORDER BY ALL;
+----
+0	a	a
+0	B	B
+
 # No rows to match
 query II
 SELECT q.id, t.y FROM q JOIN (SELECT * FROM t WHERE y > 1000) t NEAREST 2 BY DISTANCE abs(q.x - t.y);
