@@ -46,7 +46,7 @@ unique_ptr<TableFilter> LegacySelectivityOptionalFilter::Deserialize(Deserialize
 	return std::move(result);
 }
 
-unique_ptr<Expression> LegacySelectivityOptionalFilter::ToExpression(const Expression &column) const {
+ExpressionPtr LegacySelectivityOptionalFilter::ToExpression(const Expression &column) const {
 	auto child_expr = child_filter ? child_filter->ToExpression(column) : nullptr;
 	return CreateSelectivityOptionalFilterExpression(std::move(child_expr), column.GetReturnType(),
 	                                                 selectivity_threshold, n_vectors_to_check);

@@ -32,10 +32,10 @@ void RequireRoundTrip(Connection &connection, const Expression &expression,
 void RequireIssue(const ExportResult &result, LogicalPlanVerificationIssueCode code,
                   const LogicalPlanVerificationPath &path);
 
-unique_ptr<Expression> Constant(Value value);
+ExpressionPtr Constant(Value value);
 
-unique_ptr<Expression> BinaryRoundTrip(ClientContext &context, const Expression &expression,
-                                       const StorageCompatibility &compatibility = StorageCompatibility::Latest());
+ExpressionPtr BinaryRoundTrip(ClientContext &context, const Expression &expression,
+                              const StorageCompatibility &compatibility = StorageCompatibility::Latest());
 
 struct SQLBindingEntry {
 	ColumnBinding binding;

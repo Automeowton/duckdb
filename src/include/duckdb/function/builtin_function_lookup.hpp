@@ -12,12 +12,12 @@
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/vector.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 class AggregateFunction;
 class BoundFunctionExpression;
 class ClientContext;
-class Expression;
 class ScalarFunction;
 class WindowFunction;
 
@@ -39,10 +39,10 @@ shared_ptr<const WindowFunction> GetBuiltinWindowFunction(ClientContext &context
 
 //! Look up a built-in scalar function as GetBuiltinScalarFunction does, and bind it to the given children
 //! The result can be any expression, e.g. a constant if the function was folded during binding
-unique_ptr<Expression> BindBuiltinScalarExpression(ClientContext &context, const Identifier &name,
-                                                   vector<unique_ptr<Expression>> children);
+ExpressionPtr BindBuiltinScalarExpression(ClientContext &context, const Identifier &name,
+                                          vector<ExpressionPtr> children);
 //! As BindBuiltinScalarExpression, but throws if the result is not a BoundFunctionExpression
 unique_ptr<BoundFunctionExpression> BindBuiltinScalarFunction(ClientContext &context, const Identifier &name,
-                                                              vector<unique_ptr<Expression>> children);
+                                                              vector<ExpressionPtr> children);
 
 } // namespace duckdb

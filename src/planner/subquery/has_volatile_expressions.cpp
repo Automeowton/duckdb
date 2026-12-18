@@ -34,7 +34,7 @@ bool HasVolatileExpressionsIgnoringError(const Expression &expr) {
 
 bool HasVolatileExpressionsIgnoringError(const LogicalOperator &op) {
 	bool is_volatile = false;
-	LogicalOperatorVisitor::EnumerateExpressions(op, [&](const unique_ptr<Expression> *expression) {
+	LogicalOperatorVisitor::EnumerateExpressions(op, [&](const ExpressionPtr *expression) {
 		if (HasVolatileExpressionsIgnoringError(**expression)) {
 			is_volatile = true;
 		}

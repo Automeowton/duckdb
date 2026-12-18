@@ -24,8 +24,7 @@ BoundCaseExpression::BoundCaseExpression(LogicalType type)
     : Expression(ExpressionType::CASE_EXPR, ExpressionClass::BOUND_CASE, std::move(type)) {
 }
 
-BoundCaseExpression::BoundCaseExpression(unique_ptr<Expression> when_expr, unique_ptr<Expression> then_expr,
-                                         unique_ptr<Expression> else_expr_p)
+BoundCaseExpression::BoundCaseExpression(ExpressionPtr when_expr, ExpressionPtr then_expr, ExpressionPtr else_expr_p)
     : Expression(ExpressionType::CASE_EXPR, ExpressionClass::BOUND_CASE, then_expr->GetReturnType()),
       else_expr(std::move(else_expr_p)) {
 	BoundCaseCheck check;

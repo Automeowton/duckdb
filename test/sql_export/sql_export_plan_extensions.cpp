@@ -78,7 +78,7 @@ TEST_CASE("Extension SQL reconstruction owns its result and preserves positional
 		DuckDB db;
 		Connection connection(db);
 		vector<ColumnBinding> bindings;
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		for (idx_t i : {idx_t(1), idx_t(0)}) {
 			bindings.emplace_back(TableIndex(85), ProjectionIndex(i));
 			expressions.push_back(
@@ -142,7 +142,7 @@ TEST_CASE("Logical plan SQL export isolates extension column names and scope mod
 		    "positional",
 		    vector<ColumnBinding> {{TableIndex(800), ProjectionIndex(0)}, {TableIndex(800), ProjectionIndex(1)}},
 		    vector<LogicalType> {LogicalType::INTEGER, LogicalType::INTEGER}, vector<TableIndex> {TableIndex(800)});
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		for (auto index : {1, 0, 1}) {
 			expressions.push_back(make_uniq<BoundColumnRefExpression>(
 			    LogicalType::INTEGER, ColumnBinding(TableIndex(800), ProjectionIndex(index))));

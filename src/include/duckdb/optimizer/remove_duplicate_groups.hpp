@@ -33,7 +33,7 @@ private:
 private:
 	Optimizer &optimizer;
 	//! Stored expressions (kept around so we don't have dangling pointers)
-	vector<unique_ptr<Expression>> stored_expressions;
+	vector<ExpressionPtr> stored_expressions;
 	//! Filled by VisitAggregate, consumed by VisitOperator post-recursion when we own the slot.
 	reference_map_t<LogicalAggregate, unique_ptr<LogicalProjection>> pending_projections;
 };

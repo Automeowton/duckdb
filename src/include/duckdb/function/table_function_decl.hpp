@@ -125,7 +125,7 @@ typedef unique_ptr<NodeStatistics> (*table_function_cardinality_t)(ClientContext
 typedef void (*table_function_get_metrics_t)(TableFunctionGetMetricsInput &input);
 typedef void (*table_function_pushdown_complex_filter_t)(ClientContext &context, LogicalGet &get,
                                                          optional_ptr<const FunctionData> bind_data,
-                                                         vector<unique_ptr<Expression>> &filters);
+                                                         vector<ExpressionPtr> &filters);
 //! Accept exact row filtering of a logical predicate. Core binds the accepted expression to scan inputs.
 //! May receive multiple GET projections. Unary-only readers must reject them (GetExpressionColumn).
 //! A callback may mutate the predicate to an equivalent expression; it must enforce the accepted result.

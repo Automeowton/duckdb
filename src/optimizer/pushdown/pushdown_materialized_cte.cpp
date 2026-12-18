@@ -44,8 +44,8 @@ static void BindToProducer(ColumnBindingReplacer &replacer, LogicalCTERef &reade
 	replacer.BuildIndex();
 }
 
-static unique_ptr<Expression> CopyConsumerFilter(const CTEConsumer &consumer,
-                                                 const vector<ColumnBinding> &producer_bindings, bool may_skip) {
+static ExpressionPtr CopyConsumerFilter(const CTEConsumer &consumer, const vector<ColumnBinding> &producer_bindings,
+                                        bool may_skip) {
 	D_ASSERT(consumer.filter);
 	ColumnBindingReplacer replacer;
 	BindToProducer(replacer, consumer.ref, producer_bindings);
@@ -76,8 +76,8 @@ static unique_ptr<Expression> CopyConsumerFilter(const CTEConsumer &consumer,
 	return std::move(conjunction);
 }
 
-static unique_ptr<Expression> GetConsumerRestriction(CTEFilterInfo &info,
-                                                     const reference_set_t<LogicalCTERef> &conditional_consumers) {
+static ExpressionPtr GetConsumerRestriction(CTEFilterInfo &info,
+                                            const reference_set_t<LogicalCTERef> &conditional_consumers) {
 	if (!ConsumersPermitRestriction(info.cte, info.consumers) || !info.ValidateProducerBindings()) {
 		return nullptr;
 	}
@@ -199,7 +199,7 @@ private:
 	static Properties LocalProperties(const LogicalOperator &op) {
 		Properties result;
 		result.side_effects = op.HasLocalSideEffects();
-		LogicalOperatorVisitor::EnumerateExpressions(op, [&](optional_ptr<const unique_ptr<Expression>> expr) {
+		LogicalOperatorVisitor::EnumerateExpressions(op, [&](optional_ptr<const ExpressionPtr> expr) {
 			result.volatile_expressions |= HasVolatileExpressionsIgnoringError(**expr);
 		});
 		return result;
@@ -256,7 +256,7 @@ private:
 		D_ASSERT(inserted.second);
 		Visit(cte.children[1], nullptr);
 		auto &producer = producer_properties.at(cte.table_index);
-		unique_ptr<Expression> restriction;
+		ExpressionPtr restriction;
 		if (!producer.side_effects && !producer.volatile_expressions) {
 			restriction = GetConsumerRestriction(context.info, context.conditional_consumers);
 		}

@@ -385,14 +385,14 @@ void Binder::BindGeneratedColumns(BoundCreateTableInfo &info) {
 	}
 }
 
-void Binder::BindDefaultValue(const ColumnDefinition &column, vector<unique_ptr<Expression>> &bound_defaults,
+void Binder::BindDefaultValue(const ColumnDefinition &column, vector<ExpressionPtr> &bound_defaults,
                               const string &catalog, const vector<Identifier> &schema_path) {
 	ColumnList col_list;
 	col_list.AddColumn(column.Copy());
 	BindDefaultValues(col_list, bound_defaults, catalog, schema_path);
 }
 
-void Binder::BindDefaultValues(const ColumnList &columns, vector<unique_ptr<Expression>> &bound_defaults,
+void Binder::BindDefaultValues(const ColumnList &columns, vector<ExpressionPtr> &bound_defaults,
                                const string &catalog_name, const vector<Identifier> &schema_p) {
 	vector<Identifier> schema_path = schema_p;
 	if (schema_p.empty()) {
@@ -404,7 +404,7 @@ void Binder::BindDefaultValues(const ColumnList &columns, vector<unique_ptr<Expr
 	default_binder->HideEnclosingScopedMacros();
 
 	for (auto &column : columns.Physical()) {
-		unique_ptr<Expression> bound_default;
+		ExpressionPtr bound_default;
 		if (column.HasDefaultValue()) {
 			auto &default_value = column.DefaultValue();
 			if (default_value.HasParameter()) {
@@ -423,7 +423,7 @@ void Binder::BindDefaultValues(const ColumnList &columns, vector<unique_ptr<Expr
 
 unique_ptr<BoundCreateTableInfo> Binder::BindCreateTableInfo(unique_ptr<CreateInfo> info, SchemaCatalogEntry &schema,
                                                              AlterBindMode bind_mode) {
-	vector<unique_ptr<Expression>> bound_defaults;
+	vector<ExpressionPtr> bound_defaults;
 	return BindCreateTableInfo(std::move(info), schema, bound_defaults, bind_mode);
 }
 
@@ -704,7 +704,7 @@ static void BindCreateTableConstraints(CreateTableInfo &create_info, CatalogEntr
 }
 
 unique_ptr<BoundCreateTableInfo> Binder::BindCreateTableInfo(unique_ptr<CreateInfo> info, SchemaCatalogEntry &schema,
-                                                             vector<unique_ptr<Expression>> &bound_defaults,
+                                                             vector<ExpressionPtr> &bound_defaults,
                                                              AlterBindMode bind_mode) {
 	auto result = make_uniq<BoundCreateTableInfo>(schema, std::move(info));
 	auto &base = result->Base();

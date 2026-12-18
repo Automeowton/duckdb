@@ -42,7 +42,7 @@ static bool HasBinding(LogicalOperator &op, const ColumnBinding &binding) {
 
 //! Adds safe constraints on the whole key; optional scan hints are not constraints
 static void AddColumnFilters(const Expression &filter, const BoundColumnRefExpression &column,
-                             vector<unique_ptr<Expression>> &result) {
+                             vector<ExpressionPtr> &result) {
 	if (filter.GetExpressionType() == ExpressionType::CONJUNCTION_AND) {
 		for (auto &child : filter.Cast<BoundConjunctionExpression>().GetChildren()) {
 			AddColumnFilters(*child, column, result);
@@ -57,13 +57,13 @@ static void AddColumnFilters(const Expression &filter, const BoundColumnRefExpre
 class GuaranteedFilterSearch {
 public:
 	//! Adds constraints on `column` that every row of `op` passes
-	void Collect(LogicalOperator &op, const BoundColumnRefExpression &column, vector<unique_ptr<Expression>> &result);
+	void Collect(LogicalOperator &op, const BoundColumnRefExpression &column, vector<ExpressionPtr> &result);
 
 private:
 	void FollowColumn(LogicalOperator &child, const BoundColumnRefExpression &source,
-	                  const BoundColumnRefExpression &target, vector<unique_ptr<Expression>> &result);
+	                  const BoundColumnRefExpression &target, vector<ExpressionPtr> &result);
 	void CollectJoinFilters(LogicalComparisonJoin &join, const BoundColumnRefExpression &column,
-	                        vector<unique_ptr<Expression>> &result);
+	                        vector<ExpressionPtr> &result);
 
 private:
 	//! Limit operator visits per key: equality paths may revisit subtrees. Exhaustion only skips further inference.
@@ -72,8 +72,7 @@ private:
 };
 
 void GuaranteedFilterSearch::FollowColumn(LogicalOperator &child, const BoundColumnRefExpression &source,
-                                          const BoundColumnRefExpression &target,
-                                          vector<unique_ptr<Expression>> &result) {
+                                          const BoundColumnRefExpression &target, vector<ExpressionPtr> &result) {
 	if (source.Binding() == target.Binding()) {
 		Collect(child, target, result);
 		return;
@@ -81,7 +80,7 @@ void GuaranteedFilterSearch::FollowColumn(LogicalOperator &child, const BoundCol
 	if (source.GetReturnType() != target.GetReturnType()) {
 		return;
 	}
-	vector<unique_ptr<Expression>> source_filters;
+	vector<ExpressionPtr> source_filters;
 	Collect(child, source, source_filters);
 	for (auto &filter : source_filters) {
 		result.push_back(ExpressionIterator::ReplaceExpression(*filter, source, target));
@@ -89,7 +88,7 @@ void GuaranteedFilterSearch::FollowColumn(LogicalOperator &child, const BoundCol
 }
 
 void GuaranteedFilterSearch::Collect(LogicalOperator &op, const BoundColumnRefExpression &column,
-                                     vector<unique_ptr<Expression>> &result) {
+                                     vector<ExpressionPtr> &result) {
 	if (++steps > MAX_SEARCH_STEPS) {
 		return;
 	}
@@ -166,7 +165,7 @@ void GuaranteedFilterSearch::Collect(LogicalOperator &op, const BoundColumnRefEx
 }
 
 void GuaranteedFilterSearch::CollectJoinFilters(LogicalComparisonJoin &join, const BoundColumnRefExpression &column,
-                                                vector<unique_ptr<Expression>> &result) {
+                                                vector<ExpressionPtr> &result) {
 	if (join.children.size() != 2) {
 		return;
 	}
@@ -208,7 +207,7 @@ void GuaranteedFilterSearch::CollectJoinFilters(LogicalComparisonJoin &join, con
 	}
 	// INNER join rows also satisfy constraints implied by equalities with the other side.
 	auto &other_child = *join.children[1 - side_idx];
-	vector<unique_ptr<Expression>> other_filters;
+	vector<ExpressionPtr> other_filters;
 	for (auto &condition : join.conditions) {
 		if (!IsEquality(condition)) {
 			continue;
@@ -223,9 +222,8 @@ void GuaranteedFilterSearch::CollectJoinFilters(LogicalComparisonJoin &join, con
 	for (auto &filter : other_filters) {
 		filters.push_back(*filter);
 	}
-	FilterCombiner::GenerateJoinFilters(
-	    join.conditions, filters, side_idx == 0 ? JoinSide::LEFT : JoinSide::RIGHT,
-	    [&](unique_ptr<Expression> filter) { AddColumnFilters(*filter, column, result); });
+	FilterCombiner::GenerateJoinFilters(join.conditions, filters, side_idx == 0 ? JoinSide::LEFT : JoinSide::RIGHT,
+	                                    [&](ExpressionPtr filter) { AddColumnFilters(*filter, column, result); });
 }
 
 } // namespace
@@ -236,10 +234,10 @@ bool FilterPushdown::IsMarkFilter(const LogicalComparisonJoin &join, const Expre
 	       column->Binding() == ColumnBinding(join.mark_index, ProjectionIndex(0));
 }
 
-vector<unique_ptr<Expression>> FilterPushdown::GenerateJoinFilters(LogicalComparisonJoin &join) {
+vector<ExpressionPtr> FilterPushdown::GenerateJoinFilters(LogicalComparisonJoin &join) {
 	D_ASSERT(join.children.size() == 2);
 	// the filters on the join keys that every right row passes
-	vector<unique_ptr<Expression>> right_filters;
+	vector<ExpressionPtr> right_filters;
 	for (auto &condition : join.conditions) {
 		if (!IsEquality(condition)) {
 			continue;
@@ -261,10 +259,10 @@ vector<unique_ptr<Expression>> FilterPushdown::GenerateJoinFilters(LogicalCompar
 	for (auto &filter : right_filters) {
 		filters.push_back(*filter);
 	}
-	vector<unique_ptr<Expression>> left_filters;
-	FilterCombiner::GenerateJoinFilters(
-	    join.conditions, filters, JoinSide::LEFT,
-	    [&](unique_ptr<Expression> left_filter) { left_filters.push_back(std::move(left_filter)); });
+	vector<ExpressionPtr> left_filters;
+	FilterCombiner::GenerateJoinFilters(join.conditions, filters, JoinSide::LEFT, [&](ExpressionPtr left_filter) {
+		left_filters.push_back(std::move(left_filter));
+	});
 	FilterCombiner::DeduplicateFilters(left_filters);
 	return left_filters;
 }

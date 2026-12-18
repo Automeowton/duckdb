@@ -23,8 +23,7 @@ public:
 	static constexpr const LogicalOperatorType TYPE = LogicalOperatorType::LOGICAL_EXPRESSION_GET;
 
 public:
-	LogicalExpressionGet(TableIndex table_index, vector<LogicalType> types,
-	                     vector<vector<unique_ptr<Expression>>> expressions)
+	LogicalExpressionGet(TableIndex table_index, vector<LogicalType> types, vector<vector<ExpressionPtr>> expressions)
 	    : LogicalOperator(LogicalOperatorType::LOGICAL_EXPRESSION_GET), table_index(table_index),
 	      expr_types(std::move(types)), expressions(std::move(expressions)) {
 	}
@@ -34,7 +33,7 @@ public:
 	//! The types of the expressions
 	vector<LogicalType> expr_types;
 	//! The set of expressions
-	vector<vector<unique_ptr<Expression>>> expressions;
+	vector<vector<ExpressionPtr>> expressions;
 
 public:
 	vector<ColumnBinding> GetColumnBindings() override {

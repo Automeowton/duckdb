@@ -8,15 +8,13 @@ BoundConjunctionExpression::BoundConjunctionExpression(ExpressionType type)
     : Expression(type, ExpressionClass::BOUND_CONJUNCTION, LogicalType::BOOLEAN) {
 }
 
-BoundConjunctionExpression::BoundConjunctionExpression(ExpressionType type, unique_ptr<Expression> left,
-                                                       unique_ptr<Expression> right)
+BoundConjunctionExpression::BoundConjunctionExpression(ExpressionType type, ExpressionPtr left, ExpressionPtr right)
     : BoundConjunctionExpression(type) {
 	children.push_back(std::move(left));
 	children.push_back(std::move(right));
 }
 
-unique_ptr<Expression> BoundConjunctionExpression::Create(ExpressionType type,
-                                                          vector<unique_ptr<Expression>> children) {
+ExpressionPtr BoundConjunctionExpression::Create(ExpressionType type, vector<ExpressionPtr> children) {
 	D_ASSERT(!children.empty());
 	if (children.size() == 1) {
 		return std::move(children[0]);

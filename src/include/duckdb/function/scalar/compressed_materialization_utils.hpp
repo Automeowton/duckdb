@@ -28,7 +28,7 @@ struct CMUtils {
 	//! Whether the expression compresses its input, which only the statistics of the input where it was placed allow
 	static bool CompressesInput(const Expression &expression);
 	//! Replace matching integral and string decompress(compress(input)) pairs by their original input.
-	static void FoldCompressionRoundTrips(unique_ptr<Expression> &expr);
+	static void FoldCompressionRoundTrips(ExpressionPtr &expr);
 	static void MarkCast(BoundFunctionExpression &expression);
 
 private:

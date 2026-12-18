@@ -234,7 +234,7 @@ struct LogicalPlanVerificationState {
 		}
 		bool has_null = false;
 		LogicalOperatorVisitor::EnumerateExpressions(
-		    op, [&](unique_ptr<Expression> *expression) { has_null |= !expression || !*expression; });
+		    op, [&](ExpressionPtr *expression) { has_null |= !expression || !*expression; });
 		return has_null;
 	}
 
@@ -270,7 +270,7 @@ private:
 	void IndexOperator(LogicalOperator &op, const LogicalPlanVerificationPath &path) {
 		operator_paths.emplace(reference<LogicalOperator>(op), path);
 		idx_t expression_index = 0;
-		LogicalOperatorVisitor::EnumerateExpressions(op, [&](unique_ptr<Expression> *expression) {
+		LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expression) {
 			auto expression_path = path;
 			expression_path.components.push_back(
 			    {LogicalPlanVerificationPathComponentType::OPERATOR_EXPRESSION, expression_index++});
@@ -296,8 +296,7 @@ LogicalPlanVerifier::LogicalPlanVerifier(LogicalPlanVerificationState &verificat
     : ColumnBindingResolver(true), verification_state(verification_state_p) {
 }
 
-unique_ptr<Expression> LogicalPlanVerifier::VisitReplace(BoundColumnRefExpression &expr,
-                                                         unique_ptr<Expression> *expr_ptr) {
+ExpressionPtr LogicalPlanVerifier::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
 	D_ASSERT(expr.Depth() == 0);
 	for (idx_t binding_index = 0; binding_index < bindings.size(); binding_index++) {
 		if (expr.Binding() != bindings[binding_index]) {

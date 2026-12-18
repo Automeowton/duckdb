@@ -63,8 +63,8 @@ static bool FitsInHugeint(const Value &value) {
 	return Uhugeint::TryCast(UhugeIntValue::Get(value), result);
 }
 
-unique_ptr<Expression> MoveConstantsRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                bool &changes_made, bool is_root) {
+ExpressionPtr MoveConstantsRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+                                       bool is_root) {
 	auto &comparison = bindings[0].get().Cast<BoundFunctionExpression>();
 	auto &outer_constant = bindings[1].get().Cast<BoundConstantExpression>();
 	auto &arithmetic = bindings[2].get().Cast<BoundFunctionExpression>();
@@ -232,15 +232,15 @@ static bool CanDuplicateForNaNGuard(const Expression &expr) {
 	       expr.GetExpressionClass() == ExpressionClass::BOUND_REF;
 }
 
-static unique_ptr<Expression> CreateIsNanCall(ClientContext &context, const Expression &expr) {
-	vector<unique_ptr<Expression>> children;
+static ExpressionPtr CreateIsNanCall(ClientContext &context, const Expression &expr) {
+	vector<ExpressionPtr> children;
 	children.push_back(expr.Copy());
 
 	FunctionBinder binder(context);
 	return binder.BindScalarFunction(Identifier::DefaultSchema(), "isnan", std::move(children));
 }
 
-static unique_ptr<Expression> CreateNotIsNanGuard(ClientContext &context, const Expression &expr) {
+static ExpressionPtr CreateNotIsNanGuard(ClientContext &context, const Expression &expr) {
 	auto not_isnan = make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_NOT, LogicalType::BOOLEAN,
 	                                                    CreateIsNanCall(context, expr));
 	return std::move(not_isnan);
@@ -270,8 +270,8 @@ MoveUnaryMinusRule::MoveUnaryMinusRule(ExpressionRewriter &rewriter) : Rule(rewr
 	root = std::move(op);
 }
 
-unique_ptr<Expression> MoveUnaryMinusRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                 bool &changes_made, bool is_root) {
+ExpressionPtr MoveUnaryMinusRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                        bool &changes_made, bool is_root) {
 	auto &comparison = bindings[0].get().Cast<BoundFunctionExpression>();
 	auto &outer_constant = bindings[1].get().Cast<BoundConstantExpression>();
 	auto &negation = bindings[2].get().Cast<BoundFunctionExpression>();
@@ -293,7 +293,7 @@ unique_ptr<Expression> MoveUnaryMinusRule::Apply(LogicalOperator &op, vector<ref
 	const bool negation_is_left = RefersToSameObject(BoundComparisonExpression::Left(comparison), negation);
 	Value new_constant;
 	auto &constant_type = outer_constant.GetReturnType();
-	unique_ptr<Expression> nan_guard;
+	ExpressionPtr nan_guard;
 	bool nan_guard_disjunctive = false;
 	if (constant_type.IsFloating()) {
 		if (IsOrderedComparison(comparison.GetExpressionType())) {

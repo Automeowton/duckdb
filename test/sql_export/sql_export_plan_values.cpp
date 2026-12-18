@@ -30,9 +30,9 @@ static unique_ptr<LogicalExpressionGet> ValuesFromProjection(Connection &connect
                                                              idx_t row_count = 1) {
 	auto plan = OptimizeLogicalPlanExportQuery(connection, sql);
 	auto &projection = plan->Cast<LogicalProjection>();
-	vector<vector<unique_ptr<Expression>>> rows;
+	vector<vector<ExpressionPtr>> rows;
 	for (idx_t i = 0; i < row_count; i++) {
-		vector<unique_ptr<Expression>> row;
+		vector<ExpressionPtr> row;
 		for (auto &expression : projection.expressions) {
 			row.push_back(expression->Copy());
 		}
@@ -81,9 +81,9 @@ static bool AddValuesRows(unique_ptr<LogicalOperator> &op, idx_t row_count) {
 	}
 	auto table_index = input.table_index;
 	input.table_index = TableIndex(1000000);
-	vector<vector<unique_ptr<Expression>>> rows;
+	vector<vector<ExpressionPtr>> rows;
 	for (idx_t i = 0; i < row_count; i++) {
-		vector<unique_ptr<Expression>> row;
+		vector<ExpressionPtr> row;
 		for (idx_t column = 0; column < input.expr_types.size(); column++) {
 			row.push_back(make_uniq<BoundColumnRefExpression>(
 			    input.expr_types[column], ColumnBinding(input.table_index, ProjectionIndex(column))));
@@ -310,7 +310,7 @@ TEST_CASE("Logical plan SQL export retains unused VALUES field evaluation", "[sq
 	Connection connection(db);
 	connection.BeginTransaction();
 	auto values = ValuesFromProjection(connection, "SELECT x,CAST(x AS INTEGER) FROM (VALUES('1'),('bad'))t(x)");
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(
 	    make_uniq<BoundColumnRefExpression>(LogicalType::VARCHAR, ColumnBinding(TableIndex(1000), ProjectionIndex(0))));
 	auto projection = PlanProjection(TableIndex(1001), std::move(values), std::move(expressions));

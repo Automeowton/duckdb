@@ -11,7 +11,7 @@
 
 namespace duckdb {
 
-static bool ExpressionIsRepeatable(unique_ptr<Expression> &expression) {
+static bool ExpressionIsRepeatable(ExpressionPtr &expression) {
 	if (expression->IsVolatile()) {
 		return false;
 	}
@@ -132,7 +132,7 @@ LogicalOperatorRepeatability ClassifyLogicalOperatorLocalRepeatability(LogicalOp
 		return classification;
 	}
 	bool expressions_repeatable = true;
-	LogicalOperatorVisitor::EnumerateExpressions(op, [&](unique_ptr<Expression> *expression) {
+	LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expression) {
 		expressions_repeatable = expressions_repeatable && ExpressionIsRepeatable(*expression);
 	});
 	return expressions_repeatable ? LogicalOperatorRepeatability::REPEATABLE

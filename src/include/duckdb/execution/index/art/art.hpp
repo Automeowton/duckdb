@@ -75,9 +75,8 @@ public:
 
 public:
 	ART(const Identifier &name, const IndexConstraintType index_constraint_type, const vector<column_t> &column_ids,
-	    TableIOManager &table_io_manager, const vector<unique_ptr<Expression>> &unbound_expressions,
-	    AttachedDatabase &db, const shared_ptr<AllocatorArray> &allocators_ptr = nullptr,
-	    const IndexStorageInfo &info = IndexStorageInfo());
+	    TableIOManager &table_io_manager, const vector<ExpressionPtr> &unbound_expressions, AttachedDatabase &db,
+	    const shared_ptr<AllocatorArray> &allocators_ptr = nullptr, const IndexStorageInfo &info = IndexStorageInfo());
 
 	//! Create a index instance of this type.
 	static unique_ptr<BoundIndex> Create(CreateIndexInput &input) {

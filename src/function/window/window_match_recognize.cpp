@@ -264,7 +264,7 @@ unique_ptr<FunctionData> WindowMatchRecognizeExecutor::Deserialize(Deserializer 
 			aggregate.symbol = child.ReadProperty<string>(100, "symbol");
 			aggregate.operand = child.ReadPropertyWithDefault<optional_idx>(101, "operand");
 			aggregate.field = child.ReadProperty<idx_t>(102, "field");
-			aggregate.expression = child.ReadProperty<unique_ptr<Expression>>(103, "expression");
+			aggregate.expression = child.ReadProperty<ExpressionPtr>(103, "expression");
 			result->aggregates.push_back(std::move(aggregate));
 		});
 	});
@@ -344,7 +344,7 @@ public:
 		return columns;
 	}
 
-	vector<unique_ptr<Expression>> conditions;
+	vector<ExpressionPtr> conditions;
 	//! The condition each of the above decides, since the ones settled per row are left out
 	vector<idx_t> condition_index;
 	vector<LogicalType> types;
@@ -957,7 +957,7 @@ private:
 	//! The collected columns the matcher reads, in the order the conditions address them
 	const vector<column_t> &columns_idx;
 	vector<unique_ptr<ExpressionExecutor>> executors;
-	vector<unique_ptr<Expression>> conditions;
+	vector<ExpressionPtr> conditions;
 	//! The rows of each symbol read by a navigation or an aggregate, in match order
 	SymbolRuns runs;
 	//! Where each navigation's variable keeps its rows, invalid for one over the match as a whole

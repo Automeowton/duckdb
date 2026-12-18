@@ -208,7 +208,7 @@ struct LeastGreatestNestedState : public FunctionLocalState {
 		vector<LogicalType> key_types;
 		for (idx_t i = 0; i < children.size(); i++) {
 			auto &type = children[i]->GetReturnType();
-			unique_ptr<Expression> key = make_uniq<BoundReferenceExpression>(type, i);
+			ExpressionPtr key = make_uniq<BoundReferenceExpression>(type, i);
 			collated = ExpressionBinder::PushCollation(context, key, type) || collated;
 			key_types.push_back(key->GetReturnType());
 			keys.push_back(std::move(key));
@@ -224,7 +224,7 @@ struct LeastGreatestNestedState : public FunctionLocalState {
 
 	//! Whether a collation was pushed, as otherwise the arguments are their own keys
 	bool collated = false;
-	vector<unique_ptr<Expression>> keys;
+	vector<ExpressionPtr> keys;
 	ExpressionExecutor executor;
 	DataChunk key_chunk;
 };

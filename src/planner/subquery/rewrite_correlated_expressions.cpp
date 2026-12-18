@@ -53,8 +53,7 @@ void RewriteCorrelatedExpressions::VisitOperator(LogicalOperator &op) {
 	VisitOperatorExpressions(op);
 }
 
-unique_ptr<Expression> RewriteCorrelatedExpressions::VisitReplace(BoundColumnRefExpression &expr,
-                                                                  unique_ptr<Expression> *expr_ptr) {
+ExpressionPtr RewriteCorrelatedExpressions::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
 	if (expr.Depth() == 0) {
 		return nullptr;
 	}
@@ -85,8 +84,7 @@ void RewriteCorrelatedAggregates::Rewrite(LogicalOperator &op,
 	rewriter.VisitOperator(op);
 }
 
-unique_ptr<Expression> RewriteCorrelatedAggregates::VisitReplace(BoundColumnRefExpression &expr,
-                                                                 unique_ptr<Expression> *expr_ptr) {
+ExpressionPtr RewriteCorrelatedAggregates::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
 	auto entry = replacement_map.find(expr.Binding());
 	if (entry != replacement_map.end()) {
 		// Replace this with CASE WHEN the aggregate group is missing THEN EMPTY_RESULT ELSE AGGREGATE END.

@@ -69,7 +69,7 @@ TEST_CASE("Storage dictionary filters support the general expression executor", 
 	function.GetSignature().AddParameter("left", LogicalType::INTEGER);
 	function.GetSignature().AddParameter("right", LogicalType::INTEGER);
 	// Two nonconstant arguments prevent scalar-function dictionary caching from masking a dispatch regression.
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	arguments.push_back(make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0));
 	arguments.push_back(make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0));
 	ExpressionFilter filter(make_uniq<BoundFunctionExpression>(BoundScalarFunction(function), std::move(arguments),

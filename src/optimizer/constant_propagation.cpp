@@ -15,7 +15,7 @@ namespace duckdb {
 ConstantPropagation::ConstantPropagation(ClientContext &context) : context(context) {
 }
 
-bool ConstantPropagation::RewriteExpression(unique_ptr<Expression> &expr, const ConstantMap &constants) {
+bool ConstantPropagation::RewriteExpression(ExpressionPtr &expr, const ConstantMap &constants) {
 	if (expr->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 		auto &colref = expr->Cast<BoundColumnRefExpression>();
 		auto entry = constants.find(colref.Binding());
@@ -29,7 +29,7 @@ bool ConstantPropagation::RewriteExpression(unique_ptr<Expression> &expr, const 
 	}
 	bool changed = false;
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](unique_ptr<Expression> &child) { changed |= RewriteExpression(child, constants); });
+	    *expr, [&](ExpressionPtr &child) { changed |= RewriteExpression(child, constants); });
 	if (changed && !ExpressionBarrier::Contains(*expr)) {
 		auto replacement = ConstantFoldingRule::TryFold(context, *expr);
 		if (replacement) {
@@ -73,9 +73,9 @@ void ConstantPropagation::RewriteExpressions(LogicalOperator &op, const Constant
 	                              op.type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN ||
 	                              op.type == LogicalOperatorType::LOGICAL_ANY_JOIN;
 	if (preserve_effects) {
-		vector<unique_ptr<Expression>> rewritten_expressions;
+		vector<ExpressionPtr> rewritten_expressions;
 		bool has_effects = false;
-		LogicalOperatorVisitor::EnumerateExpressions(op, [&](unique_ptr<Expression> *expr) {
+		LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expr) {
 			auto rewritten = (*expr)->Copy();
 			RewriteExpression(rewritten, constants);
 			has_effects |= ExpressionBarrier::Required(*rewritten);
@@ -84,13 +84,12 @@ void ConstantPropagation::RewriteExpressions(LogicalOperator &op, const Constant
 		// Keep bindings and predicate order if any expression still has an observable effect.
 		if (!has_effects) {
 			idx_t expression_index = 0;
-			LogicalOperatorVisitor::EnumerateExpressions(op, [&](unique_ptr<Expression> *expr) {
-				*expr = std::move(rewritten_expressions[expression_index++]);
-			});
+			LogicalOperatorVisitor::EnumerateExpressions(
+			    op, [&](ExpressionPtr *expr) { *expr = std::move(rewritten_expressions[expression_index++]); });
 		}
 		return;
 	}
-	LogicalOperatorVisitor::EnumerateExpressions(op, [&](unique_ptr<Expression> *expr) {
+	LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expr) {
 		if ((*expr)->CanThrow()) {
 			auto rewritten = (*expr)->Copy();
 			RewriteExpression(rewritten, constants);
@@ -104,8 +103,8 @@ void ConstantPropagation::RewriteExpressions(LogicalOperator &op, const Constant
 	});
 }
 
-ConstantPropagation::ConstantMap
-ConstantPropagation::ExtractConstants(TableIndex table_index, const vector<unique_ptr<Expression>> &expressions) {
+ConstantPropagation::ConstantMap ConstantPropagation::ExtractConstants(TableIndex table_index,
+                                                                       const vector<ExpressionPtr> &expressions) {
 	ConstantMap result;
 	for (idx_t i = 0; i < expressions.size(); i++) {
 		auto &expr = *expressions[i];

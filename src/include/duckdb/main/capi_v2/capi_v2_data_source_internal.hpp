@@ -113,7 +113,7 @@ public:
 	void *in_user_data = nullptr;
 	void *in_bind_data = nullptr;
 	// The predicates the optimizer offers, borrowed from the engine for the duration of the callback.
-	const vector<unique_ptr<Expression>> *in_filters = nullptr;
+	const vector<ExpressionPtr> *in_filters = nullptr;
 	// What the column references inside the predicates index: the scan's columns, as the function sees them.
 	vector<column_t> in_column_ids;
 

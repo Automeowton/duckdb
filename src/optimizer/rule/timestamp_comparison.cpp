@@ -70,8 +70,8 @@ static bool TryDateToTimestampValue(date_t date, dtime_t time, Value &result) {
 	return true;
 }
 
-unique_ptr<Expression> TimeStampComparison::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                  bool &changes_made, bool is_root) {
+ExpressionPtr TimeStampComparison::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                         bool &changes_made, bool is_root) {
 	auto &comparison = bindings[0].get().Cast<BoundFunctionExpression>();
 	D_ASSERT(comparison.GetChildren().size() == 2);
 

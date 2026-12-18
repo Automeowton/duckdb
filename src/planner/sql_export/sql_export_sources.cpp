@@ -315,7 +315,7 @@ private:
 			return true;
 		}
 		auto type = collation.empty() ? LogicalType::VARCHAR : LogicalType::VARCHAR_COLLATION(collation);
-		unique_ptr<Expression> operand = make_uniq<BoundConstantExpression>(Value(type));
+		ExpressionPtr operand = make_uniq<BoundConstantExpression>(Value(type));
 		try {
 			return ExpressionBinder::PushCollation(context, operand, type, pushed);
 		} catch (const BinderException &) {
@@ -463,7 +463,7 @@ LogicalPlanSQLExportResult LogicalGet::ExportSQLSource(LogicalPlanSQLExportConte
 	auto binding_context =
 	    LogicalPlanSQLExportHelpers::CreateBindingContext(export_context.GetClientContext(), {source}, {plain});
 	auto select = export_context.ForwardFields(source, fields.GetValue(), plain);
-	vector<unique_ptr<Expression>> predicates;
+	vector<ExpressionPtr> predicates;
 	get.table_filters.VisitFilters([&](const TableFilter &entry, array_ptr<const ProjectionIndex> columns) {
 		const auto &filter = ExpressionFilter::GetExpressionFilter(entry, "LogicalGet::ToSQL");
 		if (!ExpressionFilter::IsOptionalFilter(entry)) {

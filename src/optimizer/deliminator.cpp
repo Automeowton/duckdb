@@ -197,7 +197,7 @@ bool Deliminator::RemoveJoinWithDelimGet(LogicalComparisonJoin &delim_join, cons
 
 	// Get the filter (if any)
 	optional_ptr<LogicalFilter> filter;
-	vector<unique_ptr<Expression>> filter_expressions;
+	vector<ExpressionPtr> filter_expressions;
 	if (join->children[delim_idx]->type == LogicalOperatorType::LOGICAL_FILTER) {
 		filter = &join->children[delim_idx]->Cast<LogicalFilter>();
 		for (auto &expr : filter->expressions) {
@@ -263,7 +263,7 @@ static bool InequalityDelimJoinCanBeEliminated(JoinType &join_type) {
 	       join_type == JoinType::SINGLE;
 }
 
-bool FindAndReplaceBindings(vector<ColumnBinding> &traced_bindings, const vector<unique_ptr<Expression>> &expressions,
+bool FindAndReplaceBindings(vector<ColumnBinding> &traced_bindings, const vector<ExpressionPtr> &expressions,
                             const vector<ColumnBinding> &current_bindings) {
 	for (auto &binding : traced_bindings) {
 		idx_t current_idx;

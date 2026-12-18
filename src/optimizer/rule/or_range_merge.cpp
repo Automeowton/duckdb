@@ -256,13 +256,13 @@ void ExtendUpperBound(RangeBound &upper, const RangeBound &other) {
 	}
 }
 
-unique_ptr<Expression> MakeComparison(ExpressionType type, const Expression &input, const RangeBound &bound) {
+ExpressionPtr MakeComparison(ExpressionType type, const Expression &input, const RangeBound &bound) {
 	return BoundComparisonExpression::Create(type, input.Copy(), make_uniq<BoundConstantExpression>(bound.value));
 }
 
 //! The merged range: a BETWEEN when both bounds are present, otherwise a single comparison
-unique_ptr<Expression> MakeRange(ClientContext &context, const Expression &input, const RangeBound &lower,
-                                 const RangeBound &upper) {
+ExpressionPtr MakeRange(ClientContext &context, const Expression &input, const RangeBound &lower,
+                        const RangeBound &upper) {
 	auto lower_type =
 	    lower.inclusive ? ExpressionType::COMPARE_GREATERTHANOREQUALTO : ExpressionType::COMPARE_GREATERTHAN;
 	auto upper_type = upper.inclusive ? ExpressionType::COMPARE_LESSTHANOREQUALTO : ExpressionType::COMPARE_LESSTHAN;
@@ -291,8 +291,8 @@ OrRangeMergeRule::OrRangeMergeRule(ExpressionRewriter &rewriter) : Rule(rewriter
 	root->expr_type = make_uniq<SpecificExpressionTypeMatcher>(ExpressionType::CONJUNCTION_OR);
 }
 
-unique_ptr<Expression> OrRangeMergeRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                               bool &changes_made, bool is_root) {
+ExpressionPtr OrRangeMergeRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+                                      bool is_root) {
 	auto &disjunction = bindings[0].get().Cast<BoundConjunctionExpression>();
 	auto &children = disjunction.GetChildrenMutable();
 
@@ -317,7 +317,7 @@ unique_ptr<Expression> OrRangeMergeRule::Apply(LogicalOperator &op, vector<refer
 
 	// merge the ranges on the same input: sorted by lower bound, every range that connects to the running range
 	// extends it; the merged range replaces the first of its members, the other members are dropped
-	vector<unique_ptr<Expression>> replacements(children.size());
+	vector<ExpressionPtr> replacements(children.size());
 	vector<bool> dropped(children.size(), false);
 	bool merged_any = false;
 	for (idx_t i = 0; i < ranges.size(); i++) {
@@ -371,7 +371,7 @@ unique_ptr<Expression> OrRangeMergeRule::Apply(LogicalOperator &op, vector<refer
 		return nullptr;
 	}
 
-	vector<unique_ptr<Expression>> new_children;
+	vector<ExpressionPtr> new_children;
 	for (idx_t child_idx = 0; child_idx < children.size(); child_idx++) {
 		if (dropped[child_idx]) {
 			continue;

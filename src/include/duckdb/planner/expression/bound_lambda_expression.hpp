@@ -17,20 +17,20 @@ public:
 	static constexpr const ExpressionClass TYPE = ExpressionClass::BOUND_LAMBDA;
 
 public:
-	BoundLambdaExpression(ExpressionType type_p, LogicalType return_type_p, unique_ptr<Expression> lambda_expr_p,
+	BoundLambdaExpression(ExpressionType type_p, LogicalType return_type_p, ExpressionPtr lambda_expr_p,
 	                      idx_t parameter_count_p);
 
 public:
-	const unique_ptr<Expression> &LambdaExpr() const {
+	const ExpressionPtr &LambdaExpr() const {
 		return lambda_expr;
 	}
-	unique_ptr<Expression> &LambdaExprMutable() {
+	ExpressionPtr &LambdaExprMutable() {
 		return lambda_expr;
 	}
-	const vector<unique_ptr<Expression>> &Captures() const {
+	const vector<ExpressionPtr> &Captures() const {
 		return captures;
 	}
-	vector<unique_ptr<Expression>> &CapturesMutable() {
+	vector<ExpressionPtr> &CapturesMutable() {
 		return captures;
 	}
 	idx_t ParameterCount() const {
@@ -54,15 +54,15 @@ public:
 	unique_ptr<Expression> Copy() const override;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);
+	static ExpressionPtr Deserialize(Deserializer &deserializer);
 
 private:
 	//! The lambda expression that we'll use in the expression executor during execution
-	unique_ptr<Expression> lambda_expr;
+	ExpressionPtr lambda_expr;
 	//! The column references, parameters and outer lambda parameters that the lambda expression refers to. They
 	//! are evaluated in the scope of the function the lambda is passed to, which finds them as a TUPLE in the
 	//! argument slot of the lambda
-	vector<unique_ptr<Expression>> captures;
+	vector<ExpressionPtr> captures;
 	//! The number of lhs parameters of the lambda function
 	idx_t parameter_count;
 	//! The names of the lhs parameters, purely for display - they do not take part in Equals, because two

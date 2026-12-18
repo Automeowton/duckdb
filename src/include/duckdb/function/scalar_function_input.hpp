@@ -53,7 +53,7 @@ struct FunctionStatisticsPruneInput {
 
 struct FunctionStatisticsInput {
 	FunctionStatisticsInput(BoundFunctionExpression &expr_p, cow_ptr<FunctionData> &bind_data_p,
-	                        vector<BaseStatistics> &child_stats_p, unique_ptr<Expression> *expr_ptr_p)
+	                        vector<BaseStatistics> &child_stats_p, ExpressionPtr *expr_ptr_p)
 	    : expr(expr_p), bind_data(bind_data_p), child_stats(child_stats_p), expr_ptr(expr_ptr_p) {
 	}
 
@@ -63,7 +63,7 @@ struct FunctionStatisticsInput {
 	vector<BaseStatistics> &child_stats;
 	//! Owning slot of the expression for statistics-based rewrites. Null when the callback is
 	//! invoked outside the statistics propagator (e.g. join-order cardinality estimation).
-	unique_ptr<Expression> *expr_ptr;
+	ExpressionPtr *expr_ptr;
 };
 
 struct FunctionModifiedDatabasesInput {
@@ -77,8 +77,8 @@ struct FunctionModifiedDatabasesInput {
 
 struct FunctionBindExpressionInput {
 	FunctionBindExpressionInput(ClientContext &context_p, BoundScalarFunction &bound_function,
-	                            optional_ptr<const FunctionData> bind_data_p,
-	                            vector<unique_ptr<Expression>> &children_p, optional_ptr<Binder> binder_p = nullptr,
+	                            optional_ptr<const FunctionData> bind_data_p, vector<ExpressionPtr> &children_p,
+	                            optional_ptr<Binder> binder_p = nullptr,
 	                            optional_ptr<const DecimalWidthLimit> decimal_width_limit_p = nullptr)
 	    : context(context_p), bound_function(bound_function), bind_data(bind_data_p), children(children_p),
 	      binder(binder_p), decimal_width_limit(decimal_width_limit_p) {
@@ -87,7 +87,7 @@ struct FunctionBindExpressionInput {
 	ClientContext &context;
 	BoundScalarFunction &bound_function;
 	optional_ptr<const FunctionData> bind_data;
-	vector<unique_ptr<Expression>> &children;
+	vector<ExpressionPtr> &children;
 	//! The binder of the query the function is bound in, if any
 	optional_ptr<Binder> binder;
 	//! The fixed limit of a bind outside of a query, if any
@@ -107,13 +107,13 @@ struct FunctionUnbindInput {
 
 struct FunctionToStringInput {
 	FunctionToStringInput(const BoundScalarFunction &bound_function, optional_ptr<const FunctionData> bind_data_p,
-	                      const vector<unique_ptr<Expression>> &children_p)
+	                      const vector<ExpressionPtr> &children_p)
 	    : bound_function(bound_function), bind_data(bind_data_p), children(children_p) {
 	}
 
 	const BoundScalarFunction &bound_function;
 	optional_ptr<const FunctionData> bind_data;
-	const vector<unique_ptr<Expression>> &children;
+	const vector<ExpressionPtr> &children;
 
 	const Expression &GetChild(idx_t i) const {
 		return *children[i];
@@ -123,7 +123,7 @@ struct FunctionToStringInput {
 class BindScalarFunctionInput : public BindFunctionInput {
 public:
 	BindScalarFunctionInput(ClientContext &context_p, BoundScalarFunction &bound_function_p,
-	                        vector<unique_ptr<Expression>> &arguments_p, optional_ptr<Binder> binder_p = nullptr,
+	                        vector<ExpressionPtr> &arguments_p, optional_ptr<Binder> binder_p = nullptr,
 	                        optional_ptr<const DecimalWidthLimit> decimal_width_limit_p = nullptr)
 	    : BindFunctionInput(context_p, bound_function_p, bound_function_p.GetDefinition()->GetSignature(), arguments_p,
 	                        binder_p, decimal_width_limit_p),
@@ -142,8 +142,7 @@ private:
 class ResolveScalarFunctionTypesInput : private BindFunctionInput {
 public:
 	ResolveScalarFunctionTypesInput(ClientContext &context_p, BoundScalarFunction &bound_function_p,
-	                                vector<unique_ptr<Expression>> &arguments_p,
-	                                optional_ptr<Binder> binder_p = nullptr,
+	                                vector<ExpressionPtr> &arguments_p, optional_ptr<Binder> binder_p = nullptr,
 	                                optional_ptr<const DecimalWidthLimit> decimal_width_limit_p = nullptr)
 	    : BindFunctionInput(context_p, bound_function_p, bound_function_p.GetDefinition()->GetSignature(), arguments_p,
 	                        binder_p, decimal_width_limit_p),
@@ -162,7 +161,7 @@ public:
 		return bound_function;
 	}
 	//! The argument expressions - these must not be modified
-	const vector<unique_ptr<Expression>> &GetArguments() const {
+	const vector<ExpressionPtr> &GetArguments() const {
 		return arguments;
 	}
 	idx_t GetArgumentCount() const {
@@ -175,7 +174,7 @@ public:
 
 private:
 	BoundScalarFunction &bound_function;
-	const vector<unique_ptr<Expression>> &arguments;
+	const vector<ExpressionPtr> &arguments;
 };
 
 } // namespace duckdb

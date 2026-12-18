@@ -37,10 +37,9 @@ static unique_ptr<BoundColumnRefExpression> LookupOutput(const Expression &expr,
 	return make_uniq<BoundColumnRefExpression>(expr.GetAlias(), expr.GetReturnType(), binding);
 }
 
-static unique_ptr<Expression> RewritePredicate(unique_ptr<Expression> expr, const LogicalProjection &proj,
-                                               const expression_map_t<ProjectionIndex> &projections,
-                                               bool match_computed) {
-	return ExpressionIterator::PreorderReplace(std::move(expr), [&](const Expression &child) -> unique_ptr<Expression> {
+static ExpressionPtr RewritePredicate(ExpressionPtr expr, const LogicalProjection &proj,
+                                      const expression_map_t<ProjectionIndex> &projections, bool match_computed) {
+	return ExpressionIterator::PreorderReplace(std::move(expr), [&](const Expression &child) -> ExpressionPtr {
 		if (!match_computed && child.GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 			return nullptr;
 		}
@@ -91,7 +90,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupProjection(unique_ptr<LogicalOpe
 		return op;
 	}
 
-	vector<unique_ptr<Expression>> exported;
+	vector<ExpressionPtr> exported;
 	auto export_filter = [&](const Expression &expr) {
 		if (!FilterCombiner::CanCopyFilter(expr)) {
 			return;
@@ -110,7 +109,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupProjection(unique_ptr<LogicalOpe
 			}
 			// Keep the comparison available for inference, even when it is also a Boolean output.
 			if (rewrite_children) {
-				ExpressionIterator::EnumerateChildren(*copy, [&](unique_ptr<Expression> &child) {
+				ExpressionIterator::EnumerateChildren(*copy, [&](ExpressionPtr &child) {
 					child = RewritePredicate(std::move(child), proj, projections, match_computed);
 				});
 			} else {

@@ -34,12 +34,12 @@ struct PathStep {
 struct ExpressionPlacement {
 	idx_t expression_index = 0;
 	vector<PathStep> path;
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 };
 
 struct PlacementCandidate {
 	idx_t path_size;
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	double evaluation_cardinality = 0;
 	double output_transport_cardinality = 0;
 	double input_transport_savings_cardinality = 0;
@@ -264,10 +264,10 @@ static bool BindingsBelongToChild(const Expression &expression, LogicalOperator 
 	return found && valid;
 }
 
-static bool RewriteThroughProjection(unique_ptr<Expression> &expression, LogicalProjection &projection) {
+static bool RewriteThroughProjection(ExpressionPtr &expression, LogicalProjection &projection) {
 	bool valid = true;
 	expression = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
-	    std::move(expression), [&](const BoundColumnRefExpression &colref) -> unique_ptr<Expression> {
+	    std::move(expression), [&](const BoundColumnRefExpression &colref) -> ExpressionPtr {
 		    if (!valid || colref.Depth() != 0 || colref.Binding().table_index != projection.table_index ||
 		        colref.Binding().column_index.GetIndex() >= projection.expressions.size()) {
 			    valid = false;
@@ -535,7 +535,7 @@ static void SetProjectionTypes(LogicalProjection &projection) {
 
 //! Wrap an owning slot and finish local metadata before exposing the new projection to its caller.
 static LogicalProjection &WrapLiftProjection(Optimizer &optimizer, unique_ptr<LogicalOperator> &op,
-                                             vector<unique_ptr<Expression>> expressions) {
+                                             vector<ExpressionPtr> expressions) {
 	auto projection = make_uniq<LogicalProjection>(optimizer.binder.GenerateTableIndex(), std::move(expressions));
 	SetProjectionTypes(*projection);
 	if (op->has_estimated_cardinality) {
@@ -570,7 +570,7 @@ RebuildProjection(Optimizer &optimizer, column_binding_map_t<unique_ptr<BaseStat
                   vector<LiftDependency> &dependencies, BindingReplacementGraph &binding_replacements) {
 	auto &projection = op->Cast<LogicalProjection>();
 	auto old_bindings = projection.GetColumnBindings();
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	vector<optional_idx> dependency_indexes(dependencies.size());
 	vector<pair<ColumnBinding, idx_t>> retained_bindings;
 	for (idx_t expression_idx = 0; expression_idx < projection.expressions.size(); expression_idx++) {
@@ -634,9 +634,9 @@ RebuildProjection(Optimizer &optimizer, column_binding_map_t<unique_ptr<BaseStat
 	return {std::move(old_bindings), op->GetColumnBindings()};
 }
 
-static void RewriteLiftedExpression(unique_ptr<Expression> &expression, const vector<LiftDependency> &dependencies) {
+static void RewriteLiftedExpression(ExpressionPtr &expression, const vector<LiftDependency> &dependencies) {
 	expression = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
-	    std::move(expression), [&](const BoundColumnRefExpression &colref) -> unique_ptr<Expression> {
+	    std::move(expression), [&](const BoundColumnRefExpression &colref) -> ExpressionPtr {
 		    if (colref.Depth() != 0) {
 			    return nullptr;
 		    }
@@ -705,7 +705,7 @@ static LiftRewriteResult RestoreLiftedOutputs(Optimizer &optimizer,
                                               column_binding_map_t<unique_ptr<BaseStatistics>> &statistics_map,
                                               unique_ptr<LogicalOperator> &target, const LiftPlacementGroup &group,
                                               const BindingReplacementGraph &binding_replacements,
-                                              vector<unique_ptr<Expression>> expressions,
+                                              vector<ExpressionPtr> expressions,
                                               const vector<LogicalType> &target_types) {
 	LiftRewriteResult result;
 	for (idx_t path_idx = group.path.size(); path_idx > 0; path_idx--) {
@@ -715,7 +715,7 @@ static LiftRewriteResult RestoreLiftedOutputs(Optimizer &optimizer,
 	auto &result_indexes = group.result_indexes;
 	auto current_target_bindings = target->GetColumnBindings();
 
-	vector<unique_ptr<Expression>> compute_expressions;
+	vector<ExpressionPtr> compute_expressions;
 	vector<ColumnBinding> compute_inputs;
 	vector<idx_t> restore_indexes;
 	restore_indexes.reserve(group.target_bindings.size());
@@ -751,7 +751,7 @@ static LiftRewriteResult RestoreLiftedOutputs(Optimizer &optimizer,
 	auto compute_table_index = compute_projection.table_index;
 	result.path_to_source.insert(result.path_to_source.begin(), {compute_projection, 0});
 
-	vector<unique_ptr<Expression>> restore_expressions;
+	vector<ExpressionPtr> restore_expressions;
 	restore_expressions.reserve(group.target_bindings.size());
 	for (idx_t target_idx = 0; target_idx < group.target_bindings.size(); target_idx++) {
 		auto &compute_idx = restore_indexes[target_idx];
@@ -799,7 +799,7 @@ static LiftRewriteResult RewriteLiftPlacementGroup(Optimizer &optimizer,
 	D_ASSERT(source.table_index == group.source_table_index);
 	// Types are initialized once before lifting and maintained along each rewritten path.
 	auto target_types = target->types;
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	for (auto &placement : group.expressions) {
 		expressions.push_back(std::move(source.expressions[placement.expression_index]));
 	}

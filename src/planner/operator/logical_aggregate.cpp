@@ -8,7 +8,7 @@
 namespace duckdb {
 
 LogicalAggregate::LogicalAggregate(TableIndex group_index, TableIndex aggregate_index,
-                                   vector<unique_ptr<Expression>> select_list)
+                                   vector<ExpressionPtr> select_list)
     : LogicalOperator(LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY, std::move(select_list)),
       group_index(group_index), aggregate_index(aggregate_index),
       distinct_validity(TupleDataValidityType::CAN_HAVE_NULL_VALUES) {

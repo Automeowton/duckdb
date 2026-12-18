@@ -623,7 +623,7 @@ unique_ptr<CatalogEntry> DuckTableEntry::AddColumn(ClientContext &context, AddCo
 
 	create_info->columns.AddColumn(std::move(col));
 
-	vector<unique_ptr<Expression>> bound_defaults;
+	vector<ExpressionPtr> bound_defaults;
 	auto bound_create_info =
 	    binder->BindCreateTableInfo(std::move(create_info), schema, bound_defaults, info.bind_mode);
 	if (info.bind_mode == AlterBindMode::SKIP_BINDING) {

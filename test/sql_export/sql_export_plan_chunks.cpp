@@ -32,7 +32,7 @@ namespace logical_plan_sql_export_test {
 
 class SQLExportOpaqueProjection : public SQLExportExtensionOperator {
 public:
-	explicit SQLExportOpaqueProjection(vector<unique_ptr<Expression>> physical_expressions_p)
+	explicit SQLExportOpaqueProjection(vector<ExpressionPtr> physical_expressions_p)
 	    : SQLExportExtensionOperator(
 	          "sql_export_opaque_projection",
 	          {ColumnBinding(TableIndex(2001), ProjectionIndex(0)), ColumnBinding(TableIndex(2001), ProjectionIndex(1)),
@@ -43,7 +43,7 @@ public:
 
 	PhysicalOperator &CreatePlan(ClientContext &, PhysicalPlanGenerator &planner) override {
 		auto &child = planner.CreatePlan(*children[0]);
-		vector<unique_ptr<Expression>> projection;
+		vector<ExpressionPtr> projection;
 		projection.push_back(make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 0));
 		for (auto &expression : physical_expressions) {
 			projection.push_back(expression->Copy());
@@ -54,7 +54,7 @@ public:
 	}
 
 private:
-	vector<unique_ptr<Expression>> physical_expressions;
+	vector<ExpressionPtr> physical_expressions;
 };
 
 class SQLExportValuesCounter : public ClientContextState {

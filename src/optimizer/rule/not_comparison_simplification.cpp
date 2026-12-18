@@ -11,9 +11,8 @@ NotComparisonSimplificationRule::NotComparisonSimplificationRule(ExpressionRewri
 	root = make_uniq<NotExpressionMatcher>();
 }
 
-unique_ptr<Expression> NotComparisonSimplificationRule::Apply(LogicalOperator &op,
-                                                              vector<reference<Expression>> &bindings,
-                                                              bool &changes_made, bool is_root) {
+ExpressionPtr NotComparisonSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                                     bool &changes_made, bool is_root) {
 	auto &not_expr = bindings[0].get().Cast<BoundOperatorExpression>();
 	D_ASSERT(not_expr.GetExpressionType() == ExpressionType::OPERATOR_NOT);
 	D_ASSERT(not_expr.GetChildren().size() == 1);

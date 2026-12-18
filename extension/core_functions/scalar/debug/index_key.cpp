@@ -203,7 +203,7 @@ template <class INPUT>
 unique_ptr<FunctionData> IndexKeyBind(INPUT &input) {
 	ClientContext &context = input.GetClientContext();
 	BoundScalarFunction &bound_function = input.GetBoundFunction();
-	const vector<unique_ptr<Expression>> &arguments = input.GetArguments();
+	const vector<ExpressionPtr> &arguments = input.GetArguments();
 	if (arguments.size() < INDEX_KEY_FIXED_ARGS) {
 		throw BinderException("index_key: requires a path (STRUCT) argument");
 	}

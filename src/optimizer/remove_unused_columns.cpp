@@ -146,7 +146,7 @@ void RemoveUnusedColumns::ApplyRecursiveProjections(LogicalRecursiveCTE &rec,
 	for (auto &child : rec.children) {
 		child->ResolveOperatorTypes();
 		auto bindings = child->GetColumnBindings();
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.reserve(entries.size());
 		for (auto column_idx : entries) {
 			expressions.push_back(make_uniq<BoundColumnRefExpression>(child->types[column_idx], bindings[column_idx]));
@@ -370,7 +370,7 @@ void RemoveUnusedColumns::VisitPrunableChildren(LogicalOperator &op) {
 	}
 }
 
-static idx_t ReplaceSecureViewSource(unique_ptr<Expression> &expression, const ColumnBinding &binding,
+static idx_t ReplaceSecureViewSource(ExpressionPtr &expression, const ColumnBinding &binding,
                                      const Expression &source_expression, bool &has_other_binding) {
 	if (expression->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 		auto &column = expression->Cast<BoundColumnRefExpression>();
@@ -382,14 +382,14 @@ static idx_t ReplaceSecureViewSource(unique_ptr<Expression> &expression, const C
 		return 1;
 	}
 	idx_t replacements = 0;
-	ExpressionIterator::EnumerateChildren(*expression, [&](unique_ptr<Expression> &child) {
+	ExpressionIterator::EnumerateChildren(*expression, [&](ExpressionPtr &child) {
 		replacements += ReplaceSecureViewSource(child, binding, source_expression, has_other_binding);
 	});
 	return replacements;
 }
 
-static unique_ptr<Expression> ComposeSecureViewSource(const Expression &expression, const ColumnBinding &binding,
-                                                      const Expression &source_expression) {
+static ExpressionPtr ComposeSecureViewSource(const Expression &expression, const ColumnBinding &binding,
+                                             const Expression &source_expression) {
 	auto result = expression.Copy();
 	bool has_other_binding = false;
 	auto replacements = ReplaceSecureViewSource(result, binding, source_expression, has_other_binding);
@@ -401,7 +401,7 @@ static unique_ptr<Expression> ComposeSecureViewSource(const Expression &expressi
 }
 
 void RemoveUnusedColumns::RecordSecureViewReplacement(ColumnBinding old_binding, ColumnBinding new_binding,
-                                                      unique_ptr<Expression> expression) {
+                                                      ExpressionPtr expression) {
 	if (root.active_secure_views.empty()) {
 		return;
 	}
@@ -423,7 +423,7 @@ void RemoveUnusedColumns::ApplySecureViewReplacements() {
 	for (auto &view_ref : root.active_secure_views) {
 		auto &view = view_ref.get();
 		vector<ColumnBinding> bindings;
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		bool valid = true;
 		for (idx_t i = 0; valid && i < view.output_bindings.size(); i++) {
 			auto binding = view.output_bindings[i];
@@ -468,10 +468,10 @@ void RemoveUnusedColumns::VisitSecureView(LogicalSecureView &view) {
 
 	auto new_bindings = view.children[0]->GetColumnBindings();
 	auto &new_types = view.children[0]->types;
-	vector<unique_ptr<Expression>> new_expressions;
+	vector<ExpressionPtr> new_expressions;
 	new_expressions.reserve(new_bindings.size());
 	for (idx_t output_idx = 0; output_idx < new_bindings.size(); output_idx++) {
-		unique_ptr<Expression> source_expression;
+		ExpressionPtr source_expression;
 		for (idx_t i = 0; i < view.output_bindings.size(); i++) {
 			if (view.output_bindings[i] != new_bindings[output_idx] ||
 			    !view.output_expressions[i]->GetReturnType().EqualsIncludingCollation(new_types[output_idx])) {
@@ -837,7 +837,7 @@ void RemoveUnusedColumns::VisitOperator(unique_ptr<LogicalOperator> &op_ref) {
 					// push a projection under this child that references the required columns of the union
 					child->ResolveOperatorTypes();
 					auto bindings = child->GetColumnBindings();
-					vector<unique_ptr<Expression>> expressions;
+					vector<ExpressionPtr> expressions;
 					expressions.reserve(entries.size());
 					for (auto &column_idx : entries) {
 						expressions.push_back(
@@ -1045,7 +1045,7 @@ void RemoveUnusedColumns::VisitOperator(unique_ptr<LogicalOperator> &op_ref) {
 			// that only projects the columns that are referenced in the right-hand side of the CTE
 			cte.children[0]->ResolveOperatorTypes();
 			auto bindings = cte.children[0]->GetColumnBindings();
-			vector<unique_ptr<Expression>> expressions;
+			vector<ExpressionPtr> expressions;
 			for (idx_t i = 0; i < bindings.size(); i++) {
 				if (referenced_columns_in_rhs.find(ProjectionIndex(i)) != referenced_columns_in_rhs.end()) {
 					expressions.push_back(make_uniq<BoundColumnRefExpression>(cte.children[0]->types[i], bindings[i]));
@@ -1221,14 +1221,14 @@ void RemoveUnusedColumns::WritePushdownExtractColumns(
 	}
 }
 
-static unique_ptr<Expression> ConstructStructExtractFromPath(ClientContext &context, unique_ptr<Expression> target,
-                                                             const ColumnIndex &path) {
+static ExpressionPtr ConstructStructExtractFromPath(ClientContext &context, ExpressionPtr target,
+                                                    const ColumnIndex &path) {
 	auto &struct_type = target->GetReturnType();
 	D_ASSERT(struct_type.id() == LogicalTypeId::STRUCT);
 	reference<const LogicalType> type_iter(struct_type);
 	reference<const ColumnIndex> path_iter(path);
 	while (true) {
-		vector<unique_ptr<Expression>> arguments(2);
+		vector<ExpressionPtr> arguments(2);
 		arguments[0] = (std::move(target));
 		if (type_iter.get().id() == LogicalTypeId::VARIANT) {
 			// a VARIANT field is addressed by key, and is itself a VARIANT
@@ -1260,7 +1260,7 @@ static unique_ptr<Expression> ConstructStructExtractFromPath(ClientContext &cont
 
 void RemoveUnusedColumns::RewriteExpressions(LogicalProjection &proj, idx_t expression_count) {
 	D_ASSERT(mode == RemoveUnusedColumnsMode::APPLY);
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	auto &context = this->context;
 
 	column_index_map<ProjectionIndex> new_bindings;
@@ -1406,12 +1406,12 @@ void RemoveUnusedColumns::RemoveColumnsFromLogicalColumnDataGet(LogicalColumnDat
 }
 
 struct RemoveUnusedColumns::ScanFilterExpression {
-	ScanFilterExpression(const ExpressionFilter &filter, unique_ptr<Expression> expression)
+	ScanFilterExpression(const ExpressionFilter &filter, ExpressionPtr expression)
 	    : filter(filter), expression(std::move(expression)) {
 	}
 
 	reference<const ExpressionFilter> filter;
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 };
 
 static bool CanExtractScanFilterInputs(const Expression &expression, array_ptr<const ProjectionIndex> columns) {
@@ -1445,7 +1445,7 @@ static bool CanExtractScanFilterInputs(const Expression &expression, array_ptr<c
 }
 
 void RemoveUnusedColumns::RegisterScanFilterColumns(LogicalGet &get, vector<ScanFilterExpression> &filter_expressions,
-                                                    vector<unique_ptr<Expression>> &retained_columns) {
+                                                    vector<ExpressionPtr> &retained_columns) {
 	const bool preserve_filter_order = !get.CanReorderFilters();
 	get.table_filters.VisitFilters([&](const TableFilter &filter, array_ptr<const ProjectionIndex> columns) {
 		auto &expr_filter = ExpressionFilter::GetExpressionFilter(filter, "RemoveUnusedColumns::VisitGet");
@@ -1504,7 +1504,7 @@ void RemoveUnusedColumns::RemoveColumnsFromLogicalGet(LogicalGet &get, unique_pt
 
 	// Keep these expressions alive while column_references refers to them.
 	vector<ScanFilterExpression> filter_expressions;
-	vector<unique_ptr<Expression>> retained_columns;
+	vector<ExpressionPtr> retained_columns;
 	RegisterScanFilterColumns(get, filter_expressions, retained_columns);
 
 	//! Check with the LogicalGet whether pushdown-extract is supported
@@ -1571,7 +1571,7 @@ void RemoveUnusedColumns::RemoveColumnsFromLogicalGet(LogicalGet &get, unique_pt
 	ApplySecureViewReplacements();
 	get.SetColumnIds(std::move(new_column_ids));
 
-	vector<unique_ptr<Expression>> changed_filters;
+	vector<ExpressionPtr> changed_filters;
 	if (!extracted_columns.empty()) {
 		get.table_filters.RetainFilters([&](const ExpressionFilter &filter, array_ptr<const ProjectionIndex> columns) {
 			for (auto column : columns) {
@@ -1640,7 +1640,7 @@ void RemoveUnusedColumns::RemoveColumnsFromLogicalGet(LogicalGet &get, unique_pt
 		// independently so each unary predicate retains the reader support it had before extraction.
 		LogicalFilter::SplitPredicates(changed_filters);
 		FilterCombiner combiner(context);
-		vector<unique_ptr<Expression>> residual;
+		vector<ExpressionPtr> residual;
 		for (auto &expression : changed_filters) {
 			if (combiner.TryPushdownGenericExpression(get, *expression) != FilterPushdownResult::PUSHED_DOWN_FULLY) {
 				residual.push_back(std::move(expression));
@@ -1710,7 +1710,7 @@ BaseColumnPrunerMode BaseColumnPruner::GetMode() const {
 	return mode;
 }
 
-bool BaseColumnPruner::HandleStructExtract(unique_ptr<Expression> &expr_p, optional_ptr<unique_ptr<Expression>> &colref,
+bool BaseColumnPruner::HandleStructExtract(ExpressionPtr &expr_p, optional_ptr<ExpressionPtr> &colref,
                                            reference<ColumnIndex> &path_ref,
                                            vector<ReferencedExtractComponent> &expressions) {
 	auto &function = expr_p->Cast<BoundFunctionExpression>();
@@ -1743,8 +1743,7 @@ bool BaseColumnPruner::HandleStructExtract(unique_ptr<Expression> &expr_p, optio
 	return true;
 }
 
-bool BaseColumnPruner::HandleVariantExtract(unique_ptr<Expression> &expr_p,
-                                            optional_ptr<unique_ptr<Expression>> &colref,
+bool BaseColumnPruner::HandleVariantExtract(ExpressionPtr &expr_p, optional_ptr<ExpressionPtr> &colref,
                                             reference<ColumnIndex> &path_ref,
                                             vector<ReferencedExtractComponent> &expressions) {
 	auto &function = expr_p->Cast<BoundFunctionExpression>();
@@ -1784,8 +1783,7 @@ bool BaseColumnPruner::HandleVariantExtract(unique_ptr<Expression> &expr_p,
 	return true;
 }
 
-bool BaseColumnPruner::HandleExtractRecursive(unique_ptr<Expression> &expr_p,
-                                              optional_ptr<unique_ptr<Expression>> &colref,
+bool BaseColumnPruner::HandleExtractRecursive(ExpressionPtr &expr_p, optional_ptr<ExpressionPtr> &colref,
                                               reference<ColumnIndex> &path_ref,
                                               vector<ReferencedExtractComponent> &expressions) {
 	auto &expr = *expr_p;
@@ -1821,9 +1819,8 @@ static bool ExtractCastCanBePushedDown(const BoundColumnRefExpression &colref, c
 	return !cast.GetReturnType().IsJSONType();
 }
 
-bool BaseColumnPruner::HandleExtractExpression(unique_ptr<Expression> *expression,
-                                               optional_ptr<unique_ptr<Expression>> cast_expression) {
-	optional_ptr<unique_ptr<Expression>> colref;
+bool BaseColumnPruner::HandleExtractExpression(ExpressionPtr *expression, optional_ptr<ExpressionPtr> cast_expression) {
+	optional_ptr<ExpressionPtr> colref;
 	vector<ReferencedExtractComponent> expressions;
 
 	ColumnIndex path(0);
@@ -1846,7 +1843,7 @@ bool BaseColumnPruner::HandleExtractExpression(unique_ptr<Expression> *expressio
 	return true;
 }
 
-static ColumnBinding ColRefBinding(const unique_ptr<Expression> &col) {
+static ColumnBinding ColRefBinding(const ExpressionPtr &col) {
 	return col->Cast<BoundColumnRefExpression>().Binding();
 }
 
@@ -1890,7 +1887,7 @@ void BaseColumnPruner::MergeChildColumns(vector<ColumnIndex> &current_child_colu
 	current_child_columns.push_back(std::move(new_child_column));
 }
 
-void BaseColumnPruner::AddBinding(unique_ptr<Expression> &col, ColumnIndex child_column) {
+void BaseColumnPruner::AddBinding(ExpressionPtr &col, ColumnIndex child_column) {
 	auto entry = column_references.find(ColRefBinding(col));
 	if (entry == column_references.end()) {
 		// column not referenced yet - add a binding to it entirely
@@ -1945,7 +1942,7 @@ void ReferencedColumn::AddPath(const ColumnIndex &path) {
 	unique_paths.emplace(path);
 }
 
-void BaseColumnPruner::AddBinding(unique_ptr<Expression> &col, ColumnIndex child_column,
+void BaseColumnPruner::AddBinding(ExpressionPtr &col, ColumnIndex child_column,
                                   const vector<ReferencedExtractComponent> &parent) {
 	AddBinding(col, child_column);
 	auto entry = column_references.find(ColRefBinding(col));
@@ -1963,7 +1960,7 @@ void BaseColumnPruner::AddBinding(unique_ptr<Expression> &col, ColumnIndex child
 	                                               std::move(child_column));
 }
 
-void BaseColumnPruner::AddBinding(unique_ptr<Expression> &col) {
+void BaseColumnPruner::AddBinding(ExpressionPtr &col) {
 	auto entry = column_references.find(ColRefBinding(col));
 	if (entry == column_references.end()) {
 		// column not referenced yet - add a binding to it entirely
@@ -1976,7 +1973,7 @@ void BaseColumnPruner::AddBinding(unique_ptr<Expression> &col) {
 	}
 }
 
-static bool TryGetCastChild(unique_ptr<Expression> &expr, optional_ptr<unique_ptr<Expression>> &child) {
+static bool TryGetCastChild(ExpressionPtr &expr, optional_ptr<ExpressionPtr> &child) {
 	if (expr->GetExpressionType() != ExpressionType::OPERATOR_CAST) {
 		return false;
 	}
@@ -1990,9 +1987,9 @@ static bool TryGetCastChild(unique_ptr<Expression> &expr, optional_ptr<unique_pt
 	return true;
 }
 
-void BaseColumnPruner::VisitExpression(unique_ptr<Expression> *expression) {
+void BaseColumnPruner::VisitExpression(ExpressionPtr *expression) {
 	//! Check if this is a struct extract wrapped in a cast
-	optional_ptr<unique_ptr<Expression>> cast_child;
+	optional_ptr<ExpressionPtr> cast_child;
 	if (TryGetCastChild(*expression, cast_child)) {
 		if (HandleExtractExpression(cast_child.get(), expression)) {
 			// already handled
@@ -2009,15 +2006,13 @@ void BaseColumnPruner::VisitExpression(unique_ptr<Expression> *expression) {
 	LogicalOperatorVisitor::VisitExpression(expression);
 }
 
-unique_ptr<Expression> BaseColumnPruner::VisitReplace(BoundColumnRefExpression &expr,
-                                                      unique_ptr<Expression> *expr_ptr) {
+ExpressionPtr BaseColumnPruner::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
 	// add a reference to the entire column
 	AddBinding(*expr_ptr);
 	return nullptr;
 }
 
-unique_ptr<Expression> BaseColumnPruner::VisitReplace(BoundReferenceExpression &expr,
-                                                      unique_ptr<Expression> *expr_ptr) {
+ExpressionPtr BaseColumnPruner::VisitReplace(BoundReferenceExpression &expr, ExpressionPtr *expr_ptr) {
 	// BoundReferenceExpression should not be used here yet, they only belong in the physical plan
 	throw InternalException("BoundReferenceExpression should not be used here yet!");
 }

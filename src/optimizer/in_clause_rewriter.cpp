@@ -60,7 +60,7 @@ unique_ptr<LogicalOperator> InClauseRewriter::Rewrite(unique_ptr<LogicalOperator
 	return op;
 }
 
-void InClauseRewriter::VisitExpression(unique_ptr<Expression> *expression) {
+void InClauseRewriter::VisitExpression(ExpressionPtr *expression) {
 	auto &expr = **expression;
 	const auto expression_type = expr.GetExpressionType();
 	if (expression_type == ExpressionType::OPERATOR_TRY || expression_type == ExpressionType::OPERATOR_HAS_ERROR) {
@@ -74,7 +74,7 @@ void InClauseRewriter::VisitExpression(unique_ptr<Expression> *expression) {
 	    expr.GetExpressionClass() == ExpressionClass::BOUND_CASE ||
 	    expression_type == ExpressionType::OPERATOR_COALESCE) {
 		bool first = true;
-		ExpressionIterator::EnumerateChildren(expr, [&](unique_ptr<Expression> &child) {
+		ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) {
 			if (first) {
 				VisitExpression(&child);
 			}
@@ -85,7 +85,7 @@ void InClauseRewriter::VisitExpression(unique_ptr<Expression> *expression) {
 	LogicalOperatorVisitor::VisitExpression(expression);
 }
 
-unique_ptr<Expression> InClauseRewriter::VisitReplace(BoundOperatorExpression &expr, unique_ptr<Expression> *expr_ptr) {
+ExpressionPtr InClauseRewriter::VisitReplace(BoundOperatorExpression &expr, ExpressionPtr *expr_ptr) {
 	if (expr.GetExpressionType() != ExpressionType::COMPARE_IN &&
 	    expr.GetExpressionType() != ExpressionType::COMPARE_NOT_IN) {
 		return nullptr;
@@ -185,8 +185,8 @@ unique_ptr<Expression> InClauseRewriter::VisitReplace(BoundOperatorExpression &e
 	}
 
 	// we replace the original subquery with a BoundColumnRefExpression referring to the mark column
-	unique_ptr<Expression> result = make_uniq<BoundColumnRefExpression>("IN (...)", LogicalType::BOOLEAN,
-	                                                                    ColumnBinding(mark_index, ProjectionIndex(0)));
+	ExpressionPtr result = make_uniq<BoundColumnRefExpression>("IN (...)", LogicalType::BOOLEAN,
+	                                                           ColumnBinding(mark_index, ProjectionIndex(0)));
 	if (!is_regular_in) {
 		// NOT IN: invert
 		auto invert =

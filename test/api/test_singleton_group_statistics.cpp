@@ -119,7 +119,7 @@ TEST_CASE("RelationProperties forwards primary keys through Top N", "[api][singl
 	column_binding_set_t primary_key {bindings[0]};
 	CHECK(properties.IsDistinctOn(top_n, primary_key));
 
-	vector<unique_ptr<Expression>> aliased_key;
+	vector<ExpressionPtr> aliased_key;
 	aliased_key.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, bindings[1]));
 	CHECK(properties.IsDistinctOn(top_n, aliased_key));
 	connection.Rollback();
@@ -150,7 +150,7 @@ TEST_CASE("RelationProperties uses the same cast proof for projected keys", "[ap
 		const column_binding_set_t first_key {bindings[0]};
 		const column_binding_set_t plain_key {bindings[2]};
 		const column_binding_set_t try_key {bindings[3]};
-		vector<unique_ptr<Expression>> second_key;
+		vector<ExpressionPtr> second_key;
 		second_key.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::BIGINT, bindings[1]));
 
 		RelationProperties without_context(DistinctnessPropagation::UNARY_OPERATORS);

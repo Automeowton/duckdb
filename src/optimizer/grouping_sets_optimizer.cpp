@@ -144,14 +144,14 @@ bool GroupingSetsOptimizer::TryExpandGroupingSets(unique_ptr<LogicalOperator> &o
 		                                                         input_bindings, input_replacements);
 
 		map<ProjectionIndex, idx_t> group_positions;
-		vector<unique_ptr<Expression>> branch_groups;
+		vector<ExpressionPtr> branch_groups;
 		branch_groups.reserve(grouping_set.size());
 		for (auto &group_idx : grouping_set) {
 			group_positions[group_idx] = branch_groups.size();
 			branch_groups.push_back(AggregateRewriteHelper::CopyAndRebind(*aggr.groups[group_idx], input_replacements));
 		}
 
-		vector<unique_ptr<Expression>> branch_aggregates;
+		vector<ExpressionPtr> branch_aggregates;
 		branch_aggregates.reserve(aggregate_count);
 		for (auto &expr : aggr.expressions) {
 			branch_aggregates.push_back(AggregateRewriteHelper::CopyAndRebind(*expr, input_replacements));
@@ -167,7 +167,7 @@ bool GroupingSetsOptimizer::TryExpandGroupingSets(unique_ptr<LogicalOperator> &o
 			branch_aggregate->SetEstimatedCardinality(aggr.estimated_cardinality);
 		}
 
-		vector<unique_ptr<Expression>> projection_expressions;
+		vector<ExpressionPtr> projection_expressions;
 		projection_expressions.reserve(group_count + aggregate_count + aggr.grouping_functions.size());
 		for (idx_t group_idx = 0; group_idx < group_count; group_idx++) {
 			auto &group_type = aggr.groups[group_idx]->GetReturnType();
@@ -281,8 +281,8 @@ bool GroupingSetsOptimizer::TryRewriteGroupingSets(unique_ptr<LogicalOperator> &
 		auto &level = levels[level_idx];
 		auto &grouping_set = aggr.grouping_sets[level.grouping_set_idx];
 
-		vector<unique_ptr<Expression>> level_groups;
-		vector<unique_ptr<Expression>> level_aggregates;
+		vector<ExpressionPtr> level_groups;
+		vector<ExpressionPtr> level_aggregates;
 		unique_ptr<LogicalOperator> level_child;
 		if (level_idx == 0) {
 			// the finest level aggregates the base data and exports the aggregate states
@@ -314,7 +314,7 @@ bool GroupingSetsOptimizer::TryRewriteGroupingSets(unique_ptr<LogicalOperator> &
 			}
 			for (idx_t aggr_idx = 0; aggr_idx < aggregate_count; aggr_idx++) {
 				const auto state_pos = source_set.size() + aggr_idx;
-				vector<unique_ptr<Expression>> arguments;
+				vector<ExpressionPtr> arguments;
 				arguments.push_back(make_uniq<BoundColumnRefExpression>(
 				    state_types[aggr_idx], ColumnBinding(cte_ref_index, ProjectionIndex(state_pos))));
 				auto combine_function =
@@ -379,7 +379,7 @@ bool GroupingSetsOptimizer::TryRewriteGroupingSets(unique_ptr<LogicalOperator> &
 			return ColumnBinding(branch_aggr.aggregate_index, ProjectionIndex(output_pos - grouping_set.size()));
 		};
 
-		vector<unique_ptr<Expression>> proj_exprs;
+		vector<ExpressionPtr> proj_exprs;
 		for (idx_t group_idx = 0; group_idx < group_count; group_idx++) {
 			auto &group_type = aggr.groups[group_idx]->GetReturnType();
 			auto entry = level.group_positions.find(ProjectionIndex(group_idx));
@@ -472,8 +472,7 @@ void GroupingSetsOptimizer::VisitOperator(unique_ptr<LogicalOperator> &op) {
 	TryRewriteGroupingSets(op);
 }
 
-unique_ptr<Expression> GroupingSetsOptimizer::VisitReplace(BoundColumnRefExpression &expr,
-                                                           unique_ptr<Expression> *expr_ptr) {
+ExpressionPtr GroupingSetsOptimizer::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
 	auto entry = replacement_map.find(expr.Binding());
 	if (entry != replacement_map.end()) {
 		return expr.WithBinding(entry->second);

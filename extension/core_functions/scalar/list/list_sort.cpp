@@ -30,7 +30,7 @@ namespace duckdb {
 struct ListSortBindData : public FunctionData {
 	ListSortBindData(OrderType order_type_p, OrderByNullType null_order_p, bool is_grade_up,
 	                 const LogicalType &return_type_p, const LogicalType &child_type_p, ClientContext &context_p,
-	                 unique_ptr<Expression> sort_key_p = nullptr, optional<string> default_collation_p = {});
+	                 ExpressionPtr sort_key_p = nullptr, optional<string> default_collation_p = {});
 	ListSortBindData(const ListSortBindData &other);
 	~ListSortBindData() override;
 
@@ -43,7 +43,7 @@ struct ListSortBindData : public FunctionData {
 	vector<LogicalType> types;
 
 	ClientContext &context;
-	unique_ptr<Expression> sort_key;
+	ExpressionPtr sort_key;
 	optional<string> default_collation;
 	//! Shared by the copies, building it again needs a catalog lookup in a transaction of the context
 	shared_ptr<Sort> sort;
@@ -58,7 +58,7 @@ public:
 
 ListSortBindData::ListSortBindData(OrderType order_type_p, OrderByNullType null_order_p, bool is_grade_up_p,
                                    const LogicalType &return_type_p, const LogicalType &child_type_p,
-                                   ClientContext &context_p, unique_ptr<Expression> sort_key_p,
+                                   ClientContext &context_p, ExpressionPtr sort_key_p,
                                    optional<string> default_collation_p)
     : order_type(order_type_p), null_order(null_order_p), return_type(return_type_p), child_type(child_type_p),
       is_grade_up(is_grade_up_p), context(context_p), default_collation(std::move(default_collation_p)) {
@@ -129,7 +129,7 @@ unique_ptr<FunctionData> ListSortBindData::Deserialize(Deserializer &deserialize
 	auto return_type = deserializer.ReadProperty<LogicalType>(102, "return_type");
 	auto child_type = deserializer.ReadProperty<LogicalType>(103, "child_type");
 	auto is_grade_up = deserializer.ReadProperty<bool>(104, "is_grade_up");
-	auto sort_key = deserializer.ReadProperty<unique_ptr<Expression>>(105, "sort_key");
+	auto sort_key = deserializer.ReadProperty<ExpressionPtr>(105, "sort_key");
 	auto default_collation = deserializer.ReadPropertyWithDefault<optional<string>>(106, "default_collation");
 	auto &context = deserializer.Get<ClientContext &>();
 	return make_uniq<ListSortBindData>(order_type, null_order, is_grade_up, return_type, child_type, context,
@@ -321,7 +321,7 @@ static void ListSortFunction(DataChunk &args, ExpressionState &state, Vector &re
 }
 
 static unique_ptr<FunctionData> ListSortBind(ClientContext &context, BoundScalarFunction &bound_function,
-                                             vector<unique_ptr<Expression>> &arguments, OrderType &order,
+                                             vector<ExpressionPtr> &arguments, OrderType &order,
                                              OrderByNullType &null_order) {
 	arguments[0] = BoundCastExpression::AddArrayCastToList(context, std::move(arguments[0]));
 	if (arguments[0]->GetReturnType().id() != LogicalTypeId::LIST) {
@@ -424,7 +424,7 @@ static unique_ptr<ParsedExpression> SystemFunction(const char *name, vector<uniq
 	return make_uniq<FunctionExpression>(QualifiedName("system", "main", name), std::move(children));
 }
 
-static void ReplaceElementReference(unique_ptr<Expression> &expr, const Expression &element) {
+static void ReplaceElementReference(ExpressionPtr &expr, const Expression &element) {
 	if (expr->GetExpressionClass() == ExpressionClass::BOUND_REF) {
 		expr = element.Copy();
 		return;
@@ -433,8 +433,8 @@ static void ReplaceElementReference(unique_ptr<Expression> &expr, const Expressi
 		// the references of a lambda are its own parameters
 		return;
 	}
-	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](unique_ptr<Expression> &child) { ReplaceElementReference(child, element); });
+	ExpressionIterator::EnumerateChildren(*expr,
+	                                      [&](ExpressionPtr &child) { ReplaceElementReference(child, element); });
 }
 
 //! Exports the sort by its retained key: the list is rearranged by the order of create_sort_key over the key of each

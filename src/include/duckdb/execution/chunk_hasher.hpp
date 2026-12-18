@@ -28,7 +28,7 @@ public:
 	void Hash(DataChunk &input, Vector &hashes);
 
 private:
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	ExpressionExecutor executor;
 };
 

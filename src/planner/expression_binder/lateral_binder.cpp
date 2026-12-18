@@ -55,8 +55,8 @@ string LateralBinder::UnsupportedAggregateMessage() {
 }
 
 //! Returns the column reference with a reduced depth, or nullptr if the depth does not need to be reduced
-static unique_ptr<Expression> ReduceColumnRefDepth(const BoundColumnRefExpression &expr,
-                                                   const CorrelatedColumns &correlated_columns) {
+static ExpressionPtr ReduceColumnRefDepth(const BoundColumnRefExpression &expr,
+                                          const CorrelatedColumns &correlated_columns) {
 	if (expr.Depth() == 0) {
 		return nullptr;
 	}
@@ -85,7 +85,7 @@ public:
 	explicit ExpressionDepthReducerRecursive(const CorrelatedColumns &correlated) : correlated_columns(correlated) {
 	}
 
-	void VisitExpression(unique_ptr<Expression> *expression) override {
+	void VisitExpression(ExpressionPtr *expression) override {
 		auto &expr = **expression;
 		if (expr.GetExpressionType() == ExpressionType::BOUND_COLUMN_REF) {
 			auto reduced = ReduceColumnRefDepth(expr.Cast<BoundColumnRefExpression>(), correlated_columns);
@@ -126,11 +126,11 @@ public:
 	}
 
 protected:
-	unique_ptr<Expression> VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *expr_ptr) override {
+	ExpressionPtr VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override {
 		return ReduceColumnRefDepth(expr, correlated_columns);
 	}
 
-	unique_ptr<Expression> VisitReplace(BoundSubqueryExpression &expr, unique_ptr<Expression> *expr_ptr) override {
+	ExpressionPtr VisitReplace(BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) override {
 		ExpressionDepthReducerRecursive::ReduceExpressionSubquery(expr, correlated_columns);
 		return nullptr;
 	}
@@ -177,7 +177,7 @@ protected:
 		LogicalOperatorVisitor::VisitOperator(op);
 	}
 
-	unique_ptr<Expression> VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *expr_ptr) override {
+	ExpressionPtr VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override {
 		if (!NeedsRebase(expr.Binding(), expr.Depth(), scope_depth)) {
 			return nullptr;
 		}
@@ -186,7 +186,7 @@ protected:
 		return rebased;
 	}
 
-	unique_ptr<Expression> VisitReplace(BoundSubqueryExpression &expr, unique_ptr<Expression> *expr_ptr) override {
+	ExpressionPtr VisitReplace(BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) override {
 		AdjustCorrelatedColumns(expr.GetBinder()->correlated_columns, scope_depth + 1);
 		if (expr.Subquery().plan) {
 			CollectLocalBindings(*expr.Subquery().plan);

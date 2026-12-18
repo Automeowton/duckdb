@@ -104,10 +104,10 @@ unique_ptr<LogicalOperator> FilterPullup::PullupSemiJoin(unique_ptr<LogicalOpera
 		}
 		FilterCombiner::GenerateJoinFilters(
 		    join.conditions, right_filters, JoinSide::LEFT,
-		    [&](unique_ptr<Expression> left_filter) { left_filters.push_back(std::move(left_filter)); });
+		    [&](ExpressionPtr left_filter) { left_filters.push_back(std::move(left_filter)); });
 		op->children[1] = GeneratePullupFilter(std::move(op->children[1]), right_pullup.filters_expr_pullup);
 	}
-	vector<unique_ptr<Expression>> constraints;
+	vector<ExpressionPtr> constraints;
 	for (auto &filter : left_filters) {
 		if (FilterCombiner::CanCopyFilter(*filter)) {
 			constraints.push_back(filter->Copy());
@@ -127,7 +127,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupInnerJoin(unique_ptr<LogicalOper
 
 	// Get the filters from both sides of the join
 	op = PullupBothSide(std::move(op));
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	if (op->type == LogicalOperatorType::LOGICAL_FILTER) {
 		expressions = std::move(op->expressions);
 		op = std::move(op->children[0]);
@@ -171,7 +171,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupCrossProduct(unique_ptr<LogicalO
 }
 
 unique_ptr<LogicalOperator> FilterPullup::GeneratePullupFilter(unique_ptr<LogicalOperator> child,
-                                                               vector<unique_ptr<Expression>> &expressions) {
+                                                               vector<ExpressionPtr> &expressions) {
 	if (expressions.empty()) {
 		return child;
 	}

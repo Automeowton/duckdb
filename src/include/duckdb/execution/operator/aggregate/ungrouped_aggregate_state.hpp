@@ -18,7 +18,7 @@ struct DistinctAggregateData;
 struct LocalUngroupedAggregateState;
 
 struct UngroupedAggregateState {
-	explicit UngroupedAggregateState(const vector<unique_ptr<Expression>> &aggregate_expressions);
+	explicit UngroupedAggregateState(const vector<ExpressionPtr> &aggregate_expressions);
 	UngroupedAggregateState(const UngroupedAggregateState &global_state);
 	~UngroupedAggregateState();
 
@@ -42,7 +42,7 @@ public:
 
 struct GlobalUngroupedAggregateState {
 public:
-	GlobalUngroupedAggregateState(Allocator &client_allocator, const vector<unique_ptr<Expression>> &aggregates)
+	GlobalUngroupedAggregateState(Allocator &client_allocator, const vector<ExpressionPtr> &aggregates)
 	    : client_allocator(client_allocator), allocator(client_allocator), state(aggregates) {
 	}
 
@@ -81,11 +81,11 @@ public:
 
 struct UngroupedAggregateExecuteState {
 public:
-	UngroupedAggregateExecuteState(ClientContext &context, const vector<unique_ptr<Expression>> &aggregates,
+	UngroupedAggregateExecuteState(ClientContext &context, const vector<ExpressionPtr> &aggregates,
 	                               const vector<LogicalType> &child_types);
 
 	//! The set of aggregates
-	const vector<unique_ptr<Expression>> &aggregates;
+	const vector<ExpressionPtr> &aggregates;
 	//! The executor
 	ExpressionExecutor child_executor;
 	//! The payload chunk, containing all the Vectors for the aggregates

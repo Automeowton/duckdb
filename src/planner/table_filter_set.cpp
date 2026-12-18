@@ -57,8 +57,8 @@ static unique_ptr<TableFilter> WrapStructFilterPath(unique_ptr<TableFilter> filt
 	return filter;
 }
 
-static void NormalizeLegacyExpression(unique_ptr<Expression> &expr) {
-	expr = ExpressionIterator::PreorderReplace(std::move(expr), [](const Expression &child) -> unique_ptr<Expression> {
+static void NormalizeLegacyExpression(ExpressionPtr &expr) {
+	expr = ExpressionIterator::PreorderReplace(std::move(expr), [](const Expression &child) -> ExpressionPtr {
 		switch (child.GetExpressionClass()) {
 		case ExpressionClass::BOUND_COLUMN_REF:
 			return make_uniq<BoundReferenceExpression>(child.GetAlias(), child.GetReturnType(), 0ULL);
@@ -754,7 +754,7 @@ vector<reference<DynamicTableFilterSet>> DynamicTableFilterSet::GetDisjunctionFi
 	return result;
 }
 
-unique_ptr<Expression> DynamicTableFilterSet::CopyFilterOnColumns(const vector<ProjectionIndex> &columns) const {
+ExpressionPtr DynamicTableFilterSet::CopyFilterOnColumns(const vector<ProjectionIndex> &columns) const {
 	lock_guard<mutex> l(lock);
 	auto conjunction = make_uniq<BoundConjunctionExpression>(ExpressionType::CONJUNCTION_AND);
 	for (auto &entry : filters) {

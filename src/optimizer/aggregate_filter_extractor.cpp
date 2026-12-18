@@ -17,7 +17,7 @@
 
 namespace duckdb {
 
-static unique_ptr<Expression> CreateInputFilter(unique_ptr<Expression> predicate) {
+static ExpressionPtr CreateInputFilter(ExpressionPtr predicate) {
 	optional_ptr<const BoundColumnRefExpression> column;
 	bool single_column = true;
 	ExpressionIterator::VisitExpression<BoundColumnRefExpression>(*predicate, [&](const BoundColumnRefExpression &ref) {
@@ -49,12 +49,12 @@ AggregateFilterExtractor::AggregateFilterExtractor(Optimizer &optimizer, Logical
 	}
 }
 
-unique_ptr<Expression> AggregateFilterExtractor::Extract(const vector<idx_t> &aggregate_indices) {
+ExpressionPtr AggregateFilterExtractor::Extract(const vector<idx_t> &aggregate_indices) {
 	if ((can_filter_input.has_value() && !can_filter_input.value()) || aggregate_indices.empty()) {
 		return nullptr;
 	}
 	expression_set_t seen;
-	vector<unique_ptr<Expression>> predicates;
+	vector<ExpressionPtr> predicates;
 	for (auto aggregate_idx : aggregate_indices) {
 		auto &aggregate = aggr.expressions[aggregate_idx]->Cast<BoundAggregateExpression>();
 		auto &filter = aggregate.GetFilter();
@@ -80,7 +80,7 @@ unique_ptr<Expression> AggregateFilterExtractor::Extract(const vector<idx_t> &ag
 		optimizer.rewriter.VisitOperator(rewritten);
 	}
 	if (!shared_filter) {
-		vector<unique_ptr<Expression>> input_filters;
+		vector<ExpressionPtr> input_filters;
 		for (auto &predicate : rewritten.expressions) {
 			auto input_filter = CreateInputFilter(std::move(predicate));
 			if (input_filter) {
@@ -107,9 +107,9 @@ unique_ptr<Expression> AggregateFilterExtractor::Extract(const vector<idx_t> &ag
 	return BoundConjunctionExpression::Create(ExpressionType::CONJUNCTION_AND, std::move(rewritten.expressions));
 }
 
-unique_ptr<Expression> AggregateFilterExtractor::GuardDeferredFilter(const LogicalAggregate &aggr,
-                                                                     const BoundAggregateExpression &source,
-                                                                     unique_ptr<Expression> filter) {
+ExpressionPtr AggregateFilterExtractor::GuardDeferredFilter(const LogicalAggregate &aggr,
+                                                            const BoundAggregateExpression &source,
+                                                            ExpressionPtr filter) {
 	if (!filter || !aggr.groups.empty()) {
 		return filter;
 	}

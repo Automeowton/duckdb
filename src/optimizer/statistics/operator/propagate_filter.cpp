@@ -291,7 +291,7 @@ static unordered_set<TableIndex> GetFilterBindings(const Expression &condition) 
 	return bindings;
 }
 
-bool StatisticsPropagator::SimplifyFilter(unique_ptr<Expression> &condition) {
+bool StatisticsPropagator::SimplifyFilter(ExpressionPtr &condition) {
 	if (condition->GetExpressionClass() != ExpressionClass::BOUND_CONJUNCTION) {
 		return false;
 	}
@@ -328,7 +328,7 @@ bool StatisticsPropagator::SimplifyFilter(unique_ptr<Expression> &condition) {
 	return changed;
 }
 
-FilterPropagateResult StatisticsPropagator::HandleFilter(unique_ptr<Expression> &condition) {
+FilterPropagateResult StatisticsPropagator::HandleFilter(ExpressionPtr &condition) {
 	unordered_set<TableIndex> original_bindings;
 	if (mode == StatisticsPropagationMode::FILTER_SIMPLIFICATION) {
 		original_bindings = GetFilterBindings(*condition);

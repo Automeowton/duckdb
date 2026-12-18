@@ -29,15 +29,14 @@ void ExpressionHeuristics::VisitOperator(LogicalOperator &op) {
 	VisitOperatorExpressions(op);
 }
 
-unique_ptr<Expression> ExpressionHeuristics::VisitReplace(BoundConjunctionExpression &expr,
-                                                          unique_ptr<Expression> *expr_ptr) {
+ExpressionPtr ExpressionHeuristics::VisitReplace(BoundConjunctionExpression &expr, ExpressionPtr *expr_ptr) {
 	ReorderExpressions(expr.GetChildrenMutable());
 	return nullptr;
 }
 
-void ExpressionHeuristics::ReorderExpressions(vector<unique_ptr<Expression>> &expressions) {
+void ExpressionHeuristics::ReorderExpressions(vector<ExpressionPtr> &expressions) {
 	struct ExpressionCosts {
-		unique_ptr<Expression> expr;
+		ExpressionPtr expr;
 		idx_t cost;
 
 		bool operator==(const ExpressionCosts &p) const {

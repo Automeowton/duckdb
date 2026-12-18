@@ -54,7 +54,7 @@ class BindAggregateFunctionInput : public BindFunctionInput {
 public:
 	// Defined out-of-line: converting to the BindFunctionInput base requires the complete BoundAggregateFunction.
 	BindAggregateFunctionInput(ClientContext &context_p, BoundAggregateFunction &bound_function_p,
-	                           vector<unique_ptr<Expression>> &arguments_p, optional_ptr<Binder> binder_p = nullptr,
+	                           vector<ExpressionPtr> &arguments_p, optional_ptr<Binder> binder_p = nullptr,
 	                           optional_ptr<const DecimalWidthLimit> decimal_width_limit_p = nullptr,
 	                           bool arguments_collated_p = false);
 
@@ -66,7 +66,7 @@ public:
 		return arguments_collated ? CollationType::EXPLICIT_COLLATIONS : CollationType::ALL_COLLATIONS;
 	}
 	//! Pushes the collation of the ordering key that becomes argument "argument_index" and records it if it pushed one
-	DUCKDB_API bool PushKeyCollation(unique_ptr<Expression> &key, idx_t argument_index);
+	DUCKDB_API bool PushKeyCollation(ExpressionPtr &key, idx_t argument_index);
 	//! Records the collation of an ordering key without pushing it
 	DUCKDB_API void RecordKeyCollation(const LogicalType &key_type, idx_t argument_index);
 

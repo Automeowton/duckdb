@@ -26,7 +26,7 @@ void LogicalAnyJoin::TrySpecialize(unique_ptr<LogicalOperator> &op) {
 	LogicalJoin::GetTableReferences(*any_join.children[0], left_bindings);
 	LogicalJoin::GetTableReferences(*any_join.children[1], right_bindings);
 
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(std::move(any_join.condition));
 	LogicalFilter::SplitPredicates(expressions);
 	vector<JoinCondition> conditions;

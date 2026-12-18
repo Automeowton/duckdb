@@ -54,13 +54,13 @@ unique_ptr<FunctionData> SwitchBindReturnType(BindScalarFunctionInput &input) {
 	return make_uniq<SwitchFunctionBindData>(std::move(map_value), map_index);
 }
 
-unique_ptr<Expression> SwitchBindExpression(FunctionBindExpressionInput &input) {
+ExpressionPtr SwitchBindExpression(FunctionBindExpressionInput &input) {
 	auto &function_data = input.bind_data->Cast<SwitchFunctionBindData>();
 	auto &return_type = function_data.ReturnType();
 	auto result = make_uniq<BoundCaseExpression>(return_type);
 	idx_t map_index = function_data.map_index;
-	unique_ptr<Expression> base_expr = nullptr;
-	unique_ptr<Expression> default_expr = nullptr;
+	ExpressionPtr base_expr = nullptr;
+	ExpressionPtr default_expr = nullptr;
 
 	if (map_index == 1) {
 		base_expr = std::move(input.children[0]);

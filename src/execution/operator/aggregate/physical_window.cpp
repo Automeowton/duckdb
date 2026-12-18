@@ -273,7 +273,7 @@ public:
 
 // this implements a sorted window functions variant
 PhysicalWindow::PhysicalWindow(PhysicalPlan &physical_plan, ClientContext &context, vector<LogicalType> types,
-                               vector<unique_ptr<Expression>> select_list_p, idx_t estimated_cardinality,
+                               vector<ExpressionPtr> select_list_p, idx_t estimated_cardinality,
                                vector<column_t> partitions, optional_idx partition_limit)
     : PhysicalOperator(physical_plan, TYPE, std::move(types), estimated_cardinality),
       select_list(std::move(select_list_p)), order_idx(0), is_order_dependent(false),
@@ -320,7 +320,7 @@ PhysicalWindow::PhysicalWindow(PhysicalPlan &physical_plan, ClientContext &conte
 }
 
 PhysicalWindow::PhysicalWindow(PhysicalPlan &physical_plan, ClientContext &context, vector<LogicalType> types,
-                               vector<unique_ptr<Expression>> select_list, idx_t estimated_cardinality,
+                               vector<ExpressionPtr> select_list, idx_t estimated_cardinality,
                                optional_idx partition_limit)
     : PhysicalWindow(physical_plan, context, std::move(types), std::move(select_list), estimated_cardinality,
                      vector<column_t>(), partition_limit) {

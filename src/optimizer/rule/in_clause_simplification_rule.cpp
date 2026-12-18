@@ -20,11 +20,11 @@ InClauseSimplificationRule::InClauseSimplificationRule(ExpressionRewriter &rewri
 
 //! Rewrites CAST(x) IN (constants) for a cast that is invertible for equality: each constant c is replaced by the
 //! source value CAST(c) if that value casts back to c, and dropped otherwise, as no source value can match it
-static unique_ptr<Expression> SimplifyEqualityCast(ClientContext &context, BoundOperatorExpression &expr,
-                                                   BoundFunctionExpression &cast_expression, bool &changes_made) {
+static ExpressionPtr SimplifyEqualityCast(ClientContext &context, BoundOperatorExpression &expr,
+                                          BoundFunctionExpression &cast_expression, bool &changes_made) {
 	auto source_type = BoundCastExpression::SourceType(cast_expression);
 	auto &children = expr.GetChildrenMutable();
-	vector<unique_ptr<Expression>> new_children;
+	vector<ExpressionPtr> new_children;
 	new_children.push_back(nullptr);
 	for (idx_t i = 1; i < children.size(); i++) {
 		if (children[i]->GetExpressionClass() != ExpressionClass::BOUND_CONSTANT) {
@@ -52,8 +52,8 @@ static unique_ptr<Expression> SimplifyEqualityCast(ClientContext &context, Bound
 	return nullptr;
 }
 
-unique_ptr<Expression> InClauseSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                         bool &changes_made, bool is_root) {
+ExpressionPtr InClauseSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                                bool &changes_made, bool is_root) {
 	auto &expr = bindings[0].get().Cast<BoundOperatorExpression>();
 	if (!BoundCastExpression::IsCast(*expr.GetChildren()[0])) {
 		return nullptr;
@@ -176,8 +176,8 @@ static optional_ptr<const Expression> GetEnumInProbe(const Expression &expr) {
 	return child;
 }
 
-unique_ptr<Expression> InEnumSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                       bool &changes_made, bool is_root) {
+ExpressionPtr InEnumSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                              bool &changes_made, bool is_root) {
 	auto &expr = bindings[0].get().Cast<BoundOperatorExpression>();
 	auto &children = expr.GetChildrenMutable();
 	auto enum_expr = GetEnumInProbe(*children[0]);
@@ -193,7 +193,7 @@ unique_ptr<Expression> InEnumSimplificationRule::Apply(LogicalOperator &op, vect
 		enum_domain[strings[i]] = i;
 	}
 
-	vector<unique_ptr<Expression>> in_children;
+	vector<ExpressionPtr> in_children;
 	in_children.emplace_back(enum_expr->Copy());
 
 	unordered_set<uint64_t> matched_enum_values {};
@@ -263,9 +263,8 @@ EnumCompareSimplificationRule::EnumCompareSimplificationRule(ExpressionRewriter 
 	root = std::move(op);
 }
 
-unique_ptr<Expression> EnumCompareSimplificationRule::Apply(LogicalOperator &op,
-                                                            vector<reference<Expression>> &bindings, bool &changes_made,
-                                                            bool is_root) {
+ExpressionPtr EnumCompareSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                                   bool &changes_made, bool is_root) {
 	auto &expr = bindings[0].get().Cast<BoundFunctionExpression>();
 
 	optional_ptr<BoundFunctionExpression> cast_expr;
@@ -283,7 +282,7 @@ unique_ptr<Expression> EnumCompareSimplificationRule::Apply(LogicalOperator &op,
 	auto &enum_expr = BoundCastExpression::Child(*cast_expr);
 	auto &enum_type = enum_expr.GetReturnType();
 
-	vector<unique_ptr<Expression>> cmp_children;
+	vector<ExpressionPtr> cmp_children;
 	cmp_children.emplace_back(enum_expr.Copy());
 
 	auto &v = const_expr->GetValue();

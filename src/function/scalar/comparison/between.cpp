@@ -17,14 +17,14 @@
 namespace duckdb {
 
 struct BetweenFunctionData : public FunctionData {
-	BetweenFunctionData(bool lower_inclusive, bool upper_inclusive, unique_ptr<Expression> comparison)
+	BetweenFunctionData(bool lower_inclusive, bool upper_inclusive, ExpressionPtr comparison)
 	    : lower_inclusive(lower_inclusive), upper_inclusive(upper_inclusive), comparison(std::move(comparison)) {
 	}
 
 	bool lower_inclusive;
 	bool upper_inclusive;
 	//! "input <op> lower AND input <op> upper" over the (input, lower, upper) arguments
-	unique_ptr<Expression> comparison;
+	ExpressionPtr comparison;
 
 public:
 	unique_ptr<FunctionData> Copy() const override {
@@ -177,10 +177,9 @@ idx_t BetweenSelect(DataChunk &args, ExpressionState &state, optional_ptr<const 
 }
 #endif
 
-unique_ptr<Expression> BoundBetweenExpression::Create(ClientContext &context, unique_ptr<Expression> input,
-                                                      unique_ptr<Expression> lower, unique_ptr<Expression> upper,
-                                                      bool lower_inclusive, bool upper_inclusive) {
-	vector<unique_ptr<Expression>> children;
+ExpressionPtr BoundBetweenExpression::Create(ClientContext &context, ExpressionPtr input, ExpressionPtr lower,
+                                             ExpressionPtr upper, bool lower_inclusive, bool upper_inclusive) {
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(input));
 	children.push_back(std::move(lower));
 	children.push_back(std::move(upper));
@@ -223,7 +222,7 @@ ExpressionType BetweenGetExpressionType(FunctionToStringInput &input) {
 	return ExpressionType::COMPARE_BETWEEN;
 }
 
-unique_ptr<Expression> BetweenLegacySerializeCallback(FunctionToStringInput &input) {
+ExpressionPtr BetweenLegacySerializeCallback(FunctionToStringInput &input) {
 	auto &between_info = input.bind_data->Cast<BetweenFunctionData>();
 	return make_uniq<LegacyBoundBetweenExpression>(input.GetChild(0).Copy(), input.GetChild(1).Copy(),
 	                                               input.GetChild(2).Copy(), between_info.lower_inclusive,
@@ -241,7 +240,7 @@ void BetweenFunctionSerialize(Serializer &serializer, const optional_ptr<const F
 unique_ptr<FunctionData> BetweenFunctionDeserialize(Deserializer &deserializer, BoundScalarFunction &function) {
 	auto lower_inclusive = deserializer.ReadProperty<bool>(100, "lower_inclusive");
 	auto upper_inclusive = deserializer.ReadProperty<bool>(101, "upper_inclusive");
-	auto comparison = deserializer.ReadProperty<unique_ptr<Expression>>(102, "comparison");
+	auto comparison = deserializer.ReadProperty<ExpressionPtr>(102, "comparison");
 	return make_uniq<BetweenFunctionData>(lower_inclusive, upper_inclusive, std::move(comparison));
 }
 
@@ -293,15 +292,15 @@ const Expression &BoundBetweenExpression::UpperBound(const BoundFunctionExpressi
 	return *between_expr.GetChildren()[2];
 }
 
-unique_ptr<Expression> &BoundBetweenExpression::InputMutable(BoundFunctionExpression &between_expr) {
+ExpressionPtr &BoundBetweenExpression::InputMutable(BoundFunctionExpression &between_expr) {
 	return between_expr.GetChildrenMutable()[0];
 }
 
-unique_ptr<Expression> &BoundBetweenExpression::LowerBoundMutable(BoundFunctionExpression &between_expr) {
+ExpressionPtr &BoundBetweenExpression::LowerBoundMutable(BoundFunctionExpression &between_expr) {
 	return between_expr.GetChildrenMutable()[1];
 }
 
-unique_ptr<Expression> &BoundBetweenExpression::UpperBoundMutable(BoundFunctionExpression &between_expr) {
+ExpressionPtr &BoundBetweenExpression::UpperBoundMutable(BoundFunctionExpression &between_expr) {
 	return between_expr.GetChildrenMutable()[2];
 }
 

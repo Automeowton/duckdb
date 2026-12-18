@@ -66,11 +66,11 @@ bool ExpressionBarrier::Required(const Expression &expr) {
 	return expr.CanThrow() || expr.IsVolatile() || expr.HasSubquery();
 }
 
-unique_ptr<Expression> ExpressionBarrier::Wrap(unique_ptr<Expression> expr) {
+ExpressionPtr ExpressionBarrier::Wrap(ExpressionPtr expr) {
 	auto return_type = expr->GetReturnType();
 	auto function = GetBarrierFunction(return_type);
 
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	arguments.push_back(std::move(expr));
 	return make_uniq<BoundFunctionExpression>(BoundScalarFunction(function), std::move(arguments),
 	                                          make_uniq<VariableReturnBindData>(return_type));

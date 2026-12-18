@@ -25,7 +25,7 @@ public:
 
 	vector<JoinCondition> conditions;
 	//! Non-comparison predicate for additional filtering (can be nullptr)
-	unique_ptr<Expression> predicate;
+	ExpressionPtr predicate;
 	//! Scans where we should push generated filters into (if any)
 	unique_ptr<JoinFilterPushdownInfo> filter_pushdown;
 

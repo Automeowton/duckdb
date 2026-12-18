@@ -33,9 +33,9 @@ private:
 	vector<idx_t> GetOrInsertRowIds(LogicalGet &get);
 
 	void ReplaceTopLevelTableIndex(LogicalOperator &op, TableIndex new_index);
-	void ReplaceTableReferences(unique_ptr<Expression> &expr, TableIndex new_table_index);
-	unique_ptr<Expression> GetExpression(LogicalOperator &op, ProjectionIndex column_index);
-	void ReplaceExpressionReferences(LogicalOperator &next_op, unique_ptr<Expression> &expr);
+	void ReplaceTableReferences(ExpressionPtr &expr, TableIndex new_table_index);
+	ExpressionPtr GetExpression(LogicalOperator &op, ProjectionIndex column_index);
+	void ReplaceExpressionReferences(LogicalOperator &next_op, ExpressionPtr &expr);
 	bool OptimizeLargeLimit(LogicalLimit &limit, idx_t limit_val, bool has_offset);
 
 private:

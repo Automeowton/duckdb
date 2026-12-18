@@ -503,12 +503,11 @@ private:
 	bool ConvertExpressions(LogicalOperator &op) {
 		idx_t info_idx = 0;
 		bool can_materialize = true;
-		auto convert = [&](unique_ptr<Expression> &expr) {
-			ExpressionIterator::EnumerateExpression(expr, [&](unique_ptr<Expression> &child) {
-				ConvertExpression<TYPE>(child, info_idx, can_materialize);
-			});
+		auto convert = [&](ExpressionPtr &expr) {
+			ExpressionIterator::EnumerateExpression(
+			    expr, [&](ExpressionPtr &child) { ConvertExpression<TYPE>(child, info_idx, can_materialize); });
 		};
-		LogicalOperatorVisitor::EnumerateExpressions(op, [&](unique_ptr<Expression> *expr) { convert(*expr); });
+		LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expr) { convert(*expr); });
 		if (op.type == LogicalOperatorType::LOGICAL_GET) {
 			auto &get = op.Cast<LogicalGet>();
 			for (auto entry : get.table_filters.GetFilters()) {
@@ -526,7 +525,7 @@ private:
 	}
 
 	template <ConversionType TYPE>
-	void ConvertExpression(unique_ptr<Expression> &expr_p, idx_t &info_idx, bool &can_materialize) {
+	void ConvertExpression(ExpressionPtr &expr_p, idx_t &info_idx, bool &can_materialize) {
 		const auto &table_index_mapping =
 		    TYPE == ConversionType::TO_CANONICAL ? to_canonical_table_index : restore_original_table_index;
 
@@ -962,13 +961,12 @@ private:
 
 	struct SubplanBindings {
 		struct ExpressionSource {
-			ExpressionSource(LogicalOperator &op, const vector<unique_ptr<Expression>> &expressions,
-			                 SubplanBindings input)
+			ExpressionSource(LogicalOperator &op, const vector<ExpressionPtr> &expressions, SubplanBindings input)
 			    : op(op), expressions(expressions), input(make_uniq<SubplanBindings>(std::move(input))) {
 			}
 
 			LogicalOperator &op;
-			const vector<unique_ptr<Expression>> &expressions;
+			const vector<ExpressionPtr> &expressions;
 			unique_ptr<SubplanBindings> input;
 		};
 
@@ -1275,7 +1273,7 @@ public:
 				if (needs_projection[subplan_idx]) {
 					// Preserve each subplan's original output order when it differs from the
 					// materialized CTE.
-					vector<unique_ptr<Expression>> select_list;
+					vector<ExpressionPtr> select_list;
 					for (auto cte_col_idx : cte_column_indexes[subplan_idx]) {
 						select_list.emplace_back(make_uniq<BoundColumnRefExpression>(
 						    types[cte_col_idx], ColumnBinding(cte_ref_index, ProjectionIndex(cte_col_idx))));
@@ -1304,7 +1302,7 @@ public:
 			// Create the materialized CTE and replace the common subplans with references to it
 			const auto materialized_column_count = types.size();
 			auto materialized_subplan = std::move(primary_subplan.op.get());
-			vector<unique_ptr<Expression>> materialized_select_list;
+			vector<ExpressionPtr> materialized_select_list;
 			for (idx_t i = 0; i < materialized_output_bindings.size(); i++) {
 				materialized_select_list.emplace_back(
 				    make_uniq<BoundColumnRefExpression>(types[i], materialized_output_bindings[i]));
@@ -1688,7 +1686,7 @@ private:
 	//! Mapping from generated CTE bindings to canonical bindings
 	column_binding_map_t<ColumnBinding> generated_binding_map;
 	//! Output expressions in canonical input bindings, indexed by canonical output column.
-	unordered_map<TableIndex, vector<unique_ptr<Expression>>> canonical_expressions;
+	unordered_map<TableIndex, vector<ExpressionPtr>> canonical_expressions;
 };
 
 //===--------------------------------------------------------------------===//
@@ -1775,7 +1773,7 @@ private:
 		if (traverse) {
 			bool safe = true;
 			LogicalOperatorVisitor::EnumerateExpressions(
-			    *op, [&](unique_ptr<Expression> *expr) { safe &= CanShareSubplanExpression(**expr); });
+			    *op, [&](ExpressionPtr *expr) { safe &= CanShareSubplanExpression(**expr); });
 			if (!safe) {
 				return nullptr;
 			}
@@ -1828,8 +1826,8 @@ private:
 		}
 	}
 
-	static unique_ptr<Expression> ScanPredicate(LogicalGet &get) {
-		vector<unique_ptr<Expression>> expressions;
+	static ExpressionPtr ScanPredicate(LogicalGet &get) {
+		vector<ExpressionPtr> expressions;
 		get.table_filters.VisitFilters([&](const TableFilter &entry, array_ptr<const ProjectionIndex> columns) {
 			const auto &filter = ExpressionFilter::GetExpressionFilter(entry, "CommonJoinFilters");
 			expressions.push_back(filter.ToExpression(get, columns));
@@ -1875,7 +1873,7 @@ private:
 			return;
 		}
 
-		vector<unique_ptr<Expression>> predicates;
+		vector<ExpressionPtr> predicates;
 		vector<TableIndex> table_indexes;
 		for (Candidate &candidate : group) {
 			auto &get = candidate.scans[differing_scan.GetIndex()].get()->Cast<LogicalGet>();
@@ -1889,7 +1887,7 @@ private:
 			const auto old_bindings = op->GetColumnBindings();
 			auto &scan = candidate.scans[differing_scan.GetIndex()].get();
 			auto &get = scan->Cast<LogicalGet>();
-			vector<unique_ptr<Expression>> disjuncts;
+			vector<ExpressionPtr> disjuncts;
 			for (idx_t j = 0; j < predicates.size(); j++) {
 				auto predicate = predicates[j]->Copy();
 				ColumnBindingReplacer replacer;

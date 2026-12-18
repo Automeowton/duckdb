@@ -62,7 +62,7 @@ class BoundIndex : public Index {
 public:
 	BoundIndex(const Identifier &name, const string &index_type, IndexConstraintType index_constraint_type,
 	           const vector<column_t> &column_ids, TableIOManager &table_io_manager,
-	           const vector<unique_ptr<Expression>> &unbound_expressions, AttachedDatabase &db);
+	           const vector<ExpressionPtr> &unbound_expressions, AttachedDatabase &db);
 
 	//! The physical types stored in the index
 	vector<PhysicalType> types;
@@ -86,7 +86,7 @@ public:
 	//! The column_index indexes the column_ids vector in the Index base class.
 	//! Those column_ids store the physical table indexes of the Index,
 	//! and we use them when binding the unbound expressions.
-	vector<unique_ptr<Expression>> unbound_expressions;
+	vector<ExpressionPtr> unbound_expressions;
 
 public:
 	bool IsBound() const override {
@@ -102,7 +102,7 @@ public:
 		return index_constraint_type;
 	}
 	idx_t UnboundExpressionCount() const;
-	unique_ptr<Expression> CopyUnboundExpression(idx_t index) const;
+	ExpressionPtr CopyUnboundExpression(idx_t index) const;
 	const vector<LogicalType> &GetLogicalTypes() const {
 		return logical_types;
 	}
@@ -234,7 +234,7 @@ protected:
 	//! for the expression.
 	//!	With these offsets into the DataChunk, the expression executor can now evaluate the expression
 	//! on incoming data chunks to generate the keys.
-	vector<unique_ptr<Expression>> bound_expressions;
+	vector<ExpressionPtr> bound_expressions;
 
 private:
 	//! Expression executor to execute the index expressions
@@ -245,7 +245,7 @@ private:
 	bool has_computed_expressions = false;
 
 	//! Bind the unbound expressions of the index
-	unique_ptr<Expression> BindExpression(unique_ptr<Expression> expr);
+	ExpressionPtr BindExpression(ExpressionPtr expr);
 };
 
 } // namespace duckdb

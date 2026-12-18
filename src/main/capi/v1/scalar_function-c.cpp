@@ -63,13 +63,13 @@ struct CScalarFunctionBindData : public FunctionData {
 
 struct CScalarFunctionInternalBindInfo {
 	CScalarFunctionInternalBindInfo(ClientContext &context, BoundScalarFunction &bound_function,
-	                                vector<unique_ptr<Expression>> &arguments, CScalarFunctionBindData &bind_data)
+	                                vector<ExpressionPtr> &arguments, CScalarFunctionBindData &bind_data)
 	    : context(context), bound_function(bound_function), arguments(arguments), bind_data(bind_data) {
 	}
 
 	ClientContext &context;
 	BoundScalarFunction &bound_function;
-	vector<unique_ptr<Expression>> &arguments;
+	vector<ExpressionPtr> &arguments;
 	CScalarFunctionBindData &bind_data;
 
 	bool success = true;

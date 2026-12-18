@@ -13,10 +13,10 @@ LegacyPrefixRangeTableFilter::LegacyPrefixRangeTableFilter(optional_ptr<PrefixRa
     : TableFilter(TYPE), filter(filter_p), key_column_name(key_column_name_p), key_type(key_type_p) {
 }
 
-unique_ptr<Expression> LegacyPrefixRangeTableFilter::ToExpression(const Expression &column) const {
+ExpressionPtr LegacyPrefixRangeTableFilter::ToExpression(const Expression &column) const {
 	auto function = PrefixRangeScalarFun::GetFunction(column.GetReturnType());
 	auto bind_data = make_uniq<PrefixRangeFunctionData>(filter, true, key_column_name, key_type, 0.0f, idx_t(0));
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	arguments.push_back(column.Copy());
 	return make_uniq<BoundFunctionExpression>(BoundScalarFunction(function), std::move(arguments),
 	                                          std::move(bind_data));

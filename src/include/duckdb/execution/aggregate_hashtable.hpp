@@ -307,7 +307,7 @@ private:
 	//! Efficiently matches groups
 	RowMatcher row_matcher;
 	//! "hash(#0, #1, ...)" over the groups
-	unique_ptr<Expression> hash_expression;
+	ExpressionPtr hash_expression;
 
 	//! If we have this many or more radix bits, we use the unpartitioned data collection too
 	static constexpr idx_t UNPARTITIONED_RADIX_BITS_THRESHOLD = 3;

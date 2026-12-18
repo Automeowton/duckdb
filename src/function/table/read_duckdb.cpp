@@ -143,7 +143,7 @@ struct DuckDBReadGlobalState : GlobalTableFunctionState {};
 struct DuckDBConvertedColumn {
 	//! The position of the scan column the conversion produces
 	idx_t position;
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	unique_ptr<ExpressionExecutor> executor;
 	//! The columns of the file the expression reads - the scan columns starting at position
 	unique_ptr<DataChunk> input;

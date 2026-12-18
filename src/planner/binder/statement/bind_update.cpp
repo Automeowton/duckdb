@@ -21,9 +21,8 @@ namespace duckdb {
 
 void Binder::BindUpdateSet(TableIndex proj_index, unique_ptr<LogicalOperator> &root, UpdateSetInfo &set_info,
                            TableCatalogEntry &table, vector<PhysicalIndex> &columns,
-                           const vector<unique_ptr<Expression>> &bound_defaults,
-                           vector<unique_ptr<Expression>> &update_expressions,
-                           vector<unique_ptr<Expression>> &projection_expressions, bool prioritize_table_when_binding) {
+                           const vector<ExpressionPtr> &bound_defaults, vector<ExpressionPtr> &update_expressions,
+                           vector<ExpressionPtr> &projection_expressions, bool prioritize_table_when_binding) {
 	D_ASSERT(set_info.columns.size() == set_info.expressions.size());
 
 	Binder *expr_binder_ptr = this;
@@ -87,11 +86,11 @@ void Binder::BindUpdateSet(TableIndex proj_index, unique_ptr<LogicalOperator> &r
 // unless there are no expressions to project, in which case it just returns 'root'
 unique_ptr<LogicalOperator> Binder::BindUpdateSet(LogicalOperator &op, unique_ptr<LogicalOperator> root,
                                                   UpdateSetInfo &set_info, TableCatalogEntry &table,
-                                                  const vector<unique_ptr<Expression>> &bound_defaults,
+                                                  const vector<ExpressionPtr> &bound_defaults,
                                                   vector<PhysicalIndex> &columns, bool prioritize_table_when_binding) {
 	auto proj_index = GenerateTableIndex();
 
-	vector<unique_ptr<Expression>> projection_expressions;
+	vector<ExpressionPtr> projection_expressions;
 	BindUpdateSet(proj_index, root, set_info, table, columns, bound_defaults, op.expressions, projection_expressions,
 	              prioritize_table_when_binding);
 	if (op.type != LogicalOperatorType::LOGICAL_UPDATE && projection_expressions.empty()) {
@@ -103,7 +102,7 @@ unique_ptr<LogicalOperator> Binder::BindUpdateSet(LogicalOperator &op, unique_pt
 	return unique_ptr_cast<LogicalProjection, LogicalOperator>(std::move(proj));
 }
 
-void Binder::BindRowIdColumns(TableCatalogEntry &table, LogicalGet &get, vector<unique_ptr<Expression>> &expressions) {
+void Binder::BindRowIdColumns(TableCatalogEntry &table, LogicalGet &get, vector<ExpressionPtr> &expressions) {
 	auto row_id_columns = table.GetRowIdColumns();
 	auto virtual_columns = table.GetVirtualColumns();
 	auto &column_ids = get.GetColumnIds();

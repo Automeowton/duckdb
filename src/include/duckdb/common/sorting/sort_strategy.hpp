@@ -21,7 +21,7 @@ public:
 	using HashGroupPtr = unique_ptr<ColumnDataCollection>;
 	using SortedRunPtr = unique_ptr<SortedRun>;
 
-	static unique_ptr<SortStrategy> Factory(ClientContext &context, const vector<unique_ptr<Expression>> &partition_bys,
+	static unique_ptr<SortStrategy> Factory(ClientContext &context, const vector<ExpressionPtr> &partition_bys,
 	                                        const vector<BoundOrderByNode> &order_bys, const Types &payload_types,
 	                                        const vector<unique_ptr<BaseStatistics>> &partitions_stats,
 	                                        const OperatorPartitionInfo &partition_info, idx_t estimated_cardinality,

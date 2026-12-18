@@ -14,9 +14,8 @@ LeastGreatestSimplificationRule::LeastGreatestSimplificationRule(ExpressionRewri
 	root = std::move(function);
 }
 
-unique_ptr<Expression> LeastGreatestSimplificationRule::Apply(LogicalOperator &op,
-                                                              vector<reference<Expression>> &bindings,
-                                                              bool &changes_made, bool is_root) {
+ExpressionPtr LeastGreatestSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                                     bool &changes_made, bool is_root) {
 	auto &root = bindings[0].get().Cast<BoundFunctionExpression>();
 	auto &children = root.GetChildrenMutable();
 	D_ASSERT(children.size() == 2);

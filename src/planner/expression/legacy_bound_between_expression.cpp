@@ -4,18 +4,17 @@
 
 namespace duckdb {
 
-LegacyBoundBetweenExpression::LegacyBoundBetweenExpression(unique_ptr<Expression> input, unique_ptr<Expression> lower,
-                                                           unique_ptr<Expression> upper, bool lower_inclusive,
+LegacyBoundBetweenExpression::LegacyBoundBetweenExpression(ExpressionPtr input, ExpressionPtr lower,
+                                                           ExpressionPtr upper, bool lower_inclusive,
                                                            bool upper_inclusive)
     : Expression(ExpressionType::COMPARE_BETWEEN, ExpressionClass::LEGACY_BOUND_BETWEEN, LogicalType::BOOLEAN),
       input(std::move(input)), lower(std::move(lower)), upper(std::move(upper)), lower_inclusive(lower_inclusive),
       upper_inclusive(upper_inclusive) {
 }
 
-unique_ptr<Expression>
-LegacyBoundBetweenExpression::DeserializeLegacyExpression(ClientContext &context, unique_ptr<Expression> input,
-                                                          unique_ptr<Expression> lower, unique_ptr<Expression> upper,
-                                                          bool lower_inclusive, bool upper_inclusive) {
+ExpressionPtr LegacyBoundBetweenExpression::DeserializeLegacyExpression(ClientContext &context, ExpressionPtr input,
+                                                                        ExpressionPtr lower, ExpressionPtr upper,
+                                                                        bool lower_inclusive, bool upper_inclusive) {
 	return BoundBetweenExpression::Create(context, std::move(input), std::move(lower), std::move(upper),
 	                                      lower_inclusive, upper_inclusive);
 }

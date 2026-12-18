@@ -57,7 +57,7 @@ public:
 	//! Update each operator of the plan
 	void VisitOperator(LogicalOperator &op) override;
 	//! Visit an expression and update its column bindings
-	void VisitExpression(unique_ptr<Expression> *expression) override;
+	void VisitExpression(ExpressionPtr *expression) override;
 
 public:
 	//! Contains all bindings that need to be updated

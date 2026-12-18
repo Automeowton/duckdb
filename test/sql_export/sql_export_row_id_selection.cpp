@@ -76,7 +76,7 @@ private:
 	RowIdLayout layout;
 };
 
-unique_ptr<Expression> RowConstant(Value value) {
+ExpressionPtr RowConstant(Value value) {
 	return make_uniq<BoundConstantExpression>(std::move(value));
 }
 
@@ -108,7 +108,7 @@ LogicalPlanSQLExportResult ExportDeleteFor(ClientContext &context, MultiRowIdTab
 		auto entry = layout.virtual_columns.find(row_id);
 		return entry != layout.virtual_columns.end() ? entry->second : TableColumn("unnamed", LogicalType::BIGINT);
 	};
-	vector<unique_ptr<Expression>> source_row;
+	vector<ExpressionPtr> source_row;
 	for (auto &row_id : layout.row_ids) {
 		source_row.push_back(RowConstant(LayoutConstant(row_id)));
 	}
@@ -129,8 +129,8 @@ LogicalPlanSQLExportResult ExportDeleteFor(ClientContext &context, MultiRowIdTab
 //! The new value first (UPDATE and MERGE read their inputs there), then one constant per row-id
 //! column in the catalog's order: the logical row id targets the real table's second row, and the
 //! physical position deliberately names the first row so a positional key would modify the wrong row.
-vector<unique_ptr<Expression>> MultiRowIdSourceRow(const RowIdLayout &layout) {
-	vector<unique_ptr<Expression>> expressions;
+vector<ExpressionPtr> MultiRowIdSourceRow(const RowIdLayout &layout) {
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(RowConstant(Value::INTEGER(99)));
 	for (auto &row_id : layout.row_ids) {
 		expressions.push_back(RowConstant(LayoutConstant(row_id)));

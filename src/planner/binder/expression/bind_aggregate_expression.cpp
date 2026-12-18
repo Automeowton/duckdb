@@ -20,8 +20,7 @@
 
 namespace duckdb {
 
-bool BaseSelectBinder::IsFunctionallyDependent(const unique_ptr<Expression> &expr,
-                                               const vector<reference<Expression>> &deps) {
+bool BaseSelectBinder::IsFunctionallyDependent(const ExpressionPtr &expr, const vector<reference<Expression>> &deps) {
 	//	Volatile expressions can't depend on anything else
 	if (expr->IsVolatile()) {
 		return false;
@@ -41,7 +40,7 @@ bool BaseSelectBinder::IsFunctionallyDependent(const unique_ptr<Expression> &exp
 	// The expression doesn't match any dependency, so check ALL children.
 	bool has_children = false;
 	bool are_dependent = true;
-	ExpressionIterator::EnumerateChildren(*expr, [&](unique_ptr<Expression> &child) {
+	ExpressionIterator::EnumerateChildren(*expr, [&](ExpressionPtr &child) {
 		has_children = true;
 		are_dependent &= IsFunctionallyDependent(child, deps);
 	});
@@ -98,7 +97,7 @@ static Value NegatePercentileValue(const Value &v, const bool desc) {
 	}
 }
 
-static void NegatePercentileFractions(ClientContext &context, unique_ptr<Expression> &bound, bool desc) {
+static void NegatePercentileFractions(ClientContext &context, ExpressionPtr &bound, bool desc) {
 	if (!bound->IsFoldable()) {
 		return;
 	}
@@ -124,7 +123,7 @@ static void NegatePercentileFractions(ClientContext &context, unique_ptr<Express
 
 BindResult BaseSelectBinder::BindAggregate(const FunctionExpression &aggr, AggregateFunctionCatalogEntry &func,
                                            idx_t depth) {
-	unique_ptr<Expression> presence;
+	ExpressionPtr presence;
 	auto count_star = TryRewriteQualifiedCountStar(aggr, presence);
 	if (count_star) {
 		return BindAggregate(count_star->Cast<FunctionExpression>(), func, depth);
@@ -144,7 +143,7 @@ BindResult BaseSelectBinder::BindAggregate(const FunctionExpression &aggr, Aggre
 
 	// first bind the child of the aggregate expression (if any)
 	this->bound_aggregate = true;
-	unique_ptr<Expression> bound_filter;
+	ExpressionPtr bound_filter;
 	ErrorData error;
 
 	inside_aggregate_filter = true;
@@ -155,7 +154,7 @@ BindResult BaseSelectBinder::BindAggregate(const FunctionExpression &aggr, Aggre
 	transport_try_errors = false;
 	auto initial_bound_column_count = GetBoundColumns().size();
 	// Now we bind the filter (if any)
-	unique_ptr<Expression> bound_filter_child;
+	ExpressionPtr bound_filter_child;
 	if (aggr.Filter()) {
 		bound_filter_child = BindChild(*aggr.Filter(), 0, error);
 	}
@@ -181,7 +180,7 @@ BindResult BaseSelectBinder::BindAggregate(const FunctionExpression &aggr, Aggre
 		}
 	}
 
-	auto bound_arguments = vector<unique_ptr<Expression>>::WithCapacity(aggr.GetArguments().size());
+	auto bound_arguments = vector<ExpressionPtr>::WithCapacity(aggr.GetArguments().size());
 	if (presence) {
 		D_ASSERT(aggr.GetArguments().size() == 1 && !ordered_set_agg);
 		bound_arguments.push_back(std::move(presence));
@@ -198,7 +197,7 @@ BindResult BaseSelectBinder::BindAggregate(const FunctionExpression &aggr, Aggre
 	}
 
 	// Bind the ORDER BYs, if any
-	vector<unique_ptr<Expression>> bound_orders;
+	vector<ExpressionPtr> bound_orders;
 	if (aggr.OrderBy() && !aggr.OrderBy()->orders.empty()) {
 		bound_orders.reserve(aggr.OrderBy()->orders.size());
 		for (auto &order : aggr.OrderBy()->orders) {
@@ -237,7 +236,7 @@ BindResult BaseSelectBinder::BindAggregate(const FunctionExpression &aggr, Aggre
 	if (argument_count < ordered_set_agg) {
 		argument_count += bound_orders.size();
 	}
-	auto arguments = vector<pair<Identifier, unique_ptr<Expression>>>::WithCapacity(argument_count);
+	auto arguments = vector<pair<Identifier, ExpressionPtr>>::WithCapacity(argument_count);
 
 	// an order-insensitive ordered-set aggregate consumes its ORDER BY as an argument
 	bool sort_arguments = !aggr.OrderBy()->orders.empty();

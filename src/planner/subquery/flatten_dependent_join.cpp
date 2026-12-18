@@ -125,7 +125,7 @@ FlattenDependentJoins::SubtreeAccess FlattenDependentJoins::GetSubtreeAccess(Log
 			}
 		}
 	}
-	LogicalOperatorVisitor::EnumerateExpressions(op, [&](unique_ptr<Expression> *expr_ptr) {
+	LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expr_ptr) {
 		result.volatile_expression = result.volatile_expression || (*expr_ptr)->IsVolatile();
 		if (result.correlated) {
 			return;
@@ -690,7 +690,7 @@ FlattenDependentJoins::UnnestingState FlattenDependentJoins::FinalizeDependentJo
 	MaterializeCorrelatedAggregateRewrites(op, outer_state);
 	RewriteCorrelatedBindings(op, outer_state.bindings);
 
-	vector<unique_ptr<Expression>> duplicate_eliminated_columns;
+	vector<ExpressionPtr> duplicate_eliminated_columns;
 	vector<LogicalType> mark_types;
 	for (idx_t i = 0; i < op.correlated_columns.size(); i++) {
 		auto &col = op.correlated_columns[i];
@@ -833,7 +833,7 @@ FlattenDependentJoins::UnnestingState FlattenDependentJoins::PushDownCorrelatedN
 	return state;
 }
 
-void FlattenDependentJoins::AppendCorrelatedColumns(vector<unique_ptr<Expression>> &expressions,
+void FlattenDependentJoins::AppendCorrelatedColumns(vector<ExpressionPtr> &expressions,
                                                     const vector<ColumnBinding> &state, bool include_names) const {
 	for (idx_t i = 0; i < correlated_columns.size(); i++) {
 		auto &col = correlated_columns[i];
@@ -862,7 +862,7 @@ void FlattenDependentJoins::AddCorrelatedFirstAggregates(LogicalAggregate &aggr,
 	for (idx_t i = 0; i < correlated_columns.size(); i++) {
 		auto &col = correlated_columns[i];
 		auto colref = make_uniq<BoundColumnRefExpression>(col.name, col.type, state[i]);
-		vector<unique_ptr<Expression>> aggr_children;
+		vector<ExpressionPtr> aggr_children;
 		aggr_children.push_back(std::move(colref));
 
 		auto first_aggregate = GetBuiltinAggregateFunction(binder.context, FirstFun::Name, {col.type});
@@ -989,7 +989,7 @@ FlattenDependentJoins::UnnestingState FlattenDependentJoins::PushDownAggregate(u
 		join->conditions.push_back(std::move(cond));
 	}
 	vector<ColumnBinding> special_handling_bindings;
-	vector<unique_ptr<Expression>> empty_aggregates;
+	vector<ExpressionPtr> empty_aggregates;
 	vector<LogicalType> special_handling_types;
 	for (idx_t i = 0, aggregate_count = aggr.expressions.size(); i < aggregate_count; i++) {
 		D_ASSERT(aggr.expressions[i]->GetExpressionClass() == ExpressionClass::BOUND_AGGREGATE);
@@ -1045,7 +1045,7 @@ FlattenDependentJoins::UnnestingState FlattenDependentJoins::PushDownAggregate(u
 			empty_results = std::move(empty_child);
 		} else {
 			// project the empty-input aggregate values plus the GROUPING() masks of an empty grouping set
-			vector<unique_ptr<Expression>> empty_exprs;
+			vector<ExpressionPtr> empty_exprs;
 			for (idx_t i = 0; i < special_count; i++) {
 				empty_exprs.push_back(make_uniq<BoundColumnRefExpression>(
 				    special_handling_types[i], ColumnBinding(empty_aggregate_index, ProjectionIndex(i))));
@@ -1088,9 +1088,9 @@ FlattenDependentJoins::UnnestingState FlattenDependentJoins::PushDownAggregate(u
 		// aggregate rows match none and are null-extended exactly once
 		auto multiplier_index = binder.GenerateTableIndex();
 		vector<LogicalType> multiplier_types {LogicalType::BIGINT};
-		vector<vector<unique_ptr<Expression>>> multiplier_rows;
+		vector<vector<ExpressionPtr>> multiplier_rows;
 		for (idx_t i = 0; i < empty_set_count; i++) {
-			vector<unique_ptr<Expression>> multiplier_row;
+			vector<ExpressionPtr> multiplier_row;
 			multiplier_row.push_back(make_uniq<BoundConstantExpression>(Value(LogicalType::BIGINT)));
 			multiplier_rows.push_back(std::move(multiplier_row));
 		}
@@ -1169,7 +1169,7 @@ FlattenDependentJoins::UnnestingState FlattenDependentJoins::PushDownFullOuterJo
 	auto payload_bindings = left_payload;
 	payload_bindings.insert(payload_bindings.end(), right_payload.begin(), right_payload.end());
 
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.reserve(payload_bindings.size() + correlated_columns.size());
 	for (auto &binding : payload_bindings) {
 		auto position = join_output.GetPosition(binding);
@@ -1357,7 +1357,7 @@ FlattenDependentJoins::UnnestingState FlattenDependentJoins::PushDownLimit(uniqu
 	if (order_by) {
 		ColumnBindingRewrite::ApplyToOperatorBindings(*order_by, result.replacement_graph);
 	}
-	vector<unique_ptr<Expression>> partitions;
+	vector<ExpressionPtr> partitions;
 	auto delim_key_count = perform_delim ? correlated_columns.size() : 1;
 	for (idx_t i = 0; i < delim_key_count; i++) {
 		auto &col = correlated_columns[GetDelimKeyIndex(i)];

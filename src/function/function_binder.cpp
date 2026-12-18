@@ -38,9 +38,8 @@ optional_ptr<const DecimalWidthLimit> FunctionBinder::FixedDecimalWidthLimit() c
 
 //! Split the full (maybe-named) argument list into the positional and the named arguments. Returns false, and leaves
 //! the arguments as they are, if a positional argument follows a named one
-static bool TrySplitArguments(vector<pair<Identifier, unique_ptr<Expression>>> &arguments,
-                              vector<unique_ptr<Expression>> &positional,
-                              vector<pair<Identifier, unique_ptr<Expression>>> &named) {
+static bool TrySplitArguments(vector<pair<Identifier, ExpressionPtr>> &arguments, vector<ExpressionPtr> &positional,
+                              vector<pair<Identifier, ExpressionPtr>> &named) {
 	idx_t positional_count = 0;
 	while (positional_count < arguments.size() && !arguments[positional_count].first.IsSet()) {
 		positional_count++;
@@ -91,8 +90,8 @@ FunctionCallArguments::FunctionCallArguments(vector<LogicalType> positional,
 	}
 }
 
-FunctionCallArguments::FunctionCallArguments(const vector<unique_ptr<Expression>> &positional,
-                                             const vector<pair<Identifier, unique_ptr<Expression>>> &named) {
+FunctionCallArguments::FunctionCallArguments(const vector<ExpressionPtr> &positional,
+                                             const vector<pair<Identifier, ExpressionPtr>> &named) {
 	arguments.reserve(positional.size() + named.size());
 	for (auto &arg : positional) {
 		AddArgument(FunctionCallArgument(ExpressionBinder::GetExpressionReturnType(*arg), Identifier(),
@@ -590,8 +589,8 @@ FunctionBindResult FunctionBinder::SelectFunction(optional_ptr<ClientContext> co
 
 template <class T>
 FunctionBinding FunctionBinder::MatchFunction(const shared_ptr<const T> &function,
-                                              const vector<unique_ptr<Expression>> &arguments,
-                                              const vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments) {
+                                              const vector<ExpressionPtr> &arguments,
+                                              const vector<pair<Identifier, ExpressionPtr>> &named_arguments) {
 	FunctionSet<T> functions(function->GetName());
 	functions.AddFunction(function);
 	auto selection = SelectFunction(context, functions, {arguments, named_arguments}, true, FixedDecimalWidthLimit());
@@ -611,7 +610,7 @@ static bool AnyOverloadSupportsImplicitArgumentNames(const BaseFunctionSet &func
 	return false;
 }
 
-static ErrorData PositionalAfterNamedArgumentError(const vector<pair<Identifier, unique_ptr<Expression>>> &arguments) {
+static ErrorData PositionalAfterNamedArgumentError(const vector<pair<Identifier, ExpressionPtr>> &arguments) {
 	bool seen_named = false;
 	for (const auto &[name, expr] : arguments) {
 		if (name.IsSet()) {
@@ -627,11 +626,11 @@ static ErrorData PositionalAfterNamedArgumentError(const vector<pair<Identifier,
 	throw InternalException("ThrowPositionalAfterNamed called without a positional-after-named argument");
 }
 
-optional<FunctionBinding>
-FunctionBinder::SelectFunctionFromArguments(const BaseFunctionSet &functions,
-                                            vector<pair<Identifier, unique_ptr<Expression>>> arguments,
-                                            vector<unique_ptr<Expression>> &positional,
-                                            vector<pair<Identifier, unique_ptr<Expression>>> &named, ErrorData &error) {
+optional<FunctionBinding> FunctionBinder::SelectFunctionFromArguments(const BaseFunctionSet &functions,
+                                                                      vector<pair<Identifier, ExpressionPtr>> arguments,
+                                                                      vector<ExpressionPtr> &positional,
+                                                                      vector<pair<Identifier, ExpressionPtr>> &named,
+                                                                      ErrorData &error) {
 	// Does this call have a valid positional -> named argument shape?
 	const auto is_valid_call = TrySplitArguments(arguments, positional, named);
 	const auto implicit_names = AnyOverloadSupportsImplicitArgumentNames(functions);
@@ -690,7 +689,7 @@ FunctionBinder::SelectFunctionFromArguments(const BaseFunctionSet &functions,
 //! Reject a named argument that no overload of the set accepts, naming the options that were available. Overload
 //! selection would otherwise report only that nothing matched the call, which hides which name was wrong
 static void VerifyNamedArgumentsAccepted(const BaseFunctionSet &functions,
-                                         const vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments) {
+                                         const vector<pair<Identifier, ExpressionPtr>> &named_arguments) {
 	for (auto &named_argument : named_arguments) {
 		bool accepted = false;
 		for (idx_t i = 0; i < functions.GetOverloadCount() && !accepted; i++) {
@@ -803,7 +802,7 @@ static Value PlaceOption(ClientContext &context, Expression &expr, const TypedKw
 //! The arguments of a call in the order of the signature: [standard | *args | keyword-only | **kwargs], with the
 //! defaults of the parameters the call leaves out inserted
 struct ResolvedArguments {
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	//! The type of the parameter each argument fills, with the templates substituted
 	vector<LogicalType> types;
 	//! The leading arguments that are passed by position, and the names of the rest - keyword-only or "**kwargs"
@@ -813,8 +812,8 @@ struct ResolvedArguments {
 
 //! Drain the arguments of a call into the order of the signature of the function it binds to
 static ResolvedArguments ResolveArguments(const SimpleFunction &function, const FunctionBinding &binding,
-                                          vector<unique_ptr<Expression>> &arguments,
-                                          vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments) {
+                                          vector<ExpressionPtr> &arguments,
+                                          vector<pair<Identifier, ExpressionPtr>> &named_arguments) {
 	const auto &sig = function.GetSignature();
 	const auto received_positional_count = arguments.size();
 
@@ -904,9 +903,8 @@ static void FoldArguments(ClientContext &context, const SimpleFunction &function
 }
 
 unique_ptr<ResolvedTableFunction>
-FunctionBinder::BindTableFunction(const TableFunctionSet &functions,
-                                  vector<unique_ptr<Expression>> &positional_arguments,
-                                  vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments, ErrorData &error) {
+FunctionBinder::BindTableFunction(const TableFunctionSet &functions, vector<ExpressionPtr> &positional_arguments,
+                                  vector<pair<Identifier, ExpressionPtr>> &named_arguments, ErrorData &error) {
 	VerifyNamedArgumentsAccepted(functions, named_arguments);
 	auto selection = SelectFunction(context, functions, {positional_arguments, named_arguments});
 	if (!selection) {
@@ -927,10 +925,9 @@ FunctionBinder::BindTableFunction(const TableFunctionSet &functions,
 
 unique_ptr<ResolvedTableFunction>
 FunctionBinder::BindTableInOutFunction(const TableFunctionSet &functions, const vector<LogicalType> &input_types,
-                                       vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments,
-                                       ErrorData &error) {
+                                       vector<pair<Identifier, ExpressionPtr>> &named_arguments, ErrorData &error) {
 	VerifyNamedArgumentsAccepted(functions, named_arguments);
-	auto input_arguments = vector<unique_ptr<Expression>>::WithCapacity(input_types.size());
+	auto input_arguments = vector<ExpressionPtr>::WithCapacity(input_types.size());
 	for (idx_t i = 0; i < input_types.size(); i++) {
 		input_arguments.push_back(make_uniq<BoundReferenceExpression>(input_types[i], storage_t(i)));
 	}
@@ -950,8 +947,7 @@ FunctionBinder::BindTableInOutFunction(const TableFunctionSet &functions, const 
 	}
 	auto resolved = ResolveArguments(*definition, binding, input_arguments, named_arguments);
 	// Input columns remain in the subquery; only named options are cast and folded here.
-	const auto positional_count =
-	    NumericCast<vector<unique_ptr<Expression>>::difference_type>(resolved.positional_count);
+	const auto positional_count = NumericCast<vector<ExpressionPtr>::difference_type>(resolved.positional_count);
 	resolved.arguments.erase(resolved.arguments.begin(), resolved.arguments.begin() + positional_count);
 	resolved.types.erase(resolved.types.begin(), resolved.types.begin() + positional_count);
 	resolved.positional_count = 0;
@@ -963,9 +959,10 @@ FunctionBinder::BindTableInOutFunction(const TableFunctionSet &functions, const 
 	                                        std::move(named_parameters));
 }
 
-unique_ptr<BoundPragmaInfo> FunctionBinder::BindPragmaFunction(
-    const PragmaFunctionSet &functions, vector<unique_ptr<Expression>> &positional_arguments,
-    vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments, ErrorData &error) {
+unique_ptr<BoundPragmaInfo> FunctionBinder::BindPragmaFunction(const PragmaFunctionSet &functions,
+                                                               vector<ExpressionPtr> &positional_arguments,
+                                                               vector<pair<Identifier, ExpressionPtr>> &named_arguments,
+                                                               ErrorData &error) {
 	VerifyNamedArgumentsAccepted(functions, named_arguments);
 	auto selection = SelectFunction(context, functions, {positional_arguments, named_arguments});
 	if (!selection) {
@@ -1022,7 +1019,7 @@ static bool IsIncompleteCastTarget(const LogicalType &type) {
 }
 
 void FunctionBinder::CastToFunctionArguments(const Identifier &function_name, vector<LogicalType> &argument_types,
-                                             vector<unique_ptr<Expression>> &children) {
+                                             vector<ExpressionPtr> &children) {
 	for (auto &arg : argument_types) {
 		PrepareTypeForCast(arg);
 	}
@@ -1076,10 +1073,10 @@ void FunctionBinder::CastToFunctionArguments(const Identifier &function_name, ve
 	}
 }
 
-unique_ptr<Expression> FunctionBinder::BindScalarFunction(const Identifier &schema, const Identifier &name,
-                                                          vector<unique_ptr<Expression>> children, ErrorData &error,
-                                                          bool is_operator, optional_ptr<Binder> binder,
-                                                          Identifier alias, QueryLocation query_location) {
+ExpressionPtr FunctionBinder::BindScalarFunction(const Identifier &schema, const Identifier &name,
+                                                 vector<ExpressionPtr> children, ErrorData &error, bool is_operator,
+                                                 optional_ptr<Binder> binder, Identifier alias,
+                                                 QueryLocation query_location) {
 	// bind the function
 	auto &function = Catalog::GetSystemCatalog(context).GetEntry<ScalarFunctionCatalogEntry>(
 	    context, QualifiedName(Catalog::GetSystemCatalog(context).GetName(), schema, name));
@@ -1088,10 +1085,10 @@ unique_ptr<Expression> FunctionBinder::BindScalarFunction(const Identifier &sche
 	                          query_location);
 }
 
-unique_ptr<Expression> FunctionBinder::BindScalarFunction(const Identifier &schema, const Identifier &name,
-                                                          vector<unique_ptr<Expression>> children, bool is_operator,
-                                                          optional_ptr<Binder> binder, Identifier alias,
-                                                          QueryLocation query_location) {
+ExpressionPtr FunctionBinder::BindScalarFunction(const Identifier &schema, const Identifier &name,
+                                                 vector<ExpressionPtr> children, bool is_operator,
+                                                 optional_ptr<Binder> binder, Identifier alias,
+                                                 QueryLocation query_location) {
 	ErrorData error;
 	auto result = BindScalarFunction(schema, name, std::move(children), error, is_operator, binder, std::move(alias),
 	                                 query_location);
@@ -1101,11 +1098,10 @@ unique_ptr<Expression> FunctionBinder::BindScalarFunction(const Identifier &sche
 	return result;
 }
 
-unique_ptr<Expression> FunctionBinder::BindScalarFunction(const ScalarFunctionCatalogEntry &func,
-                                                          vector<unique_ptr<Expression>> children, ErrorData &error,
-                                                          bool is_operator, optional_ptr<Binder> binder,
-                                                          Identifier alias, QueryLocation query_location) {
-	vector<pair<Identifier, unique_ptr<Expression>>> arguments;
+ExpressionPtr FunctionBinder::BindScalarFunction(const ScalarFunctionCatalogEntry &func, vector<ExpressionPtr> children,
+                                                 ErrorData &error, bool is_operator, optional_ptr<Binder> binder,
+                                                 Identifier alias, QueryLocation query_location) {
+	vector<pair<Identifier, ExpressionPtr>> arguments;
 	arguments.reserve(children.size());
 	for (auto &child : children) {
 		arguments.emplace_back(Identifier(), std::move(child));
@@ -1114,8 +1110,8 @@ unique_ptr<Expression> FunctionBinder::BindScalarFunction(const ScalarFunctionCa
 }
 
 //! Returns true if any argument is an untyped NULL, i.e. has type SQLNULL
-static bool HasUntypedNullArgument(const vector<unique_ptr<Expression>> &regular_args,
-                                   const vector<pair<Identifier, unique_ptr<Expression>>> &keyword_args) {
+static bool HasUntypedNullArgument(const vector<ExpressionPtr> &regular_args,
+                                   const vector<pair<Identifier, ExpressionPtr>> &keyword_args) {
 	for (auto &child : regular_args) {
 		if (child->GetReturnType() == LogicalTypeId::SQLNULL) {
 			return true;
@@ -1132,7 +1128,7 @@ static bool HasUntypedNullArgument(const vector<unique_ptr<Expression>> &regular
 //! Evaluates a constant argument and returns true if it is NULL. A non-NULL result replaces the argument with a
 //! constant: the argument has been evaluated anyway, and keeping the result means that it is not evaluated again by
 //! every enclosing function call - which made binding nested constant expressions quadratic in their depth.
-static bool FoldConstantArgument(ClientContext &context, unique_ptr<Expression> &child, optional_ptr<Binder> binder) {
+static bool FoldConstantArgument(ClientContext &context, ExpressionPtr &child, optional_ptr<Binder> binder) {
 	if (child->GetExpressionClass() == ExpressionClass::BOUND_CONSTANT) {
 		return child->Cast<BoundConstantExpression>().GetValue().IsNull();
 	}
@@ -1158,8 +1154,8 @@ static bool FoldConstantArgument(ClientContext &context, unique_ptr<Expression> 
 
 //! Returns true if any argument is a constant expression that evaluates to NULL. Arguments that evaluate to a non-NULL
 //! value are folded to constants along the way.
-static bool HasNullConstantArgument(ClientContext &context, vector<unique_ptr<Expression>> &regular_args,
-                                    vector<pair<Identifier, unique_ptr<Expression>>> &keyword_args,
+static bool HasNullConstantArgument(ClientContext &context, vector<ExpressionPtr> &regular_args,
+                                    vector<pair<Identifier, ExpressionPtr>> &keyword_args,
                                     optional_ptr<Binder> binder) {
 	for (auto &child : regular_args) {
 		if (FoldConstantArgument(context, child, binder)) {
@@ -1175,22 +1171,21 @@ static bool HasNullConstantArgument(ClientContext &context, vector<unique_ptr<Ex
 }
 
 static void PropagateReturnCollation(BoundSimpleFunction &bound_function, const FunctionProperties &props,
-                                     const vector<unique_ptr<Expression>> &children, const string &pushed_collation);
+                                     const vector<ExpressionPtr> &children, const string &pushed_collation);
 
 //! The type of the NULL constant a function call is folded to - SQLNULL if the return type could not be determined
 static LogicalType NullReturnType(const LogicalType &return_type) {
 	return return_type.IsComplete() ? return_type : LogicalType::SQLNULL;
 }
 
-unique_ptr<Expression> FunctionBinder::BindScalarFunction(const ScalarFunctionCatalogEntry &func,
-                                                          vector<pair<Identifier, unique_ptr<Expression>>> arguments,
-                                                          ErrorData &error, bool is_operator,
-                                                          optional_ptr<Binder> binder, Identifier alias,
-                                                          QueryLocation query_location) {
+ExpressionPtr FunctionBinder::BindScalarFunction(const ScalarFunctionCatalogEntry &func,
+                                                 vector<pair<Identifier, ExpressionPtr>> arguments, ErrorData &error,
+                                                 bool is_operator, optional_ptr<Binder> binder, Identifier alias,
+                                                 QueryLocation query_location) {
 	// select the best matching overload (this may name positional arguments by their alias for functions that opt
 	// into implicit argument naming, e.g. struct_pack/row)
-	vector<unique_ptr<Expression>> regular_args;
-	vector<pair<Identifier, unique_ptr<Expression>>> keyword_args;
+	vector<ExpressionPtr> regular_args;
+	vector<pair<Identifier, ExpressionPtr>> keyword_args;
 	auto best_function =
 	    SelectFunctionFromArguments(func.functions, std::move(arguments), regular_args, keyword_args, error);
 	if (!best_function) {
@@ -1350,7 +1345,7 @@ static LogicalType ApplyCollationToType(const LogicalType &type, const FunctionC
 	}
 }
 
-static string ExtractCollation(const vector<unique_ptr<Expression>> &children) {
+static string ExtractCollation(const vector<ExpressionPtr> &children) {
 	string collation;
 	for (auto &arg : children) {
 		if (!RequiresCollationPropagation(arg->GetReturnType())) {
@@ -1369,7 +1364,7 @@ static string ExtractCollation(const vector<unique_ptr<Expression>> &children) {
 
 //! Pushes the collations of the arguments into the children, returns the collation to propagate to the return type
 static string PushCollations(ClientContext &context, BoundSimpleFunction &bound_function,
-                             vector<unique_ptr<Expression>> &children, CollationType type, bool is_index_key) {
+                             vector<ExpressionPtr> &children, CollationType type, bool is_index_key) {
 	FunctionCollations collations;
 	auto &argument_types = bound_function.GetArguments();
 	for (idx_t i = 0; i < children.size(); i++) {
@@ -1404,7 +1399,7 @@ static string PushCollations(ClientContext &context, BoundSimpleFunction &bound_
 
 //! Pushes collations into the children (if required), returns the collation to propagate to the return type
 static string PushArgumentCollations(ClientContext &context, BoundSimpleFunction &bound_function,
-                                     const FunctionProperties &props, vector<unique_ptr<Expression>> &children,
+                                     const FunctionProperties &props, vector<ExpressionPtr> &children,
                                      bool is_index_key) {
 	switch (props.GetCollationHandling()) {
 	case FunctionCollationHandling::IGNORE_COLLATIONS:
@@ -1421,7 +1416,7 @@ static string PushArgumentCollations(ClientContext &context, BoundSimpleFunction
 
 //! Propagates the collation of the arguments to the return type of the function (if it returns a varchar)
 static void PropagateReturnCollation(BoundSimpleFunction &bound_function, const FunctionProperties &props,
-                                     const vector<unique_ptr<Expression>> &children, const string &pushed_collation) {
+                                     const vector<ExpressionPtr> &children, const string &pushed_collation) {
 	if (!RequiresCollationPropagation(bound_function.GetReturnType())) {
 		return;
 	}
@@ -1445,8 +1440,7 @@ static void VerifyArgumentCount(const BoundSimpleFunction &bound_function, idx_t
 }
 
 //! The arguments are cast before the bind callback - verify that it did not change the argument types
-static void VerifyBindArgumentTypes(const BoundScalarFunction &bound_function,
-                                    const vector<unique_ptr<Expression>> &arguments) {
+static void VerifyBindArgumentTypes(const BoundScalarFunction &bound_function, const vector<ExpressionPtr> &arguments) {
 	auto &argument_types = bound_function.GetArguments();
 	if (arguments.size() > argument_types.size()) {
 		throw InternalException("Function %s added arguments in its bind callback - argument types must be "
@@ -1474,7 +1468,7 @@ static void VerifyBindArgumentTypes(const BoundScalarFunction &bound_function,
 //! Incomplete argument types (e.g. a DECIMAL without width and scale) accept any type of that kind - resolve them to
 //! the type of the argument
 static void ResolveIncompleteArgumentTypes(BoundSimpleFunction &bound_function,
-                                           const vector<unique_ptr<Expression>> &arguments) {
+                                           const vector<ExpressionPtr> &arguments) {
 	auto &argument_types = bound_function.GetArguments();
 	for (idx_t i = 0; i < arguments.size() && i < argument_types.size(); i++) {
 		auto &source_type = arguments[i]->GetReturnType();
@@ -1487,7 +1481,7 @@ static void ResolveIncompleteArgumentTypes(BoundSimpleFunction &bound_function,
 }
 
 static vector<LogicalType> CaptureLogicalArguments(const BoundSimpleFunction &function,
-                                                   const vector<unique_ptr<Expression>> &arguments) {
+                                                   const vector<ExpressionPtr> &arguments) {
 	D_ASSERT(function.GetArguments().size() == arguments.size());
 	vector<LogicalType> result;
 	result.reserve(arguments.size());
@@ -1500,8 +1494,8 @@ static vector<LogicalType> CaptureLogicalArguments(const BoundSimpleFunction &fu
 }
 
 ResolvedScalarFunctionTypes
-FunctionBinder::ResolveScalarFunctionTypes(const FunctionBinding &binding, vector<unique_ptr<Expression>> &arguments,
-                                           vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments) {
+FunctionBinder::ResolveScalarFunctionTypes(const FunctionBinding &binding, vector<ExpressionPtr> &arguments,
+                                           vector<pair<Identifier, ExpressionPtr>> &named_arguments) {
 	auto &function = binding.GetFunction();
 	// Make a BoundScalarFunction out of the ScalarFunction, so we can store bind info and other properties in it.
 	ResolvedScalarFunctionTypes result {BoundScalarFunction(binding.GetFunction<ScalarFunction>()), {}};
@@ -1532,8 +1526,8 @@ FunctionBinder::ResolveScalarFunctionTypes(const FunctionBinding &binding, vecto
 }
 
 pair<BoundScalarFunction, unique_ptr<FunctionData>>
-FunctionBinder::ResolveScalarFunction(const FunctionBinding &binding, vector<unique_ptr<Expression>> &arguments,
-                                      vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments) {
+FunctionBinder::ResolveScalarFunction(const FunctionBinding &binding, vector<ExpressionPtr> &arguments,
+                                      vector<pair<Identifier, ExpressionPtr>> &named_arguments) {
 	auto resolved = ResolveScalarFunctionTypes(binding, arguments, named_arguments);
 	auto &bound_function = resolved.bound_function;
 
@@ -1569,45 +1563,42 @@ FunctionBinder::ResolveScalarFunction(const FunctionBinding &binding, vector<uni
 	return {std::move(bound_function), std::move(bind_info)};
 }
 
-unique_ptr<Expression> FunctionBinder::BindScalarFunction(const shared_ptr<const ScalarFunction> &function,
-                                                          vector<unique_ptr<Expression>> children, bool is_operator,
-                                                          optional_ptr<Binder> binder, Identifier alias,
-                                                          QueryLocation query_location) {
+ExpressionPtr FunctionBinder::BindScalarFunction(const shared_ptr<const ScalarFunction> &function,
+                                                 vector<ExpressionPtr> children, bool is_operator,
+                                                 optional_ptr<Binder> binder, Identifier alias,
+                                                 QueryLocation query_location) {
 	return BindScalarFunction(function, std::move(children), {}, is_operator, binder, std::move(alias), query_location);
 }
 
-unique_ptr<Expression> FunctionBinder::BindScalarFunction(const ScalarFunction &function,
-                                                          vector<unique_ptr<Expression>> children, bool is_operator,
-                                                          optional_ptr<Binder> binder, Identifier alias,
-                                                          QueryLocation query_location) {
+ExpressionPtr FunctionBinder::BindScalarFunction(const ScalarFunction &function, vector<ExpressionPtr> children,
+                                                 bool is_operator, optional_ptr<Binder> binder, Identifier alias,
+                                                 QueryLocation query_location) {
 	return BindScalarFunction(make_shared_ptr<ScalarFunction>(function), std::move(children), {}, is_operator, binder,
 	                          std::move(alias), query_location);
 }
 
-unique_ptr<Expression> FunctionBinder::BindScalarFunction(const ScalarFunction &function,
-                                                          vector<unique_ptr<Expression>> children,
-                                                          vector<pair<Identifier, unique_ptr<Expression>>> keyword_args,
-                                                          bool is_operator, optional_ptr<Binder> binder,
-                                                          Identifier alias, QueryLocation query_location) {
+ExpressionPtr FunctionBinder::BindScalarFunction(const ScalarFunction &function, vector<ExpressionPtr> children,
+                                                 vector<pair<Identifier, ExpressionPtr>> keyword_args, bool is_operator,
+                                                 optional_ptr<Binder> binder, Identifier alias,
+                                                 QueryLocation query_location) {
 	return BindScalarFunction(make_shared_ptr<ScalarFunction>(function), std::move(children), std::move(keyword_args),
 	                          is_operator, binder, std::move(alias), query_location);
 }
 
-unique_ptr<Expression> FunctionBinder::BindScalarFunction(const shared_ptr<const ScalarFunction> &function,
-                                                          vector<unique_ptr<Expression>> children,
-                                                          vector<pair<Identifier, unique_ptr<Expression>>> keyword_args,
-                                                          bool is_operator, optional_ptr<Binder> binder,
-                                                          Identifier alias, QueryLocation query_location) {
+ExpressionPtr FunctionBinder::BindScalarFunction(const shared_ptr<const ScalarFunction> &function,
+                                                 vector<ExpressionPtr> children,
+                                                 vector<pair<Identifier, ExpressionPtr>> keyword_args, bool is_operator,
+                                                 optional_ptr<Binder> binder, Identifier alias,
+                                                 QueryLocation query_location) {
 	auto binding = MatchFunction(function, children, keyword_args);
 	return BindScalarFunction(binding, std::move(children), std::move(keyword_args), is_operator, binder,
 	                          std::move(alias), query_location);
 }
 
-unique_ptr<Expression> FunctionBinder::BindScalarFunction(const FunctionBinding &binding,
-                                                          vector<unique_ptr<Expression>> children,
-                                                          vector<pair<Identifier, unique_ptr<Expression>>> keyword_args,
-                                                          bool is_operator, optional_ptr<Binder> binder,
-                                                          Identifier alias, QueryLocation query_location) {
+ExpressionPtr FunctionBinder::BindScalarFunction(const FunctionBinding &binding, vector<ExpressionPtr> children,
+                                                 vector<pair<Identifier, ExpressionPtr>> keyword_args, bool is_operator,
+                                                 optional_ptr<Binder> binder, Identifier alias,
+                                                 QueryLocation query_location) {
 	auto [bound_function, bind_info] = ResolveScalarFunction(binding, children, keyword_args);
 	auto result_func = make_uniq<BoundFunctionExpression>(std::move(bound_function), std::move(children),
 	                                                      std::move(bind_info), is_operator, alias, query_location);
@@ -1636,8 +1627,8 @@ unique_ptr<Expression> FunctionBinder::BindScalarFunction(const FunctionBinding 
 }
 
 pair<BoundAggregateFunction, unique_ptr<FunctionData>>
-FunctionBinder::ResolveAggregateFunction(const FunctionBinding &binding, vector<unique_ptr<Expression>> &children,
-                                         vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments) {
+FunctionBinder::ResolveAggregateFunction(const FunctionBinding &binding, vector<ExpressionPtr> &children,
+                                         vector<pair<Identifier, ExpressionPtr>> &named_arguments) {
 	auto &function = binding.GetFunction();
 	// Make a BoundFunction out of the func
 	BoundAggregateFunction bound_function(binding.GetFunction<AggregateFunction>());
@@ -1673,41 +1664,38 @@ FunctionBinder::ResolveAggregateFunction(const FunctionBinding &binding, vector<
 
 unique_ptr<BoundAggregateExpression>
 FunctionBinder::BindAggregateFunction(const shared_ptr<const AggregateFunction> &function,
-                                      vector<unique_ptr<Expression>> children, unique_ptr<Expression> filter,
-                                      AggregateType aggr_type) {
+                                      vector<ExpressionPtr> children, ExpressionPtr filter, AggregateType aggr_type) {
 	return BindAggregateFunction(function, std::move(children), {}, std::move(filter), aggr_type);
 }
 
 unique_ptr<BoundAggregateExpression> FunctionBinder::BindAggregateFunction(const AggregateFunction &function,
-                                                                           vector<unique_ptr<Expression>> children,
-                                                                           unique_ptr<Expression> filter,
+                                                                           vector<ExpressionPtr> children,
+                                                                           ExpressionPtr filter,
                                                                            AggregateType aggr_type) {
 	return BindAggregateFunction(make_shared_ptr<AggregateFunction>(function), std::move(children), {},
 	                             std::move(filter), aggr_type);
 }
 
 unique_ptr<BoundAggregateExpression>
-FunctionBinder::BindAggregateFunction(const AggregateFunction &function, vector<unique_ptr<Expression>> children,
-                                      vector<pair<Identifier, unique_ptr<Expression>>> keyword_args,
-                                      unique_ptr<Expression> filter, AggregateType aggr_type) {
+FunctionBinder::BindAggregateFunction(const AggregateFunction &function, vector<ExpressionPtr> children,
+                                      vector<pair<Identifier, ExpressionPtr>> keyword_args, ExpressionPtr filter,
+                                      AggregateType aggr_type) {
 	return BindAggregateFunction(make_shared_ptr<AggregateFunction>(function), std::move(children),
 	                             std::move(keyword_args), std::move(filter), aggr_type);
 }
 
-unique_ptr<BoundAggregateExpression>
-FunctionBinder::BindAggregateFunction(const shared_ptr<const AggregateFunction> &function,
-                                      vector<unique_ptr<Expression>> children,
-                                      vector<pair<Identifier, unique_ptr<Expression>>> keyword_args,
-                                      unique_ptr<Expression> filter, AggregateType aggr_type) {
+unique_ptr<BoundAggregateExpression> FunctionBinder::BindAggregateFunction(
+    const shared_ptr<const AggregateFunction> &function, vector<ExpressionPtr> children,
+    vector<pair<Identifier, ExpressionPtr>> keyword_args, ExpressionPtr filter, AggregateType aggr_type) {
 	auto binding = MatchFunction(function, children, keyword_args);
 	return BindAggregateFunction(std::move(binding), std::move(children), std::move(keyword_args), std::move(filter),
 	                             aggr_type);
 }
 
 unique_ptr<BoundAggregateExpression>
-FunctionBinder::BindAggregateFunction(FunctionBinding binding, vector<unique_ptr<Expression>> children,
-                                      vector<pair<Identifier, unique_ptr<Expression>>> keyword_args,
-                                      unique_ptr<Expression> filter, AggregateType aggr_type) {
+FunctionBinder::BindAggregateFunction(FunctionBinding binding, vector<ExpressionPtr> children,
+                                      vector<pair<Identifier, ExpressionPtr>> keyword_args, ExpressionPtr filter,
+                                      AggregateType aggr_type) {
 	auto function = binding.GetFunction<AggregateFunction>();
 	if (aggr_type == AggregateType::DISTINCT &&
 	    function->GetCollationHandling() == FunctionCollationHandling::PUSH_DISTINCT_COLLATIONS) {
@@ -1728,12 +1716,12 @@ FunctionBinder::BindAggregateFunction(FunctionBinding binding, vector<unique_ptr
 
 unique_ptr<BoundAggregateExpression>
 FunctionBinder::BindAggregateFunction(const AggregateFunctionCatalogEntry &func,
-                                      vector<pair<Identifier, unique_ptr<Expression>>> arguments, ErrorData &error,
-                                      unique_ptr<Expression> filter, AggregateType aggr_type) {
+                                      vector<pair<Identifier, ExpressionPtr>> arguments, ErrorData &error,
+                                      ExpressionPtr filter, AggregateType aggr_type) {
 	// select the best matching overload (this may name positional arguments by their alias for functions that opt
 	// into implicit argument naming, e.g. struct_pack/row)
-	vector<unique_ptr<Expression>> regular_args;
-	vector<pair<Identifier, unique_ptr<Expression>>> keyword_args;
+	vector<ExpressionPtr> regular_args;
+	vector<pair<Identifier, ExpressionPtr>> keyword_args;
 	auto best_function =
 	    SelectFunctionFromArguments(func.functions, std::move(arguments), regular_args, keyword_args, error);
 	if (!best_function) {
@@ -1745,11 +1733,10 @@ FunctionBinder::BindAggregateFunction(const AggregateFunctionCatalogEntry &func,
 }
 
 unique_ptr<BoundAggregateExpression> FunctionBinder::BindAggregateFunction(const AggregateFunctionCatalogEntry &func,
-                                                                           vector<unique_ptr<Expression>> children,
-                                                                           ErrorData &error,
-                                                                           unique_ptr<Expression> filter,
+                                                                           vector<ExpressionPtr> children,
+                                                                           ErrorData &error, ExpressionPtr filter,
                                                                            AggregateType aggr_type) {
-	vector<pair<Identifier, unique_ptr<Expression>>> arguments;
+	vector<pair<Identifier, ExpressionPtr>> arguments;
 	arguments.reserve(children.size());
 	for (auto &child : children) {
 		arguments.emplace_back(Identifier(), std::move(child));
@@ -1758,8 +1745,8 @@ unique_ptr<BoundAggregateExpression> FunctionBinder::BindAggregateFunction(const
 }
 
 pair<BoundWindowFunction, unique_ptr<FunctionData>>
-FunctionBinder::ResolveWindowFunction(const FunctionBinding &binding, vector<unique_ptr<Expression>> &children,
-                                      vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments,
+FunctionBinder::ResolveWindowFunction(const FunctionBinding &binding, vector<ExpressionPtr> &children,
+                                      vector<pair<Identifier, ExpressionPtr>> &named_arguments,
                                       optional_ptr<vector<LogicalType>> order_types,
                                       optional_ptr<vector<LogicalType>> arg_order_types) {
 	auto &function = binding.GetFunction();
@@ -1800,17 +1787,16 @@ FunctionBinder::ResolveWindowFunction(const FunctionBinding &binding, vector<uni
 }
 
 unique_ptr<BoundWindowExpression>
-FunctionBinder::BindWindowFunction(const shared_ptr<const WindowFunction> &function,
-                                   vector<unique_ptr<Expression>> children,
-                                   vector<pair<Identifier, unique_ptr<Expression>>> keyword_args,
+FunctionBinder::BindWindowFunction(const shared_ptr<const WindowFunction> &function, vector<ExpressionPtr> children,
+                                   vector<pair<Identifier, ExpressionPtr>> keyword_args,
                                    vector<LogicalType> &order_types, vector<LogicalType> &arg_order_types) {
 	auto binding = MatchFunction(function, children, keyword_args);
 	return BindWindowFunction(binding, std::move(children), std::move(keyword_args), order_types, arg_order_types);
 }
 
 unique_ptr<BoundWindowExpression>
-FunctionBinder::BindWindowFunction(const FunctionBinding &binding, vector<unique_ptr<Expression>> children,
-                                   vector<pair<Identifier, unique_ptr<Expression>>> keyword_args,
+FunctionBinder::BindWindowFunction(const FunctionBinding &binding, vector<ExpressionPtr> children,
+                                   vector<pair<Identifier, ExpressionPtr>> keyword_args,
                                    vector<LogicalType> &order_types, vector<LogicalType> &arg_order_types) {
 	auto [bound_function, bind_info] =
 	    ResolveWindowFunction(binding, children, keyword_args, order_types, arg_order_types);
@@ -1823,13 +1809,13 @@ FunctionBinder::BindWindowFunction(const FunctionBinding &binding, vector<unique
 	return result;
 }
 
-unique_ptr<BoundWindowExpression>
-FunctionBinder::BindWindowFunction(const WindowFunctionCatalogEntry &func,
-                                   vector<pair<Identifier, unique_ptr<Expression>>> arguments, ErrorData &error,
-                                   vector<LogicalType> &order_types, vector<LogicalType> &arg_order_types) {
+unique_ptr<BoundWindowExpression> FunctionBinder::BindWindowFunction(const WindowFunctionCatalogEntry &func,
+                                                                     vector<pair<Identifier, ExpressionPtr>> arguments,
+                                                                     ErrorData &error, vector<LogicalType> &order_types,
+                                                                     vector<LogicalType> &arg_order_types) {
 	// select the best matching overload
-	vector<unique_ptr<Expression>> regular_args;
-	vector<pair<Identifier, unique_ptr<Expression>>> keyword_args;
+	vector<ExpressionPtr> regular_args;
+	vector<pair<Identifier, ExpressionPtr>> keyword_args;
 	auto best_function =
 	    SelectFunctionFromArguments(func.functions, std::move(arguments), regular_args, keyword_args, error);
 	if (!best_function) {

@@ -473,7 +473,7 @@ public:
 		auto table_index = input.binder.GenerateTableIndex();
 
 		// Create references to all existing columns using BoundColumnRefExpression
-		vector<unique_ptr<Expression>> projections;
+		vector<ExpressionPtr> projections;
 		for (idx_t i = 0; i < column_bindings.size(); i++) {
 			projections.push_back(make_uniq<BoundColumnRefExpression>(statement.types[i], column_bindings[i]));
 		}
@@ -865,7 +865,7 @@ public:
 		func.SetFilterPruneCallback(RowIdFilterPropagate);
 
 		// Construct the bound expression (column index 0: the filter chunk contains only the filtered column)
-		vector<unique_ptr<Expression>> children;
+		vector<ExpressionPtr> children;
 		children.push_back(make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 0));
 
 		BoundScalarFunction bound_func(func);

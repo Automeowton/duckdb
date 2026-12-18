@@ -55,11 +55,10 @@ public:
 	virtual bool ShouldRewrite(const LogicalAggregate &aggr, Expression &expr) {
 		return true;
 	}
-	virtual unique_ptr<Expression> Rewrite(unique_ptr<Expression> &expr, vector<reference<Expression>> &bindings,
-	                                       vector<unique_ptr<Expression>> &additional_expressions) = 0;
-	virtual unique_ptr<Expression>
-	CreateProjectionExpression(const LogicalType &aggr_type, unique_ptr<Expression> aggr_ref,
-	                           vector<unique_ptr<Expression>> additional_expressions) = 0;
+	virtual ExpressionPtr Rewrite(ExpressionPtr &expr, vector<reference<Expression>> &bindings,
+	                              vector<ExpressionPtr> &additional_expressions) = 0;
+	virtual ExpressionPtr CreateProjectionExpression(const LogicalType &aggr_type, ExpressionPtr aggr_ref,
+	                                                 vector<ExpressionPtr> additional_expressions) = 0;
 
 public:
 	Optimizer &optimizer;
@@ -71,18 +70,18 @@ struct AnalyzedAggregateRewrite {
 	virtual ~AnalyzedAggregateRewrite() = default;
 
 	struct ConsumerReplacement {
-		ConsumerReplacement(unique_ptr<Expression> &target, unique_ptr<Expression> replacement)
+		ConsumerReplacement(ExpressionPtr &target, ExpressionPtr replacement)
 		    : target(target), replacement(std::move(replacement)) {
 		}
 
-		reference<unique_ptr<Expression>> target;
-		unique_ptr<Expression> replacement;
+		reference<ExpressionPtr> target;
+		ExpressionPtr replacement;
 	};
 
 	//! The aggregate that replaces the original aggregate
-	unique_ptr<Expression> aggregate;
+	ExpressionPtr aggregate;
 	//! The helper aggregates of the rewrite. A helper that equals an aggregate of the operator re-uses that aggregate
-	vector<unique_ptr<Expression>> helpers;
+	vector<ExpressionPtr> helpers;
 	//! Prepared consumer edits, applied together with the aggregate replacement.
 	vector<ConsumerReplacement> consumer_replacements;
 
@@ -90,9 +89,8 @@ struct AnalyzedAggregateRewrite {
 	virtual bool HasProjection() const = 0;
 	//! Compute the output from the replacement aggregate and helpers, in helper order.
 	//! Preserve the original result unless consumer_replacements accounts for every affected use.
-	virtual unique_ptr<Expression> CreateProjectionExpression(Optimizer &optimizer,
-	                                                          unique_ptr<Expression> aggregate_ref,
-	                                                          vector<unique_ptr<Expression>> helper_refs) const = 0;
+	virtual ExpressionPtr CreateProjectionExpression(Optimizer &optimizer, ExpressionPtr aggregate_ref,
+	                                                 vector<ExpressionPtr> helper_refs) const = 0;
 };
 
 //! Plans the rewrite of an aggregate in one step, instead of the matcher and the callbacks of an AggregateRewriteRule
@@ -110,9 +108,9 @@ struct DistinctListLengthRewrite : public AnalyzedAggregateRewrite {
 		return true;
 	}
 
-	unique_ptr<Expression> CreateProjectionExpression(Optimizer &optimizer, unique_ptr<Expression> count,
-	                                                  vector<unique_ptr<Expression>> helper_refs) const override {
-		vector<unique_ptr<Expression>> terms;
+	ExpressionPtr CreateProjectionExpression(Optimizer &optimizer, ExpressionPtr count,
+	                                         vector<ExpressionPtr> helper_refs) const override {
+		vector<ExpressionPtr> terms;
 		terms.push_back(std::move(count));
 		terms.push_back(
 		    BoundCastExpression::AddCastToType(optimizer.context, std::move(helper_refs[0]), LogicalType::BIGINT));
@@ -161,13 +159,13 @@ private:
 		auto &filter = list.GetFilter();
 		FunctionBinder binder(optimizer.context);
 		auto result = make_uniq<DistinctListLengthRewrite>();
-		vector<unique_ptr<Expression>> count_args;
+		vector<ExpressionPtr> count_args;
 		count_args.push_back(key.Copy());
 		// DISTINCT COUNT binds the comparison key, including its collation. Test the original value for NULL.
 		result->aggregate = binder.BindAggregateFunction(
 		    GetBuiltinAggregateFunction(optimizer.context, CountFun::Name, {key.GetReturnType()}),
 		    std::move(count_args), filter ? filter->Copy() : nullptr, AggregateType::DISTINCT);
-		vector<unique_ptr<Expression>> null_args;
+		vector<ExpressionPtr> null_args;
 		null_args.push_back(
 		    make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_IS_NULL, LogicalType::BOOLEAN, key.Copy()));
 		result->helpers.push_back(binder.BindAggregateFunction(
@@ -178,8 +176,8 @@ private:
 
 private:
 	struct ListUses {
-		vector<reference<unique_ptr<Expression>>> lengths;
-		vector<reference<unique_ptr<Expression>>> forwarded;
+		vector<reference<ExpressionPtr>> lengths;
+		vector<reference<ExpressionPtr>> forwarded;
 		bool observes_elements = false;
 	};
 	using ListBindings = column_binding_map_t<idx_t>;
@@ -214,7 +212,7 @@ private:
 		return optional_idx();
 	}
 
-	static void InspectExpression(unique_ptr<Expression> &expr, const ListBindings &bindings, vector<ListUses> &uses) {
+	static void InspectExpression(ExpressionPtr &expr, const ListBindings &bindings, vector<ListUses> &uses) {
 		if (expr->GetExpressionClass() == ExpressionClass::BOUND_FUNCTION) {
 			auto &func = expr->Cast<BoundFunctionExpression>();
 			auto &fn = func.Function();
@@ -233,8 +231,8 @@ private:
 			uses[index.GetIndex()].observes_elements = true;
 			return;
 		}
-		ExpressionIterator::EnumerateChildren(
-		    *expr, [&](unique_ptr<Expression> &child) { InspectExpression(child, bindings, uses); });
+		ExpressionIterator::EnumerateChildren(*expr,
+		                                      [&](ExpressionPtr &child) { InspectExpression(child, bindings, uses); });
 	}
 
 	void InspectConsumers(LogicalAggregate &aggr, const vector<reference<LogicalOperator>> &consumers) {
@@ -351,11 +349,11 @@ public:
 		}
 		auto &child = *expr.Cast<BoundAggregateExpression>().GetChildren()[0];
 		FunctionBinder binder(optimizer.context);
-		vector<unique_ptr<Expression>> sum_args;
+		vector<ExpressionPtr> sum_args;
 		sum_args.push_back(child.Copy());
 		auto sum = binder.BindAggregateFunction(
 		    GetBuiltinAggregateFunction(optimizer.context, "sum", {child.GetReturnType()}), std::move(sum_args));
-		vector<unique_ptr<Expression>> count_args;
+		vector<ExpressionPtr> count_args;
 		count_args.push_back(child.Copy());
 		auto count = binder.BindAggregateFunction(
 		    GetBuiltinAggregateFunction(optimizer.context, "count", {child.GetReturnType()}), std::move(count_args));
@@ -392,8 +390,8 @@ public:
 		return false;
 	}
 
-	unique_ptr<Expression> Rewrite(unique_ptr<Expression> &expr, vector<reference<Expression>> &bindings,
-	                               vector<unique_ptr<Expression>> &additional_expressions) override {
+	ExpressionPtr Rewrite(ExpressionPtr &expr, vector<reference<Expression>> &bindings,
+	                      vector<ExpressionPtr> &additional_expressions) override {
 		FunctionBinder function_binder(optimizer.context);
 
 		// Move the child out of AVG(x)
@@ -401,7 +399,7 @@ public:
 
 		// Replace AVG(x) with SUM(x)
 		auto sum_fun = GetBuiltinAggregateFunction(optimizer.context, "sum", {avg_child->GetReturnType()});
-		vector<unique_ptr<Expression>> args;
+		vector<ExpressionPtr> args;
 		args.push_back(std::move(avg_child));
 		auto count_arg = args.back()->Copy();
 		expr = function_binder.BindAggregateFunction(sum_fun, std::move(args));
@@ -409,8 +407,8 @@ public:
 		return count_arg;
 	}
 
-	unique_ptr<Expression> CreateProjectionExpression(const LogicalType &, unique_ptr<Expression> aggr_ref,
-	                                                  vector<unique_ptr<Expression>> additional_expressions) override {
+	ExpressionPtr CreateProjectionExpression(const LogicalType &, ExpressionPtr aggr_ref,
+	                                         vector<ExpressionPtr> additional_expressions) override {
 		// SUM(x) / COUNT(x): additional_expressions[0] is the COUNT(x) ref
 		return optimizer.BindScalarFunction("/", std::move(aggr_ref), std::move(additional_expressions[0]));
 	}
@@ -476,8 +474,8 @@ public:
 		return false;
 	}
 
-	unique_ptr<Expression> Rewrite(unique_ptr<Expression> &, vector<reference<Expression>> &bindings,
-	                               vector<unique_ptr<Expression>> &additional_expressions) override {
+	ExpressionPtr Rewrite(ExpressionPtr &, vector<reference<Expression>> &bindings,
+	                      vector<ExpressionPtr> &additional_expressions) override {
 		auto &sum = bindings[0].get().Cast<BoundAggregateExpression>();
 		auto &arithmetic = bindings[1].get().Cast<BoundFunctionExpression>();
 		const auto const_idx = GetConstantIndex(arithmetic);
@@ -495,8 +493,8 @@ public:
 		return main_expr;
 	}
 
-	unique_ptr<Expression> CreateProjectionExpression(const LogicalType &aggr_type, unique_ptr<Expression> aggr_ref,
-	                                                  vector<unique_ptr<Expression>> additional_expressions) override {
+	ExpressionPtr CreateProjectionExpression(const LogicalType &aggr_type, ExpressionPtr aggr_ref,
+	                                         vector<ExpressionPtr> additional_expressions) override {
 		// additional_expressions: the const, whether it is a subtraction, whether SUM(x) is the left operand,
 		// the COUNT(x) ref
 		auto cast_const =
@@ -624,17 +622,17 @@ public:
 		return false;
 	}
 
-	unique_ptr<Expression> Rewrite(unique_ptr<Expression> &expr, vector<reference<Expression>> &bindings,
-	                               vector<unique_ptr<Expression>> &additional_expressions) override;
+	ExpressionPtr Rewrite(ExpressionPtr &expr, vector<reference<Expression>> &bindings,
+	                      vector<ExpressionPtr> &additional_expressions) override;
 
-	unique_ptr<Expression> CreateProjectionExpression(const LogicalType &, unique_ptr<Expression> aggr_ref,
-	                                                  vector<unique_ptr<Expression>> addnl) override {
+	ExpressionPtr CreateProjectionExpression(const LogicalType &, ExpressionPtr aggr_ref,
+	                                         vector<ExpressionPtr> addnl) override {
 		return optimizer.BindScalarFunction("list_sort", std::move(aggr_ref), std::move(addnl[0]), std::move(addnl[1]));
 	}
 };
 
-unique_ptr<Expression> ListRewriteRule::Rewrite(unique_ptr<Expression> &expr, vector<reference<Expression>> &bindings,
-                                                vector<unique_ptr<Expression>> &additional_expressions) {
+ExpressionPtr ListRewriteRule::Rewrite(ExpressionPtr &expr, vector<reference<Expression>> &bindings,
+                                       vector<ExpressionPtr> &additional_expressions) {
 	auto &aggr = bindings[0].get().Cast<BoundAggregateExpression>();
 
 	auto &order_bys = aggr.GetOrderBysMutable();
@@ -704,9 +702,9 @@ struct CaseToFilterRewrite : public AnalyzedAggregateRewrite {
 		return kind != CaseToFilterKind::FILTERED_AGGREGATE && kind != CaseToFilterKind::FILTERED_COUNT_STAR;
 	}
 
-	unique_ptr<Expression> CreateProjectionExpression(Optimizer &optimizer, unique_ptr<Expression> aggregate_ref,
-	                                                  vector<unique_ptr<Expression>> helper_refs) const override {
-		unique_ptr<Expression> result;
+	ExpressionPtr CreateProjectionExpression(Optimizer &optimizer, ExpressionPtr aggregate_ref,
+	                                         vector<ExpressionPtr> helper_refs) const override {
+		ExpressionPtr result;
 		switch (kind) {
 		case CaseToFilterKind::COALESCED_SUM:
 		case CaseToFilterKind::NULLABLE_SUM: {
@@ -946,7 +944,7 @@ private:
 	}
 
 	//! Binds count(*), with an optional filter
-	unique_ptr<Expression> BindCountStar(unique_ptr<Expression> filter) const {
+	ExpressionPtr BindCountStar(ExpressionPtr filter) const {
 		FunctionBinder function_binder(optimizer.context);
 		auto count_fun = GetBuiltinAggregateFunction(optimizer.context, CountFun::Name, {});
 		return function_binder.BindAggregateFunction(count_fun, {}, std::move(filter), AggregateType::NON_DISTINCT);
@@ -954,7 +952,7 @@ private:
 
 	//! The filter of the rewritten aggregate: c, or `p AND c` for an aggregate with a FILTER (WHERE p). A row passes
 	//! it if p and c are both true, which are the rows that the CASE aggregate reads a value for
-	static unique_ptr<Expression> GetFilter(const ConditionalAggregate &input) {
+	static ExpressionPtr GetFilter(const ConditionalAggregate &input) {
 		if (!input.filter) {
 			return input.condition->Copy();
 		}
@@ -963,9 +961,9 @@ private:
 	}
 
 	//! Binds the filtered aggregate that replaces the conditional aggregate, or returns nullptr if it cannot replace it
-	unique_ptr<Expression> BindFiltered(const ConditionalAggregate &input, CaseToFilterKind kind) const {
+	ExpressionPtr BindFiltered(const ConditionalAggregate &input, CaseToFilterKind kind) const {
 		auto &aggr = *input.aggregate;
-		unique_ptr<Expression> result;
+		ExpressionPtr result;
 		if (kind == CaseToFilterKind::FILTERED_COUNT_STAR || kind == CaseToFilterKind::SCALED_COUNT) {
 			result = BindCountStar(GetFilter(input));
 			if (result->GetReturnType() != LogicalType::BIGINT) {
@@ -978,7 +976,7 @@ private:
 				return nullptr;
 			}
 			FunctionBinder function_binder(optimizer.context);
-			vector<unique_ptr<Expression>> children;
+			vector<ExpressionPtr> children;
 			children.push_back(input.value->Copy());
 			result = function_binder.BindAggregateFunction(function, std::move(children), GetFilter(input),
 			                                               aggr.GetAggregateType());
@@ -1065,7 +1063,7 @@ private:
 
 	struct RewriteInfo {
 		idx_t count_idx;
-		vector<unique_ptr<Expression>> additional_expressions;
+		vector<ExpressionPtr> additional_expressions;
 		//! The rewrite that an analyzer has planned, and the indexes of its helper aggregates
 		unique_ptr<AnalyzedAggregateRewrite> analyzed;
 		vector<idx_t> helper_indexes;
@@ -1106,7 +1104,7 @@ private:
 		}
 	}
 
-	unique_ptr<Expression> VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *) override {
+	ExpressionPtr VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *) override {
 		const auto entry = aggregate_map.find(expr.Binding());
 		if (entry != aggregate_map.end()) {
 			return expr.WithBinding(entry->second);
@@ -1171,7 +1169,7 @@ private:
 
 			// Add COUNT([x]) to the aggregate list - the count set holds both the unary count and count_star
 			FunctionBinder function_binder(optimizer.context);
-			vector<unique_ptr<Expression>> count_args;
+			vector<ExpressionPtr> count_args;
 			vector<LogicalType> count_arg_types;
 			if (count_arg) {
 				count_arg_types.push_back(count_arg->GetReturnType());
@@ -1195,7 +1193,7 @@ private:
 		// Push a projection that re-computes the original result expressions
 		auto proj_index = optimizer.binder.GenerateTableIndex();
 		const auto group_count = aggr.groups.size();
-		vector<unique_ptr<Expression>> projection_expressions;
+		vector<ExpressionPtr> projection_expressions;
 
 		// Pass group bindings through and register them in the aggregate_map
 		for (idx_t group_idx = 0; group_idx < group_count; group_idx++) {
@@ -1226,7 +1224,7 @@ private:
 					projection_expressions.push_back(std::move(aggr_ref));
 					continue;
 				}
-				vector<unique_ptr<Expression>> helper_refs;
+				vector<ExpressionPtr> helper_refs;
 				for (auto &helper_idx : rewrite_info.helper_indexes) {
 					ColumnBinding helper_binding(aggr.aggregate_index, ProjectionIndex(helper_idx));
 					helper_refs.push_back(make_uniq<BoundColumnRefExpression>(

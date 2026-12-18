@@ -56,7 +56,7 @@ public:
 	//! produces and the expression doing the conversion, on the columns that follow it in what the function produced
 	struct ConvertedColumn {
 		idx_t position;
-		unique_ptr<Expression> expression;
+		ExpressionPtr expression;
 		unique_ptr<ExpressionExecutor> executor;
 		unique_ptr<DataChunk> input;
 	};
@@ -417,10 +417,10 @@ static auto CV2TableOfferFilters(ClientContext &context, const CV2DataSourceBind
 	}
 	// A table filter refers to the one column it applies to by a physical reference; the callback is offered column
 	// references, like at optimization time, which it resolves through the column list
-	vector<unique_ptr<Expression>> predicates;
+	vector<ExpressionPtr> predicates;
 	for (auto &entry : filters) {
 		auto predicate = entry.second->Copy();
-		ExpressionIterator::EnumerateExpression(predicate, [&](unique_ptr<Expression> &child) {
+		ExpressionIterator::EnumerateExpression(predicate, [&](ExpressionPtr &child) {
 			if (child->GetExpressionClass() == ExpressionClass::BOUND_REF) {
 				child = make_uniq<BoundColumnRefExpression>(child->GetAlias(), child->GetReturnType(),
 				                                            ColumnBinding(TableIndex(0), ProjectionIndex(entry.first)));

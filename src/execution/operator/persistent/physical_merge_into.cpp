@@ -206,7 +206,7 @@ void PhysicalMergeInto::PlanAction(PhysicalPlan &physical_plan, MergeActionCondi
 		return;
 	}
 	// for RETURNING the action operator emits the modified rows - project them together with the merge action
-	vector<unique_ptr<Expression>> select_list;
+	vector<ExpressionPtr> select_list;
 	for (idx_t c = 0; c + 1 < types.size(); c++) {
 		select_list.push_back(make_uniq<BoundReferenceExpression>(types[c], c));
 	}

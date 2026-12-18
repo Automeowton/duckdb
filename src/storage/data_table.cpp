@@ -1258,7 +1258,7 @@ void DataTable::LocalAppend(DuckTableEntry &table, ClientContext &context, Colum
 	}
 
 	auto &column_list = table.GetColumns();
-	map<PhysicalIndex, unique_ptr<Expression>> active_expressions;
+	map<PhysicalIndex, ExpressionPtr> active_expressions;
 	for (idx_t i = 0; i < column_ids->size(); i++) {
 		auto &col = column_list.GetColumn((*column_ids)[i]);
 		auto expr = make_uniq<BoundReferenceExpression>(col.Name(), col.Type(), i);
@@ -1267,7 +1267,7 @@ void DataTable::LocalAppend(DuckTableEntry &table, ClientContext &context, Colum
 
 	auto binder = Binder::CreateBinder(context);
 	ConstantBinder default_binder(*binder, context, "DEFAULT value");
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	for (idx_t i = 0; i < column_list.PhysicalColumnCount(); i++) {
 		auto expr = active_expressions.find(PhysicalIndex(i));
 		if (expr != active_expressions.end()) {
@@ -2036,7 +2036,7 @@ unique_ptr<Index> DataTable::CreateConstraintIndex(const ColumnList &columns,
                                                    const IndexConstraintType type, IndexStorageInfo index_info) {
 	// Fetch the column types and create bound column reference expressions.
 	vector<column_t> physical_ids;
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	vector<LogicalType> key_types;
 
 	for (const auto column_index : column_indexes) {

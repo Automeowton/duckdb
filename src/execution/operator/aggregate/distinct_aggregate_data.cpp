@@ -8,7 +8,7 @@
 namespace duckdb {
 
 //! Shared information about a collection of distinct aggregates
-DistinctAggregateCollectionInfo::DistinctAggregateCollectionInfo(const vector<unique_ptr<Expression>> &aggregates,
+DistinctAggregateCollectionInfo::DistinctAggregateCollectionInfo(const vector<ExpressionPtr> &aggregates,
                                                                  vector<idx_t> indices)
     : indices(std::move(indices)), aggregates(aggregates) {
 	table_count = CreateTableIndexMap();
@@ -74,7 +74,7 @@ DistinctAggregateData::DistinctAggregateData(const DistinctAggregateCollectionIn
 }
 
 DistinctAggregateData::DistinctAggregateData(const DistinctAggregateCollectionInfo &info, const GroupingSet &groups,
-                                             const vector<unique_ptr<Expression>> *group_expressions,
+                                             const vector<ExpressionPtr> *group_expressions,
                                              TupleDataValidityType distinct_validity)
     : info(info) {
 	grouped_aggregate_data.resize(info.table_count);
@@ -177,7 +177,7 @@ const unsafe_vector<idx_t> &DistinctAggregateCollectionInfo::Indices() const {
 	return this->indices;
 }
 
-static vector<idx_t> GetDistinctIndices(vector<unique_ptr<Expression>> &aggregates) {
+static vector<idx_t> GetDistinctIndices(vector<ExpressionPtr> &aggregates) {
 	vector<idx_t> distinct_indices;
 	for (idx_t i = 0; i < aggregates.size(); i++) {
 		auto &aggregate = aggregates[i];
@@ -189,8 +189,7 @@ static vector<idx_t> GetDistinctIndices(vector<unique_ptr<Expression>> &aggregat
 	return distinct_indices;
 }
 
-unique_ptr<DistinctAggregateCollectionInfo>
-DistinctAggregateCollectionInfo::Create(vector<unique_ptr<Expression>> &aggregates) {
+unique_ptr<DistinctAggregateCollectionInfo> DistinctAggregateCollectionInfo::Create(vector<ExpressionPtr> &aggregates) {
 	vector<idx_t> indices = GetDistinctIndices(aggregates);
 	if (indices.empty()) {
 		return nullptr;

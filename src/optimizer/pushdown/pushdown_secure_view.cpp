@@ -8,7 +8,7 @@
 
 namespace duckdb {
 
-static bool RetainSecureViewFilter(unique_ptr<Expression> &expression, const LogicalSecureView &view) {
+static bool RetainSecureViewFilter(ExpressionPtr &expression, const LogicalSecureView &view) {
 	if (expression->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 		auto &column = expression->Cast<BoundColumnRefExpression>();
 		if (column.Depth() != 0 || view.output_bindings.size() != view.output_expressions.size()) {
@@ -24,7 +24,7 @@ static bool RetainSecureViewFilter(unique_ptr<Expression> &expression, const Log
 	}
 	bool valid = true;
 	ExpressionIterator::EnumerateChildren(
-	    *expression, [&](unique_ptr<Expression> &child) { valid = RetainSecureViewFilter(child, view) && valid; });
+	    *expression, [&](ExpressionPtr &child) { valid = RetainSecureViewFilter(child, view) && valid; });
 	return valid;
 }
 

@@ -10,10 +10,10 @@
 
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/planner/column_binding_map.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 class ClientContext;
-class Expression;
 class LogicalOperator;
 
 //! Propagates exact constant outputs without changing the operators that produce them.
@@ -28,8 +28,8 @@ private:
 
 	ConstantMap Propagate(LogicalOperator &op);
 	void RewriteExpressions(LogicalOperator &op, const ConstantMap &constants);
-	bool RewriteExpression(unique_ptr<Expression> &expr, const ConstantMap &constants);
-	static ConstantMap ExtractConstants(TableIndex table_index, const vector<unique_ptr<Expression>> &expressions);
+	bool RewriteExpression(ExpressionPtr &expr, const ConstantMap &constants);
+	static ConstantMap ExtractConstants(TableIndex table_index, const vector<ExpressionPtr> &expressions);
 	static ConstantMap GetOutputConstants(LogicalOperator &op, const ConstantMap &constants);
 
 private:

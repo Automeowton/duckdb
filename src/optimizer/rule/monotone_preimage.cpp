@@ -93,8 +93,8 @@ static bool GetFloatRounding(const BoundFunctionExpression &func, const LogicalT
 
 //! `rounding(col) >= k`, or its complement `rounding(col) < k`, as a comparison on col. NaN sorts above every number
 //! and the infinities and NaN round to themselves, so this agrees with comparing the rounding for every value.
-static unique_ptr<Expression> RoundingAtLeast(IntegerRounding rounding, double k, bool complement,
-                                              const BoundColumnRefExpression &col, const LogicalType &col_type) {
+static ExpressionPtr RoundingAtLeast(IntegerRounding rounding, double k, bool complement,
+                                     const BoundColumnRefExpression &col, const LogicalType &col_type) {
 	// floor and positive trunc reach k at k, ceil and non-positive trunc right above k - 1
 	const bool from_k = rounding == IntegerRounding::FLOOR || (rounding == IntegerRounding::TRUNCATE && k > 0);
 	auto type = from_k ? ExpressionType::COMPARE_GREATERTHANOREQUALTO : ExpressionType::COMPARE_GREATERTHAN;
@@ -107,9 +107,9 @@ static unique_ptr<Expression> RoundingAtLeast(IntegerRounding rounding, double k
 }
 
 //! Preimage of `rounding(col) cmp c` on a FLOAT or DOUBLE column
-static unique_ptr<Expression> FloatRoundingPreimage(ClientContext &context, IntegerRounding rounding,
-                                                    ExpressionType cmp, const Value &c,
-                                                    const BoundColumnRefExpression &col, const LogicalType &col_type) {
+static ExpressionPtr FloatRoundingPreimage(ClientContext &context, IntegerRounding rounding, ExpressionType cmp,
+                                           const Value &c, const BoundColumnRefExpression &col,
+                                           const LogicalType &col_type) {
 	const auto value = c.GetValue<double>();
 	// the integers next to the constant must be exact, which they are not beyond 2^24 (FLOAT) or 2^53 (DOUBLE)
 	const double exact_limit = col_type.id() == LogicalTypeId::FLOAT ? 16777216.0 : 9007199254740992.0;
@@ -217,8 +217,8 @@ static int64_t LastTruePrefix(PRED pred, int64_t lo, int64_t hi, bool &ok) {
 //! Emit `col >= bound` (lower) or `col <= bound` (upper). On types with ±infinity a bound on the edge of the
 //! finite domain is written as a strict comparison against the adjacent sentinel instead (`col > -infinity`,
 //! `col < infinity`), as nothing lies between the two.
-static unique_ptr<Expression> MakeColBound(bool lower, const BoundColumnRefExpression &col, const LogicalType &col_type,
-                                           int64_t bound, int64_t dom_edge, bool has_infinity) {
+static ExpressionPtr MakeColBound(bool lower, const BoundColumnRefExpression &col, const LogicalType &col_type,
+                                  int64_t bound, int64_t dom_edge, bool has_infinity) {
 	if (has_infinity && bound == dom_edge) {
 		auto sentinel = lower ? Value::NegativeInfinity(col_type) : Value::Infinity(col_type);
 		return BoundComparisonExpression::Create(lower ? ExpressionType::COMPARE_GREATERTHAN
@@ -230,8 +230,8 @@ static unique_ptr<Expression> MakeColBound(bool lower, const BoundColumnRefExpre
 	    make_uniq<BoundConstantExpression>(Value::Numeric(col_type, bound)));
 }
 
-unique_ptr<Expression> MonotonePreimageRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                   bool &changes_made, bool is_root) {
+ExpressionPtr MonotonePreimageRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                          bool &changes_made, bool is_root) {
 	auto &comparison = bindings[0].get().Cast<BoundFunctionExpression>();
 	auto &constant_expr = bindings[1].get();
 	auto &func = bindings[2].get().Cast<BoundFunctionExpression>();
@@ -419,8 +419,8 @@ unique_ptr<Expression> MonotonePreimageRule::Apply(LogicalOperator &op, vector<r
 		}
 		below_sentinel_matches = BooleanValue::Get(matches);
 	}
-	unique_ptr<Expression> lower;
-	unique_ptr<Expression> upper;
+	ExpressionPtr lower;
+	ExpressionPtr upper;
 	if (need_lower && below_sentinel_matches) {
 		lower =
 		    BoundComparisonExpression::Create(ExpressionType::COMPARE_NOTEQUAL, col.Copy(),

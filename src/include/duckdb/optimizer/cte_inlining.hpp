@@ -46,7 +46,7 @@ public:
 	void VisitOperator(LogicalOperator &op) override;
 	bool prevent_inlining;
 
-	void VisitExpression(unique_ptr<Expression> *expression) override;
+	void VisitExpression(ExpressionPtr *expression) override;
 };
 
 } // namespace duckdb

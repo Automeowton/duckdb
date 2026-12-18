@@ -47,8 +47,8 @@ static bool AreMatchesPossible(const LogicalType &left, const LogicalType &right
 	}
 	return false;
 }
-unique_ptr<Expression> EnumComparisonRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                 bool &changes_made, bool is_root) {
+ExpressionPtr EnumComparisonRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                        bool &changes_made, bool is_root) {
 	auto &root = bindings[0].get().Cast<BoundFunctionExpression>();
 	auto &left_child = bindings[1].get().Cast<BoundFunctionExpression>();
 	auto &right_child = bindings[3].get().Cast<BoundFunctionExpression>();
@@ -65,7 +65,7 @@ unique_ptr<Expression> EnumComparisonRule::Apply(LogicalOperator &op, vector<ref
 
 	if (!AreMatchesPossible(BoundCastExpression::Child(left_child).GetReturnType(),
 	                        BoundCastExpression::Child(right_child).GetReturnType())) {
-		vector<unique_ptr<Expression>> children;
+		vector<ExpressionPtr> children;
 		children.push_back(std::move(BoundComparisonExpression::LeftMutable(root)));
 		children.push_back(std::move(BoundComparisonExpression::RightMutable(root)));
 		return ExpressionRewriter::ConstantOrNull(GetContext(), std::move(children), Value::BOOLEAN(false));

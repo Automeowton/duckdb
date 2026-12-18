@@ -12,8 +12,8 @@
 namespace duckdb {
 
 PhysicalStreamingWindow::PhysicalStreamingWindow(PhysicalPlan &physical_plan, vector<LogicalType> types,
-                                                 vector<unique_ptr<Expression>> select_list,
-                                                 idx_t estimated_cardinality, optional_idx partition_limit)
+                                                 vector<ExpressionPtr> select_list, idx_t estimated_cardinality,
+                                                 optional_idx partition_limit)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::STREAMING_WINDOW, std::move(types), estimated_cardinality),
       select_list(std::move(select_list)), partition_limit(partition_limit) {
 }
@@ -118,7 +118,7 @@ public:
 	~StreamingWindowState() override {
 	}
 
-	void Initialize(ClientContext &client, DataChunk &input, const vector<unique_ptr<Expression>> &expressions) {
+	void Initialize(ClientContext &client, DataChunk &input, const vector<ExpressionPtr> &expressions) {
 		states.resize(expressions.size());
 
 		for (idx_t expr_idx = 0; expr_idx < expressions.size(); expr_idx++) {

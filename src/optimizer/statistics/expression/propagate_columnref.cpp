@@ -4,7 +4,7 @@
 namespace duckdb {
 
 unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(BoundColumnRefExpression &colref,
-                                                                     unique_ptr<Expression> &expr_ptr) {
+                                                                     ExpressionPtr &expr_ptr) {
 	auto stats = statistics_map.find(colref.Binding());
 	if (stats == statistics_map.end()) {
 		return nullptr;

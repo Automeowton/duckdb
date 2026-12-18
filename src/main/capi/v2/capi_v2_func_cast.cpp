@@ -258,7 +258,7 @@ static auto CV2CastExec(Vector &input, Vector &output, idx_t count, CastParamete
 
 static auto BindCall(BindCastInput &input, const ScalarFunction &function, const LogicalType &source,
                      const LogicalType &target) -> shared_ptr<BoundFunctionExpression> {
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.push_back(make_uniq<BoundReferenceExpression>(source, 0));
 
 	if (!input.context) {

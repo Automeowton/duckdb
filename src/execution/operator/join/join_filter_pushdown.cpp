@@ -240,7 +240,7 @@ bool JoinFilterPushdownInfo::CanUseBloomFilter(const JoinFilterPushdownFilter &i
 }
 
 struct RuntimeFilterInput {
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	bool preserves_cast_errors;
 };
 
@@ -253,8 +253,7 @@ static RuntimeFilterInput CreateRuntimeFilterInputExpression(ClientContext &cont
 	return {std::move(expression), preserves_cast_errors};
 }
 
-static unique_ptr<Expression> RetainRuntimeFilterNulls(unique_ptr<Expression> filter_expr,
-                                                       unique_ptr<Expression> null_check_input) {
+static ExpressionPtr RetainRuntimeFilterNulls(ExpressionPtr filter_expr, ExpressionPtr null_check_input) {
 	if (!null_check_input) {
 		return filter_expr;
 	}
@@ -337,9 +336,9 @@ static unique_ptr<TableFilter> CreateColumnRuntimeFilter(ClientContext &context,
 	float threshold;
 	idx_t vectors;
 	GetThresholdAndVectorsToCheck(filter_type, threshold, vectors);
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(input.expression));
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	switch (target.type) {
 	case DeferredRuntimeFilterType::BLOOM_FILTER:
 		expression = make_uniq<BoundFunctionExpression>(
@@ -413,7 +412,7 @@ static void PublishDeferredRuntimeFilters(ClientContext &context, const Physical
 }
 
 static void CreateDynamicMinMaxFilter(const PhysicalComparisonJoin &op, const JoinFilterPushdownFilter &info,
-                                      const ProjectionIndex &filter_col_idx, unique_ptr<Expression> filter_expr,
+                                      const ProjectionIndex &filter_col_idx, ExpressionPtr filter_expr,
                                       const LogicalType &column_type, bool selectivity_optional) {
 	if (!filter_expr) {
 		return;
@@ -430,9 +429,9 @@ static void CreateDynamicMinMaxFilter(const PhysicalComparisonJoin &op, const Jo
 	}
 }
 
-static unique_ptr<Expression> CreateComparisonExpressionFilter(ExpressionType comparison_type,
-                                                               unique_ptr<Expression> input, const Value &constant,
-                                                               const LogicalType &comparison_logical_type) {
+static ExpressionPtr CreateComparisonExpressionFilter(ExpressionType comparison_type, ExpressionPtr input,
+                                                      const Value &constant,
+                                                      const LogicalType &comparison_logical_type) {
 	auto constant_value = constant.DefaultTryCastAs(comparison_logical_type);
 	if (!constant_value) {
 		return nullptr;
@@ -441,13 +440,13 @@ static unique_ptr<Expression> CreateComparisonExpressionFilter(ExpressionType co
 	                                         make_uniq<BoundConstantExpression>(std::move(*constant_value)));
 }
 
-static unique_ptr<Expression> CreateComparisonExpressionFilter(ExpressionType comparison_type, const Value &constant,
-                                                               const LogicalType &column_type) {
+static ExpressionPtr CreateComparisonExpressionFilter(ExpressionType comparison_type, const Value &constant,
+                                                      const LogicalType &column_type) {
 	auto column = make_uniq<BoundReferenceExpression>(column_type, 0ULL);
 	return CreateComparisonExpressionFilter(comparison_type, std::move(column), constant, column_type);
 }
 
-static unique_ptr<ExpressionFilter> CreateAntiPruningFilter(unique_ptr<Expression> absent, const LogicalType &type) {
+static unique_ptr<ExpressionFilter> CreateAntiPruningFilter(ExpressionPtr absent, const LogicalType &type) {
 	// NULL probe keys survive an equality ANTI join.
 	absent = RetainRuntimeFilterNulls(std::move(absent), make_uniq<BoundReferenceExpression>(type, idx_t(0)));
 	return make_uniq<ExpressionFilter>(CreateOptionalFilterExpression(std::move(absent), type));
@@ -462,16 +461,18 @@ static unique_ptr<ExpressionFilter> CreateDenseAntiPruningFilter(const Value &mi
 	    type);
 }
 
-static unique_ptr<Expression> CreateJoinFilterComparisonExpression(
-    ClientContext &context, const JoinFilterPushdownColumn &column, ExpressionType comparison_type,
-    const Value &constant, const LogicalType &comparison_logical_type, bool reconstruct_expression, bool retain_nulls) {
+static ExpressionPtr CreateJoinFilterComparisonExpression(ClientContext &context,
+                                                          const JoinFilterPushdownColumn &column,
+                                                          ExpressionType comparison_type, const Value &constant,
+                                                          const LogicalType &comparison_logical_type,
+                                                          bool reconstruct_expression, bool retain_nulls) {
 	if (!reconstruct_expression) {
 		D_ASSERT(!retain_nulls);
 		return CreateComparisonExpressionFilter(comparison_type, constant, comparison_logical_type);
 	}
 	auto input = CreateRuntimeFilterInputExpression(context, column, comparison_logical_type);
 	auto input_type = input.expression->GetReturnType();
-	unique_ptr<Expression> null_check_input;
+	ExpressionPtr null_check_input;
 	if (input.preserves_cast_errors || retain_nulls) {
 		null_check_input = input.expression->Copy();
 	}
@@ -549,7 +550,7 @@ static unique_ptr<ExpressionFilter> CreateSmallAntiPruningFilter(ClientContext &
 	if (keys.size() > 2) {
 		return nullptr;
 	}
-	vector<unique_ptr<Expression>> comparisons;
+	vector<ExpressionPtr> comparisons;
 	for (auto &key : keys) {
 		comparisons.push_back(CreateComparisonExpressionFilter(ExpressionType::COMPARE_NOTEQUAL, key, type));
 	}
@@ -588,8 +589,8 @@ bool JoinFilterPushdownInfo::PushInFilter(ClientContext &context, const JoinFilt
 	const auto reconstruct_expression =
 	    retain_nulls || RuntimeFilterCastUtil::RequiresRuntimeFilterExpressionReconstruction(column, runtime_type);
 	auto filter_input_type = column.storage_type;
-	unique_ptr<Expression> filter_input;
-	unique_ptr<Expression> null_check_input;
+	ExpressionPtr filter_input;
+	ExpressionPtr null_check_input;
 	if (reconstruct_expression) {
 		auto input = CreateRuntimeFilterInputExpression(context, column, runtime_type);
 		filter_input_type = input.expression->GetReturnType();

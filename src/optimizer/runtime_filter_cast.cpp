@@ -101,10 +101,9 @@ bool RuntimeFilterCastUtil::RequiresRuntimeFilterExpressionReconstruction(const 
 	       !PreservesStorageOrdering(column);
 }
 
-static void PreserveRuntimeFilterCastErrors(unique_ptr<Expression> &expr, bool can_fail, bool &preserves_cast_errors) {
-	ExpressionIterator::EnumerateChildren(*expr, [&](unique_ptr<Expression> &child) {
-		PreserveRuntimeFilterCastErrors(child, can_fail, preserves_cast_errors);
-	});
+static void PreserveRuntimeFilterCastErrors(ExpressionPtr &expr, bool can_fail, bool &preserves_cast_errors) {
+	ExpressionIterator::EnumerateChildren(
+	    *expr, [&](ExpressionPtr &child) { PreserveRuntimeFilterCastErrors(child, can_fail, preserves_cast_errors); });
 	if (!BoundCastExpression::IsCast(*expr)) {
 		return;
 	}
@@ -124,9 +123,9 @@ static void PreserveRuntimeFilterCastErrors(unique_ptr<Expression> &expr, bool c
 	preserves_cast_errors |= can_fail;
 }
 
-unique_ptr<Expression> RuntimeFilterCastUtil::CreateRuntimeFilterInputExpression(ClientContext &context,
-                                                                                 const JoinFilterPushdownColumn &column,
-                                                                                 bool &preserves_cast_errors) {
+ExpressionPtr RuntimeFilterCastUtil::CreateRuntimeFilterInputExpression(ClientContext &context,
+                                                                        const JoinFilterPushdownColumn &column,
+                                                                        bool &preserves_cast_errors) {
 	D_ASSERT(column.storage_type.IsValid());
 	preserves_cast_errors = false;
 	auto input = column.input_expression ? column.input_expression->Copy()

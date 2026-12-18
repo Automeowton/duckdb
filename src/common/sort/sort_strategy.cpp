@@ -33,8 +33,7 @@ unique_ptr<LocalSourceState> SortStrategy::GetLocalSourceState(ExecutionContext 
 	return make_uniq<LocalSourceState>();
 }
 
-unique_ptr<SortStrategy> SortStrategy::Factory(ClientContext &client,
-                                               const vector<unique_ptr<Expression>> &partition_bys,
+unique_ptr<SortStrategy> SortStrategy::Factory(ClientContext &client, const vector<ExpressionPtr> &partition_bys,
                                                const vector<BoundOrderByNode> &order_bys, const Types &payload_types,
                                                const vector<unique_ptr<BaseStatistics>> &partitions_stats,
                                                const OperatorPartitionInfo &partition_info, idx_t estimated_cardinality,

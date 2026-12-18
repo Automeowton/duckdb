@@ -25,11 +25,11 @@ public:
 
 public:
 	PhysicalUngroupedAggregate(PhysicalPlan &physical_plan, vector<LogicalType> types,
-	                           vector<unique_ptr<Expression>> expressions, idx_t estimated_cardinality,
+	                           vector<ExpressionPtr> expressions, idx_t estimated_cardinality,
 	                           TupleDataValidityType distinct_validity);
 
 	//! The aggregates that have to be computed
-	vector<unique_ptr<Expression>> aggregates;
+	vector<ExpressionPtr> aggregates;
 	unique_ptr<DistinctAggregateData> distinct_data;
 	unique_ptr<DistinctAggregateCollectionInfo> distinct_collection_info;
 

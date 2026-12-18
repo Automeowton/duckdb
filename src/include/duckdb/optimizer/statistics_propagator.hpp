@@ -61,7 +61,7 @@ public:
 	unique_ptr<NodeStatistics> PropagateStatistics(unique_ptr<LogicalOperator> &node_ptr);
 	//! Propagate statistics through a standalone expression, given the statistics of the columns it references
 	unique_ptr<BaseStatistics>
-	PropagateExpressionStatistics(unique_ptr<Expression> &expr,
+	PropagateExpressionStatistics(ExpressionPtr &expr,
 	                              column_binding_map_t<unique_ptr<BaseStatistics>> column_statistics);
 
 	column_binding_map_t<unique_ptr<BaseStatistics>> GetStatisticsMap() {
@@ -153,11 +153,11 @@ private:
 	//! Determine whether a propagated condition can be pruned
 	FilterPropagateResult ClassifyFilter(Expression &condition);
 	//! Simplify conjunctions using filter truth semantics
-	bool SimplifyFilter(unique_ptr<Expression> &condition);
+	bool SimplifyFilter(ExpressionPtr &condition);
 	//! Remove constant_or_null(TRUE, ...) conjuncts whose NULL checks are implied by retained predicates
-	void SimplifyConstantOrNull(vector<unique_ptr<Expression>> &expressions);
+	void SimplifyConstantOrNull(vector<ExpressionPtr> &expressions);
 	//! Propagate a filter condition
-	FilterPropagateResult HandleFilter(unique_ptr<Expression> &condition);
+	FilterPropagateResult HandleFilter(ExpressionPtr &condition);
 	//! Rewrite a join whose condition can never match; returns true if the operator was replaced
 	bool HandleJoinNeverMatches(LogicalJoin &join, unique_ptr<LogicalOperator> &node_ptr);
 	//! Rewrite a join whose condition always matches; returns true if the operator was replaced
@@ -170,16 +170,14 @@ private:
 	//! Narrow scan inputs using conjuncts without changing the installed predicate's evaluation guards.
 	void UpdateScanFilterStatistics(const Expression &condition);
 	//! Derive value ranges only when evaluating the original expression is safe on the current input domain.
-	unique_ptr<BaseStatistics> TryGetSafeValueStatistics(const Expression &expression,
-	                                                     unique_ptr<Expression> &specialized);
+	unique_ptr<BaseStatistics> TryGetSafeValueStatistics(const Expression &expression, ExpressionPtr &specialized);
 	struct ScanFilterAnalysis {
 		bool can_skip_evaluation = true;
 		FilterPropagateResult truth = FilterPropagateResult::NO_PRUNING_POSSIBLE;
 		unique_ptr<ExpressionFilter> specialization;
 	};
 	ScanFilterAnalysis PropagateWholeScanPredicate(LogicalGet &get, const ExpressionFilter &filter,
-	                                               array_ptr<const ProjectionIndex> columns,
-	                                               unique_ptr<Expression> logical);
+	                                               array_ptr<const ProjectionIndex> columns, ExpressionPtr logical);
 	ScanFilterAnalysis AnalyzeScanFilter(LogicalGet &get, const ExpressionFilter &filter,
 	                                     array_ptr<const ProjectionIndex> columns);
 	bool PruneSafeScanFilters(LogicalGet &get, bool &can_skip_evaluation);
@@ -191,22 +189,22 @@ private:
 	//! joins/cross products
 	void MultiplyCardinalities(unique_ptr<NodeStatistics> &stats, NodeStatistics &new_stats);
 	//! Creates and pushes down a filter based on join statistics
-	void CreateFilterFromJoinStats(unique_ptr<LogicalOperator> &child, unique_ptr<Expression> &expr,
+	void CreateFilterFromJoinStats(unique_ptr<LogicalOperator> &child, ExpressionPtr &expr,
 	                               const BaseStatistics &stats_before, const BaseStatistics &stats_after);
 
-	unique_ptr<BaseStatistics> PropagateExpression(unique_ptr<Expression> &expr);
-	unique_ptr<BaseStatistics> PropagateExpression(Expression &expr, unique_ptr<Expression> &expr_ptr);
+	unique_ptr<BaseStatistics> PropagateExpression(ExpressionPtr &expr);
+	unique_ptr<BaseStatistics> PropagateExpression(Expression &expr, ExpressionPtr &expr_ptr);
 	//! Run a comparison between the statistics and the table filter; returns the prune result
-	unique_ptr<BaseStatistics> PropagateExpression(BoundAggregateExpression &expr, unique_ptr<Expression> &expr_ptr);
-	unique_ptr<BaseStatistics> PropagateBetween(BoundFunctionExpression &expr, unique_ptr<Expression> &expr_ptr);
-	unique_ptr<BaseStatistics> PropagateExpression(BoundCaseExpression &expr, unique_ptr<Expression> &expr_ptr);
-	unique_ptr<BaseStatistics> PropagateExpression(BoundConjunctionExpression &expr, unique_ptr<Expression> &expr_ptr);
-	unique_ptr<BaseStatistics> PropagateExpression(BoundFunctionExpression &expr, unique_ptr<Expression> &expr_ptr);
-	unique_ptr<BaseStatistics> PropagateExpression(BoundConstantExpression &expr, unique_ptr<Expression> &expr_ptr);
-	unique_ptr<BaseStatistics> PropagateExpression(BoundColumnRefExpression &expr, unique_ptr<Expression> &expr_ptr);
-	unique_ptr<BaseStatistics> PropagateExpression(BoundOperatorExpression &expr, unique_ptr<Expression> &expr_ptr);
+	unique_ptr<BaseStatistics> PropagateExpression(BoundAggregateExpression &expr, ExpressionPtr &expr_ptr);
+	unique_ptr<BaseStatistics> PropagateBetween(BoundFunctionExpression &expr, ExpressionPtr &expr_ptr);
+	unique_ptr<BaseStatistics> PropagateExpression(BoundCaseExpression &expr, ExpressionPtr &expr_ptr);
+	unique_ptr<BaseStatistics> PropagateExpression(BoundConjunctionExpression &expr, ExpressionPtr &expr_ptr);
+	unique_ptr<BaseStatistics> PropagateExpression(BoundFunctionExpression &expr, ExpressionPtr &expr_ptr);
+	unique_ptr<BaseStatistics> PropagateExpression(BoundConstantExpression &expr, ExpressionPtr &expr_ptr);
+	unique_ptr<BaseStatistics> PropagateExpression(BoundColumnRefExpression &expr, ExpressionPtr &expr_ptr);
+	unique_ptr<BaseStatistics> PropagateExpression(BoundOperatorExpression &expr, ExpressionPtr &expr_ptr);
 
-	unique_ptr<BaseStatistics> PropagateComparison(BoundFunctionExpression &expr, unique_ptr<Expression> &expr_ptr);
+	unique_ptr<BaseStatistics> PropagateComparison(BoundFunctionExpression &expr, ExpressionPtr &expr_ptr);
 	enum class ComparisonContext { SCALAR, JOIN };
 	//! Simplify distinctness when NULL cannot affect the comparison's result in this context
 	static ExpressionType SimplifyDistinctComparison(ExpressionType comparison, optional_ptr<const BaseStatistics> left,

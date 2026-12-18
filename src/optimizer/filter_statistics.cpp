@@ -68,7 +68,7 @@ static void GetComparedBindings(LogicalOperator &op, column_binding_set_t &bindi
 				bindings.insert(ref.Binding());
 			}
 		};
-		LogicalOperatorVisitor::EnumerateExpressions(op, [&](unique_ptr<Expression> *expr) {
+		LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expr) {
 			ExpressionIterator::VisitExpression<BoundColumnRefExpression>(**expr, add_binding);
 		});
 		break;

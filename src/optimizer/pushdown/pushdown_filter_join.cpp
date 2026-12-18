@@ -22,10 +22,10 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownFilterJoin(unique_ptr<Logica
 			left_filters.push_back(*filter->filter);
 			has_volatile_filter = has_volatile_filter || filter->filter->IsVolatile();
 		}
-		vector<unique_ptr<Expression>> right_filters;
+		vector<ExpressionPtr> right_filters;
 		FilterCombiner::GenerateJoinFilters(
 		    op->Cast<LogicalComparisonJoin>().conditions, left_filters, JoinSide::RIGHT,
-		    [&](unique_ptr<Expression> right_filter) { right_filters.push_back(std::move(right_filter)); });
+		    [&](ExpressionPtr right_filter) { right_filters.push_back(std::move(right_filter)); });
 		// The filtering MARK path must not prune the input to volatile right-side expressions.
 		if (!right_filters.empty() &&
 		    (join.join_type != JoinType::MARK || !HasVolatileExpressionsIgnoringError(*op->children[1]))) {

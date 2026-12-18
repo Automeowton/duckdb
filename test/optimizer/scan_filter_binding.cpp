@@ -185,11 +185,11 @@ TEST_CASE("Generic admission preserves unary layouts and validates their input b
 		                                                         ProjectionIndex(invalid == string("range") ? 2 : 1)),
 		                                           invalid == string("depth") ? 1 : 0);
 	};
-	unique_ptr<Expression> right = column();
+	ExpressionPtr right = column();
 	if (invalid == string("physical")) {
 		right = make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL);
 	}
-	unique_ptr<Expression> expression =
+	ExpressionPtr expression =
 	    BoundComparisonExpression::Create(ExpressionType::COMPARE_LESSTHAN, column(), std::move(right));
 	if (invalid == string("result")) {
 		expression = column();
@@ -272,7 +272,7 @@ TEST_CASE("Computed optional admission preserves accepted metadata and private b
 	};
 	LogicalGet get(TableIndex(42), BoundTableFunction(function), nullptr, {LogicalType::INTEGER}, {"a"});
 	get.AddColumnId(0);
-	unique_ptr<Expression> private_input = make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL);
+	ExpressionPtr private_input = make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL);
 	if (invalid != "none") {
 		private_input = make_uniq<BoundColumnRefExpression>(
 		    LogicalType::INTEGER, ColumnBinding(TableIndex(invalid == "foreign" ? 43 : 42), ProjectionIndex(0)),
@@ -285,7 +285,7 @@ TEST_CASE("Computed optional admission preserves accepted metadata and private b
 	             : CreateOptionalFilterExpression(std::move(predicate), LogicalType::INTEGER);
 	ScalarFunction identity("optional_input", {LogicalType::INTEGER}, LogicalType::INTEGER,
 	                        [](DataChunk &args, ExpressionState &, Vector &result) { result.Reference(args.data[0]); });
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	arguments.push_back(
 	    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, ColumnBinding(get.table_index, ProjectionIndex(0))));
 	expression->Cast<BoundFunctionExpression>().GetChildrenMutable()[0] =
@@ -714,7 +714,7 @@ TEST_CASE("Equivalent join constraints ignore positions in separate scans", "[op
 
 TEST_CASE("Mapped insertion and replacement retain supported predicate shapes", "[optimizer][filter_pushdown]") {
 	const string kind = GENERATE("required", "adaptive", "conjunction");
-	auto make_predicate = [&]() -> unique_ptr<Expression> {
+	auto make_predicate = [&]() -> ExpressionPtr {
 		auto predicate =
 		    ExpressionFilter::CreateComparisonFilter(ExpressionType::COMPARE_GREATERTHAN, Value::INTEGER(0));
 		if (kind == "adaptive") {
@@ -761,7 +761,7 @@ TEST_CASE("Logical filter mapping preserves declared inputs and diagnostic metad
 	filter->expr->SetQueryLocation(QueryLocation(10, 8));
 	idx_t position = 0;
 	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-	    filter->expr, [&](BoundReferenceExpression &ref, unique_ptr<Expression> &) {
+	    filter->expr, [&](BoundReferenceExpression &ref, ExpressionPtr &) {
 		    if (position == 1) {
 			    ref.SetAlias(Identifier(""));
 		    }

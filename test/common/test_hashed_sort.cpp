@@ -36,7 +36,7 @@ TEST_CASE("Idle hash-group sorts leave memory available to other operators", "[s
 	const auto available_before_sort = observer->GetReservation();
 	REQUIRE(available_before_sort > 48ULL * 1024 * 1024);
 
-	vector<unique_ptr<Expression>> partitions;
+	vector<ExpressionPtr> partitions;
 	partitions.push_back(make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 0));
 	vector<BoundOrderByNode> orders;
 	if (!bypass_sort) {

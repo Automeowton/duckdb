@@ -49,12 +49,10 @@ private:
 
 public:
 	// helper functions
-	unique_ptr<Expression> BindScalarFunction(const Identifier &name, unique_ptr<Expression> c1,
-	                                          Identifier alias = Identifier());
-	unique_ptr<Expression> BindScalarFunction(const Identifier &name, unique_ptr<Expression> c1,
-	                                          unique_ptr<Expression> c2, Identifier alias = Identifier());
-	unique_ptr<Expression> BindScalarFunction(const Identifier &name, unique_ptr<Expression> c1,
-	                                          unique_ptr<Expression> c2, unique_ptr<Expression> c3);
+	ExpressionPtr BindScalarFunction(const Identifier &name, ExpressionPtr c1, Identifier alias = Identifier());
+	ExpressionPtr BindScalarFunction(const Identifier &name, ExpressionPtr c1, ExpressionPtr c2,
+	                                 Identifier alias = Identifier());
+	ExpressionPtr BindScalarFunction(const Identifier &name, ExpressionPtr c1, ExpressionPtr c2, ExpressionPtr c3);
 
 private:
 	unique_ptr<LogicalOperator> plan;
@@ -63,8 +61,8 @@ private:
 	const bool verify_column_bindings;
 
 private:
-	unique_ptr<Expression> BindScalarFunction(const Identifier &name, vector<unique_ptr<Expression>> children,
-	                                          Identifier alias = Identifier());
+	ExpressionPtr BindScalarFunction(const Identifier &name, vector<ExpressionPtr> children,
+	                                 Identifier alias = Identifier());
 };
 
 } // namespace duckdb

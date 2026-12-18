@@ -25,8 +25,8 @@
 namespace duckdb {
 
 //! Create a combined predicate expression from non-comparison conditions
-static unique_ptr<Expression> CreatePredicateFromConditions(const vector<JoinCondition> &conditions) {
-	unique_ptr<Expression> predicate;
+static ExpressionPtr CreatePredicateFromConditions(const vector<JoinCondition> &conditions) {
+	ExpressionPtr predicate;
 	for (const auto &cond : conditions) {
 		if (!cond.IsComparison()) {
 			auto expr = cond.GetJoinExpression().Copy();
@@ -192,7 +192,7 @@ optional_ptr<PhysicalOperator> PhysicalPlanGenerator::PlanAsOfLoopJoin(LogicalCo
 
 	// PhysicalHashAggregate requires that the arguments to aggregate functions be bound references,
 	// so we Project the (shared) ordering argument on the end of the join results.
-	vector<unique_ptr<Expression>> comp_list;
+	vector<ExpressionPtr> comp_list;
 	for (const auto &col_type : join_op.types) {
 		const auto col_idx = comp_list.size();
 		comp_list.emplace_back(make_uniq<BoundReferenceExpression>(col_type, col_idx));
@@ -206,13 +206,13 @@ optional_ptr<PhysicalOperator> PhysicalPlanGenerator::PlanAsOfLoopJoin(LogicalCo
 	vector<LogicalType> aggr_types(1, pk_type);
 
 	// Wrap all the projected non-pk probe fields in `first` aggregates;
-	vector<unique_ptr<Expression>> aggregates;
+	vector<ExpressionPtr> aggregates;
 	for (const auto &right_proj : join_op.right_projection_map) {
 		const auto col_idx = build_types.size() + right_proj;
 		const auto col_type = join_op.types[col_idx];
 		aggr_types.emplace_back(col_type);
 
-		vector<unique_ptr<Expression>> aggr_children;
+		vector<ExpressionPtr> aggr_children;
 		auto col_ref = make_uniq<BoundReferenceExpression>(col_type, col_idx);
 		aggr_children.push_back(std::move(col_ref));
 
@@ -233,7 +233,7 @@ optional_ptr<PhysicalOperator> PhysicalPlanGenerator::PlanAsOfLoopJoin(LogicalCo
 		const auto col_type = join_op.types[col_idx];
 		aggr_types.emplace_back(col_type);
 
-		vector<unique_ptr<Expression>> aggr_children;
+		vector<ExpressionPtr> aggr_children;
 		auto col_ref = make_uniq<BoundReferenceExpression>(col_type, col_idx);
 		aggr_children.push_back(std::move(col_ref));
 		auto comp_expr = make_uniq<BoundReferenceExpression>(comp_types.back(), comp_types.size() - 1);
@@ -252,7 +252,7 @@ optional_ptr<PhysicalOperator> PhysicalPlanGenerator::PlanAsOfLoopJoin(LogicalCo
 	}
 
 	// Add a synthetic primary integer key to the probe relation using streaming windowing.
-	vector<unique_ptr<Expression>> window_select;
+	vector<ExpressionPtr> window_select;
 
 	auto pk = GetBuiltinWindowFunction(context, RowNumberFun::Name, {})->Bind(context);
 	D_ASSERT(pk->GetReturnType() == pk_type);
@@ -278,7 +278,7 @@ optional_ptr<PhysicalOperator> PhysicalPlanGenerator::PlanAsOfLoopJoin(LogicalCo
 	// Plan an aggregation on the output of the join, grouping by key;
 	// TODO: Can we make it perfect?
 	// Note that the NLJ produced all fields, but only the projected ones were aggregated
-	vector<unique_ptr<Expression>> groups;
+	vector<ExpressionPtr> groups;
 	auto pk_ref = make_uniq<BoundReferenceExpression>(pk_type, join_op.types.size() - 1);
 	groups.emplace_back(std::move(pk_ref));
 
@@ -289,7 +289,7 @@ optional_ptr<PhysicalOperator> PhysicalPlanGenerator::PlanAsOfLoopJoin(LogicalCo
 	// Project away primary/grouping key
 	// The aggregates were generated in the output order of the original ASOF,
 	// so we just have to shift away the pk
-	vector<unique_ptr<Expression>> project_list;
+	vector<ExpressionPtr> project_list;
 	for (column_t i = 1; i < aggr.GetTypes().size(); ++i) {
 		auto col_ref = make_uniq<BoundReferenceExpression>(aggr.GetTypes()[i], i);
 		project_list.emplace_back(std::move(col_ref));
@@ -381,8 +381,8 @@ PhysicalOperator &PhysicalPlanGenerator::PlanAsOfJoin(LogicalComparisonJoin &op)
 
 		//	TODO: HasSingleValuePartitions takes expressions instead of pointers.
 		//	Which is convenient for the other clients, but not for us...
-		vector<unique_ptr<Expression>> lhs_equalities;
-		vector<unique_ptr<Expression>> rhs_equalities;
+		vector<ExpressionPtr> lhs_equalities;
+		vector<ExpressionPtr> rhs_equalities;
 		for (auto equi_idx : equi_indexes) {
 			lhs_equalities.emplace_back(op.conditions[equi_idx].GetLHS().Copy());
 			rhs_equalities.emplace_back(op.conditions[equi_idx].GetRHS().Copy());
@@ -430,8 +430,8 @@ optional_ptr<PhysicalOperator> PhysicalPlanGenerator::PlanAsOfInequalityJoin(Log
 	auto &asof_column = asof_comp.RightReference();
 	auto asof_type = asof_column->GetReturnType();
 
-	vector<unique_ptr<Expression>> children;
-	vector<unique_ptr<Expression>> partitions;
+	vector<ExpressionPtr> children;
+	vector<ExpressionPtr> partitions;
 	vector<BoundOrderByNode> orders;
 
 	children.emplace_back(asof_column->Copy());
@@ -465,7 +465,7 @@ optional_ptr<PhysicalOperator> PhysicalPlanGenerator::PlanAsOfInequalityJoin(Log
 	asof_end->WindowStartMutable() = WindowBoundary::UNBOUNDED_PRECEDING;
 	asof_end->WindowEndMutable() = WindowBoundary::CURRENT_ROW_ROWS;
 
-	vector<unique_ptr<Expression>> window_select;
+	vector<ExpressionPtr> window_select;
 	window_select.emplace_back(std::move(asof_end));
 
 	// Copy the types of the planned child instead of mutating the logical operator's types.

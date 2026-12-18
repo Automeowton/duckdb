@@ -33,8 +33,8 @@ public:
 	//! skips error-capture interiors (TRY, has_error) and guarded conjunction/CASE/COALESCE children:
 	//! the rewrite would move the probe's evaluation (and its errors) below the operator, outside the
 	//! capture or the guard
-	void VisitExpression(unique_ptr<Expression> *expression) override;
-	unique_ptr<Expression> VisitReplace(BoundOperatorExpression &expr, unique_ptr<Expression> *expr_ptr) override;
+	void VisitExpression(ExpressionPtr *expression) override;
+	ExpressionPtr VisitReplace(BoundOperatorExpression &expr, ExpressionPtr *expr_ptr) override;
 };
 
 } // namespace duckdb

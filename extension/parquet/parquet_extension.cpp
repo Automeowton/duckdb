@@ -1009,10 +1009,10 @@ static bool IsExtensionGeometryType(const LogicalType &type, ClientContext &cont
 	return GeoParquetFileMetadata::IsGeoParquetConversionEnabled(context.GetContext());
 }
 
-static vector<unique_ptr<Expression>> ParquetWriteSelect(CopyToSelectInput &input) {
+static vector<ExpressionPtr> ParquetWriteSelect(CopyToSelectInput &input) {
 	auto &context = input.context;
 
-	vector<unique_ptr<Expression>> result;
+	vector<ExpressionPtr> result;
 
 	bool any_change = false;
 

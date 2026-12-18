@@ -278,7 +278,7 @@ void PreventInlining::VisitOperator(LogicalOperator &op) {
 	}
 }
 
-void PreventInlining::VisitExpression(unique_ptr<Expression> *expression) {
+void PreventInlining::VisitExpression(ExpressionPtr *expression) {
 	auto &expr = *expression;
 
 	if (expr->GetExpressionClass() == ExpressionClass::BOUND_FUNCTION) {

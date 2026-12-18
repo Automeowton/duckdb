@@ -143,7 +143,7 @@ unique_ptr<ParsedExpression> ColumnQualifier::QualifyColumnName(const ParsedExpr
 	if (using_binding) {
 		// we are referencing a USING column
 		// check if we can refer to one of the base columns directly
-		unique_ptr<Expression> expression;
+		ExpressionPtr expression;
 		if (using_binding->primary_binding.IsSet()) {
 			// we can! just assign the table name and re-bind
 			return binder.bind_context.CreateColumnReference(using_binding->primary_binding, column_name);

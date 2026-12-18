@@ -68,9 +68,9 @@ struct FlattenedCoalesceHash {
 };
 
 //! Replace all occurrences of `exprs_to_replace` in `expr` with `replacement_expr`
-static unique_ptr<Expression> ReplaceIn(unique_ptr<Expression> expr, const expression_set_t &exprs_to_replace,
-                                        const Expression &replacement_expr) {
-	ExpressionIterator::EnumerateExpression(expr, [&](unique_ptr<Expression> &sub_expr) {
+static ExpressionPtr ReplaceIn(ExpressionPtr expr, const expression_set_t &exprs_to_replace,
+                               const Expression &replacement_expr) {
+	ExpressionIterator::EnumerateExpression(expr, [&](ExpressionPtr &sub_expr) {
 		if (exprs_to_replace.find(*sub_expr) != exprs_to_replace.end()) {
 			sub_expr = replacement_expr.Copy();
 		}
@@ -84,7 +84,7 @@ static unique_ptr<Expression> ReplaceIn(unique_ptr<Expression> expr, const expre
 static bool ExprIsFunctionOnlyOf(const Expression &expr, const expression_set_t &args) {
 	auto expr_to_check = expr.Copy();
 
-	ExpressionIterator::EnumerateExpression(expr_to_check, [&](unique_ptr<Expression> &sub_expr) {
+	ExpressionIterator::EnumerateExpression(expr_to_check, [&](ExpressionPtr &sub_expr) {
 		if (args.find(*sub_expr) != args.end()) {
 			auto null_value = make_uniq<BoundConstantExpression>(Value(sub_expr->GetReturnType()));
 			sub_expr = std::move(null_value);
@@ -99,10 +99,10 @@ static bool ExprIsFunctionOnlyOf(const Expression &expr, const expression_set_t 
 //! is a join condition of the form `l = r` where `l` and `r` are join keys for
 //! the left and right table respectively, then pushdown `P(l)` to the left
 //! table, `P(r)` to the right table, and remove the original filter.
-static void
-PushDownFiltersOnCoalescedEqualJoinKeys(vector<unique_ptr<Filter>> &filters, vector<JoinCondition> &join_conditions,
-                                        const std::function<void(unique_ptr<Expression> filter)> &pushdown_left,
-                                        const std::function<void(unique_ptr<Expression> filter)> &pushdown_right) {
+static void PushDownFiltersOnCoalescedEqualJoinKeys(vector<unique_ptr<Filter>> &filters,
+                                                    vector<JoinCondition> &join_conditions,
+                                                    const std::function<void(ExpressionPtr filter)> &pushdown_left,
+                                                    const std::function<void(ExpressionPtr filter)> &pushdown_right) {
 	// Generate set of all possible coalesced join keys expressions to later
 	// discover filters on such expressions which are candidates for pushdown
 	unordered_map<FlattenedCoalesce, reference<const JoinCondition>, FlattenedCoalesceHash>
@@ -180,7 +180,7 @@ static bool CanSplitOuterJoinFilters(LogicalOperator &join, const vector<unique_
 		}
 	}
 	bool can_split = true;
-	LogicalOperatorVisitor::EnumerateExpressions(join, [&](unique_ptr<Expression> *expr) {
+	LogicalOperatorVisitor::EnumerateExpressions(join, [&](ExpressionPtr *expr) {
 		if ((*expr)->IsVolatile() || ExpressionBarrier::Contains(**expr)) {
 			can_split = false;
 		}
@@ -189,7 +189,7 @@ static bool CanSplitOuterJoinFilters(LogicalOperator &join, const vector<unique_
 }
 
 static void PushDownComparisonFilters(vector<unique_ptr<Filter>> &filters, const unordered_set<TableIndex> &bindings,
-                                      vector<unique_ptr<Expression>> &child_filters) {
+                                      vector<ExpressionPtr> &child_filters) {
 	auto is_non_null_constant = [](const Expression &expr) {
 		return expr.GetExpressionClass() == ExpressionClass::BOUND_CONSTANT &&
 		       !expr.Cast<BoundConstantExpression>().GetValue().IsNull();
@@ -246,12 +246,12 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownOuterJoin(unique_ptr<Logical
 	D_ASSERT(op->Cast<LogicalJoin>().join_type == JoinType::OUTER);
 
 	const bool can_split = CanSplitOuterJoinFilters(*op, filters);
-	vector<unique_ptr<Expression>> left_filters, right_filters;
+	vector<ExpressionPtr> left_filters, right_filters;
 	if (op->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		auto &join = op->Cast<LogicalComparisonJoin>();
 		PushDownFiltersOnCoalescedEqualJoinKeys(
-		    filters, join.conditions, [&](unique_ptr<Expression> filter) { left_filters.push_back(std::move(filter)); },
-		    [&](unique_ptr<Expression> filter) { right_filters.push_back(std::move(filter)); });
+		    filters, join.conditions, [&](ExpressionPtr filter) { left_filters.push_back(std::move(filter)); },
+		    [&](ExpressionPtr filter) { right_filters.push_back(std::move(filter)); });
 	}
 	if (can_split) {
 		PushDownComparisonFilters(filters, left_bindings, left_filters);

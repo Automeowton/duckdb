@@ -25,7 +25,7 @@ ConstantFoldingRule::ConstantFoldingRule(ExpressionRewriter &rewriter) : Rule(re
 	root = std::move(op);
 }
 
-unique_ptr<Expression> ConstantFoldingRule::TryFold(ClientContext &context, Expression &expr) {
+ExpressionPtr ConstantFoldingRule::TryFold(ClientContext &context, Expression &expr) {
 	ConstantFoldingExpressionMatcher matcher;
 	vector<reference<Expression>> bindings;
 	if (!matcher.Match(expr, bindings)) {
@@ -42,8 +42,8 @@ unique_ptr<Expression> ConstantFoldingRule::TryFold(ClientContext &context, Expr
 	return make_uniq<BoundConstantExpression>(result_value);
 }
 
-unique_ptr<Expression> ConstantFoldingRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                  bool &changes_made, bool is_root) {
+ExpressionPtr ConstantFoldingRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                         bool &changes_made, bool is_root) {
 	return TryFold(GetContext(), bindings[0].get());
 }
 

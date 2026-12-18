@@ -13,6 +13,7 @@
 #include "duckdb/function/function_set.hpp"
 #include "duckdb/parser/parsed_data/create_function_info.hpp"
 #include "duckdb/function/scalar_function.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 
@@ -29,7 +30,6 @@ typedef std::function<void(const char *input, idx_t input_size, char *output, id
 
 class ClientContext;
 class ScalarFunctionCatalogEntry;
-class Expression;
 
 //! An encoding is a set of scalar functions named after the encoding in the system.encodings schema:
 //!   system.encodings."<name>"(BLOB) -> VARCHAR                  decodes the complete input
@@ -60,8 +60,7 @@ struct EncodingFunction {
 	DUCKDB_API static vector<string> GetEncodings(ClientContext &context);
 	//! Binds encode(string, encoding) and decode(blob, encoding) to the function of the encoding. Returns null if the
 	//! encoding is not a constant that names an encoding (e.g. an error option of decode).
-	DUCKDB_API static unique_ptr<Expression> BindCall(ClientContext &context, vector<unique_ptr<Expression>> &children,
-	                                                  bool is_encode);
+	DUCKDB_API static ExpressionPtr BindCall(ClientContext &context, vector<ExpressionPtr> &children, bool is_encode);
 };
 
 } // namespace duckdb

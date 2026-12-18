@@ -80,9 +80,8 @@ ConstantOrderNormalizationRule::ConstantOrderNormalizationRule(ExpressionRewrite
 	root = std::move(op);
 }
 
-unique_ptr<Expression> ConstantOrderNormalizationRule::Apply(LogicalOperator &op,
-                                                             vector<reference<Expression>> &bindings,
-                                                             bool &changes_made, bool is_root) {
+ExpressionPtr ConstantOrderNormalizationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                                    bool &changes_made, bool is_root) {
 	auto &root = bindings.back().get().Cast<BoundFunctionExpression>();
 	const auto expression_count = bindings.size() - 1;
 
@@ -121,8 +120,8 @@ unique_ptr<Expression> ConstantOrderNormalizationRule::Apply(LogicalOperator &op
 
 	// Reconstruct the expression.
 	FunctionBinder binder(rewriter.context);
-	unique_ptr<Expression> new_root = ordered_bindings[0].get().Copy();
-	vector<unique_ptr<Expression>> children;
+	ExpressionPtr new_root = ordered_bindings[0].get().Copy();
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(new_root));
 	for (idx_t i = 1; i < ordered_bindings.size(); ++i) {
 		// Right child.

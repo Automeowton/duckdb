@@ -28,7 +28,7 @@ JoinCondition JoinCondition::Copy() const {
 	return copy;
 }
 
-unique_ptr<Expression> JoinCondition::CreateExpression(JoinCondition cond) {
+ExpressionPtr JoinCondition::CreateExpression(JoinCondition cond) {
 	if (cond.IsComparison()) {
 		auto bound_comparison = BoundComparisonExpression::Create(
 		    cond.GetComparisonType(), std::move(cond.LeftReference()), std::move(cond.RightReference()));
@@ -37,8 +37,8 @@ unique_ptr<Expression> JoinCondition::CreateExpression(JoinCondition cond) {
 	return std::move(cond.JoinExpressionReference());
 }
 
-unique_ptr<Expression> JoinCondition::CreateExpression(vector<JoinCondition> conditions) {
-	unique_ptr<Expression> result;
+ExpressionPtr JoinCondition::CreateExpression(vector<JoinCondition> conditions) {
+	ExpressionPtr result;
 	for (auto &cond : conditions) {
 		auto expr = CreateExpression(std::move(cond));
 		if (!result) {

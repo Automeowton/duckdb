@@ -510,7 +510,7 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalPosi
 	return std::move(node_stats);
 }
 
-void StatisticsPropagator::CreateFilterFromJoinStats(unique_ptr<LogicalOperator> &child, unique_ptr<Expression> &expr,
+void StatisticsPropagator::CreateFilterFromJoinStats(unique_ptr<LogicalOperator> &child, ExpressionPtr &expr,
                                                      const BaseStatistics &stats_before,
                                                      const BaseStatistics &stats_after) {
 	// Defer join-derived filters until after join ordering.
@@ -530,7 +530,7 @@ void StatisticsPropagator::CreateFilterFromJoinStats(unique_ptr<LogicalOperator>
 	auto min_after = NumericMin(stats_after);
 	auto max_after = NumericMax(stats_after);
 
-	vector<unique_ptr<Expression>> filter_exprs;
+	vector<ExpressionPtr> filter_exprs;
 	auto add_filter = [&](ExpressionType comparison_type, const Value &bound) {
 		// Inclusive bounds remain conservative when the reverse numeric cast rounds.
 		auto column_bound = bound.DefaultTryCastAs(column->GetReturnType());

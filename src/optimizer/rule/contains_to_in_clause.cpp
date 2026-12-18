@@ -17,8 +17,8 @@ ContainsToInClauseRule::ContainsToInClauseRule(ExpressionRewriter &rewriter) : R
 	root = std::move(func);
 }
 
-unique_ptr<Expression> ContainsToInClauseRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                     bool &changes_made, bool is_root) {
+ExpressionPtr ContainsToInClauseRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                            bool &changes_made, bool is_root) {
 	auto &expr = bindings[0].get().Cast<BoundFunctionExpression>();
 	auto &list_arg = expr.GetChildren()[0];
 	auto &probe_arg = expr.GetChildren()[1];

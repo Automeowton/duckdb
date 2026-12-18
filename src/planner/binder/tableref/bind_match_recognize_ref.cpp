@@ -285,7 +285,7 @@ static void HoistMeasureNavigation(Context &context, unique_ptr<ParsedExpression
 
 //! The conditions and the frame are bound against the input but evaluated over the projection above
 //! it, so a reference into the input becomes one into that projection
-static void RemapToProjection(unique_ptr<Expression> &expr, MatchRecognizeConditionInputs &inputs,
+static void RemapToProjection(ExpressionPtr &expr, MatchRecognizeConditionInputs &inputs,
                               column_binding_map_t<idx_t> &input_columns) {
 	if (expr->GetExpressionClass() == ExpressionClass::BOUND_SUBQUERY) {
 		// the matcher evaluates a condition per candidate row, which a subquery cannot be reduced to
@@ -310,7 +310,7 @@ static void RemapToProjection(unique_ptr<Expression> &expr, MatchRecognizeCondit
 		return;
 	}
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](unique_ptr<Expression> &child) { RemapToProjection(child, inputs, input_columns); });
+	    *expr, [&](ExpressionPtr &child) { RemapToProjection(child, inputs, input_columns); });
 }
 
 //! The frame the matcher walks is the input's to compute. The binder rejects the spellings that would
@@ -324,7 +324,7 @@ static void RejectMatcherFields(const Expression &expr, TableIndex match_number_
 }
 
 //! Record a column the matcher is handed per row, or report where it already is
-static idx_t AddMatcherInput(const unique_ptr<Expression> &column, vector<unique_ptr<Expression>> &children,
+static idx_t AddMatcherInput(const ExpressionPtr &column, vector<ExpressionPtr> &children,
                              expression_map_t<idx_t> &child_index) {
 	auto entry = child_index.find(*column);
 	if (entry != child_index.end()) {
@@ -337,7 +337,7 @@ static idx_t AddMatcherInput(const unique_ptr<Expression> &column, vector<unique
 }
 
 //! Point a condition's column references at the columns the matcher is handed
-static void RebindToMatcherInputs(unique_ptr<Expression> &expr, vector<unique_ptr<Expression>> &children,
+static void RebindToMatcherInputs(ExpressionPtr &expr, vector<ExpressionPtr> &children,
                                   expression_map_t<idx_t> &child_index, TableIndex match_number_index) {
 	if (expr->GetExpressionClass() == ExpressionClass::BOUND_SUBQUERY) {
 		// the matcher evaluates a condition per candidate row, which a subquery cannot be reduced to
@@ -352,9 +352,8 @@ static void RebindToMatcherInputs(unique_ptr<Expression> &expr, vector<unique_pt
 		expr = make_uniq<BoundReferenceExpression>(expr->GetReturnType(), index);
 		return;
 	}
-	ExpressionIterator::EnumerateChildren(*expr, [&](unique_ptr<Expression> &child) {
-		RebindToMatcherInputs(child, children, child_index, match_number_index);
-	});
+	ExpressionIterator::EnumerateChildren(
+	    *expr, [&](ExpressionPtr &child) { RebindToMatcherInputs(child, children, child_index, match_number_index); });
 }
 
 //! Every name that belongs to the clause rather than to the input: the pattern variables, whether
@@ -497,11 +496,12 @@ static case_insensitive_map_t<vector<string>> BuildMeasureSymbols(const case_ins
 //! the conditions rewritten to read them by position. Every condition that depends on the match being
 //! assembled is marked as such, so that the matcher settles it per candidate row rather than once per
 //! partition - which after every match would be quadratic.
-static vector<unique_ptr<Expression>>
-BuildMatcherInputs(BoundSelectNode &define_node, const vector<MatchRecognizeNavigation> &navigations,
-                   vector<MatchRecognizeAggregate> &aggregates, TableIndex match_number_index,
-                   vector<unique_ptr<Expression>> &conditions, MatchRecognizeFunctionData &match_data) {
-	vector<unique_ptr<Expression>> children;
+static vector<ExpressionPtr> BuildMatcherInputs(BoundSelectNode &define_node,
+                                                const vector<MatchRecognizeNavigation> &navigations,
+                                                vector<MatchRecognizeAggregate> &aggregates,
+                                                TableIndex match_number_index, vector<ExpressionPtr> &conditions,
+                                                MatchRecognizeFunctionData &match_data) {
+	vector<ExpressionPtr> children;
 	expression_map_t<idx_t> child_index;
 
 	// a navigated column is one the matcher fills in per row, so where it sits among the ones it is
@@ -513,7 +513,7 @@ BuildMatcherInputs(BoundSelectNode &define_node, const vector<MatchRecognizeNavi
 			continue;
 		}
 		auto &projected = define_node.select_list[navigation.column];
-		unique_ptr<Expression> column = make_uniq<BoundColumnRefExpression>(
+		ExpressionPtr column = make_uniq<BoundColumnRefExpression>(
 		    projected->GetAlias(), projected->GetReturnType(),
 		    ColumnBinding(define_node.projection_index, ProjectionIndex(navigation.column)));
 		const auto field = AddMatcherInput(column, children, child_index);
@@ -532,7 +532,7 @@ BuildMatcherInputs(BoundSelectNode &define_node, const vector<MatchRecognizeNavi
 			continue;
 		}
 		auto &projected = define_node.select_list[aggregate.column.GetIndex()];
-		unique_ptr<Expression> column = make_uniq<BoundColumnRefExpression>(
+		ExpressionPtr column = make_uniq<BoundColumnRefExpression>(
 		    projected->GetAlias(), projected->GetReturnType(),
 		    ColumnBinding(define_node.projection_index, ProjectionIndex(aggregate.column.GetIndex())));
 		aggregate_operands.emplace_back(AddMatcherInput(column, children, child_index));
@@ -566,7 +566,7 @@ BuildMatcherInputs(BoundSelectNode &define_node, const vector<MatchRecognizeNavi
 		bool reads_match_number = false;
 		bool reads_navigation = false;
 		ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-		    condition, [&](BoundColumnRefExpression &colref, unique_ptr<Expression> &child) {
+		    condition, [&](BoundColumnRefExpression &colref, ExpressionPtr &child) {
 			    if (colref.Binding().table_index != match_number_index) {
 				    return;
 			    }
@@ -641,8 +641,8 @@ static MatchRecognizeReportedNames CollectReportedNames(const MatchRecognizeConf
 
 struct MatchRecognizeWindowInputs {
 	unique_ptr<MatchRecognizeFunctionData> match_data;
-	vector<unique_ptr<Expression>> children;
-	vector<unique_ptr<Expression>> partitions;
+	vector<ExpressionPtr> children;
+	vector<ExpressionPtr> partitions;
 	vector<BoundOrderByNode> orders;
 };
 
@@ -854,12 +854,11 @@ static unique_ptr<SelectNode> BuildOutputNode(const MatchRecognizeConfig &config
 //! One condition per pattern variable, in the order the matcher's symbols are numbered. A variable the
 //! PATTERN mentions but no DEFINE defines matches every row - or, under DEFINE AUTO, the column of the
 //! same name reading as true.
-static vector<unique_ptr<Expression>> BindDefineConditions(MatchRecognizeDefineBinder &condition_binder,
-                                                           MatchRecognizeConfig &config,
-                                                           const MatchRecognizeSymbols &symbols,
-                                                           case_insensitive_set_t &pattern_symbols,
-                                                           vector<string> &define_symbols) {
-	vector<unique_ptr<Expression>> conditions;
+static vector<ExpressionPtr> BindDefineConditions(MatchRecognizeDefineBinder &condition_binder,
+                                                  MatchRecognizeConfig &config, const MatchRecognizeSymbols &symbols,
+                                                  case_insensitive_set_t &pattern_symbols,
+                                                  vector<string> &define_symbols) {
+	vector<ExpressionPtr> conditions;
 	for (auto &expr : config.defines_expression_list) {
 		auto define_name = expr->GetAlias().GetIdentifierName();
 		D_ASSERT(!define_name.empty());
@@ -1009,7 +1008,7 @@ BoundStatement Binder::Bind(MatchRecognizeRef &ref) {
 	// it lands in is known it is a column of a table no operator produces - a column rather than a
 	// reference, so that it is captured out of a lambda body the way any other value is.
 	const auto match_number_index = GenerateTableIndex();
-	unique_ptr<Expression> match_number_ref = make_uniq<BoundColumnRefExpression>(
+	ExpressionPtr match_number_ref = make_uniq<BoundColumnRefExpression>(
 	    Identifier("match_number"), LogicalType::UBIGINT, ColumnBinding(match_number_index, ProjectionIndex(0)));
 
 	MatchRecognizeConditionInputs inputs {define_node, match_number_index, hidden_columns,
@@ -1041,7 +1040,7 @@ BoundStatement Binder::Bind(MatchRecognizeRef &ref) {
 	auto match_data = make_uniq<MatchRecognizeFunctionData>();
 
 	// the frame the matcher walks is evaluated over the same projection the conditions are
-	auto bound_partitions = vector<unique_ptr<Expression>>::WithCapacity(ref.config->partition_expressions.size());
+	auto bound_partitions = vector<ExpressionPtr>::WithCapacity(ref.config->partition_expressions.size());
 	for (auto &expr : ref.config->partition_expressions) {
 		condition_binder.BeginFrame(MatchRecognizeScope::PARTITION_BY);
 		bound_partitions.push_back(condition_binder.Bind(*expr));

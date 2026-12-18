@@ -25,7 +25,7 @@
 
 namespace duckdb {
 
-static unique_ptr<Expression> WrapInTry(unique_ptr<Expression> child) {
+static ExpressionPtr WrapInTry(ExpressionPtr child) {
 	auto result =
 	    make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_TRY, child->GetReturnType(), std::move(child));
 	return std::move(result);
@@ -47,8 +47,7 @@ static bool IsTryErrorRethrow(const Expression &expr) {
 //! while selection evaluation (a CASE WHEN condition) short-circuits conjunctions. Function arguments
 //! count as unconditional even though the executor can skip later arguments after a constant NULL:
 //! that eager reading of a nested subquery error is accepted and pinned in tests.
-static void CollectTryErrorRethrowFlags(const Expression &expr, bool select_context,
-                                        vector<unique_ptr<Expression>> &flags) {
+static void CollectTryErrorRethrowFlags(const Expression &expr, bool select_context, vector<ExpressionPtr> &flags) {
 	if (IsTryErrorRethrow(expr)) {
 		flags.push_back(expr.Cast<BoundFunctionExpression>().GetChildren()[0]->Copy());
 		return;
@@ -91,7 +90,7 @@ static void CollectTryErrorRethrowFlags(const Expression &expr, bool select_cont
 	    expr, [&](const Expression &child) { CollectTryErrorRethrowFlags(child, false, flags); });
 }
 
-static unique_ptr<Expression> OrErrorFlags(unique_ptr<Expression> gate, unique_ptr<Expression> flag) {
+static ExpressionPtr OrErrorFlags(ExpressionPtr gate, ExpressionPtr flag) {
 	if (!gate) {
 		return flag;
 	}
@@ -117,8 +116,7 @@ static optional_ptr<LogicalAggregate> FindAggregateOperator(LogicalOperator &op,
 }
 
 bool ExpressionBinder::GateTryAggregates(const ParsedExpression &location, LogicalAggregate &aggregate,
-                                         const vector<idx_t> &aggregate_positions, bool strict,
-                                         unique_ptr<Expression> &gate) {
+                                         const vector<idx_t> &aggregate_positions, bool strict, ExpressionPtr &gate) {
 	// validate every position before mutating anything, so a non-strict caller can still fall back to
 	// the plain subquery
 	for (auto position : aggregate_positions) {
@@ -169,7 +167,7 @@ bool ExpressionBinder::GateTryAggregates(const ParsedExpression &location, Logic
 	auto &system_catalog = Catalog::GetSystemCatalog(context);
 	auto &bool_or = system_catalog.GetEntry<AggregateFunctionCatalogEntry>(
 	    context, QualifiedName(system_catalog.GetName(), DEFAULT_SCHEMA, "bool_or"));
-	vector<pair<Identifier, unique_ptr<Expression>>> gate_children;
+	vector<pair<Identifier, ExpressionPtr>> gate_children;
 	gate_children.emplace_back(Identifier(), std::move(gate));
 	ErrorData error;
 	FunctionBinder function_binder(context);
@@ -310,7 +308,7 @@ optional<LogicalType> ExpressionBinder::LowerTrySubquery(const ParsedExpression 
 		}
 	}
 	// error_flag is only produced when the caller re-raises captured errors at the use site
-	unique_ptr<Expression> error_flag;
+	ExpressionPtr error_flag;
 	if (!aggregate_positions.empty()) {
 		// the select item aggregates in this node: gate it on HAS_ERROR probes of the aggregate inputs
 		auto aggregate = FindAggregateOperator(*select_projection->children[0], indexes.aggregate_index);
@@ -320,14 +318,14 @@ optional<LogicalType> ExpressionBinder::LowerTrySubquery(const ParsedExpression 
 		std::sort(aggregate_positions.begin(), aggregate_positions.end());
 		aggregate_positions.erase(std::unique(aggregate_positions.begin(), aggregate_positions.end()),
 		                          aggregate_positions.end());
-		unique_ptr<Expression> gate;
+		ExpressionPtr gate;
 		if (!GateTryAggregates(location, *aggregate, aggregate_positions, strict, gate)) {
 			return optional<LogicalType>();
 		}
 		// re-raises of nested subqueries next to the aggregates have no consuming TRY above them: their
 		// flags join the gate, and the gated CASE never evaluates the re-raise on an error row; a
 		// re-raise in a conditionally evaluated position stays out of the gate and raises if reached
-		vector<unique_ptr<Expression>> rethrow_flags;
+		vector<ExpressionPtr> rethrow_flags;
 		CollectTryErrorRethrowFlags(*expr, false, rethrow_flags);
 		for (auto &flag : rethrow_flags) {
 			gate = OrErrorFlags(std::move(gate), std::move(flag));
@@ -375,7 +373,7 @@ optional<LogicalType> ExpressionBinder::LowerTrySubquery(const ParsedExpression 
 	// pack the masked value and the error flag into a single struct column for the use site
 	expr->SetAlias("value");
 	error_flag->SetAlias("error");
-	auto pack_children = vector<pair<Identifier, unique_ptr<Expression>>>::WithCapacity(2);
+	auto pack_children = vector<pair<Identifier, ExpressionPtr>>::WithCapacity(2);
 	pack_children.emplace_back(Identifier(), std::move(expr));
 	pack_children.emplace_back(Identifier(), std::move(error_flag));
 	auto &system_catalog = Catalog::GetSystemCatalog(context);

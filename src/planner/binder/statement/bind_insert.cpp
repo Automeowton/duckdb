@@ -137,7 +137,7 @@ unique_ptr<LogicalOperator> Binder::ResolveInputProjection(LogicalInsert &insert
                                                            const vector<LogicalType> &source_types) {
 	auto &table = insert.table;
 	auto source_bindings = root->GetColumnBindings();
-	auto select_list = vector<unique_ptr<Expression>>::WithCapacity(table.GetColumns().PhysicalColumnCount());
+	auto select_list = vector<ExpressionPtr>::WithCapacity(table.GetColumns().PhysicalColumnCount());
 	for (auto &col : table.GetColumns().Physical()) {
 		auto storage_idx = col.StorageOid();
 		auto mapped_index = column_index_map.empty() ? storage_idx : column_index_map[col.Physical()];
@@ -168,7 +168,7 @@ unique_ptr<LogicalOperator> Binder::ResolveInputProjection(LogicalInsert &insert
 	if (can_inline_projection) {
 		auto &child_projection = root->Cast<LogicalProjection>();
 		for (auto &expression : select_list) {
-			ExpressionIterator::EnumerateExpression(expression, [&](unique_ptr<Expression> &child) {
+			ExpressionIterator::EnumerateExpression(expression, [&](ExpressionPtr &child) {
 				if (child->GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 					return;
 				}

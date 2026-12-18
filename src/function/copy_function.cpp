@@ -91,9 +91,9 @@ unique_ptr<FunctionData> CopyFromTableFunctionBind(ClientContext &context, CopyF
 	auto path = function.GetSignature().GetParameter(0).GetType().id() == LogicalTypeId::ANY
 	                ? OpenFileInfo(input.info.file_path).ToValue()
 	                : Value(input.info.file_path);
-	vector<unique_ptr<Expression>> positional_arguments;
+	vector<ExpressionPtr> positional_arguments;
 	positional_arguments.push_back(make_uniq<BoundConstantExpression>(std::move(path)));
-	vector<pair<Identifier, unique_ptr<Expression>>> named_arguments;
+	vector<pair<Identifier, ExpressionPtr>> named_arguments;
 	for (auto &entry : input.info.options) {
 		auto &values = entry.second;
 		auto declared = GetCopyNamedParameter(function.GetSignature(), entry.first);

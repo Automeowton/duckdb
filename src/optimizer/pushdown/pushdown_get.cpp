@@ -12,7 +12,7 @@
 
 namespace duckdb {
 
-static unique_ptr<Expression> RenameColumnRef(const BoundColumnRefExpression &ref, Identifier alias) {
+static ExpressionPtr RenameColumnRef(const BoundColumnRefExpression &ref, Identifier alias) {
 	return make_uniq<BoundColumnRefExpression>(std::move(alias), ref.GetReturnType(), ref.Binding(), ref.Depth(),
 	                                           ref.GetQueryLocation());
 }
@@ -25,7 +25,7 @@ static unique_ptr<Expression> RenameColumnRef(const BoundColumnRefExpression &re
  * reader() will get a complex filter with "other" which doesn't exist.
  * Rename the columns back to their original names
  */
-static void NormalizeColumnRefAliases(unique_ptr<Expression> &expr, const LogicalGet &get) {
+static void NormalizeColumnRefAliases(ExpressionPtr &expr, const LogicalGet &get) {
 	const vector<ColumnIndex> &column_ids = get.GetColumnIds();
 	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(expr, [&](auto &ref, auto &slot) {
 		const ColumnBinding &binding = ref.Binding();
@@ -124,7 +124,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownGet(unique_ptr<LogicalOperat
 	const bool assigns_ordinality = get.ordinality_idx.IsValid();
 	if (get.function.pushdown_complex_filter && !assigns_ordinality) {
 		// for the remaining filters, check if we can push any of them into the scan as well
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.reserve(filters.size());
 		for (auto &filter : filters) {
 			expressions.push_back(std::move(filter->filter));

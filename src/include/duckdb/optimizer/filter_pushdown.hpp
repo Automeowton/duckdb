@@ -54,13 +54,13 @@ public:
 
 	struct Filter {
 		unordered_set<TableIndex> bindings;
-		unique_ptr<Expression> filter;
+		ExpressionPtr filter;
 		//! Whether the filter contains a barrier - see ExpressionBarrier
 		bool has_barrier = false;
 
 		Filter() {
 		}
-		explicit Filter(unique_ptr<Expression> filter) : filter(std::move(filter)) {
+		explicit Filter(ExpressionPtr filter) : filter(std::move(filter)) {
 		}
 
 		void ExtractBindings();
@@ -85,7 +85,7 @@ private:
 	//! A child worker may retain proof that its complete input is nonvolatile. Other workers start uncertified.
 	bool input_is_nonvolatile = false;
 	//! Infer left key constraints for a required match, reusing only this worker's nonvolatile-input proof.
-	vector<unique_ptr<Expression>> GenerateJoinFilters(LogicalComparisonJoin &join);
+	vector<ExpressionPtr> GenerateJoinFilters(LogicalComparisonJoin &join);
 	//! Push down a LogicalAggregate op
 	unique_ptr<LogicalOperator> PushdownAggregate(unique_ptr<LogicalOperator> op);
 	//! Push down a LogicalFilter op
@@ -102,7 +102,7 @@ private:
 	unique_ptr<LogicalOperator> PushdownProjection(unique_ptr<LogicalOperator> op);
 	//! Split a projection so filters can reuse computed outputs without forcing all expressions to be evaluated early
 	unique_ptr<LogicalOperator> SplitProjection(unique_ptr<LogicalOperator> op,
-	                                            vector<unique_ptr<Expression>> split_expressions);
+	                                            vector<ExpressionPtr> split_expressions);
 	//! Push down a LogicalProjection op
 	unique_ptr<LogicalOperator> PushdownUnnest(unique_ptr<LogicalOperator> op);
 	//! Push down a LogicalSetOperation op
@@ -118,7 +118,7 @@ private:
 	//! Push down a LogicalSecureView op
 	unique_ptr<LogicalOperator> PushdownSecureView(unique_ptr<LogicalOperator> op);
 	//! Remove the filters carrying a barrier from the current filter set and return them
-	vector<unique_ptr<Expression>> ExtractBarrierFilters();
+	vector<ExpressionPtr> ExtractBarrierFilters();
 	// Pushdown an inner join
 	unique_ptr<LogicalOperator> PushdownInnerJoin(unique_ptr<LogicalOperator> op,
 	                                              unordered_set<TableIndex> &left_bindings,
@@ -145,8 +145,7 @@ private:
 
 	// AddLogicalFilter used to add an extra LogicalFilter at this level,
 	// because in some cases, some expressions can not be pushed down.
-	unique_ptr<LogicalOperator> AddLogicalFilter(unique_ptr<LogicalOperator> op,
-	                                             vector<unique_ptr<Expression>> expressions);
+	unique_ptr<LogicalOperator> AddLogicalFilter(unique_ptr<LogicalOperator> op, vector<ExpressionPtr> expressions);
 	//! Push any remaining filters into a LogicalFilter at this level
 	unique_ptr<LogicalOperator> PushFinalFilters(unique_ptr<LogicalOperator> op);
 	// Finish pushing down at this operator, creating a LogicalFilter to store any of the stored filters and recursively
@@ -158,7 +157,7 @@ private:
 	//! FilterResult::SUCCESS otherwise
 
 	unique_ptr<LogicalOperator> PushFiltersIntoDelimJoin(unique_ptr<LogicalOperator> op);
-	FilterResult AddFilter(unique_ptr<Expression> expr);
+	FilterResult AddFilter(ExpressionPtr expr);
 	//! Extract filter bindings to compare them with expressions in an operator and determine if the filter
 	//! can be pushed down
 	void ExtractFilterBindings(const Expression &expr, vector<ColumnBinding> &bindings);

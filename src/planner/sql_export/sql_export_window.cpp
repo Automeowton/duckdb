@@ -13,8 +13,8 @@ struct WindowSQLFrame {
 	optional_ptr<const Expression> order;
 	optional_ptr<const Expression> start;
 	optional_ptr<const Expression> end;
-	unique_ptr<Expression> start_constant;
-	unique_ptr<Expression> end_constant;
+	ExpressionPtr start_constant;
+	ExpressionPtr end_constant;
 };
 
 static bool IsRangeOffset(WindowBoundary boundary) {
@@ -24,9 +24,9 @@ static bool IsRangeOffset(WindowBoundary boundary) {
 //! The SQL offset of a RANGE frame endpoint: the live input the binder's endpoint arithmetic was derived from, or a
 //! zero offset when the optimizer reduced that arithmetic to the ordering key
 static optional_ptr<const Expression> RangeOffset(const BoundWindowExpression &expression, const WindowSQLFrame &frame,
-                                                  const unique_ptr<Expression> &endpoint, WindowBoundary boundary,
+                                                  const ExpressionPtr &endpoint, WindowBoundary boundary,
                                                   const unique_ptr<WindowRangeBoundary> &origin,
-                                                  unique_ptr<Expression> &constant) {
+                                                  ExpressionPtr &constant) {
 	if (!IsRangeOffset(boundary)) {
 		return endpoint.get();
 	}

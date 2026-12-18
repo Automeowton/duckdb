@@ -61,7 +61,7 @@ void ApplyFunctionalDependencies::VisitOrderBys(vector<BoundOrderByNode> &orders
 	}
 }
 
-void ApplyFunctionalDependencies::VisitPartitioning(vector<unique_ptr<Expression>> &partitions) const {
+void ApplyFunctionalDependencies::VisitPartitioning(vector<ExpressionPtr> &partitions) const {
 	//	Remove partitioning keys that are FD on the others
 	for (idx_t i = 0; i < partitions.size();) {
 		vector<reference<Expression>> refs;
@@ -107,7 +107,7 @@ void ApplyFunctionalDependencies::VisitPartitioning(vector<unique_ptr<Expression
 	if (smallest.IsValid()) {
 		//	Replace the partitioning with the unique bindings
 		auto &unique_set = result.at(smallest.GetIndex());
-		vector<unique_ptr<Expression>> reduced;
+		vector<ExpressionPtr> reduced;
 		for (auto &expr : partitions) {
 			if (expr->GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 				continue;
@@ -162,7 +162,7 @@ void ApplyFunctionalDependencies::VisitWindowExpression(BoundWindowExpression &w
 	}
 }
 
-void ApplyFunctionalDependencies::VisitExpression(unique_ptr<Expression> *expression) {
+void ApplyFunctionalDependencies::VisitExpression(ExpressionPtr *expression) {
 	switch ((*expression)->GetExpressionClass()) {
 	case ExpressionClass::BOUND_WINDOW:
 		VisitWindowExpression((*expression)->Cast<BoundWindowExpression>());

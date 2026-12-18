@@ -37,7 +37,7 @@ class LogicalOperator {
 
 public:
 	explicit LogicalOperator(LogicalOperatorType type);
-	LogicalOperator(LogicalOperatorType type, vector<unique_ptr<Expression>> expressions);
+	LogicalOperator(LogicalOperatorType type, vector<ExpressionPtr> expressions);
 	virtual ~LogicalOperator();
 
 	//! The type of the logical operator
@@ -45,7 +45,7 @@ public:
 	//! The set of children of the operator
 	vector<unique_ptr<LogicalOperator>> children;
 	//! The set of expressions contained within the operator, if any
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	//! The types returned by this logical operator. Set by calling LogicalOperator::ResolveTypes.
 	vector<LogicalType> types;
 	//! Estimated Cardinality

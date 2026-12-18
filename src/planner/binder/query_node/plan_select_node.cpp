@@ -17,7 +17,7 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> Binder::PlanFilter(unique_ptr<Expression> condition, unique_ptr<LogicalOperator> root) {
+unique_ptr<LogicalOperator> Binder::PlanFilter(ExpressionPtr condition, unique_ptr<LogicalOperator> root) {
 	PlanSubqueries(condition, root);
 	auto filter = make_uniq<LogicalFilter>(std::move(condition));
 	filter->AddChild(std::move(root));
@@ -58,11 +58,10 @@ bool Binder::DebugAggregateStateExportVerify(BoundSelectNode &statement, unique_
 	// "SELECT grp, first(finalize(sum_state)) FROM (SELECT grp, SUM(col) export_state FROM tbl GROUP BY grp) GROUP BY
 	// grp the second grouping is technically not necessary - we add this just so that subsequent binding remains
 	// correct first push an aggregate that actually does the state export
-	auto finalize_expressions = vector<unique_ptr<Expression>>::WithCapacity(statement.groups.group_expressions.size() +
-	                                                                         statement.aggregates.size());
-	auto final_group_expressions =
-	    vector<unique_ptr<Expression>>::WithCapacity(statement.groups.group_expressions.size());
-	auto final_aggregates = vector<unique_ptr<Expression>>::WithCapacity(statement.aggregates.size());
+	auto finalize_expressions =
+	    vector<ExpressionPtr>::WithCapacity(statement.groups.group_expressions.size() + statement.aggregates.size());
+	auto final_group_expressions = vector<ExpressionPtr>::WithCapacity(statement.groups.group_expressions.size());
+	auto final_aggregates = vector<ExpressionPtr>::WithCapacity(statement.aggregates.size());
 	auto intermediate_group_index = GenerateTableIndex();
 	auto intermediate_aggregate_index = GenerateTableIndex();
 	auto intermediate_proj_index = GenerateTableIndex();
@@ -92,7 +91,7 @@ bool Binder::DebugAggregateStateExportVerify(BoundSelectNode &statement, unique_
 		    aggr->GetReturnType(), ColumnBinding(intermediate_aggregate_index, ProjectionIndex(aggr_idx)));
 
 		// create the "finalize" expression
-		vector<unique_ptr<Expression>> finalize_children;
+		vector<ExpressionPtr> finalize_children;
 		finalize_children.push_back(std::move(aggr_state_ref));
 		auto &finalize_function = system_catalog.GetEntry<ScalarFunctionCatalogEntry>(
 		    context, QualifiedName(system_catalog.GetName(), DEFAULT_SCHEMA, "finalize"));
@@ -109,7 +108,7 @@ bool Binder::DebugAggregateStateExportVerify(BoundSelectNode &statement, unique_
 		    result->GetReturnType(),
 		    ColumnBinding(intermediate_proj_index, ProjectionIndex(finalize_expressions.size())));
 
-		vector<pair<Identifier, unique_ptr<Expression>>> first_children;
+		vector<pair<Identifier, ExpressionPtr>> first_children;
 		first_children.emplace_back(Identifier(), std::move(finalize_ref));
 		auto first_fun = function_binder.BindAggregateFunction(first_function, std::move(first_children), error);
 
@@ -287,7 +286,7 @@ unique_ptr<LogicalOperator> Binder::CreatePlan(BoundSelectNode &statement) {
 	// add a prune node if necessary
 	if (statement.need_prune) {
 		D_ASSERT(root);
-		auto prune_expressions = vector<unique_ptr<Expression>>::WithCapacity(statement.column_count);
+		auto prune_expressions = vector<ExpressionPtr>::WithCapacity(statement.column_count);
 		for (idx_t i = 0; i < statement.column_count; i++) {
 			prune_expressions.push_back(
 			    make_uniq<BoundColumnRefExpression>(projection.expressions[i]->GetReturnType(),

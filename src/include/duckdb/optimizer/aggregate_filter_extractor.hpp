@@ -23,12 +23,11 @@ public:
 	AggregateFilterExtractor(Optimizer &optimizer, LogicalAggregate &aggr);
 
 	//! Remove identical filters, or derive single-column input predicates while retaining different filters.
-	unique_ptr<Expression> Extract(const vector<idx_t> &aggregate_indices);
+	ExpressionPtr Extract(const vector<idx_t> &aggregate_indices);
 
 	//! Prevent later filter pushdown from hoisting a deferred filter past a lowered ungrouped aggregate stage.
-	static unique_ptr<Expression> GuardDeferredFilter(const LogicalAggregate &aggr,
-	                                                  const BoundAggregateExpression &source,
-	                                                  unique_ptr<Expression> filter);
+	static ExpressionPtr GuardDeferredFilter(const LogicalAggregate &aggr, const BoundAggregateExpression &source,
+	                                         ExpressionPtr filter);
 
 private:
 	Optimizer &optimizer;

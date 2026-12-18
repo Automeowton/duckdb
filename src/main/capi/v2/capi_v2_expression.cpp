@@ -147,13 +147,13 @@ static void CV2CheckPredicateColumn(const Expression &expr, const LogicalType &s
 
 //! Replaces every column reference of a predicate with a reference to the single column described by the statistics:
 //! a predicate over one column refers to its column by column references, which all stand for that one column.
-static void CV2ReplaceColumnRefsWithReference(unique_ptr<Expression> &expr) {
+static void CV2ReplaceColumnRefsWithReference(ExpressionPtr &expr) {
 	if (expr->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 		expr = make_uniq<BoundReferenceExpression>(expr->GetAlias(), expr->GetReturnType(), 0ULL);
 		return;
 	}
-	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](unique_ptr<Expression> &child) { CV2ReplaceColumnRefsWithReference(child); });
+	ExpressionIterator::EnumerateChildren(*expr,
+	                                      [&](ExpressionPtr &child) { CV2ReplaceColumnRefsWithReference(child); });
 }
 
 } // namespace duckdb::capiv2

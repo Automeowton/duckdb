@@ -41,7 +41,7 @@ struct FilterTestPartition : PartitionRowGroup {
 	}
 };
 
-unique_ptr<Expression> InputComparison(ExpressionType type, idx_t left, idx_t right) {
+ExpressionPtr InputComparison(ExpressionType type, idx_t left, idx_t right) {
 	return BoundComparisonExpression::Create(type, make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, left),
 	                                         make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, right));
 }
@@ -140,7 +140,7 @@ TEST_CASE("Optional filter recognition does not depend on binder identity",
 		REQUIRE(child);
 		REQUIRE(child->Equals(*predicate->expr));
 
-		vector<unique_ptr<Expression>> arguments;
+		vector<ExpressionPtr> arguments;
 		arguments.push_back(make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL));
 		auto without_data = make_uniq<BoundFunctionExpression>(function.Function(), std::move(arguments), nullptr);
 		REQUIRE_FALSE(ExpressionFilter::IsRootOptionalExpression(*without_data));

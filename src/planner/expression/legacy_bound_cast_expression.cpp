@@ -3,8 +3,7 @@
 
 namespace duckdb {
 
-LegacyBoundCastExpression::LegacyBoundCastExpression(unique_ptr<Expression> child_p, LogicalType target_type_p,
-                                                     bool try_cast_p)
+LegacyBoundCastExpression::LegacyBoundCastExpression(ExpressionPtr child_p, LogicalType target_type_p, bool try_cast_p)
     : Expression(ExpressionType::OPERATOR_CAST, ExpressionClass::LEGACY_BOUND_CAST, std::move(target_type_p)),
       child(std::move(child_p)), try_cast(try_cast_p) {
 }
@@ -21,10 +20,8 @@ unique_ptr<Expression> LegacyBoundCastExpression::Copy() const {
 	throw InternalException("LegacyBoundCastExpression has been deprecated and should no longer be used");
 }
 
-unique_ptr<Expression> LegacyBoundCastExpression::DeserializeLegacyExpression(ClientContext &context,
-                                                                              unique_ptr<Expression> child,
-                                                                              const LogicalType &target_type,
-                                                                              bool try_cast) {
+ExpressionPtr LegacyBoundCastExpression::DeserializeLegacyExpression(ClientContext &context, ExpressionPtr child,
+                                                                     const LogicalType &target_type, bool try_cast) {
 	return BoundCastExpression::AddCastToType(context, std::move(child), target_type, try_cast);
 }
 

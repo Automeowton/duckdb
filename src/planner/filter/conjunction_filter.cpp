@@ -8,7 +8,7 @@ LegacyConjunctionOrFilter::LegacyConjunctionOrFilter()
     : LegacyConjunctionFilter(TableFilterType::LEGACY_CONJUNCTION_OR) {
 }
 
-unique_ptr<Expression> LegacyConjunctionOrFilter::ToExpression(const Expression &column) const {
+ExpressionPtr LegacyConjunctionOrFilter::ToExpression(const Expression &column) const {
 	auto conjunction = make_uniq<BoundConjunctionExpression>(ExpressionType::CONJUNCTION_OR);
 	for (auto &filter : child_filters) {
 		conjunction->GetChildrenMutable().push_back(filter->ToExpression(column));
@@ -20,7 +20,7 @@ LegacyConjunctionAndFilter::LegacyConjunctionAndFilter()
     : LegacyConjunctionFilter(TableFilterType::LEGACY_CONJUNCTION_AND) {
 }
 
-unique_ptr<Expression> LegacyConjunctionAndFilter::ToExpression(const Expression &column) const {
+ExpressionPtr LegacyConjunctionAndFilter::ToExpression(const Expression &column) const {
 	auto conjunction = make_uniq<BoundConjunctionExpression>(ExpressionType::CONJUNCTION_AND);
 	for (auto &filter : child_filters) {
 		conjunction->GetChildrenMutable().push_back(filter->ToExpression(column));

@@ -89,7 +89,7 @@ struct ErrorDataWrapper {
 };
 
 struct ExpressionWrapper {
-	unique_ptr<Expression> expr;
+	ExpressionPtr expr;
 };
 
 enum class CAPIResultSetType : uint8_t {

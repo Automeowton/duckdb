@@ -57,8 +57,8 @@ public:
 
 private:
 	//! Key orders, expressions, and layout
-	unique_ptr<Expression> create_sort_key;
-	unique_ptr<Expression> decode_sort_key;
+	ExpressionPtr create_sort_key;
+	ExpressionPtr decode_sort_key;
 	shared_ptr<TupleDataLayout> key_layout;
 
 	//! Projection map and payload layout (columns that also appear as key eliminated)

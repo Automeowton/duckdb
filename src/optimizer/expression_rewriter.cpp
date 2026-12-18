@@ -91,13 +91,13 @@ void ExpressionRewriter::AddRule(unique_ptr<Rule> rule) {
 }
 
 struct RewriteFrame {
-	reference<unique_ptr<Expression>> expr;
+	reference<ExpressionPtr> expr;
 	bool is_root;
 	bool children_visited;
 };
 
-static unique_ptr<Expression> ApplyRule(LogicalOperator &op, const vector<unique_ptr<Rule>> &rules,
-                                        unique_ptr<Expression> expr, bool &changes_made, bool is_root) {
+static ExpressionPtr ApplyRule(LogicalOperator &op, const vector<unique_ptr<Rule>> &rules, ExpressionPtr expr,
+                               bool &changes_made, bool is_root) {
 	for (auto &rule : rules) {
 		vector<reference<Expression>> bindings;
 		if (rule->root->Match(*expr, bindings)) {
@@ -128,15 +128,15 @@ static unique_ptr<Expression> ApplyRule(LogicalOperator &op, const vector<unique
 	return expr;
 }
 
-static void CollectChildren(Expression &expr, vector<reference<unique_ptr<Expression>>> &children) {
+static void CollectChildren(Expression &expr, vector<reference<ExpressionPtr>> &children) {
 	children.clear();
-	ExpressionIterator::EnumerateChildren(expr, [&](unique_ptr<Expression> &child) { children.push_back(child); });
+	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) { children.push_back(child); });
 }
 
-unique_ptr<Expression> ExpressionRewriter::ApplyRules(LogicalOperator &op, const vector<unique_ptr<Rule>> &rules,
-                                                      unique_ptr<Expression> expr, bool &changes_made, bool is_root) {
+ExpressionPtr ExpressionRewriter::ApplyRules(LogicalOperator &op, const vector<unique_ptr<Rule>> &rules,
+                                             ExpressionPtr expr, bool &changes_made, bool is_root) {
 	vector<RewriteFrame> stack;
-	vector<reference<unique_ptr<Expression>>> children;
+	vector<reference<ExpressionPtr>> children;
 	stack.push_back({expr, is_root, false});
 
 	while (!stack.empty()) {
@@ -164,15 +164,13 @@ unique_ptr<Expression> ExpressionRewriter::ApplyRules(LogicalOperator &op, const
 	return expr;
 }
 
-unique_ptr<Expression> ExpressionRewriter::ConstantOrNull(ClientContext &context, unique_ptr<Expression> child,
-                                                          Value value) {
-	vector<unique_ptr<Expression>> children;
+ExpressionPtr ExpressionRewriter::ConstantOrNull(ClientContext &context, ExpressionPtr child, Value value) {
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(child));
 	return ConstantOrNull(context, std::move(children), std::move(value));
 }
 
-unique_ptr<Expression> ExpressionRewriter::ConstantOrNull(ClientContext &context,
-                                                          vector<unique_ptr<Expression>> children, Value value) {
+ExpressionPtr ExpressionRewriter::ConstantOrNull(ClientContext &context, vector<ExpressionPtr> children, Value value) {
 	for (auto &child : children) {
 		if (child->GetReturnType().id() == LogicalTypeId::SQLNULL) {
 			// an untyped NULL child folds the call before its types are resolved: keep the type of the constant
@@ -204,7 +202,7 @@ void ExpressionRewriter::VisitOperator(LogicalOperator &op) {
 	}
 }
 
-void ExpressionRewriter::VisitExpression(unique_ptr<Expression> *expression) {
+void ExpressionRewriter::VisitExpression(ExpressionPtr *expression) {
 	bool changes_made = false;
 	*expression = ExpressionRewriter::ApplyRules(*op, GetRules(), std::move(*expression), changes_made, true);
 }

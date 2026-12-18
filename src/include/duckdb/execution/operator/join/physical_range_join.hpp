@@ -153,7 +153,7 @@ public:
 	//!	The full set of types (left + right child)
 	vector<LogicalType> unprojected_types;
 	//! The conditions that are not sort keys, over [left tail keys..., right tail keys...] (can be nullptr)
-	unique_ptr<Expression> tail_predicate;
+	ExpressionPtr tail_predicate;
 
 public:
 	// Compare conditions for priority
@@ -164,8 +164,8 @@ public:
 	                               TupleDataChunkState &chunk_state, const idx_t chunk_idx,
 	                               const unsafe_vector<idx_t> &result, SortedRunScanState &scan_state);
 	//! The conjunction of the conditions from tail_begin on, over [left tail keys..., right tail keys...]
-	static unique_ptr<Expression> CreateTailPredicate(ClientContext &context, const vector<JoinCondition> &conditions,
-	                                                  idx_t tail_begin);
+	static ExpressionPtr CreateTailPredicate(ClientContext &context, const vector<JoinCondition> &conditions,
+	                                         idx_t tail_begin);
 	//! The input types of CreateTailPredicate
 	static vector<LogicalType> GetTailTypes(const vector<JoinCondition> &conditions, idx_t tail_begin);
 

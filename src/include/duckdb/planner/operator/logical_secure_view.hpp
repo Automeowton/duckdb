@@ -46,9 +46,9 @@ public:
 	Value at_value;
 	//! Current child bindings and their expressions over the original positional schema
 	vector<ColumnBinding> output_bindings;
-	vector<unique_ptr<Expression>> output_expressions;
+	vector<ExpressionPtr> output_expressions;
 	//! Caller predicates expressed over the original positional view schema
-	vector<unique_ptr<Expression>> source_filters;
+	vector<ExpressionPtr> source_filters;
 
 public:
 	//! Determine for every secure view in the plan whether the statistics of the columns it emits may escape it.

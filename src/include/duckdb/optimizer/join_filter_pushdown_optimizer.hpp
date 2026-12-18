@@ -38,7 +38,7 @@ private:
 	friend struct FilterColumnEquality;
 
 	JoinFilterPushdownMode mode = JoinFilterPushdownMode::RECONSTRUCT_EXPRESSION;
-	unique_ptr<Expression> input_expression;
+	ExpressionPtr input_expression;
 };
 
 //! Scan-target availability for grouping keys in the current logical plan.

@@ -40,7 +40,7 @@ struct ScalarWindowBindData : public FunctionData {
 	}
 
 	ClientContext &client;
-	unique_ptr<Expression> wexpr;
+	ExpressionPtr wexpr;
 };
 
 void WindowScalarFunc(DataChunk &args, ExpressionState &state, Vector &result) {
@@ -121,10 +121,10 @@ void WindowScalarFunc(DataChunk &args, ExpressionState &state, Vector &result) {
 
 } // namespace
 
-unique_ptr<Expression> FunctionBinder::BindScalarWindowFunction(BoundWindowExpression &wexpr,
-                                                                const vector<LogicalType> &input_types) {
+ExpressionPtr FunctionBinder::BindScalarWindowFunction(BoundWindowExpression &wexpr,
+                                                       const vector<LogicalType> &input_types) {
 	//	The window expressions reference the input row, so the function receives all of it
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	for (idx_t col_idx = 0; col_idx < input_types.size(); ++col_idx) {
 		children.emplace_back(make_uniq<BoundReferenceExpression>(input_types[col_idx], col_idx));
 	}

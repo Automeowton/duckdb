@@ -193,7 +193,7 @@ void Binder::BuildUnionByNameInfo(BoundSetOperationNode &result) {
 		return;
 	}
 	// If reorder is required, generate the expressions for each node
-	vector<vector<unique_ptr<Expression>>> reorder_expressions;
+	vector<vector<ExpressionPtr>> reorder_expressions;
 	reorder_expressions.resize(result.bound_children.size());
 	for (auto &expressions : reorder_expressions) {
 		expressions.reserve(new_size);
@@ -205,7 +205,7 @@ void Binder::BuildUnionByNameInfo(BoundSetOperationNode &result) {
 			auto &child_name_map = node_name_maps[child_idx];
 			// check if the column exists in this child node
 			auto entry = child_name_map.find(col_name);
-			unique_ptr<Expression> expr;
+			ExpressionPtr expr;
 			if (entry == child_name_map.end()) {
 				// the column does not exist - push a `NULL`
 				expr = make_uniq<BoundConstantExpression>(Value(result.types[i]));

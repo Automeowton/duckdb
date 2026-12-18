@@ -31,14 +31,14 @@ public:
 	}
 
 	void VisitOperator(LogicalOperator &op) override;
-	void VisitExpression(unique_ptr<Expression> *expression) override;
+	void VisitExpression(ExpressionPtr *expression) override;
 
 private:
 	void VisitLogicalOrder(LogicalOrder &order);
 
 	void VisitWindowExpression(BoundWindowExpression &wexpr) const;
 
-	void VisitPartitioning(vector<unique_ptr<Expression>> &partitions) const;
+	void VisitPartitioning(vector<ExpressionPtr> &partitions) const;
 	void VisitOrderBys(vector<BoundOrderByNode> &orders) const;
 
 	//! The order keys and window partitions that this visitor rewrites are not read by the inference of unique sets,

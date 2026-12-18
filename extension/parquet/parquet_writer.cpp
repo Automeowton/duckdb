@@ -558,7 +558,7 @@ public:
 };
 
 ParquetWriteTransformData::ParquetWriteTransformData(ClientContext &context, const vector<LogicalType> &types,
-                                                     vector<unique_ptr<Expression>> expressions_p)
+                                                     vector<ExpressionPtr> expressions_p)
     : buffer(context, types, ColumnDataAllocatorType::BUFFER_MANAGER_ALLOCATOR), types(types),
       expressions(std::move(expressions_p)), executor(context, expressions) {
 	chunk.Initialize(buffer.GetAllocator(), this->types);
@@ -767,7 +767,7 @@ void ParquetWriter::InitializePreprocessing(unique_ptr<ParquetWriteTransformData
 		return;
 	}
 
-	vector<unique_ptr<Expression>> transform_expressions;
+	vector<ExpressionPtr> transform_expressions;
 	for (idx_t col_idx = 0; col_idx < column_writers.size(); col_idx++) {
 		auto &column_writer = *column_writers[col_idx];
 		auto expr = make_uniq<BoundReferenceExpression>(options.sql_types[col_idx], col_idx);

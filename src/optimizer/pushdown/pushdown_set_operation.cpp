@@ -12,7 +12,7 @@ namespace duckdb {
 
 using Filter = FilterPushdown::Filter;
 
-static void ReplaceSetOpBindings(vector<ColumnBinding> &bindings, Filter &filter, unique_ptr<Expression> &root_expr,
+static void ReplaceSetOpBindings(vector<ColumnBinding> &bindings, Filter &filter, ExpressionPtr &root_expr,
                                  LogicalSetOperation &setop) {
 	root_expr = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
 	    std::move(root_expr), [&](const BoundColumnRefExpression &colref) {
@@ -92,7 +92,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownSetOperation(unique_ptr<Logi
 		if (!left_filters.empty()) {
 			FilterCombiner::GenerateJoinFilters(
 			    comparisons, left_filters, JoinSide::RIGHT,
-			    [&](unique_ptr<Expression> right_filter) { right_pushdown.AddFilter(std::move(right_filter)); });
+			    [&](ExpressionPtr right_filter) { right_pushdown.AddFilter(std::move(right_filter)); });
 			right_pushdown.GenerateFilters();
 		}
 		op->children[0] = left_pushdown.Rewrite(std::move(op->children[0]));

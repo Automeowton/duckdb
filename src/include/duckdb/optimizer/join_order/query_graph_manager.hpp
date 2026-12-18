@@ -84,7 +84,7 @@ private:
 	struct RetainedPlan;
 	struct ExactEqualityKey {
 		idx_t group;
-		unique_ptr<Expression> expression;
+		ExpressionPtr expression;
 	};
 
 	//! Normalize extracted predicates and prepare immutable region evidence.

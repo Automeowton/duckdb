@@ -29,7 +29,7 @@ static bool CanFoldNullCheck(const BoundOperatorExpression &expr) {
 }
 
 unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(BoundOperatorExpression &expr,
-                                                                     unique_ptr<Expression> &expr_ptr) {
+                                                                     ExpressionPtr &expr_ptr) {
 	bool all_have_stats = true;
 	vector<unique_ptr<BaseStatistics>> child_stats;
 	child_stats.reserve(expr.GetChildren().size());

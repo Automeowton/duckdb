@@ -25,12 +25,12 @@ struct LambdaFunctionData : public FunctionData {
 	//! Rebuilds the BoundLambdaExpression child from the bind data. Plans serialized before the lambda was
 	//! kept in the children do not contain it, so it has to be recovered when they are deserialized.
 	//! Returns nullptr if this bind data carries no lambda (e.g. a NULL list argument).
-	DUCKDB_API virtual unique_ptr<Expression> RecoverLambdaChild() const = 0;
+	DUCKDB_API virtual ExpressionPtr RecoverLambdaChild() const = 0;
 };
 
 struct ListLambdaBindData final : public LambdaFunctionData {
 public:
-	ListLambdaBindData(const LogicalType &return_type, unique_ptr<Expression> lambda_expr, const bool has_index = false,
+	ListLambdaBindData(const LogicalType &return_type, ExpressionPtr lambda_expr, const bool has_index = false,
 	                   const bool has_initial = false)
 	    : return_type(return_type), lambda_expr(std::move(lambda_expr)), has_index(has_index),
 	      has_initial(has_initial) {};
@@ -67,7 +67,7 @@ public:
 
 	//! Defined inline so that this class keeps emitting its vtable in every translation unit that uses it -
 	//! it is constructed both in core and in the core_functions extension
-	unique_ptr<Expression> RecoverLambdaChild() const override {
+	ExpressionPtr RecoverLambdaChild() const override {
 		if (!lambda_expr) {
 			return nullptr;
 		}
@@ -100,13 +100,12 @@ public:
 	static LogicalType BindBinaryChildren(const vector<LogicalType> &function_child_types, const idx_t parameter_idx);
 
 	//! Checks for NULL list parameter and prepared statements and adds bound cast expression
-	static unique_ptr<FunctionData> ListLambdaPrepareBind(vector<unique_ptr<Expression>> &arguments,
-	                                                      ClientContext &context, BoundScalarFunction &bound_function);
+	static unique_ptr<FunctionData> ListLambdaPrepareBind(vector<ExpressionPtr> &arguments, ClientContext &context,
+	                                                      BoundScalarFunction &bound_function);
 
 	//! Returns the ListLambdaBindData containing the lambda expression
 	static unique_ptr<FunctionData> ListLambdaBind(ClientContext &, BoundScalarFunction &bound_function,
-	                                               vector<unique_ptr<Expression>> &arguments,
-	                                               const bool has_index = false);
+	                                               vector<ExpressionPtr> &arguments, const bool has_index = false);
 
 	//! Internally executes list_transform
 	static void ListTransformFunction(DataChunk &args, ExpressionState &state, Vector &result);

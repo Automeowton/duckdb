@@ -275,7 +275,7 @@ void TableBindingReplacer::VisitOperator(LogicalOperator &op) {
 	VisitOperatorExpressions(op);
 }
 
-void TableBindingReplacer::VisitExpression(unique_ptr<Expression> *expression) {
+void TableBindingReplacer::VisitExpression(ExpressionPtr *expression) {
 	auto &expr = *expression;
 	if (expr->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 		auto &bound_column_ref = expr->Cast<BoundColumnRefExpression>();

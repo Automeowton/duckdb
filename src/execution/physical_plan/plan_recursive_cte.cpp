@@ -56,9 +56,9 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalRecursiveCTE &op) {
 
 	vector<LogicalType> distinct_types, payload_types;
 	vector<idx_t> distinct_idx, payload_idx;
-	vector<unique_ptr<Expression>> payload_aggregates;
-	vector<unique_ptr<Expression>> payload_comparisons;
-	vector<unique_ptr<Expression>> payload_distinct_from;
+	vector<ExpressionPtr> payload_aggregates;
+	vector<ExpressionPtr> payload_comparisons;
+	vector<ExpressionPtr> payload_distinct_from;
 
 	// create a group for each target, these are the columns that should be grouped
 	unordered_map<idx_t, idx_t> group_by_references;
@@ -92,13 +92,13 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalRecursiveCTE &op) {
 
 	vector<LogicalType> hash_key_types;
 	vector<LogicalType> aggregate_types = payload_types;
-	vector<unique_ptr<Expression>> key_normalizers;
+	vector<ExpressionPtr> key_normalizers;
 	vector<bool> key_requires_normalization;
 	vector<idx_t> key_representative_indices(distinct_types.size(), DConstants::INVALID_INDEX);
 	bool has_key_normalizers = false;
 	FunctionBinder function_binder(context);
 	for (idx_t key_idx = 0; key_idx < distinct_types.size(); key_idx++) {
-		unique_ptr<Expression> normalizer = make_uniq<BoundReferenceExpression>(distinct_types[key_idx], key_idx);
+		ExpressionPtr normalizer = make_uniq<BoundReferenceExpression>(distinct_types[key_idx], key_idx);
 		const auto requires_normalization =
 		    ExpressionBinder::PushCollation(context, normalizer, distinct_types[key_idx]);
 		has_key_normalizers = has_key_normalizers || requires_normalization;
@@ -109,7 +109,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalRecursiveCTE &op) {
 			continue;
 		}
 
-		vector<unique_ptr<Expression>> children;
+		vector<ExpressionPtr> children;
 		children.push_back(make_uniq<BoundReferenceExpression>(distinct_types[key_idx], distinct_idx[key_idx]));
 		auto representative = function_binder.BindAggregateFunction(
 		    GetBuiltinAggregateFunction(context, FirstFun::Name, {distinct_types[key_idx]}), std::move(children));
@@ -127,9 +127,8 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalRecursiveCTE &op) {
 	}
 	if (!op.union_all) {
 		for (idx_t i = 0; i < payload_types.size(); i++) {
-			unique_ptr<Expression> previous = make_uniq<BoundReferenceExpression>(payload_types[i], i);
-			unique_ptr<Expression> current =
-			    make_uniq<BoundReferenceExpression>(payload_types[i], payload_types.size() + i);
+			ExpressionPtr previous = make_uniq<BoundReferenceExpression>(payload_types[i], i);
+			ExpressionPtr current = make_uniq<BoundReferenceExpression>(payload_types[i], payload_types.size() + i);
 			const auto normalize_previous = ExpressionBinder::PushCollation(context, previous, payload_types[i]);
 #ifdef D_ASSERT_IS_ENABLED
 			const auto normalize_current = ExpressionBinder::PushCollation(context, current, payload_types[i]);

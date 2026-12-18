@@ -31,7 +31,7 @@ public:
 	//! Used for duplicate-eliminated MARK joins
 	vector<LogicalType> mark_types;
 	//! The set of columns that will be duplicate eliminated from the LHS and pushed into the RHS
-	vector<unique_ptr<Expression>> duplicate_eliminated_columns;
+	vector<ExpressionPtr> duplicate_eliminated_columns;
 	//! If this is a DelimJoin, whether it has been flipped to de-duplicating the RHS instead
 	bool delim_flipped = false;
 	//! Scans where we should push generated filters into (if any)
@@ -46,8 +46,7 @@ public:
 public:
 	static unique_ptr<LogicalOperator> CreateJoin(ClientContext &context, JoinType type, JoinRefType ref_type,
 	                                              unique_ptr<LogicalOperator> left_child,
-	                                              unique_ptr<LogicalOperator> right_child,
-	                                              unique_ptr<Expression> condition);
+	                                              unique_ptr<LogicalOperator> right_child, ExpressionPtr condition);
 	static unique_ptr<LogicalOperator> CreateJoin(JoinType type, JoinRefType ref_type,
 	                                              unique_ptr<LogicalOperator> left_child,
 	                                              unique_ptr<LogicalOperator> right_child,
@@ -57,13 +56,13 @@ public:
 	                                  unique_ptr<LogicalOperator> &left_child, unique_ptr<LogicalOperator> &right_child,
 	                                  const unordered_set<TableIndex> &left_bindings,
 	                                  const unordered_set<TableIndex> &right_bindings,
-	                                  vector<unique_ptr<Expression>> &expressions, vector<JoinCondition> &conditions);
+	                                  vector<ExpressionPtr> &expressions, vector<JoinCondition> &conditions);
 	static void ExtractJoinConditions(ClientContext &context, JoinType type, JoinRefType ref_type,
 	                                  unique_ptr<LogicalOperator> &left_child, unique_ptr<LogicalOperator> &right_child,
-	                                  vector<unique_ptr<Expression>> &expressions, vector<JoinCondition> &conditions);
+	                                  vector<ExpressionPtr> &expressions, vector<JoinCondition> &conditions);
 	static void ExtractJoinConditions(ClientContext &context, JoinType type, JoinRefType ref_type,
 	                                  unique_ptr<LogicalOperator> &left_child, unique_ptr<LogicalOperator> &right_child,
-	                                  unique_ptr<Expression> condition, vector<JoinCondition> &conditions);
+	                                  ExpressionPtr condition, vector<JoinCondition> &conditions);
 
 	bool HasEquality(idx_t &range_count) const;
 	bool HasArbitraryConditions() const;

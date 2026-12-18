@@ -251,7 +251,7 @@ static ExpressionBinding GetChildColumnBinding(Expression &expr) {
 	if (expr.IsVolatile()) {
 		return result;
 	}
-	ExpressionIterator::EnumerateChildren(expr, [&](unique_ptr<Expression> &child) {
+	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) {
 		if (result.FoundColumnRef()) {
 			return;
 		}
@@ -290,7 +290,7 @@ static optional_idx DeriveExpressionDomain(const Expression &expression, const R
 	column_binding_map_t<idx_t> indexes;
 	bool usable = true;
 	// column refs become positional refs into input_stats, so the expression's statistics callbacks can run
-	std::function<void(unique_ptr<Expression> &)> rewrite = [&](unique_ptr<Expression> &child) {
+	std::function<void(ExpressionPtr &)> rewrite = [&](ExpressionPtr &child) {
 		if (!usable) {
 			return;
 		}

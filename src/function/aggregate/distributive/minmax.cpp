@@ -641,7 +641,7 @@ unique_ptr<FunctionData> MinMaxNBind(BindAggregateFunctionInput &input) {
 			                           arguments[1]->GetReturnType()};
 			auto collated_function = GetCollatedMinMaxFunction(context, function.GetName(), types);
 
-			vector<unique_ptr<Expression>> collated_arguments;
+			vector<ExpressionPtr> collated_arguments;
 			collated_arguments.reserve(3);
 			collated_arguments.push_back(std::move(arguments[0]));
 			collated_arguments.push_back(std::move(collated_arg));

@@ -37,7 +37,7 @@ ExportPivotDefault(ClientContext &context, const BoundAggregateExpression &aggre
 	}
 	auto copy = aggregate.Copy();
 	bool outer_reference = false;
-	std::function<void(unique_ptr<Expression> &)> replace = [&](unique_ptr<Expression> &expression) {
+	std::function<void(ExpressionPtr &)> replace = [&](ExpressionPtr &expression) {
 		if (expression->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 			if (expression->Cast<BoundColumnRefExpression>().Depth() != 0) {
 				outer_reference = true;

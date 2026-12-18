@@ -27,7 +27,7 @@ struct ConstantOrNull {
 
 struct ExportAggregateFunctionBindData : public FunctionData {
 	unique_ptr<BoundAggregateExpression> aggregate;
-	explicit ExportAggregateFunctionBindData(unique_ptr<Expression> aggregate_p);
+	explicit ExportAggregateFunctionBindData(ExpressionPtr aggregate_p);
 	unique_ptr<FunctionData> Copy() const override;
 	bool Equals(const FunctionData &other_p) const override;
 };

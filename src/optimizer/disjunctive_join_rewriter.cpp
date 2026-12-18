@@ -229,7 +229,7 @@ unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::BuildSemiJoin(const CTEInfo
 	auto current = CreateCTERef(left_cte, probe_ref);
 	ColumnBindingReplacer probe_replacer;
 	probe_replacer.AddReplacements(left_cte.original_bindings, current->GetColumnBindings());
-	vector<unique_ptr<Expression>> marker_refs;
+	vector<ExpressionPtr> marker_refs;
 
 	for (idx_t i = 0; i < branches.size(); i++) {
 		TableIndex build_ref = NewTableIndex();
@@ -277,7 +277,7 @@ unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateBranchJoin(const CTEI
 	join->conditions.push_back(CreateJoinCondition(branches[branch_idx], left_replacer, right_replacer));
 	for (idx_t i = 0; i < branch_idx; i++) {
 		auto previous = CreateJoinCondition(branches[i], left_replacer, right_replacer);
-		vector<unique_ptr<Expression>> exclusions;
+		vector<ExpressionPtr> exclusions;
 		if (previous.GetComparisonType() == ExpressionType::COMPARE_EQUAL) {
 			// Preserve UNKNOWN, with separate NULL checks that statistics can simplify.
 			auto left_null = make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_IS_NULL, LogicalType::BOOLEAN,
@@ -317,7 +317,7 @@ unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateUnmatchedProbeSide(co
 	TableIndex probe_ref = NewTableIndex();
 	auto anti_chain = CreateAntiJoinChain(probe_cte, build_cte, branches, probe_ref);
 
-	vector<unique_ptr<Expression>> proj_exprs;
+	vector<ExpressionPtr> proj_exprs;
 	for (idx_t col = 0; col < probe_cte.output_types.size(); col++) {
 		proj_exprs.push_back(CreateColRef(ColumnBinding(probe_ref, ProjectionIndex(col)), probe_cte.output_types[col]));
 	}
@@ -388,7 +388,7 @@ unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::NormalizeOutput(
 		}
 	}
 
-	vector<unique_ptr<Expression>> proj_exprs;
+	vector<ExpressionPtr> proj_exprs;
 	proj_exprs.reserve(orig_bindings.size());
 	for (idx_t i = 0; i < orig_bindings.size(); i++) {
 		proj_exprs.push_back(CreateColRef(current_bindings[output_positions.at(orig_bindings[i])], orig_types[i]));
@@ -425,25 +425,23 @@ unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateCTERef(const CTEInfo 
 }
 
 unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateProjection(unique_ptr<LogicalOperator> child,
-                                                                      vector<unique_ptr<Expression>> expressions) {
+                                                                      vector<ExpressionPtr> expressions) {
 	TableIndex proj_tbl = NewTableIndex();
 	auto proj = make_uniq<LogicalProjection>(proj_tbl, std::move(expressions));
 	proj->AddChild(std::move(child));
 	return std::move(proj);
 }
 
-unique_ptr<Expression> DisjunctiveJoinRewriter::CreateColRef(ColumnBinding binding, const LogicalType &type,
-                                                             Identifier alias) {
+ExpressionPtr DisjunctiveJoinRewriter::CreateColRef(ColumnBinding binding, const LogicalType &type, Identifier alias) {
 	return make_uniq<BoundColumnRefExpression>(std::move(alias), type, binding);
 }
 
-unique_ptr<Expression> DisjunctiveJoinRewriter::CreateNullExpr(const LogicalType &type) {
+ExpressionPtr DisjunctiveJoinRewriter::CreateNullExpr(const LogicalType &type) {
 	return make_uniq<BoundConstantExpression>(Value(type));
 }
 
-vector<unique_ptr<Expression>> DisjunctiveJoinRewriter::CreateColRefs(TableIndex table_index,
-                                                                      const vector<LogicalType> &types) {
-	vector<unique_ptr<Expression>> exprs;
+vector<ExpressionPtr> DisjunctiveJoinRewriter::CreateColRefs(TableIndex table_index, const vector<LogicalType> &types) {
+	vector<ExpressionPtr> exprs;
 	exprs.reserve(types.size());
 	for (idx_t i = 0; i < types.size(); i++) {
 		exprs.push_back(CreateColRef(ColumnBinding(table_index, ProjectionIndex(i)), types[i]));
@@ -451,8 +449,8 @@ vector<unique_ptr<Expression>> DisjunctiveJoinRewriter::CreateColRefs(TableIndex
 	return exprs;
 }
 
-vector<unique_ptr<Expression>> DisjunctiveJoinRewriter::CreateNullExprs(const vector<LogicalType> &types) {
-	vector<unique_ptr<Expression>> exprs;
+vector<ExpressionPtr> DisjunctiveJoinRewriter::CreateNullExprs(const vector<LogicalType> &types) {
+	vector<ExpressionPtr> exprs;
 	exprs.reserve(types.size());
 	for (idx_t i = 0; i < types.size(); i++) {
 		exprs.push_back(make_uniq<BoundConstantExpression>(Value(types[i])));

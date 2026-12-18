@@ -88,7 +88,7 @@ typedef unique_ptr<FunctionData> (*function_deserialize_t)(Deserializer &deseria
 typedef FilterPropagateResult (*propagate_filter_t)(const FunctionStatisticsPruneInput &input);
 
 //! The type to bind lambda-specific parameter types
-typedef unique_ptr<Expression> (*function_bind_expression_t)(FunctionBindExpressionInput &input);
+typedef ExpressionPtr (*function_bind_expression_t)(FunctionBindExpressionInput &input);
 
 //! Convert a scalar function to string
 typedef string (*function_to_string_t)(FunctionToStringInput &input);
@@ -100,7 +100,7 @@ typedef unique_ptr<ParsedExpression> (*scalar_function_unbind_t)(FunctionUnbindI
 typedef ExpressionType (*function_get_expression_type_t)(FunctionToStringInput &input);
 
 //! Legacy serialize function for expressions that were converted into functions
-typedef unique_ptr<Expression> (*function_legacy_serialize_t)(FunctionToStringInput &input);
+typedef ExpressionPtr (*function_legacy_serialize_t)(FunctionToStringInput &input);
 
 class ScalarFunctionCallbacks {
 public:
@@ -394,7 +394,7 @@ public:
 	DUCKDB_API bool operator!=(const ScalarFunction &rhs) const;
 
 public:
-	unique_ptr<BoundFunctionExpression> Bind(ClientContext &context, vector<unique_ptr<Expression>> arguments,
+	unique_ptr<BoundFunctionExpression> Bind(ClientContext &context, vector<ExpressionPtr> arguments,
 	                                         optional_ptr<Binder> binder = nullptr) const;
 
 public:

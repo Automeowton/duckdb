@@ -37,7 +37,7 @@ public:
 	}
 
 private:
-	unique_ptr<Expression> ToExpression(const Expression &column) const override;
+	ExpressionPtr ToExpression(const Expression &column) const override;
 
 	void Serialize(Serializer &serializer) const override;
 	static unique_ptr<TableFilter> Deserialize(Deserializer &deserializer);

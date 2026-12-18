@@ -160,14 +160,14 @@ TEST_CASE("Default expression selection preserves Boolean representations and ro
 
 	for (bool function : {false, true}) {
 		INFO("function=" << function);
-		unique_ptr<Expression> expression = make_uniq<BoundReferenceExpression>(LogicalType::BOOLEAN, 0);
+		ExpressionPtr expression = make_uniq<BoundReferenceExpression>(LogicalType::BOOLEAN, 0);
 		if (function) {
 			ScalarFunction identity(
 			    "boolean_identity", {}, LogicalType::BOOLEAN,
 			    [](DataChunk &args, ExpressionState &, Vector &result) { result.Reference(args.data[0]); });
 			identity.GetSignature().AddParameter("input", LogicalType::BOOLEAN);
 			REQUIRE(!identity.HasSelectCallback());
-			vector<unique_ptr<Expression>> arguments;
+			vector<ExpressionPtr> arguments;
 			arguments.push_back(std::move(expression));
 			expression =
 			    make_uniq<BoundFunctionExpression>(BoundScalarFunction(identity), std::move(arguments), nullptr);
@@ -301,7 +301,7 @@ TEST_CASE("Simple CASE keeps duplicate input occurrences distinct", "[expression
 	                         make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0),
 	                         make_uniq<BoundConstantExpression>(Value::INTEGER(-1)));
 	expr.OperandMutable() =
-	    make_uniq<BoundFunctionExpression>(BoundScalarFunction(alternate), vector<unique_ptr<Expression>>(), nullptr);
+	    make_uniq<BoundFunctionExpression>(BoundScalarFunction(alternate), vector<ExpressionPtr>(), nullptr);
 	ExpressionExecutor executor(*con.context, expr);
 	executor.SetChunk(input);
 	const auto count = MinValue<idx_t>(4, input_count);
@@ -324,8 +324,7 @@ TEST_CASE("TRY restores the outer CASE operand and selected input", "[expression
 		throw InvalidInputException("inner CASE failed");
 	});
 	fail.SetFallible();
-	auto throw_expr =
-	    make_uniq<BoundFunctionExpression>(BoundScalarFunction(fail), vector<unique_ptr<Expression>>(), nullptr);
+	auto throw_expr = make_uniq<BoundFunctionExpression>(BoundScalarFunction(fail), vector<ExpressionPtr>(), nullptr);
 	auto inner =
 	    make_uniq<BoundCaseExpression>(make_uniq<BoundCaseOperandExpression>(LogicalType::BOOLEAN),
 	                                   make_uniq<BoundConstantExpression>(Value::INTEGER(0)), std::move(throw_expr));

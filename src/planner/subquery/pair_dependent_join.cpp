@@ -16,8 +16,8 @@
 namespace duckdb {
 
 unique_ptr<LogicalOperator> RecursiveDependentJoinPlanner::PlanPairDependentLateralJoin(
-    Binder &binder, unique_ptr<LogicalOperator> left, unique_ptr<LogicalOperator> right,
-    unique_ptr<Expression> condition, const unordered_set<TableIndex> &left_bindings, JoinType join_type) {
+    Binder &binder, unique_ptr<LogicalOperator> left, unique_ptr<LogicalOperator> right, ExpressionPtr condition,
+    const unordered_set<TableIndex> &left_bindings, JoinType join_type) {
 	auto filter = make_uniq<LogicalFilter>(std::move(condition));
 	filter->AddChild(std::move(right));
 	right = std::move(filter);
@@ -79,7 +79,7 @@ static unique_ptr<LogicalOperator> RestoreJoinOutput(Binder &binder, unique_ptr<
 	if (output.HasSameLayout(expected_bindings)) {
 		return plan;
 	}
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.reserve(expected_bindings.size());
 	for (auto &binding : expected_bindings) {
 		auto position = output.GetPosition(binding);

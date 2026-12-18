@@ -166,7 +166,7 @@ static void CollectScanConjuncts(const Expression &expr, vector<reference<const 
 	}
 }
 
-static bool RewriteScanConjuncts(unique_ptr<Expression> &expr, reference_set_t<const Expression> &removed,
+static bool RewriteScanConjuncts(ExpressionPtr &expr, reference_set_t<const Expression> &removed,
                                  reference_set_t<const Expression> &promoted) {
 	// Consume references before destroying their source expressions.
 	if (removed.erase(*expr)) {

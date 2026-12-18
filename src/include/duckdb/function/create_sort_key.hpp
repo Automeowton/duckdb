@@ -10,10 +10,9 @@
 
 #include "duckdb/function/function_set.hpp"
 #include "duckdb/common/vector.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
-
-class Expression;
 
 struct OrderModifiers {
 	OrderModifiers(OrderType order_type, OrderByNullType null_type) : order_type(order_type), null_type(null_type) {
@@ -84,8 +83,8 @@ struct DecodeSortKeyFun {
 
 	static ScalarFunction GetFunction();
 	//! Binds decode_sort_key from bound column types, bypassing the VARCHAR column definitions the SQL form parses
-	static unique_ptr<Expression> Bind(unique_ptr<Expression> sort_key, child_list_t<LogicalType> columns,
-	                                   vector<OrderModifiers> modifiers);
+	static ExpressionPtr Bind(ExpressionPtr sort_key, child_list_t<LogicalType> columns,
+	                          vector<OrderModifiers> modifiers);
 };
 
 } // namespace duckdb

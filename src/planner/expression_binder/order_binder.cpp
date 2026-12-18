@@ -26,7 +26,7 @@ OrderBinder::OrderBinder(vector<reference<Binder>> binders, SelectNode &node, Se
 	this->extra_list = &node.select_list;
 }
 
-unique_ptr<Expression> OrderBinder::CreateProjectionReference(const ParsedExpression &expr, const idx_t index) {
+ExpressionPtr OrderBinder::CreateProjectionReference(const ParsedExpression &expr, const idx_t index) {
 	Identifier alias;
 	if (extra_list && index < extra_list->size()) {
 		alias = Identifier(extra_list->at(index)->ToString());
@@ -39,7 +39,7 @@ unique_ptr<Expression> OrderBinder::CreateProjectionReference(const ParsedExpres
 	return std::move(result);
 }
 
-unique_ptr<Expression> OrderBinder::CreateExtraReference(unique_ptr<ParsedExpression> expr) {
+ExpressionPtr OrderBinder::CreateExtraReference(unique_ptr<ParsedExpression> expr) {
 	if (!extra_list) {
 		throw InternalException("CreateExtraReference called without extra_list");
 	}
@@ -122,7 +122,7 @@ void OrderBinder::SetQueryComponent(string component) {
 	}
 }
 
-unique_ptr<Expression> OrderBinder::BindConstant(const ParsedExpression &expr) {
+ExpressionPtr OrderBinder::BindConstant(const ParsedExpression &expr) {
 	auto index = TryGetProjectionReference(expr);
 	if (!index.IsValid()) {
 		return nullptr;
@@ -161,7 +161,7 @@ optional_idx OrderBinder::TryGetProjection(const ParsedExpression &expr) {
 	return FindProjection(copy);
 }
 
-unique_ptr<Expression> OrderBinder::Bind(unique_ptr<ParsedExpression> expr) {
+ExpressionPtr OrderBinder::Bind(unique_ptr<ParsedExpression> expr) {
 	// in the ORDER BY clause we do not bind children
 	// we bind ONLY to the select list
 	// if there is no matching entry in the SELECT list already, we add the expression to the SELECT list and refer the

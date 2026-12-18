@@ -491,11 +491,11 @@ string MatchRecognizeNavigationVariable(unique_ptr<ParsedExpression> &inner, con
 //===--------------------------------------------------------------------===//
 // DEFINE
 //===--------------------------------------------------------------------===//
-unique_ptr<Expression> MatchRecognizeConditionInputs::Project(unique_ptr<Expression> value, const string &base) {
+ExpressionPtr MatchRecognizeConditionInputs::Project(ExpressionPtr value, const string &base) {
 	return ProjectAs(std::move(value), generated.Reserve(base));
 }
 
-unique_ptr<Expression> MatchRecognizeConditionInputs::ProjectAs(unique_ptr<Expression> value, const string &name) {
+ExpressionPtr MatchRecognizeConditionInputs::ProjectAs(ExpressionPtr value, const string &name) {
 	// A projection reads what its child produces: the input and the windows below it. Neither a column
 	// of this projection nor a field only the matcher supplies is one, and the binder decides that
 	// where the expression is bound - this is the boundary that holds it to the decision.
@@ -525,7 +525,7 @@ MatchRecognizeDefineBinder::MatchRecognizeDefineBinder(Binder &binder, ClientCon
                                                        const WindowExpression &window_template_p,
                                                        const case_insensitive_set_t &symbols_p,
                                                        const case_insensitive_map_t<string> &universal_p,
-                                                       const unique_ptr<Expression> &match_number_p)
+                                                       const ExpressionPtr &match_number_p)
     : SelectBinder(binder, context, node), inputs(inputs_p), window_template(window_template_p), symbols(symbols_p),
       universal(universal_p), match_number(match_number_p) {
 }
@@ -643,7 +643,7 @@ BindResult MatchRecognizeDefineBinder::BindAggregate(const FunctionExpression &e
 	// the matcher folds rows into the aggregate itself, so what is bound here is the function rather
 	// than a tree over the row: its one child says no more than what a folded value looks like
 	optional_idx column;
-	vector<pair<Identifier, unique_ptr<Expression>>> children;
+	vector<pair<Identifier, ExpressionPtr>> children;
 	if (inner) {
 		BindResult operand;
 		{
@@ -667,7 +667,7 @@ BindResult MatchRecognizeDefineBinder::BindAggregate(const FunctionExpression &e
 	}
 	const auto return_type = bound->GetReturnType();
 	const auto slot = inputs.supplied++;
-	unique_ptr<Expression> aggregate = std::move(bound);
+	ExpressionPtr aggregate = std::move(bound);
 	// the matcher knows a variable by the name its condition is bound under, the same as a navigation
 	auto symbol = variable.empty() ? string() : MatchRecognizeDefineColumn(variable);
 	inputs.aggregates.push_back(MatchRecognizeAggregate {std::move(symbol), column, std::move(aggregate), slot});

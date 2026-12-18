@@ -27,7 +27,7 @@ static inline bool ExpressionReferencesMultipleTables(const Expression &binding)
 }
 
 static inline void ExtractConjunctedExpressions(Expression &expression,
-                                                unordered_map<TableIndex, unique_ptr<Expression>> &expressions) {
+                                                unordered_map<TableIndex, ExpressionPtr> &expressions) {
 	if (expression.GetExpressionType() == ExpressionType::CONJUNCTION_AND) {
 		auto &conjunction = expression.Cast<BoundConjunctionExpression>();
 		for (auto &child : conjunction.GetChildren()) {
@@ -49,8 +49,8 @@ static inline void ExtractConjunctedExpressions(Expression &expression,
 	}
 }
 
-unique_ptr<Expression> JoinDependentFilterRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                      bool &changes_made, bool is_root) {
+ExpressionPtr JoinDependentFilterRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                             bool &changes_made, bool is_root) {
 	// Only applies to top-level expressions
 	if (!is_root) {
 		return nullptr;
@@ -100,9 +100,9 @@ unique_ptr<Expression> JoinDependentFilterRule::Apply(LogicalOperator &op, vecto
 	}
 
 	// Extract all comparison expressions between column references and constants that are AND'ed together
-	auto conjuncted_expressions = make_uniq_array<unordered_map<TableIndex, unique_ptr<Expression>>>(children.size());
+	auto conjuncted_expressions = make_uniq_array<unordered_map<TableIndex, ExpressionPtr>>(children.size());
 	for (idx_t child_idx = 0; child_idx < children.size(); child_idx++) {
-		conjuncted_expressions[child_idx] = unordered_map<TableIndex, unique_ptr<Expression>>();
+		conjuncted_expressions[child_idx] = unordered_map<TableIndex, ExpressionPtr>();
 		ExtractConjunctedExpressions(*children[child_idx], conjuncted_expressions[child_idx]);
 	}
 

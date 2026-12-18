@@ -7,8 +7,8 @@
 
 namespace duckdb {
 
-static unique_ptr<Expression> BindSetConstraint(unique_ptr<Expression> filter, LogicalSetOperation &setop,
-                                                const vector<ColumnBinding> &bindings) {
+static ExpressionPtr BindSetConstraint(ExpressionPtr filter, LogicalSetOperation &setop,
+                                       const vector<ColumnBinding> &bindings) {
 	return ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
 	    std::move(filter), [&](const BoundColumnRefExpression &colref) {
 		    D_ASSERT(colref.Depth() == 0);
@@ -37,7 +37,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupSetOperation(unique_ptr<LogicalO
 		left_keys.push_back(comparison.GetLHS());
 		right_keys.push_back(comparison.GetRHS());
 	}
-	vector<unique_ptr<Expression>> constraints;
+	vector<ExpressionPtr> constraints;
 	for (auto &filter : left_pullup.filters_expr_pullup) {
 		if (FilterCombiner::IsKeyConstraint(*filter, left_keys)) {
 			constraints.push_back(filter->Copy());
@@ -47,15 +47,14 @@ unique_ptr<LogicalOperator> FilterPullup::PullupSetOperation(unique_ptr<LogicalO
 		if (!FilterCombiner::IsKeyConstraint(*filter, right_keys)) {
 			continue;
 		}
-		auto copy =
-		    ExpressionIterator::PreorderReplace(filter->Copy(), [&](const Expression &expr) -> unique_ptr<Expression> {
-			    for (auto &comparison : comparisons) {
-				    if (comparison.GetRHS().Equals(expr)) {
-					    return comparison.GetLHS().Copy();
-				    }
-			    }
-			    return nullptr;
-		    });
+		auto copy = ExpressionIterator::PreorderReplace(filter->Copy(), [&](const Expression &expr) -> ExpressionPtr {
+			for (auto &comparison : comparisons) {
+				if (comparison.GetRHS().Equals(expr)) {
+					return comparison.GetLHS().Copy();
+				}
+			}
+			return nullptr;
+		});
 		if (FilterCombiner::IsKeyConstraint(*copy, left_keys)) {
 			constraints.push_back(std::move(copy));
 		}
@@ -74,14 +73,14 @@ unique_ptr<LogicalOperator> FilterPullup::PullupUnion(unique_ptr<LogicalOperator
 		return FinishPullup(std::move(op));
 	}
 	auto &setop = op->Cast<LogicalSetOperation>();
-	vector<unique_ptr<Expression>> common;
+	vector<ExpressionPtr> common;
 	for (idx_t child_idx = 0; child_idx < op->children.size(); child_idx++) {
 		auto &child = op->children[child_idx];
 		FilterPullup child_pullup(context, true);
 		child = child_pullup.Rewrite(std::move(child));
 		auto bindings = child->GetColumnBindings();
 		child->ResolveOperatorTypes();
-		vector<unique_ptr<Expression>> key_expressions;
+		vector<ExpressionPtr> key_expressions;
 		vector<reference<const Expression>> keys;
 		for (idx_t i = 0; i < bindings.size(); i++) {
 			auto key = make_uniq<BoundColumnRefExpression>(child->types[i], bindings[i]);
@@ -91,7 +90,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupUnion(unique_ptr<LogicalOperator
 			}
 			keys.push_back(*key_expressions.back());
 		}
-		vector<unique_ptr<Expression>> constraints;
+		vector<ExpressionPtr> constraints;
 		// The binder has already coerced each branch to the UNION's output types.
 		for (auto &filter : child_pullup.filters_expr_pullup) {
 			if (FilterCombiner::IsKeyConstraint(*filter, keys) && FilterCombiner::CanMatchExpression(*filter)) {

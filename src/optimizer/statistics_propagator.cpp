@@ -34,7 +34,7 @@ StatisticsPropagator::StatisticsPropagator(Optimizer &optimizer_p, unique_ptr<Lo
 }
 
 unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpressionStatistics(
-    unique_ptr<Expression> &expr, column_binding_map_t<unique_ptr<BaseStatistics>> column_statistics) {
+    ExpressionPtr &expr, column_binding_map_t<unique_ptr<BaseStatistics>> column_statistics) {
 	statistics_map = std::move(column_statistics);
 	return PropagateExpression(expr);
 }
@@ -198,8 +198,7 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalCopy
 	return stats;
 }
 
-unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(Expression &expr,
-                                                                     unique_ptr<Expression> &expr_ptr) {
+unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(Expression &expr, ExpressionPtr &expr_ptr) {
 	switch (expr.GetExpressionClass()) {
 	case ExpressionClass::BOUND_AGGREGATE:
 		return PropagateExpression(expr.Cast<BoundAggregateExpression>(), expr_ptr);
@@ -218,11 +217,11 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(Expression 
 	default:
 		break;
 	}
-	ExpressionIterator::EnumerateChildren(expr, [&](unique_ptr<Expression> &child) { PropagateExpression(child); });
+	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) { PropagateExpression(child); });
 	return nullptr;
 }
 
-unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(unique_ptr<Expression> &expr) {
+unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(ExpressionPtr &expr) {
 #ifdef D_ASSERT_IS_ENABLED
 	auto return_type = expr->GetReturnType();
 #endif

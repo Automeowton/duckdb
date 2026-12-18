@@ -13,7 +13,7 @@ namespace duckdb {
 RecursiveCTEKeyJoinLayout::RecursiveCTEKeyJoinLayout(
     PhysicalRecursiveCTEStateScan &state_scan_p, PhysicalOperator &probe, bool state_on_left_p,
     vector<idx_t> state_key_indices_p, vector<idx_t> probe_key_indices_p, vector<ExpressionType> key_comparisons_p,
-    vector<unique_ptr<Expression>> probe_key_normalizers_p, vector<idx_t> left_projection_map_p,
+    vector<ExpressionPtr> probe_key_normalizers_p, vector<idx_t> left_projection_map_p,
     vector<idx_t> right_projection_map_p)
     : state_scan(state_scan_p), state_on_left(state_on_left_p), state_key_indices(std::move(state_key_indices_p)),
       probe_key_indices(std::move(probe_key_indices_p)), key_comparisons(std::move(key_comparisons_p)),
@@ -96,7 +96,7 @@ PhysicalRecursiveCTEKeyJoin::PhysicalRecursiveCTEKeyJoin(
     PhysicalPlan &physical_plan, LogicalComparisonJoin &op, PhysicalOperator &probe,
     PhysicalRecursiveCTEStateScan &state_scan_p, bool state_on_left_p, vector<idx_t> state_key_indices_p,
     vector<idx_t> probe_key_indices_p, vector<ExpressionType> key_comparisons_p,
-    vector<unique_ptr<Expression>> probe_key_normalizers_p, vector<idx_t> left_projection_map_p,
+    vector<ExpressionPtr> probe_key_normalizers_p, vector<idx_t> left_projection_map_p,
     vector<idx_t> right_projection_map_p, idx_t estimated_cardinality)
     : CachingPhysicalOperator(physical_plan, PhysicalOperatorType::RECURSIVE_KEY_JOIN, op.types, estimated_cardinality),
       layout(state_scan_p, probe, state_on_left_p, std::move(state_key_indices_p), std::move(probe_key_indices_p),

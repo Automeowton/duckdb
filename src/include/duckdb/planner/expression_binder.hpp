@@ -77,7 +77,7 @@ struct BindResult {
 	}
 	explicit BindResult(ErrorData error) : error(std::move(error)) {
 	}
-	explicit BindResult(unique_ptr<Expression> expr) : expression(std::move(expr)) {
+	explicit BindResult(ExpressionPtr expr) : expression(std::move(expr)) {
 	}
 
 	bool HasError() const {
@@ -87,7 +87,7 @@ struct BindResult {
 		error = ErrorData(ExceptionType::BINDER, error_message);
 	}
 
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	ErrorData error;
 };
 
@@ -126,8 +126,8 @@ public:
 	bool lambda_bindings_inaccessible_in_window = false;
 
 public:
-	unique_ptr<Expression> Bind(const ParsedExpression &expr, optional_ptr<LogicalType> result_type = nullptr,
-	                            bool root_expression = true);
+	ExpressionPtr Bind(const ParsedExpression &expr, optional_ptr<LogicalType> result_type = nullptr,
+	                   bool root_expression = true);
 
 	//! Returns whether or not any columns have been bound by the expression binder
 	bool HasBoundColumns() {
@@ -170,7 +170,7 @@ public:
 	//! Whether this scope groups by an expression other than a plain column reference
 	virtual bool HasCompoundGroups();
 	//! Resolve a simple CASE predicate supplied by a repeatable grouping key in this scope.
-	virtual unique_ptr<Expression> TryBindCasePredicate(const ParsedExpression &predicate, idx_t depth) {
+	virtual ExpressionPtr TryBindCasePredicate(const ParsedExpression &predicate, idx_t depth) {
 		return nullptr;
 	}
 
@@ -179,10 +179,10 @@ public:
 	virtual bool ClaimsAlias(const ColumnRefExpression &colref);
 
 	//! Unify the types of two bound operands and build the bound comparison over them
-	unique_ptr<Expression> CreateBoundComparison(ExpressionType comparison_type, unique_ptr<Expression> left,
-	                                             unique_ptr<Expression> right, ErrorData &error);
+	ExpressionPtr CreateBoundComparison(ExpressionType comparison_type, ExpressionPtr left, ExpressionPtr right,
+	                                    ErrorData &error);
 
-	static bool PushCollation(ClientContext &context, unique_ptr<Expression> &source, const LogicalType &sql_type,
+	static bool PushCollation(ClientContext &context, ExpressionPtr &source, const LogicalType &sql_type,
 	                          CollationType type = CollationType::ALL_COLLATIONS);
 	static void TestCollation(ClientContext &context, const string &collation);
 
@@ -234,11 +234,10 @@ public:
 
 	//! Bind a child expression, returning it. A child that fails to bind returns null;
 	//! the first error encountered is recorded in the accumulator.
-	[[nodiscard]] unique_ptr<Expression> BindChild(const ParsedExpression &expr, idx_t depth, ErrorData &error,
-	                                               const Identifier &alias = Identifier());
+	[[nodiscard]] ExpressionPtr BindChild(const ParsedExpression &expr, idx_t depth, ErrorData &error,
+	                                      const Identifier &alias = Identifier());
 	//! Bind an optional child expression, returning null for a null child
-	[[nodiscard]] unique_ptr<Expression> BindChild(optional_ptr<const ParsedExpression> expr, idx_t depth,
-	                                               ErrorData &error);
+	[[nodiscard]] ExpressionPtr BindChild(optional_ptr<const ParsedExpression> expr, idx_t depth, ErrorData &error);
 	static void ExtractCorrelatedExpressions(Binder &binder, Expression &expr);
 
 	static bool ContainsNullType(const LogicalType &type);
@@ -304,7 +303,7 @@ protected:
 	BindResult BindOperator(const ParsedExpression &op, ExpressionType operator_type,
 	                        const vector<const_reference<ParsedExpression>> &children, idx_t depth);
 	BindResult BindOperatorAsFunction(const ParsedExpression &op, const QualifiedName &function_name,
-	                                  vector<unique_ptr<Expression>> children);
+	                                  vector<ExpressionPtr> children);
 	BindResult BindExpression(const ParameterExpression &expr, idx_t depth);
 	BindResult BindExpression(const SubqueryExpression &expr, idx_t depth);
 	//! Bind a call that resolved to the built-in has_error as the HAS_ERROR operator over its argument
@@ -323,16 +322,16 @@ protected:
 	//! Sets gate to a column reference to the probe aggregate, or to nullptr when the aggregates have no
 	//! inputs. Returns false when a shape cannot be gated and strict is unset (throws otherwise).
 	bool GateTryAggregates(const ParsedExpression &location, LogicalAggregate &aggregate,
-	                       const vector<idx_t> &aggregate_positions, bool strict, unique_ptr<Expression> &gate);
+	                       const vector<idx_t> &aggregate_positions, bool strict, ExpressionPtr &gate);
 	BindResult BindPositionalReference(const PositionalReferenceExpression &ref, idx_t depth, bool root_expression);
 
-	void TransformCapturedLambdaColumn(unique_ptr<Expression> &original, unique_ptr<Expression> &replacement,
+	void TransformCapturedLambdaColumn(ExpressionPtr &original, ExpressionPtr &replacement,
 	                                   BoundLambdaExpression &bound_lambda_expr,
 	                                   const optional_ptr<bind_lambda_function_t> bind_lambda_function,
 	                                   const optional_ptr<BindLambdaContext> bind_lambda_context,
 	                                   const vector<LogicalType> &function_child_types);
 
-	void CaptureLambdaColumns(BoundLambdaExpression &bound_lambda_expr, unique_ptr<Expression> &expr,
+	void CaptureLambdaColumns(BoundLambdaExpression &bound_lambda_expr, ExpressionPtr &expr,
 	                          const optional_ptr<bind_lambda_function_t> bind_lambda_function,
 	                          const optional_ptr<BindLambdaContext> bind_lambda_context,
 	                          const vector<LogicalType> &function_child_types);
@@ -340,10 +339,10 @@ protected:
 	unique_ptr<ParsedExpression> GetSQLValueFunction(const Identifier &column_name);
 
 	LogicalType ResolveOperatorType(ExpressionType operator_type, const ParsedExpression &op,
-	                                vector<unique_ptr<Expression>> &children);
+	                                vector<ExpressionPtr> &children);
 	LogicalType ResolveCoalesceType(ExpressionType operator_type, const ParsedExpression &op,
-	                                vector<unique_ptr<Expression>> &children);
-	LogicalType ResolveNotType(vector<unique_ptr<Expression>> &children);
+	                                vector<ExpressionPtr> &children);
+	LogicalType ResolveNotType(vector<ExpressionPtr> &children);
 
 	BindResult BindUnsupportedExpression(const ParsedExpression &expr, idx_t depth, const string &message);
 

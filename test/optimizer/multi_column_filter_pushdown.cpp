@@ -720,7 +720,7 @@ TEST_CASE("Required mapped predicates cannot use optional names to enter the leg
 	Connection con(db);
 	ScalarFunction function(OptionalFilterScalarFun::NAME, vector<LogicalType> {LogicalType::INTEGER},
 	                        LogicalType::BOOLEAN, nullptr);
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	arguments.push_back(make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL));
 	auto expression = make_uniq<BoundFunctionExpression>(BoundScalarFunction(function), std::move(arguments), nullptr);
 	REQUIRE_FALSE(ExpressionFilter::IsPruningOnlyExpression(*expression));
@@ -749,9 +749,9 @@ TEST_CASE("Mapped filter ingress rejects volatile row predicates and conflicting
 		function.SetVolatile();
 		CreateScalarFunctionInfo info(function);
 		Catalog::GetSystemCatalog(context).CreateFunction(context, info);
-		vector<unique_ptr<Expression>> arguments;
+		vector<ExpressionPtr> arguments;
 		arguments.push_back(make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL));
-		unique_ptr<Expression> expression =
+		ExpressionPtr expression =
 		    make_uniq<BoundFunctionExpression>(BoundScalarFunction(function), std::move(arguments), nullptr);
 		if (adaptive) {
 			expression =
@@ -835,7 +835,7 @@ TEST_CASE("Mapped filter ingress rejects volatile row predicates and conflicting
 			}
 			message = "Expected an expression filter";
 		} else {
-			unique_ptr<Expression> expression;
+			ExpressionPtr expression;
 			if (invalid != "expression") {
 				expression = make_uniq<BoundConstantExpression>(Value::BOOLEAN(true));
 			}
@@ -854,7 +854,7 @@ TEST_CASE("Mapped filter ingress rejects volatile row predicates and conflicting
 #ifndef DUCKDB_CRASH_ON_ASSERT
 	SECTION("Current unary expressions validate result and reference domains") {
 		const string invalid = GENERATE("result", "reference", "logical");
-		unique_ptr<Expression> expression;
+		ExpressionPtr expression;
 		string message;
 		if (invalid == "result") {
 			expression = make_uniq<BoundConstantExpression>(Value::INTEGER(42));
@@ -1471,7 +1471,7 @@ TEST_CASE("Mapped verification annotations follow reordered conjunction children
 	auto predicate = ExpressionFilter::ToScanExpression(
 	    std::move(projection.expressions[0]), get, array_ptr<const ProjectionIndex>(columns.data(), columns.size()));
 	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-	    predicate, [](BoundReferenceExpression &ref, unique_ptr<Expression> &) {
+	    predicate, [](BoundReferenceExpression &ref, ExpressionPtr &) {
 		    auto range = BaseStatistics::FromConstant(Value::INTEGER(ref.Index() == 0 ? 5 : 95));
 		    range.Merge(BaseStatistics::FromConstant(Value::INTEGER(ref.Index() == 0 ? 15 : 105)));
 		    ref.SetVerificationStats(range.ToUnique());

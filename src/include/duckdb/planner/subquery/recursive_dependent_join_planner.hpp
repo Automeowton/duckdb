@@ -35,7 +35,7 @@ private:
 	static bool CanRewritePairDependentJoinCondition(LogicalOperator &op);
 	static unique_ptr<LogicalOperator> PlanPairDependentLateralJoin(Binder &binder, unique_ptr<LogicalOperator> left,
 	                                                                unique_ptr<LogicalOperator> right,
-	                                                                unique_ptr<Expression> condition,
+	                                                                ExpressionPtr condition,
 	                                                                const unordered_set<TableIndex> &left_bindings,
 	                                                                JoinType join_type);
 	BindingReplacementGraph PlanOperator(unique_ptr<LogicalOperator> &op);
@@ -43,8 +43,8 @@ private:
 	BindingReplacementGraph NormalizeJoinConditionOperands(unique_ptr<LogicalOperator> &op);
 	void PlanJoinChildFilters(LogicalOperator &op);
 	void PlanJoinExpressions(LogicalOperator &op);
-	void PlanJoinSubqueries(LogicalJoin &join, unique_ptr<Expression> &expr, JoinSide uncorrelated_side);
-	unique_ptr<Expression> VisitReplace(BoundSubqueryExpression &expr, unique_ptr<Expression> *expr_ptr) override;
+	void PlanJoinSubqueries(LogicalJoin &join, ExpressionPtr &expr, JoinSide uncorrelated_side);
+	ExpressionPtr VisitReplace(BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) override;
 
 	unique_ptr<LogicalOperator> root;
 	Binder &binder;

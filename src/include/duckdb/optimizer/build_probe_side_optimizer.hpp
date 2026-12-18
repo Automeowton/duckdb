@@ -35,7 +35,7 @@ private:
 public:
 	explicit BuildProbeSideOptimizer(ClientContext &context, LogicalOperator &op);
 	void VisitOperator(LogicalOperator &op) override;
-	void VisitExpression(unique_ptr<Expression> *expression) override {};
+	void VisitExpression(ExpressionPtr *expression) override {};
 
 	static double GetBuildSize(vector<LogicalType> types, idx_t cardinality);
 

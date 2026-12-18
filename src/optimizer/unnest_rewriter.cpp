@@ -79,7 +79,7 @@ void UnnestRewriterPlanUpdater::VisitOperator(LogicalOperator &op) {
 	VisitOperatorExpressions(op);
 }
 
-void UnnestRewriterPlanUpdater::VisitExpression(unique_ptr<Expression> *expression) {
+void UnnestRewriterPlanUpdater::VisitExpression(ExpressionPtr *expression) {
 	auto &expr = *expression;
 
 	if (expr->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {

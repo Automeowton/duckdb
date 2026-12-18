@@ -19,7 +19,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalDistinct &op) {
 	D_ASSERT(!distinct_targets.empty());
 
 	auto &types = child.get().GetTypes();
-	vector<unique_ptr<Expression>> groups, aggregates, projections;
+	vector<ExpressionPtr> groups, aggregates, projections;
 	idx_t group_count = distinct_targets.size();
 	unordered_map<idx_t, idx_t> group_by_references;
 	vector<LogicalType> aggregate_types;
@@ -56,7 +56,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalDistinct &op) {
 			}
 			// entry is not one of the groups: need to push a FIRST aggregate
 			auto bound = make_uniq<BoundReferenceExpression>(logical_type, i);
-			vector<unique_ptr<Expression>> first_children;
+			vector<ExpressionPtr> first_children;
 			first_children.push_back(std::move(bound));
 
 			FunctionBinder function_binder(context);

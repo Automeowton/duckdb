@@ -30,14 +30,14 @@ class Optimizer;
 
 struct ReferencedExtractComponent {
 public:
-	explicit ReferencedExtractComponent(unique_ptr<Expression> &extract) : extract(extract) {
+	explicit ReferencedExtractComponent(ExpressionPtr &extract) : extract(extract) {
 	}
 
 public:
 	//! The extract expression in the chain of extracts (i.e: s.my_field.my_nested_field has 2 components)
-	unique_ptr<Expression> &extract;
+	ExpressionPtr &extract;
 	//! (Optionally) the cast on top of the extract
-	optional_ptr<unique_ptr<Expression>> cast;
+	optional_ptr<ExpressionPtr> cast;
 };
 
 struct ReferencedStructExtract {
@@ -63,7 +63,7 @@ public:
 
 public:
 	//! The slots holding the BoundColumnRefExpressions in the operator that reference the same ColumnBinding
-	vector<reference<unique_ptr<Expression>>> bindings;
+	vector<reference<ExpressionPtr>> bindings;
 	vector<ReferencedStructExtract> struct_extracts;
 	vector<ColumnIndex> child_columns;
 	//! Whether we can create a pushdown extract for the children of this column (if any)
@@ -90,32 +90,30 @@ enum class RemoveUnusedColumnsMode : uint8_t { APPLY, ANALYZE };
 
 class BaseColumnPruner : public LogicalOperatorVisitor {
 protected:
-	void VisitExpression(unique_ptr<Expression> *expression) override;
+	void VisitExpression(ExpressionPtr *expression) override;
 
-	unique_ptr<Expression> VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *expr_ptr) override;
-	unique_ptr<Expression> VisitReplace(BoundReferenceExpression &expr, unique_ptr<Expression> *expr_ptr) override;
+	ExpressionPtr VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override;
+	ExpressionPtr VisitReplace(BoundReferenceExpression &expr, ExpressionPtr *expr_ptr) override;
 
 protected:
 	//! Add a reference to the column in its entirety - col holds a BoundColumnRefExpression
-	void AddBinding(unique_ptr<Expression> &col);
+	void AddBinding(ExpressionPtr &col);
 	//! Add a reference to a sub-section of the column
-	void AddBinding(unique_ptr<Expression> &col, ColumnIndex child_column);
+	void AddBinding(ExpressionPtr &col, ColumnIndex child_column);
 	//! Add a reference to a sub-section of the column used in a struct extract, with the parent expression
-	void AddBinding(unique_ptr<Expression> &col, ColumnIndex child_column,
-	                const vector<ReferencedExtractComponent> &parent);
+	void AddBinding(ExpressionPtr &col, ColumnIndex child_column, const vector<ReferencedExtractComponent> &parent);
 	//! Perform a replacement of the ColumnBinding, iterating over all the currently found column references and
 	//! replacing the bindings
 	//! ret: The amount of bindings created
 	idx_t ReplaceBinding(ColumnBinding current_binding, ColumnBinding new_binding);
 
-	bool HandleExtractExpression(unique_ptr<Expression> *expression,
-	                             optional_ptr<unique_ptr<Expression>> cast_expression = nullptr);
+	bool HandleExtractExpression(ExpressionPtr *expression, optional_ptr<ExpressionPtr> cast_expression = nullptr);
 
-	bool HandleStructExtract(unique_ptr<Expression> &expr, optional_ptr<unique_ptr<Expression>> &colref,
-	                         reference<ColumnIndex> &path_ref, vector<ReferencedExtractComponent> &expressions);
-	bool HandleVariantExtract(unique_ptr<Expression> &expr, optional_ptr<unique_ptr<Expression>> &colref,
+	bool HandleStructExtract(ExpressionPtr &expr, optional_ptr<ExpressionPtr> &colref, reference<ColumnIndex> &path_ref,
+	                         vector<ReferencedExtractComponent> &expressions);
+	bool HandleVariantExtract(ExpressionPtr &expr, optional_ptr<ExpressionPtr> &colref,
 	                          reference<ColumnIndex> &path_ref, vector<ReferencedExtractComponent> &expressions);
-	bool HandleExtractRecursive(unique_ptr<Expression> &expr, optional_ptr<unique_ptr<Expression>> &colref,
+	bool HandleExtractRecursive(ExpressionPtr &expr, optional_ptr<ExpressionPtr> &colref,
 	                            reference<ColumnIndex> &path_ref, vector<ReferencedExtractComponent> &expressions);
 	void SetMode(BaseColumnPrunerMode mode);
 	BaseColumnPrunerMode GetMode() const;
@@ -156,7 +154,7 @@ private:
 	struct PrunedViewColumn {
 		ColumnBinding binding;
 		//! Expression over the previous binding; nullptr for a rename.
-		unique_ptr<Expression> expression;
+		ExpressionPtr expression;
 	};
 	vector<reference<LogicalSecureView>> active_secure_views;
 	column_binding_map_t<vector<PrunedViewColumn>> secure_view_replacements;
@@ -165,13 +163,13 @@ private:
 	template <class T>
 	void ClearUnusedExpressions(vector<T> &list, TableIndex table_idx, bool replace = true);
 	void RecordSecureViewReplacement(ColumnBinding old_binding, ColumnBinding new_binding,
-	                                 unique_ptr<Expression> expression = nullptr);
+	                                 ExpressionPtr expression = nullptr);
 	void ApplySecureViewReplacements();
 	void RemoveColumnsFromLogicalColumnDataGet(LogicalColumnDataGet &get);
 	struct ScanFilterExpression;
 	//! The owned expressions must remain alive while registered column references are rewritten.
 	void RegisterScanFilterColumns(LogicalGet &get, vector<ScanFilterExpression> &filter_expressions,
-	                               vector<unique_ptr<Expression>> &retained_columns);
+	                               vector<ExpressionPtr> &retained_columns);
 	void RemoveColumnsFromLogicalGet(LogicalGet &get, unique_ptr<LogicalOperator> &op_ref);
 	void VisitSecureView(LogicalSecureView &view);
 	//! Marks the expressions of the UNNEST that cannot be removed without changing its row count as referenced
@@ -197,7 +195,7 @@ private:
 
 class ColumnReferenceExtractor : public BaseColumnPruner {
 public:
-	static column_binding_map_t<ReferencedColumn> GetReferences(unique_ptr<Expression> *expression) {
+	static column_binding_map_t<ReferencedColumn> GetReferences(ExpressionPtr *expression) {
 		ColumnReferenceExtractor extractor;
 		extractor.VisitExpression(expression);
 		return extractor.column_references;

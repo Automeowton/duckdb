@@ -33,19 +33,19 @@ void RequireLogicalPlanExportIssue(const PlanExportResult &result, LogicalPlanVe
 void RequirePlanExportIssue(const PlanExportResult &result, LogicalPlanVerificationIssueCode code,
                             const LogicalPlanVerificationPath &path = {});
 
-unique_ptr<Expression> PlanIntegerConstant(int32_t value);
+ExpressionPtr PlanIntegerConstant(int32_t value);
 
 unique_ptr<LogicalExpressionGet> IntegerValues(TableIndex table_index,
                                                std::initializer_list<std::initializer_list<int32_t>> input_rows);
 
 unique_ptr<LogicalProjection> PlanProjection(TableIndex table_index, unique_ptr<LogicalOperator> child,
-                                             vector<unique_ptr<Expression>> expressions);
+                                             vector<ExpressionPtr> expressions);
 
 class SQLExportExtensionOperator : public LogicalExtensionOperator {
 public:
 	SQLExportExtensionOperator(string name_p, vector<ColumnBinding> bindings_p, vector<LogicalType> types_p,
-	                           vector<TableIndex> table_indexes_p = {},
-	                           vector<unique_ptr<Expression>> expressions_p = {}, string verification_name_p = {})
+	                           vector<TableIndex> table_indexes_p = {}, vector<ExpressionPtr> expressions_p = {},
+	                           string verification_name_p = {})
 	    : LogicalExtensionOperator(std::move(expressions_p)), name(std::move(name_p)),
 	      verification_name(verification_name_p.empty() ? name : std::move(verification_name_p)),
 	      bindings(std::move(bindings_p)), resolved_types(std::move(types_p)),

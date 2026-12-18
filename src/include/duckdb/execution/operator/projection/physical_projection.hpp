@@ -18,10 +18,10 @@ public:
 	static constexpr const PhysicalOperatorType TYPE = PhysicalOperatorType::PROJECTION;
 
 public:
-	PhysicalProjection(PhysicalPlan &physical_plan, vector<LogicalType> types,
-	                   vector<unique_ptr<Expression>> select_list, idx_t estimated_cardinality);
+	PhysicalProjection(PhysicalPlan &physical_plan, vector<LogicalType> types, vector<ExpressionPtr> select_list,
+	                   idx_t estimated_cardinality);
 
-	vector<unique_ptr<Expression>> select_list;
+	vector<ExpressionPtr> select_list;
 
 public:
 	void InitializeOutputChunk(Allocator &allocator, DataChunk &chunk) const override;

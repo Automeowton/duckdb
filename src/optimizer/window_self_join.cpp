@@ -27,7 +27,7 @@ public:
 	VolatileExpressionCounter() {
 	}
 
-	void VisitExpression(unique_ptr<Expression> *expression) override {
+	void VisitExpression(ExpressionPtr *expression) override {
 		volatiles += (*expression)->IsVolatile();
 		LogicalOperatorVisitor::VisitExpression(expression);
 	}
@@ -82,7 +82,7 @@ static bool IsOrderableDistinctAggregate(const BoundWindowExpression &w_expr) {
 	return in_args;
 }
 
-static unique_ptr<Expression> TranslateAggregate(ClientContext &client, const BoundWindowExpression &w_expr) {
+static ExpressionPtr TranslateAggregate(ClientContext &client, const BoundWindowExpression &w_expr) {
 	auto agg_func = *w_expr.AggregateFunction();
 	unique_ptr<FunctionData> bind_info;
 	if (w_expr.BindInfo()) {
@@ -91,13 +91,13 @@ static unique_ptr<Expression> TranslateAggregate(ClientContext &client, const Bo
 		bind_info = nullptr;
 	}
 
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	for (auto &child : w_expr.GetChildren()) {
 		auto child_copy = child->Copy();
 		children.push_back(std::move(child_copy));
 	}
 
-	unique_ptr<Expression> filter;
+	ExpressionPtr filter;
 	if (w_expr.Filter()) {
 		filter = w_expr.Filter()->Copy();
 	}
@@ -276,8 +276,8 @@ unique_ptr<LogicalOperator> WindowSelfJoinOptimizer::OptimizeInternal(unique_ptr
 		auto aggregate_index = optimizer.binder.GenerateTableIndex();
 		auto group_index = optimizer.binder.GenerateTableIndex();
 
-		vector<unique_ptr<Expression>> groups;
-		vector<unique_ptr<Expression>> aggregates;
+		vector<ExpressionPtr> groups;
+		vector<ExpressionPtr> aggregates;
 
 		// Create Aggregate Operator
 		for (auto &part : partitions) {

@@ -21,8 +21,8 @@
 
 namespace duckdb {
 
-static unique_ptr<Expression> BindStructExtract(ClientContext &context, vector<unique_ptr<Expression>> arguments,
-                                                const LogicalType &child_type) {
+static ExpressionPtr BindStructExtract(ClientContext &context, vector<ExpressionPtr> arguments,
+                                       const LogicalType &child_type) {
 	auto result = BindBuiltinScalarExpression(context, StructExtractFun::Name, std::move(arguments));
 	if (result->GetReturnType() != child_type) {
 		// a NULL input is folded into an untyped NULL constant
@@ -31,10 +31,9 @@ static unique_ptr<Expression> BindStructExtract(ClientContext &context, vector<u
 	return result;
 }
 
-static unique_ptr<Expression> CreateBoundStructExtract(ClientContext &context, unique_ptr<Expression> expr,
-                                                       const LogicalType &child_type, const vector<string> &key_path,
-                                                       bool keep_parent_names) {
-	auto arguments = vector<unique_ptr<Expression>>::WithCapacity(2);
+static ExpressionPtr CreateBoundStructExtract(ClientContext &context, ExpressionPtr expr, const LogicalType &child_type,
+                                              const vector<string> &key_path, bool keep_parent_names) {
+	auto arguments = vector<ExpressionPtr>::WithCapacity(2);
 	arguments.push_back(std::move(expr));
 	arguments.push_back(make_uniq<BoundConstantExpression>(Value(key_path.back())));
 	auto result = BindStructExtract(context, std::move(arguments), child_type);
@@ -47,9 +46,9 @@ static unique_ptr<Expression> CreateBoundStructExtract(ClientContext &context, u
 	return result;
 }
 
-static unique_ptr<Expression> CreateBoundStructExtractIndex(ClientContext &context, unique_ptr<Expression> expr,
-                                                            const LogicalType &child_type, idx_t key) {
-	auto arguments = vector<unique_ptr<Expression>>::WithCapacity(2);
+static ExpressionPtr CreateBoundStructExtractIndex(ClientContext &context, ExpressionPtr expr,
+                                                   const LogicalType &child_type, idx_t key) {
+	auto arguments = vector<ExpressionPtr>::WithCapacity(2);
 	arguments.push_back(std::move(expr));
 	arguments.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(int64_t(key))));
 	auto result = BindStructExtract(context, std::move(arguments), child_type);
@@ -283,10 +282,10 @@ BindResult UnnestBinder::Bind(const FunctionExpression &function, idx_t depth, b
 	}
 	// now perform struct unnests, if any
 	if (struct_unnests > 0) {
-		vector<unique_ptr<Expression>> struct_expressions;
+		vector<ExpressionPtr> struct_expressions;
 		struct_expressions.push_back(std::move(unnest_expr));
 		for (idx_t i = 0; i < struct_unnests; i++) {
-			vector<unique_ptr<Expression>> new_expressions;
+			vector<ExpressionPtr> new_expressions;
 			// check if there are any structs left
 			bool has_structs = false;
 			for (auto &expr : struct_expressions) {

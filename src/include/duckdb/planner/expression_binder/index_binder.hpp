@@ -61,8 +61,8 @@ private:
 	//! Binds a literal of a stored key as the engines before wide decimals bound it
 	BindResult BindLegacyConstant(const ConstantExpression &expr);
 	//! Binds the casts between BIGNUM and DECIMAL of a bound key node as the engines before wide decimals bound them
-	void BindLegacyCasts(unique_ptr<Expression> &expr);
-	void BindLegacyCast(unique_ptr<Expression> &expr);
+	void BindLegacyCasts(ExpressionPtr &expr);
+	void BindLegacyCast(ExpressionPtr &expr);
 
 private:
 	// Only for WAL replay.

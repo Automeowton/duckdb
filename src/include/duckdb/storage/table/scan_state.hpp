@@ -95,7 +95,7 @@ public:
 	//! The executor to execute the expression
 	ExpressionExecutor executor;
 	//! The pushed down expression to execute
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	//! The target chunk to store the result of the execution
 	DataChunk target;
 	DataChunk input;

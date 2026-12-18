@@ -33,7 +33,7 @@ public:
 private:
 	bool TryRewrite(unique_ptr<LogicalOperator> &op);
 	bool ShouldRewrite(const BoundAggregateExpression &aggregate, const LogicalAggregate &op) const;
-	unique_ptr<Expression> VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *expr_ptr) override;
+	ExpressionPtr VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override;
 
 private:
 	Optimizer &optimizer;

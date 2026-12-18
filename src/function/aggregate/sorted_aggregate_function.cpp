@@ -43,8 +43,7 @@ bool SameCollatedType(const BoundAggregateFunction &function, idx_t left_idx, co
 //! Maps each ORDER BY key to a buffered column, reusing an argument column when the key matches one. Returns the
 //! buffered column types and fills `orders` with the (column, modifiers) per key. An exported layout records the
 //! collations of its columns, so there the key and the argument must also have the same collations.
-vector<LogicalType> MapSortedColumns(const vector<unique_ptr<Expression>> &children,
-                                     const vector<BoundOrderByNode> &order_bys,
+vector<LogicalType> MapSortedColumns(const vector<ExpressionPtr> &children, const vector<BoundOrderByNode> &order_bys,
                                      optional_ptr<const BoundAggregateFunction> exported_function,
                                      vector<SortedAggregateStateOrder> &orders) {
 	vector<LogicalType> column_types;
@@ -81,7 +80,7 @@ LogicalType BufferStructType(const vector<LogicalType> &column_types) {
 }
 
 struct SortedAggregateBindData : public FunctionData {
-	using Expressions = vector<unique_ptr<Expression>>;
+	using Expressions = vector<ExpressionPtr>;
 	using BindInfoPtr = cow_ptr<FunctionData>;
 	using OrderBys = vector<BoundOrderByNode>;
 
@@ -668,7 +667,7 @@ FunctionBinder::BindSortedAggregateState(ClientContext &context, const BoundAggr
 }
 
 void FunctionBinder::BindSortedAggregate(ClientContext &context, BoundAggregateExpression &expr,
-                                         const vector<unique_ptr<Expression>> &groups,
+                                         const vector<ExpressionPtr> &groups,
                                          optional_ptr<vector<GroupingSet>> grouping_sets) {
 	if (!expr.GetOrderBys() || expr.GetOrderBys()->orders.empty() || expr.GetChildren().empty()) {
 		// not a sorted aggregate: return
@@ -700,7 +699,7 @@ void FunctionBinder::BindSortedAggregate(ClientContext &context, BoundAggregateE
 		// the statistics optimizer may have narrowed the buffered column types since the exported type was fixed at
 		// bind time (e.g. a small-range group column INTEGER->TINYINT) - cast them back so the buffer matches its
 		// declared type. The widening preserves sort order.
-		auto cast_to = [&](unique_ptr<Expression> &e, const LogicalType &type) {
+		auto cast_to = [&](ExpressionPtr &e, const LogicalType &type) {
 			if (e->GetReturnType() != type) {
 				e = BoundCastExpression::AddCastToType(context, std::move(e), type);
 			}

@@ -68,7 +68,7 @@ void StatisticsPropagator::UpdateExpressionFilterStatistics(BaseStatistics &inpu
 }
 
 //! Whether all arguments are the filter column or non-NULL constants, with at least one being the column
-static bool ArgumentsAreColumnOrConstant(const vector<unique_ptr<Expression>> &children, idx_t start_idx) {
+static bool ArgumentsAreColumnOrConstant(const vector<ExpressionPtr> &children, idx_t start_idx) {
 	bool has_column = false;
 	for (idx_t child_idx = start_idx; child_idx < children.size(); child_idx++) {
 		auto &child = *children[child_idx];
@@ -164,8 +164,7 @@ static bool SameScanInputs(array_ptr<const ProjectionIndex> columns, const Expre
 static unique_ptr<ExpressionFilter> TryRewriteScanFilter(ClientContext &context, LogicalGet &get,
                                                          const ExpressionFilter &filter,
                                                          array_ptr<const ProjectionIndex> columns,
-                                                         unique_ptr<Expression> logical,
-                                                         bool whole_table_proof = false) {
+                                                         ExpressionPtr logical, bool whole_table_proof = false) {
 	auto bound = get.BindPushdownExpression(context, *logical);
 	if (bound && filter.CanReorder() && !bound->CanReorder()) {
 		// Other replacements in this batch may rely on this program remaining reorderable.
@@ -306,7 +305,7 @@ static bool HasSameExpressionOccurrences(const Expression &left, const Expressio
 }
 
 unique_ptr<BaseStatistics> StatisticsPropagator::TryGetSafeValueStatistics(const Expression &expression,
-                                                                           unique_ptr<Expression> &specialized) {
+                                                                           ExpressionPtr &specialized) {
 	specialized.reset();
 	if (!expression.IsConsistent() || ExpressionBarrier::Contains(expression)) {
 		return nullptr;
@@ -324,7 +323,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::TryGetSafeValueStatistics(const
 		return nullptr;
 	}
 	vector<BaseStatistics> inputs;
-	vector<unique_ptr<Expression>> specialized_children(function.GetChildren().size());
+	vector<ExpressionPtr> specialized_children(function.GetChildren().size());
 	idx_t child_index = 0;
 	for (const auto &child : function.GetChildren()) {
 		auto stats = TryGetSafeValueStatistics(*child, specialized_children[child_index++]);
@@ -368,8 +367,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::TryGetSafeValueStatistics(const
 
 StatisticsPropagator::ScanFilterAnalysis
 StatisticsPropagator::PropagateWholeScanPredicate(LogicalGet &get, const ExpressionFilter &filter,
-                                                  array_ptr<const ProjectionIndex> columns,
-                                                  unique_ptr<Expression> logical) {
+                                                  array_ptr<const ProjectionIndex> columns, ExpressionPtr logical) {
 	// Reuse ordinary expression propagation on whole-table inputs. In particular, a NULL check may
 	// fold even when its child can throw. Narrower statistics cannot justify this rewrite.
 	ScanFilterAnalysis propagated;
@@ -394,8 +392,8 @@ StatisticsPropagator::PropagateWholeScanPredicate(LogicalGet &get, const Express
 	// Preserve the execution callbacks of surviving nodes. Derive each literal fold against the
 	// original statistics, independently of any surrounding callback's mutations.
 	bool changed = false;
-	auto folded = ExpressionIterator::PreorderReplace(
-	    std::move(original), [&](const Expression &expression) -> unique_ptr<Expression> {
+	auto folded =
+	    ExpressionIterator::PreorderReplace(std::move(original), [&](const Expression &expression) -> ExpressionPtr {
 		    if (!expression.CanThrow()) {
 			    return nullptr;
 		    }
@@ -474,7 +472,7 @@ StatisticsPropagator::AnalyzeScanFilter(LogicalGet &get, const ExpressionFilter 
 	if (comparison.Function().GetErrorMode() != FunctionErrors::CANNOT_ERROR) {
 		return PropagateWholeScanPredicate(get, filter, columns, std::move(logical));
 	}
-	unique_ptr<Expression> specialized_left, specialized_right;
+	ExpressionPtr specialized_left, specialized_right;
 	auto left = TryGetSafeValueStatistics(BoundComparisonExpression::Left(comparison), specialized_left);
 	auto right = TryGetSafeValueStatistics(BoundComparisonExpression::Right(comparison), specialized_right);
 	if (!left || !right) {

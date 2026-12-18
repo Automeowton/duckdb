@@ -26,10 +26,9 @@ namespace duckdb {
 
 using Filter = FilterPushdown::Filter;
 
-static unique_ptr<Expression> ReplaceColRefWithNull(unique_ptr<Expression> root_expr,
-                                                    const unordered_set<TableIndex> &right_bindings) {
+static ExpressionPtr ReplaceColRefWithNull(ExpressionPtr root_expr, const unordered_set<TableIndex> &right_bindings) {
 	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    root_expr, [&](BoundColumnRefExpression &bound_colref, unique_ptr<Expression> &expr) {
+	    root_expr, [&](BoundColumnRefExpression &bound_colref, ExpressionPtr &expr) {
 		    if (right_bindings.find(bound_colref.Binding().table_index) != right_bindings.end()) {
 			    // bound colref belongs to RHS
 			    // replace it with a constant NULL
@@ -146,7 +145,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownLeftJoin(unique_ptr<LogicalO
 	// we check now if this combination generated any new filters that are only on JoinSide::RIGHT
 	// this happens if, e.g. a join condition is (i=a) and there is a filter (i=500), we can then push the filter
 	// (a=500) into the RHS
-	filter_combiner.GenerateFilters([&](unique_ptr<Expression> filter) {
+	filter_combiner.GenerateFilters([&](ExpressionPtr filter) {
 		if (JoinSide::GetJoinSide(*filter, left_bindings, right_bindings) == JoinSide::RIGHT) {
 			right_pushdown.AddFilter(std::move(filter));
 		}

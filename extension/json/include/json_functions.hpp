@@ -12,11 +12,11 @@
 #include "duckdb/main/setting_info.hpp"
 #include "json_common.hpp"
 #include "yyjson_memory.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 
 class TableRef;
-class Expression;
 class ClientContext;
 class Context;
 struct ReplacementScanData;
@@ -88,9 +88,8 @@ public:
 	static ScalarFunction GetJSONCopyToJSONFunction();
 	static ScalarFunction GetJSONCopyToGeoJSONFunction();
 	static CopyFunction GetGeoJSONCopyFunction();
-	static unique_ptr<Expression> CreateJSONCopyToJSONExpression(ClientContext &context, unique_ptr<Expression> payload,
-	                                                             unique_ptr<Expression> date_format,
-	                                                             unique_ptr<Expression> timestamp_format);
+	static ExpressionPtr CreateJSONCopyToJSONExpression(ClientContext &context, ExpressionPtr payload,
+	                                                    ExpressionPtr date_format, ExpressionPtr timestamp_format);
 	//! Validation callback for the json_geometry_format setting, so an invalid value is rejected by SET rather
 	//! than by every subsequent conversion
 	static void ValidateGeometryFormat(ClientContext &context, SetScope scope, Value &parameter);

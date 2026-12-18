@@ -52,14 +52,14 @@ shared_ptr<const WindowFunction> GetBuiltinWindowFunction(ClientContext &context
 	return entry.functions.GetFunctionByArguments(context, arguments);
 }
 
-unique_ptr<Expression> BindBuiltinScalarExpression(ClientContext &context, const Identifier &name,
-                                                   vector<unique_ptr<Expression>> children) {
+ExpressionPtr BindBuiltinScalarExpression(ClientContext &context, const Identifier &name,
+                                          vector<ExpressionPtr> children) {
 	auto &catalog = Catalog::GetSystemCatalog(context);
 	auto &entry = catalog.GetEntry<ScalarFunctionCatalogEntry>(context, BuiltinName(catalog, name));
 
 	// Bind the children as the arguments of a call, so that functions that capture the aliases of their arguments
 	// (e.g. struct_pack) receive them as named arguments
-	vector<pair<Identifier, unique_ptr<Expression>>> arguments;
+	vector<pair<Identifier, ExpressionPtr>> arguments;
 	arguments.reserve(children.size());
 	for (auto &child : children) {
 		arguments.emplace_back(Identifier(), std::move(child));
@@ -75,7 +75,7 @@ unique_ptr<Expression> BindBuiltinScalarExpression(ClientContext &context, const
 }
 
 unique_ptr<BoundFunctionExpression> BindBuiltinScalarFunction(ClientContext &context, const Identifier &name,
-                                                              vector<unique_ptr<Expression>> children) {
+                                                              vector<ExpressionPtr> children) {
 	auto expr = BindBuiltinScalarExpression(context, name, std::move(children));
 	if (expr->GetExpressionClass() != ExpressionClass::BOUND_FUNCTION) {
 		throw InvalidInputException("BindBuiltinScalarFunction did not return a BoundFunctionExpression");

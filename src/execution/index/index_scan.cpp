@@ -86,11 +86,10 @@ public:
 	}
 
 	//! Rewrites a predicate over scan columns to the keys of the index: nullptr if it uses anything but the keys
-	unique_ptr<Expression> ToKeySpace(unique_ptr<Expression> predicate,
-	                                  array_ptr<const ProjectionIndex> columns) const {
+	ExpressionPtr ToKeySpace(ExpressionPtr predicate, array_ptr<const ProjectionIndex> columns) const {
 		bool is_mapped = true;
 		predicate = ExpressionIterator::PreorderReplace<BoundReferenceExpression>(
-		    std::move(predicate), [&](const BoundReferenceExpression &ref) -> unique_ptr<Expression> {
+		    std::move(predicate), [&](const BoundReferenceExpression &ref) -> ExpressionPtr {
 			    auto mapped = GetScanColumnExpression(ref, columns);
 			    if (!mapped) {
 				    is_mapped = false;
@@ -102,8 +101,7 @@ public:
 			return nullptr;
 		}
 		predicate = ExpressionIterator::PreorderReplace(
-		    std::move(predicate),
-		    [&](const Expression &child) -> unique_ptr<Expression> { return GetKeyReference(child); });
+		    std::move(predicate), [&](const Expression &child) -> ExpressionPtr { return GetKeyReference(child); });
 		bool has_column = false;
 		ExpressionIterator::VisitExpression<BoundColumnRefExpression>(
 		    *predicate, [&](const BoundColumnRefExpression &) { has_column = true; });
@@ -111,13 +109,12 @@ public:
 			return nullptr;
 		}
 		return ExpressionIterator::PreorderReplace(
-		    std::move(predicate),
-		    [&](const Expression &child) -> unique_ptr<Expression> { return FoldConstant(child); });
+		    std::move(predicate), [&](const Expression &child) -> ExpressionPtr { return FoldConstant(child); });
 	}
 
 private:
 	//! The scan column in terms of the index: a key, an indexed column, or nullptr if it is neither
-	unique_ptr<Expression> MapScanColumn(const ColumnIndex &scan_column) const {
+	ExpressionPtr MapScanColumn(const ColumnIndex &scan_column) const {
 		if (scan_column.IsVirtualColumn()) {
 			return nullptr;
 		}
@@ -189,7 +186,7 @@ private:
 		return mapped.get();
 	}
 
-	unique_ptr<Expression> GetKeyReference(const Expression &expr) const {
+	ExpressionPtr GetKeyReference(const Expression &expr) const {
 		for (idx_t i = 0; i < index.unbound_expressions.size(); i++) {
 			if (expr.Equals(*index.unbound_expressions[i])) {
 				return make_uniq<BoundReferenceExpression>(expr.GetReturnType(), i);
@@ -198,7 +195,7 @@ private:
 		return nullptr;
 	}
 
-	unique_ptr<Expression> FoldConstant(const Expression &expr) const {
+	ExpressionPtr FoldConstant(const Expression &expr) const {
 		if (expr.GetExpressionClass() == ExpressionClass::BOUND_CONSTANT || !expr.IsFoldable()) {
 			return nullptr;
 		}
@@ -213,14 +210,14 @@ private:
 	const IndexScanTableInput &input;
 	const BoundIndex &index;
 	//! For each column of the index, the reference its key expressions use (nullptr if unused)
-	vector<unique_ptr<Expression>> indexed_columns;
+	vector<ExpressionPtr> indexed_columns;
 	//! For each scan column, what it is in terms of the index (nullptr if not part of the index)
-	vector<unique_ptr<Expression>> scan_column_expressions;
+	vector<ExpressionPtr> scan_column_expressions;
 };
 
 //! A conjunct of the filters of the table scan
 struct IndexScanPredicate {
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	//! Whether the predicate is a hint the table scan may skip
 	bool optional = false;
 };
@@ -273,7 +270,7 @@ bool RejectsNullKeys(ClientContext &context, const Expression &predicate, idx_t 
 	}
 	// evaluate the predicate for a NULL key
 	auto null_predicate = ExpressionIterator::PreorderReplace<BoundReferenceExpression>(
-	    predicate.Copy(), [&](const BoundReferenceExpression &ref) -> unique_ptr<Expression> {
+	    predicate.Copy(), [&](const BoundReferenceExpression &ref) -> ExpressionPtr {
 		    return make_uniq<BoundConstantExpression>(Value(ref.GetReturnType()));
 	    });
 	Value result;

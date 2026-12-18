@@ -2151,7 +2151,7 @@ void DatePartFunction(DataChunk &args, ExpressionState &state, Vector &result) {
 }
 
 //! With a constant part, date_part is the unary part function (year, month, ...)
-unique_ptr<Expression> DatePartBindExpression(FunctionBindExpressionInput &input) {
+ExpressionPtr DatePartBindExpression(FunctionBindExpressionInput &input) {
 	auto &part = *input.children[0];
 	Value part_value;
 	if (!part.IsFoldable() || !ExpressionExecutor::TryEvaluateScalar(input.context, part, part_value) ||
@@ -2159,7 +2159,7 @@ unique_ptr<Expression> DatePartBindExpression(FunctionBindExpressionInput &input
 		return nullptr;
 	}
 	const auto part_code = GetDateTypePartSpecifier(part_value.ToString(), input.children[1]->GetReturnType());
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(input.children[1]));
 	return BindBuiltinScalarFunction(input.context, Identifier(StringUtil::Lower(DatePartUnaryFunctionName(part_code))),
 	                                 std::move(children));

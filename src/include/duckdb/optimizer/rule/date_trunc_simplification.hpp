@@ -57,22 +57,22 @@ class DateTruncSimplificationRule : public Rule {
 public:
 	explicit DateTruncSimplificationRule(ExpressionRewriter &rewriter);
 
-	unique_ptr<Expression> Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
-	                             bool is_root) override;
+	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+	                    bool is_root) override;
 
 	static string DatePartToFunc(const DatePartSpecifier &date_part);
 
-	unique_ptr<Expression> CreateTrunc(const BoundConstantExpression &date_part, const BoundConstantExpression &rhs,
-	                                   const LogicalType &return_type);
-	unique_ptr<Expression> CreateTruncAdd(const BoundConstantExpression &date_part, const BoundConstantExpression &rhs,
-	                                      const LogicalType &return_type);
+	ExpressionPtr CreateTrunc(const BoundConstantExpression &date_part, const BoundConstantExpression &rhs,
+	                          const LogicalType &return_type);
+	ExpressionPtr CreateTruncAdd(const BoundConstantExpression &date_part, const BoundConstantExpression &rhs,
+	                             const LogicalType &return_type);
 
 	bool DateIsTruncated(const BoundConstantExpression &date_part, const BoundConstantExpression &rhs);
 	bool IsInfinity(const Value &value);
-	void ReplaceDateTruncWithColumn(unique_ptr<Expression> &column_side, unique_ptr<Expression> &constant_side,
+	void ReplaceDateTruncWithColumn(ExpressionPtr &column_side, ExpressionPtr &constant_side,
 	                                const BoundColumnRefExpression &column_part, const LogicalType &return_type);
 
-	unique_ptr<Expression> CastAndEvaluate(unique_ptr<Expression> rhs, const LogicalType &return_type);
+	ExpressionPtr CastAndEvaluate(ExpressionPtr rhs, const LogicalType &return_type);
 };
 
 } // namespace duckdb

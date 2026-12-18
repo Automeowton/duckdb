@@ -1460,7 +1460,7 @@ public:
 
 	static void MultiFileComplexFilterPushdown(ClientContext &context, LogicalGet &get,
 	                                           optional_ptr<const FunctionData> bind_data_p,
-	                                           vector<unique_ptr<Expression>> &filters) {
+	                                           vector<ExpressionPtr> &filters) {
 		auto &data = get.bind_data.write().Cast<MultiFileBindData>();
 
 		MultiFilePushdownInfo info(get.table_index, data.names, get.GetColumnIds(), get.extra_info);

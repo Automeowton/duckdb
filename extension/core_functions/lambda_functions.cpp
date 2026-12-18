@@ -239,8 +239,7 @@ void ListLambdaBindData::Serialize(Serializer &serializer, const optional_ptr<co
 unique_ptr<FunctionData> ListLambdaBindData::Deserialize(Deserializer &deserializer,
                                                          BoundScalarFunction &bound_function) {
 	auto return_type = deserializer.ReadProperty<LogicalType>(100, "return_type");
-	auto lambda_expr = deserializer.ReadPropertyWithExplicitDefault<unique_ptr<Expression>>(101, "lambda_expr",
-	                                                                                        unique_ptr<Expression>());
+	auto lambda_expr = deserializer.ReadPropertyWithExplicitDefault<ExpressionPtr>(101, "lambda_expr", ExpressionPtr());
 	auto has_index = deserializer.ReadProperty<bool>(102, "has_index");
 	auto has_initial = deserializer.ReadPropertyWithExplicitDefault<bool>(103, "has_initial", false);
 	if (lambda_expr && lambda_expr->IsVolatile()) {
@@ -373,7 +372,7 @@ static void ExecuteLambda(DataChunk &args, ExpressionState &state, Vector &resul
 	FlatVector::SetSize(result, count_t(info.row_count));
 }
 
-unique_ptr<FunctionData> LambdaFunctions::ListLambdaPrepareBind(vector<unique_ptr<Expression>> &arguments,
+unique_ptr<FunctionData> LambdaFunctions::ListLambdaPrepareBind(vector<ExpressionPtr> &arguments,
                                                                 ClientContext &context,
                                                                 BoundScalarFunction &bound_function) {
 	// NULL list parameter
@@ -393,8 +392,7 @@ unique_ptr<FunctionData> LambdaFunctions::ListLambdaPrepareBind(vector<unique_pt
 }
 
 unique_ptr<FunctionData> LambdaFunctions::ListLambdaBind(ClientContext &context, BoundScalarFunction &bound_function,
-                                                         vector<unique_ptr<Expression>> &arguments,
-                                                         const bool has_index) {
+                                                         vector<ExpressionPtr> &arguments, const bool has_index) {
 	unique_ptr<FunctionData> bind_data = ListLambdaPrepareBind(arguments, context, bound_function);
 	if (bind_data) {
 		return bind_data;

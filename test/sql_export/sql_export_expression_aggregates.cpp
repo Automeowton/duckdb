@@ -113,7 +113,7 @@ TEST_CASE("Aggregate SQL clauses retain logical result annotations",
 		auto &entry = Catalog::GetEntry<AggregateFunctionCatalogEntry>(*connection.context,
 		                                                               QualifiedName("system", "main", "last"));
 		auto definition = entry.functions.GetFunctionByArguments(*connection.context, {type});
-		vector<unique_ptr<Expression>> arguments;
+		vector<ExpressionPtr> arguments;
 		arguments.push_back(make_uniq<BoundColumnRefExpression>(type, binding));
 		FunctionBinder binder(*connection.context);
 		auto aggregate = binder.BindAggregateFunction(definition, std::move(arguments));

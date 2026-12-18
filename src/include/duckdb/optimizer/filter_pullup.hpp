@@ -28,7 +28,7 @@ public:
 
 private:
 	optional_ptr<ClientContext> context;
-	vector<unique_ptr<Expression>> filters_expr_pullup;
+	vector<ExpressionPtr> filters_expr_pullup;
 
 	// only pull up filters when there is a fork
 	bool can_pullup = false;
@@ -36,7 +36,7 @@ private:
 private:
 	// Generate logical filters pulled up
 	unique_ptr<LogicalOperator> GeneratePullupFilter(unique_ptr<LogicalOperator> child,
-	                                                 vector<unique_ptr<Expression>> &expressions);
+	                                                 vector<ExpressionPtr> &expressions);
 
 	//! Pull up a LogicalFilter op
 	unique_ptr<LogicalOperator> PullupFilter(unique_ptr<LogicalOperator> op);
@@ -57,8 +57,7 @@ private:
 	//! Derive key constraints, retaining the original filters below the operator.
 	unique_ptr<LogicalOperator> PullupAggregate(unique_ptr<LogicalOperator> op);
 	unique_ptr<LogicalOperator> PullupUnion(unique_ptr<LogicalOperator> op);
-	unique_ptr<LogicalOperator> ReturnConstraints(unique_ptr<LogicalOperator> op,
-	                                              vector<unique_ptr<Expression>> constraints);
+	unique_ptr<LogicalOperator> ReturnConstraints(unique_ptr<LogicalOperator> op, vector<ExpressionPtr> constraints);
 	//! Pullup filter in LogicalIntersect or LogicalExcept op
 	unique_ptr<LogicalOperator> PullupSetOperation(unique_ptr<LogicalOperator> op);
 	//! Pullup filter in both sides of a join

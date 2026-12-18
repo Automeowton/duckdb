@@ -27,12 +27,12 @@ vector<Identifier> AggregateRewriteHelper::GenerateColumnNames(const string &pre
 	return result;
 }
 
-static void RebindExpression(unique_ptr<Expression> &expr, const column_binding_map_t<ColumnBinding> &replacement_map) {
+static void RebindExpression(ExpressionPtr &expr, const column_binding_map_t<ColumnBinding> &replacement_map) {
 	if (!expr || replacement_map.empty()) {
 		return;
 	}
 	expr = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
-	    std::move(expr), [&](const BoundColumnRefExpression &colref) -> unique_ptr<Expression> {
+	    std::move(expr), [&](const BoundColumnRefExpression &colref) -> ExpressionPtr {
 		    auto entry = replacement_map.find(colref.Binding());
 		    if (entry == replacement_map.end()) {
 			    return nullptr;
@@ -41,16 +41,15 @@ static void RebindExpression(unique_ptr<Expression> &expr, const column_binding_
 	    });
 }
 
-unique_ptr<Expression>
-AggregateRewriteHelper::CopyAndRebind(const Expression &expr,
-                                      const column_binding_map_t<ColumnBinding> &replacement_map) {
+ExpressionPtr AggregateRewriteHelper::CopyAndRebind(const Expression &expr,
+                                                    const column_binding_map_t<ColumnBinding> &replacement_map) {
 	auto result = expr.Copy();
 	RebindExpression(result, replacement_map);
 	return result;
 }
 
-static void StageVolatileExpression(unique_ptr<Expression> &expr, TableIndex projection_index,
-                                    vector<unique_ptr<Expression>> &projection_expressions) {
+static void StageVolatileExpression(ExpressionPtr &expr, TableIndex projection_index,
+                                    vector<ExpressionPtr> &projection_expressions) {
 	if (!expr || !expr->IsVolatile()) {
 		return;
 	}

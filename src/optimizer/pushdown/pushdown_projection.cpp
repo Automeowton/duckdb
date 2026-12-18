@@ -54,14 +54,14 @@ static bool NeedsProjectionSplit(LogicalProjection &proj, const FilterPushdown::
 	return needs_split;
 }
 
-static unique_ptr<Expression> CreateColumnReference(const Expression &expr, ColumnBinding binding) {
-	unique_ptr<Expression> result = make_uniq<BoundColumnRefExpression>(expr.GetAlias(), expr.GetReturnType(), binding);
+static ExpressionPtr CreateColumnReference(const Expression &expr, ColumnBinding binding) {
+	ExpressionPtr result = make_uniq<BoundColumnRefExpression>(expr.GetAlias(), expr.GetReturnType(), binding);
 	return result;
 }
 
-static unique_ptr<Expression> ReplaceProjectionBindings(LogicalProjection &proj, unique_ptr<Expression> root_expr) {
+static ExpressionPtr ReplaceProjectionBindings(LogicalProjection &proj, ExpressionPtr root_expr) {
 	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    root_expr, [&](BoundColumnRefExpression &colref, unique_ptr<Expression> &expr) {
+	    root_expr, [&](BoundColumnRefExpression &colref, ExpressionPtr &expr) {
 		    D_ASSERT(colref.Depth() == 0);
 		    // replace the binding with a copy to the expression at the referenced index
 		    auto &proj_expr = proj.GetExpression(colref.Binding());
@@ -83,7 +83,7 @@ static void CollectReferencedProjections(LogicalProjection &proj, const Expressi
 	});
 }
 
-static void ReplaceFilterBindings(LogicalProjection &proj, unique_ptr<Expression> &expr, TableIndex lower_table_index,
+static void ReplaceFilterBindings(LogicalProjection &proj, ExpressionPtr &expr, TableIndex lower_table_index,
                                   const vector<ProjectionIndex> &lower_projection_indexes) {
 	expr = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
 	    std::move(expr), [&](const BoundColumnRefExpression &colref) {
@@ -95,11 +95,11 @@ static void ReplaceFilterBindings(LogicalProjection &proj, unique_ptr<Expression
 	    });
 }
 
-static void AddPassThroughColumns(unique_ptr<Expression> &expr, TableIndex lower_table_index,
-                                  vector<unique_ptr<Expression>> &lower_expressions,
+static void AddPassThroughColumns(ExpressionPtr &expr, TableIndex lower_table_index,
+                                  vector<ExpressionPtr> &lower_expressions,
                                   column_binding_map_t<ProjectionIndex> &pass_through_indexes) {
 	expr = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
-	    std::move(expr), [&](const BoundColumnRefExpression &colref) -> unique_ptr<Expression> {
+	    std::move(expr), [&](const BoundColumnRefExpression &colref) -> ExpressionPtr {
 		    if (colref.Depth() != 0) {
 			    return nullptr;
 		    }
@@ -114,7 +114,7 @@ static void AddPassThroughColumns(unique_ptr<Expression> &expr, TableIndex lower
 }
 
 unique_ptr<LogicalOperator> FilterPushdown::SplitProjection(unique_ptr<LogicalOperator> op,
-                                                            vector<unique_ptr<Expression>> split_expressions) {
+                                                            vector<ExpressionPtr> split_expressions) {
 	auto &proj = op->Cast<LogicalProjection>();
 	vector<bool> referenced_projections(proj.expressions.size(), false);
 	for (auto &expr : split_expressions) {
@@ -133,7 +133,7 @@ unique_ptr<LogicalOperator> FilterPushdown::SplitProjection(unique_ptr<LogicalOp
 
 	const auto lower_table_index = optimizer.binder.GenerateTableIndex();
 	vector<ProjectionIndex> lower_projection_indexes(proj.expressions.size());
-	vector<unique_ptr<Expression>> lower_expressions;
+	vector<ExpressionPtr> lower_expressions;
 	for (idx_t projection_index = 0; projection_index < proj.expressions.size(); projection_index++) {
 		if (!referenced_projections[projection_index]) {
 			continue;
@@ -173,8 +173,8 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownProjection(unique_ptr<Logica
 	auto child_pushdown = CreateChildPushdown();
 	// There are some expressions can not be pushed down. We should keep them
 	// and add an extra filter operator.
-	vector<unique_ptr<Expression>> remain_expressions;
-	vector<unique_ptr<Expression>> split_expressions;
+	vector<ExpressionPtr> remain_expressions;
+	vector<ExpressionPtr> split_expressions;
 	auto stays_on_top = [&](const Filter &f) {
 		return !CanPushProjectionFilter(proj, f) || ReferencesCompressExpression(proj, *f.filter);
 	};

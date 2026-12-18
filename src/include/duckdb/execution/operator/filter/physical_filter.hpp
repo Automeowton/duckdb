@@ -21,11 +21,11 @@ public:
 	static constexpr const PhysicalOperatorType TYPE = PhysicalOperatorType::FILTER;
 
 public:
-	PhysicalFilter(PhysicalPlan &physical_plan, vector<LogicalType> types, vector<unique_ptr<Expression>> select_list,
+	PhysicalFilter(PhysicalPlan &physical_plan, vector<LogicalType> types, vector<ExpressionPtr> select_list,
 	               idx_t estimated_cardinality);
 
 	//! The filter expression
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 
 public:
 	void InitializeOutputChunk(Allocator &allocator, DataChunk &chunk) const override;

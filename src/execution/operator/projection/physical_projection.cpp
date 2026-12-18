@@ -9,7 +9,7 @@ namespace duckdb {
 
 class ProjectionState : public OperatorState {
 public:
-	explicit ProjectionState(ExecutionContext &context, const vector<unique_ptr<Expression>> &expressions)
+	explicit ProjectionState(ExecutionContext &context, const vector<ExpressionPtr> &expressions)
 	    : executor(context.client, expressions) {
 	}
 
@@ -26,7 +26,7 @@ public:
 };
 
 PhysicalProjection::PhysicalProjection(PhysicalPlan &physical_plan, vector<LogicalType> types,
-                                       vector<unique_ptr<Expression>> select_list, idx_t estimated_cardinality)
+                                       vector<ExpressionPtr> select_list, idx_t estimated_cardinality)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::PROJECTION, std::move(types), estimated_cardinality),
       select_list(std::move(select_list)) {
 }

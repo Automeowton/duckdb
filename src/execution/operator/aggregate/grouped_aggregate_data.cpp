@@ -12,8 +12,7 @@ const vector<vector<ProjectionIndex>> &GroupedAggregateData::GetGroupingFunction
 	return grouping_functions;
 }
 
-void GroupedAggregateData::InitializeGroupby(vector<unique_ptr<Expression>> groups,
-                                             vector<unique_ptr<Expression>> expressions,
+void GroupedAggregateData::InitializeGroupby(vector<ExpressionPtr> groups, vector<ExpressionPtr> expressions,
                                              vector<unsafe_vector<ProjectionIndex>> grouping_functions) {
 	InitializeGroupbyGroups(std::move(groups));
 
@@ -37,7 +36,7 @@ void GroupedAggregateData::InitializeGroupby(vector<unique_ptr<Expression>> grou
 	}
 }
 
-unordered_map<idx_t, idx_t> GroupedAggregateData::AddFilterColumns(const vector<unique_ptr<Expression>> &aggregates,
+unordered_map<idx_t, idx_t> GroupedAggregateData::AddFilterColumns(const vector<ExpressionPtr> &aggregates,
                                                                    vector<LogicalType> &payload_types) {
 	// identical filters reference the same input column and share one payload column
 	unordered_map<idx_t, idx_t> payload_columns;
@@ -60,8 +59,7 @@ unordered_map<idx_t, idx_t> GroupedAggregateData::AddFilterColumns(const vector<
 	return filter_columns;
 }
 
-void GroupedAggregateData::InitializeDistinct(const unique_ptr<Expression> &aggregate,
-                                              const vector<unique_ptr<Expression>> *groups_p) {
+void GroupedAggregateData::InitializeDistinct(const ExpressionPtr &aggregate, const vector<ExpressionPtr> *groups_p) {
 	auto &aggr = aggregate->Cast<BoundAggregateExpression>();
 	D_ASSERT(aggr.IsDistinct());
 
@@ -85,7 +83,7 @@ void GroupedAggregateData::InitializeDistinct(const unique_ptr<Expression> &aggr
 	}
 }
 
-void GroupedAggregateData::InitializeDistinctGroups(const vector<unique_ptr<Expression>> *groups_p) {
+void GroupedAggregateData::InitializeDistinctGroups(const vector<ExpressionPtr> *groups_p) {
 	if (!groups_p) {
 		return;
 	}
@@ -95,7 +93,7 @@ void GroupedAggregateData::InitializeDistinctGroups(const vector<unique_ptr<Expr
 	}
 }
 
-void GroupedAggregateData::InitializeGroupbyGroups(vector<unique_ptr<Expression>> groups) {
+void GroupedAggregateData::InitializeGroupbyGroups(vector<ExpressionPtr> groups) {
 	// Add all the expressions of the group by clause
 	for (auto &expr : groups) {
 		group_types.push_back(expr->GetReturnType());

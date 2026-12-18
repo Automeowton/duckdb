@@ -33,7 +33,7 @@ public:
 	unique_ptr<WindowAggregator> aggregator;
 
 	// FILTER reference expression in sink_chunk
-	unique_ptr<Expression> filter_ref;
+	ExpressionPtr filter_ref;
 
 protected:
 	void EvaluateInternal(ExecutionContext &context, DataChunk &eval_chunk, DataChunk &bounds, Vector &result,

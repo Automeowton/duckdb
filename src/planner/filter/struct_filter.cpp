@@ -13,8 +13,8 @@ LegacyStructFilter::LegacyStructFilter(idx_t child_idx_p, Identifier child_name_
       child_filter(std::move(child_filter_p)) {
 }
 
-unique_ptr<Expression> LegacyStructFilter::ToExpression(const Expression &column) const {
-	vector<unique_ptr<Expression>> arguments;
+ExpressionPtr LegacyStructFilter::ToExpression(const Expression &column) const {
+	vector<ExpressionPtr> arguments;
 	arguments.push_back(column.Copy());
 	arguments.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(NumericCast<int64_t>(child_idx + 1))));
 

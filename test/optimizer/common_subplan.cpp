@@ -115,7 +115,7 @@ TEST_CASE("Common subplan signatures ignore private optional predicate metadata"
 		REQUIRE(a.IsValid());
 		REQUIRE(b.IsValid());
 		const bool different = !equal_predicates && i == 1;
-		unique_ptr<Expression> right;
+		ExpressionPtr right;
 		auto comparison = ExpressionType::COMPARE_GREATERTHAN;
 		if (mode == "mapped") {
 			right = make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 1ULL);

@@ -265,7 +265,7 @@ TEST_CASE("Incremental scalar registration preserves live SQL identity",
 	auto standalone = make_function(LogicalType::INTEGER);
 	standalone.SetCatalogName(Identifier::SystemCatalog());
 	standalone.SetSchemaName(Identifier::DefaultSchema());
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.push_back(Constant(Value::INTEGER(-7)));
 	auto bound = standalone.Bind(*source.context, std::move(children));
 	REQUIRE(ExpressionExecutor::EvaluateScalar(*source.context, *bound) == Value::INTEGER(-7));
@@ -321,7 +321,7 @@ TEST_CASE("Bound expression SQL export supports represented catalog bind state",
 	LogicalPlanVerificationPath root_path;
 	root_path.root = LogicalPlanVerificationPathRoot::STANDALONE_EXPRESSION;
 
-	vector<pair<string, unique_ptr<Expression>>> represented;
+	vector<pair<string, ExpressionPtr>> represented;
 	represented.emplace_back("ordinary_bound_scalar", bind_scalar("ordinary_bound_scalar"));
 	represented.emplace_back("ordinary_bound_sum", bind_aggregate("ordinary_bound_sum"));
 	for (auto &entry : represented) {
@@ -355,7 +355,7 @@ TEST_CASE("Bound expression SQL export supports represented catalog bind state",
 	standalone.SetBindCallback(BindDropLastAggregateArgument);
 	standalone.SetCatalogName(Identifier::SystemCatalog());
 	standalone.SetSchemaName(schema_name);
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	arguments.push_back(Constant(Value::INTEGER(7)));
 	arguments.push_back(Constant(Value::INTEGER(99)));
 	auto standalone_bound = standalone.Bind(*connection.context, std::move(arguments));
@@ -404,7 +404,7 @@ TEST_CASE("Standalone function binding does not autoload catalog collisions",
 	                                 ScalarFunction::NopFunction);
 	standalone_scalar.SetCatalogName(Identifier::SystemCatalog());
 	standalone_scalar.SetSchemaName(Identifier::DefaultSchema());
-	vector<unique_ptr<Expression>> scalar_children;
+	vector<ExpressionPtr> scalar_children;
 	scalar_children.push_back(Constant(Value::INTEGER(7)));
 	auto scalar = standalone_scalar.Bind(*connection.context, std::move(scalar_children));
 	REQUIRE(ExpressionExecutor::EvaluateScalar(*connection.context, *scalar) == Value::INTEGER(7));
@@ -412,7 +412,7 @@ TEST_CASE("Standalone function binding does not autoload catalog collisions",
 	auto standalone_aggregate = SyntheticSum(Identifier("count_if"), 0);
 	standalone_aggregate.SetCatalogName(Identifier::SystemCatalog());
 	standalone_aggregate.SetSchemaName(Identifier::DefaultSchema());
-	vector<unique_ptr<Expression>> aggregate_children;
+	vector<ExpressionPtr> aggregate_children;
 	aggregate_children.push_back(Constant(Value::INTEGER(7)));
 	auto aggregate = standalone_aggregate.Bind(*connection.context, std::move(aggregate_children));
 	REQUIRE(aggregate->Function().GetName() == "count_if");
@@ -435,11 +435,11 @@ TEST_CASE("Bound expression SQL export canonicalizes native function definitions
 	auto abs_definition = abs_entry.functions.GetFunctionByArguments(*connection.context, {LogicalType::INTEGER});
 	FunctionBinder function_binder(*connection.context);
 	auto bind_scalar_definition = [&](shared_ptr<const ScalarFunction> definition) {
-		vector<unique_ptr<Expression>> children;
+		vector<ExpressionPtr> children;
 		children.push_back(Constant(Value::INTEGER(-7)));
 		return function_binder.BindScalarFunction(std::move(definition), std::move(children));
 	};
-	vector<unique_ptr<Expression>> copied_children;
+	vector<ExpressionPtr> copied_children;
 	copied_children.push_back(Constant(Value::INTEGER(-7)));
 	auto copied_scalar = abs_definition->Bind(*connection.context, std::move(copied_children));
 	RequireRoundTrip(connection, *copied_scalar, context, string(), "abs(-7::INTEGER)");
@@ -476,7 +476,7 @@ TEST_CASE("Bound expression SQL export canonicalizes native function definitions
 	    *connection.context, QualifiedName(catalog.GetName(), Identifier::DefaultSchema(), Identifier("sum")));
 	auto sum_definition = sum_entry.functions.GetFunctionByArguments(*connection.context, {LogicalType::INTEGER});
 	auto bind_aggregate_definition = [&](shared_ptr<const AggregateFunction> definition) {
-		vector<unique_ptr<Expression>> children;
+		vector<ExpressionPtr> children;
 		children.push_back(Constant(Value::INTEGER(7)));
 		return function_binder.BindAggregateFunction(std::move(definition), std::move(children));
 	};
@@ -492,7 +492,7 @@ TEST_CASE("Bound expression SQL export canonicalizes native function definitions
 			RequireRoundTrip(connection, *bound->Copy(), context, string(), "sum(7::INTEGER)");
 		}
 	}
-	vector<unique_ptr<Expression>> copied_aggregate_children;
+	vector<ExpressionPtr> copied_aggregate_children;
 	copied_aggregate_children.push_back(Constant(Value::INTEGER(7)));
 	auto copied_aggregate = sum_definition->Bind(*connection.context, std::move(copied_aggregate_children));
 	REQUIRE(EvaluateAggregate(*copied_aggregate) == Value::HUGEINT(hugeint_t(7)));
@@ -626,7 +626,7 @@ TEST_CASE("Bound expression SQL export uses scalar unbind callbacks",
 		auto definition =
 		    make_shared_ptr<ScalarFunction>(*entry.functions.GetFunctionByArguments(*connection.context, types));
 		definition->SetUnbindCallback(callback);
-		vector<unique_ptr<Expression>> children;
+		vector<ExpressionPtr> children;
 		for (auto &type : types) {
 			children.push_back(Constant(type == LogicalType::INTEGER ? Value::INTEGER(-7) : Value::DOUBLE(2)));
 		}

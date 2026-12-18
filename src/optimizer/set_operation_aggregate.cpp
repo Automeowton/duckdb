@@ -316,7 +316,7 @@ bool SetOperationAggregate::OneSideMuchSmaller(LogicalSetOperation &setop) {
 unique_ptr<LogicalOperator> SetOperationAggregate::AddSideMarkers(unique_ptr<LogicalOperator> child, bool is_left) {
 	child->ResolveOperatorTypes();
 	auto bindings = child->GetColumnBindings();
-	vector<unique_ptr<Expression>> select_list;
+	vector<ExpressionPtr> select_list;
 	for (idx_t i = 0; i < bindings.size(); i++) {
 		select_list.push_back(make_uniq<BoundColumnRefExpression>(child->types[i], bindings[i]));
 	}
@@ -344,10 +344,10 @@ unique_ptr<LogicalOperator> SetOperationAggregate::CreateAggregate(LogicalSetOpe
 	                                                LogicalOperatorType::LOGICAL_UNION, true);
 
 	// count(in_left), count(in_right) GROUP BY all columns
-	vector<unique_ptr<Expression>> counts;
+	vector<ExpressionPtr> counts;
 	FunctionBinder function_binder(context);
 	for (idx_t side = 0; side < 2; side++) {
-		vector<unique_ptr<Expression>> arguments;
+		vector<ExpressionPtr> arguments;
 		arguments.push_back(make_uniq<BoundColumnRefExpression>(
 		    LogicalType::BOOLEAN, ColumnBinding(union_index, ProjectionIndex(column_count + side))));
 		auto function = GetBuiltinAggregateFunction(context, Identifier("count"), {LogicalType::BOOLEAN});
@@ -366,20 +366,19 @@ unique_ptr<LogicalOperator> SetOperationAggregate::CreateAggregate(LogicalSetOpe
 	aggregate->grouping_sets.push_back(std::move(every_column));
 	aggregate->AddChild(std::move(union_all));
 
-	auto left_count = [&]() -> unique_ptr<Expression> {
+	auto left_count = [&]() -> ExpressionPtr {
 		return make_uniq<BoundColumnRefExpression>(LogicalType::BIGINT,
 		                                           ColumnBinding(aggregate_index, ProjectionIndex(0)));
 	};
-	auto right_count = [&]() -> unique_ptr<Expression> {
+	auto right_count = [&]() -> ExpressionPtr {
 		return make_uniq<BoundColumnRefExpression>(LogicalType::BIGINT,
 		                                           ColumnBinding(aggregate_index, ProjectionIndex(1)));
 	};
-	auto bigint = [&](int64_t value) -> unique_ptr<Expression> {
+	auto bigint = [&](int64_t value) -> ExpressionPtr {
 		return make_uniq<BoundConstantExpression>(Value::BIGINT(value));
 	};
-	auto call = [&](const char *name, unique_ptr<Expression> first,
-	                unique_ptr<Expression> second) -> unique_ptr<Expression> {
-		vector<unique_ptr<Expression>> arguments;
+	auto call = [&](const char *name, ExpressionPtr first, ExpressionPtr second) -> ExpressionPtr {
+		vector<ExpressionPtr> arguments;
 		arguments.push_back(std::move(first));
 		arguments.push_back(std::move(second));
 		return BindBuiltinScalarExpression(context, Identifier(name), std::move(arguments));
@@ -387,7 +386,7 @@ unique_ptr<LogicalOperator> SetOperationAggregate::CreateAggregate(LogicalSetOpe
 
 	// the groups that remain, and how often each of them is emitted
 	auto filter = make_uniq<LogicalFilter>();
-	unique_ptr<Expression> copies;
+	ExpressionPtr copies;
 	if (is_except) {
 		filter->expressions.push_back(
 		    BoundComparisonExpression::Create(ExpressionType::COMPARE_GREATERTHAN, left_count(), right_count()));
@@ -405,15 +404,15 @@ unique_ptr<LogicalOperator> SetOperationAggregate::CreateAggregate(LogicalSetOpe
 
 	// one row per copy, in two steps so that no list holds more than COPY_BLOCK_SIZE entries per block of copies.
 	// a group with a single block, or a single copy, unnests a constant list, which costs next to nothing
-	auto list_of = [&](vector<Value> entries) -> unique_ptr<Expression> {
+	auto list_of = [&](vector<Value> entries) -> ExpressionPtr {
 		return make_uniq<BoundConstantExpression>(Value::LIST(LogicalType::BOOLEAN, std::move(entries)));
 	};
-	auto unnest_of = [&](unique_ptr<Expression> list) -> unique_ptr<Expression> {
+	auto unnest_of = [&](ExpressionPtr list) -> ExpressionPtr {
 		auto result = make_uniq<BoundUnnestExpression>(LogicalType::BOOLEAN);
 		result->ChildMutable() = std::move(list);
 		return std::move(result);
 	};
-	auto compare = [&](ExpressionType type, unique_ptr<Expression> left, int64_t right) {
+	auto compare = [&](ExpressionType type, ExpressionPtr left, int64_t right) {
 		return BoundComparisonExpression::Create(type, std::move(left), bigint(right));
 	};
 	// the blocks: one row per started block of copies, TRUE for the first block and NULL for the others
@@ -440,7 +439,7 @@ unique_ptr<LogicalOperator> SetOperationAggregate::CreateAggregate(LogicalSetOpe
 	unnest->AddChild(std::move(blocks));
 
 	// the columns of the set operation, under its table index
-	vector<unique_ptr<Expression>> select_list;
+	vector<ExpressionPtr> select_list;
 	for (idx_t i = 0; i < column_count; i++) {
 		select_list.push_back(
 		    make_uniq<BoundColumnRefExpression>(types[i], ColumnBinding(group_index, ProjectionIndex(i))));

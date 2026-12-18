@@ -60,7 +60,7 @@ BoundStatement Binder::BindNode(DeleteQueryNode &node) {
 	}
 
 	// project any additional columns required for the condition
-	unique_ptr<Expression> condition;
+	ExpressionPtr condition;
 	if (node.condition) {
 		WhereBinder binder(*this, context);
 		condition = binder.Bind(*node.condition);

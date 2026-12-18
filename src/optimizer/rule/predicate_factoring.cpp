@@ -84,9 +84,9 @@ static void ExtractDisjunctedPredicates(Expression &expression,
 }
 
 //! The predicates one disjunct has on a column all hold together
-static unique_ptr<Expression> CombineConjuncts(const vector<reference<Expression>> &predicates) {
+static ExpressionPtr CombineConjuncts(const vector<reference<Expression>> &predicates) {
 	D_ASSERT(!predicates.empty());
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	for (auto &predicate : predicates) {
 		auto copy = predicate.get().Copy();
 		bool found = false;
@@ -101,12 +101,12 @@ static unique_ptr<Expression> CombineConjuncts(const vector<reference<Expression
 }
 
 //! For every column that each disjunct restricts, the distinct restrictions the disjuncts place on it
-static column_binding_map_t<vector<unique_ptr<Expression>>> GetDisjunctedPredicateMap(Expression &expression) {
+static column_binding_map_t<vector<ExpressionPtr>> GetDisjunctedPredicateMap(Expression &expression) {
 	vector<reference<Expression>> disjuncted_children;
 	ExtractDisjunctedPredicates(expression, disjuncted_children);
 	D_ASSERT(disjuncted_children.size() > 1);
 
-	column_binding_map_t<vector<unique_ptr<Expression>>> result;
+	column_binding_map_t<vector<ExpressionPtr>> result;
 	for (idx_t child_idx = 0; child_idx < disjuncted_children.size(); child_idx++) {
 		auto &child = disjuncted_children[child_idx].get();
 		D_ASSERT(!ExpressionIsDisjunction(child));
@@ -140,8 +140,8 @@ static column_binding_map_t<vector<unique_ptr<Expression>>> GetDisjunctedPredica
 	return result;
 }
 
-unique_ptr<Expression> PredicateFactoringRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                     bool &changes_made, bool is_root) {
+ExpressionPtr PredicateFactoringRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                            bool &changes_made, bool is_root) {
 	// Only applies to top-level FILTER expressions
 	if ((op.type != LogicalOperatorType::LOGICAL_FILTER && op.type != LogicalOperatorType::LOGICAL_ANY_JOIN) ||
 	    !is_root) {
@@ -164,7 +164,7 @@ unique_ptr<Expression> PredicateFactoringRule::Apply(LogicalOperator &op, vector
 		return nullptr; // None qualify
 	}
 
-	unique_ptr<Expression> derived_filter;
+	ExpressionPtr derived_filter;
 	for (auto &entry : binding_map) {
 		D_ASSERT(!entry.second.empty());
 

@@ -1191,7 +1191,7 @@ ExpressionPushdownResult RemoteBindAnalyzer::AnalyzeExpression(const ColumnRefEx
 }
 
 RemoteBindAnalyzer::ConstantFoldResult RemoteBindAnalyzer::TryConstantFold(unique_ptr<ParsedExpression> &expr) {
-	unique_ptr<Expression> bound_expr;
+	ExpressionPtr bound_expr;
 	bool requires_rebind = false;
 	try {
 		auto fold_binder = Binder::CreateBinder(binder.context);

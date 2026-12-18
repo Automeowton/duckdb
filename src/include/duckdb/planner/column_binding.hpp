@@ -12,6 +12,7 @@
 #include "duckdb/common/to_string.hpp"
 #include "duckdb/common/table_index.hpp"
 #include "duckdb/common/projection_index.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 #include <functional>
 
@@ -31,7 +32,7 @@ public:
 
 	bool operator==(const ColumnBinding &rhs) const;
 	bool operator!=(const ColumnBinding &rhs) const;
-	static ProjectionIndex PushExpression(vector<unique_ptr<Expression>> &expressions, unique_ptr<Expression> new_expr);
+	static ProjectionIndex PushExpression(vector<ExpressionPtr> &expressions, ExpressionPtr new_expr);
 
 	void Serialize(Serializer &serializer) const;
 	static ColumnBinding Deserialize(Deserializer &deserializer);

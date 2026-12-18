@@ -128,9 +128,9 @@ bool FilterCombiner::IsKeyConstraint(const Expression &filter, const vector<refe
 	return false;
 }
 
-void FilterCombiner::DeduplicateFilters(vector<unique_ptr<Expression>> &filters) {
+void FilterCombiner::DeduplicateFilters(vector<ExpressionPtr> &filters) {
 	expression_set_t seen;
-	vector<unique_ptr<Expression>> unique_filters;
+	vector<ExpressionPtr> unique_filters;
 	for (auto &filter : filters) {
 		if (!filter->IsVolatile() && !filter->CanThrow() && !ExpressionBarrier::Contains(*filter) &&
 		    CanMatchExpression(*filter) && !seen.insert(*filter).second) {
@@ -141,7 +141,7 @@ void FilterCombiner::DeduplicateFilters(vector<unique_ptr<Expression>> &filters)
 	filters = std::move(unique_filters);
 }
 
-FilterResult FilterCombiner::AddFilter(unique_ptr<Expression> expr) {
+FilterResult FilterCombiner::AddFilter(ExpressionPtr expr) {
 	//	LookUpConjunctions(expr.get());
 	// try to push the filter into the combiner
 	auto result = AddFilter(*expr);
@@ -153,8 +153,8 @@ FilterResult FilterCombiner::AddFilter(unique_ptr<Expression> expr) {
 	return result;
 }
 
-FilterResult FilterCombiner::AddConjuncts(unique_ptr<Expression> expr) {
-	vector<unique_ptr<Expression>> conjuncts;
+FilterResult FilterCombiner::AddConjuncts(ExpressionPtr expr) {
+	vector<ExpressionPtr> conjuncts;
 	conjuncts.push_back(std::move(expr));
 	LogicalFilter::SplitPredicates(conjuncts);
 	for (auto &conjunct : conjuncts) {
@@ -166,7 +166,7 @@ FilterResult FilterCombiner::AddConjuncts(unique_ptr<Expression> expr) {
 }
 
 void FilterCombiner::GenerateEquivalentFilters(const Expression &filter,
-                                               const std::function<void(unique_ptr<Expression> filter)> &callback) {
+                                               const std::function<void(ExpressionPtr filter)> &callback) {
 	if (filter.IsVolatile()) {
 		return;
 	}
@@ -227,11 +227,11 @@ static optional_ptr<const Expression> GetConstraintKey(const Expression &filter)
 	return key;
 }
 
-static unique_ptr<Expression>
+static ExpressionPtr
 ProjectConstraintKey(const Expression &key,
                      const std::function<unique_ptr<BoundColumnRefExpression>(const Expression &)> &lookup_output) {
 	bool valid = true;
-	auto project_column = [&](const BoundColumnRefExpression &column) -> unique_ptr<Expression> {
+	auto project_column = [&](const BoundColumnRefExpression &column) -> ExpressionPtr {
 		auto output = lookup_output(column);
 		valid &= bool(output);
 		return std::move(output);
@@ -242,7 +242,7 @@ ProjectConstraintKey(const Expression &key,
 		return projected;
 	}
 	valid = true;
-	projected = ExpressionIterator::PreorderReplace(key.Copy(), [&](const Expression &expr) -> unique_ptr<Expression> {
+	projected = ExpressionIterator::PreorderReplace(key.Copy(), [&](const Expression &expr) -> ExpressionPtr {
 		auto output = lookup_output(expr);
 		if (!output && expr.GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 			valid = false;
@@ -252,7 +252,7 @@ ProjectConstraintKey(const Expression &key,
 	return valid ? std::move(projected) : nullptr;
 }
 
-void FilterCombiner::AddProjectionEqualities(const vector<unique_ptr<Expression>> &filters) {
+void FilterCombiner::AddProjectionEqualities(const vector<ExpressionPtr> &filters) {
 	auto &groups = equivalence_map;
 	auto &group_ids = equivalence_set_map;
 	for (auto &filter : filters) {
@@ -286,12 +286,11 @@ void FilterCombiner::AddProjectionEqualities(const vector<unique_ptr<Expression>
 namespace {
 
 struct ProjectedRepresentative {
-	unique_ptr<Expression> key;
+	ExpressionPtr key;
 	unique_ptr<BoundColumnRefExpression> input;
 };
 
-static void AddProjectedKey(unique_ptr<Expression> key, unique_ptr<Expression> &representative,
-                            vector<unique_ptr<Expression>> &result) {
+static void AddProjectedKey(ExpressionPtr key, ExpressionPtr &representative, vector<ExpressionPtr> &result) {
 	if (!key) {
 		return;
 	}
@@ -307,7 +306,7 @@ static void AddProjectedKey(unique_ptr<Expression> key, unique_ptr<Expression> &
 static unordered_map<idx_t, ProjectedRepresentative>
 ProjectEquivalenceSets(const map<idx_t, vector<reference<Expression>>> &groups,
                        const std::function<unique_ptr<BoundColumnRefExpression>(const Expression &)> &lookup_output,
-                       vector<unique_ptr<Expression>> &result) {
+                       vector<ExpressionPtr> &result) {
 	unordered_map<idx_t, ProjectedRepresentative> representatives;
 	for (auto &entry : groups) {
 		ProjectedRepresentative representative;
@@ -332,7 +331,7 @@ ProjectEquivalenceSets(const map<idx_t, vector<reference<Expression>>> &groups,
 	return representatives;
 }
 
-static unique_ptr<Expression> RewriteProjectionConstraint(
+static ExpressionPtr RewriteProjectionConstraint(
     const Expression &filter, const expression_map_t<idx_t> &group_ids,
     const unordered_map<idx_t, ProjectedRepresentative> &representatives,
     const std::function<unique_ptr<BoundColumnRefExpression>(const Expression &)> &lookup_output) {
@@ -350,7 +349,7 @@ static unique_ptr<Expression> RewriteProjectionConstraint(
 
 	optional_ptr<const Expression> hidden;
 	bool valid = true;
-	auto rewrite_input = [&](const Expression &expr) -> unique_ptr<Expression> {
+	auto rewrite_input = [&](const Expression &expr) -> ExpressionPtr {
 		auto output = lookup_output(expr);
 		if (output || expr.GetExpressionClass() != ExpressionClass::BOUND_COLUMN_REF) {
 			return std::move(output);
@@ -377,9 +376,9 @@ static unique_ptr<Expression> RewriteProjectionConstraint(
 } // namespace
 
 void FilterCombiner::GenerateProjectionFilters(
-    ClientContext &context, const vector<unique_ptr<Expression>> &filters,
+    ClientContext &context, const vector<ExpressionPtr> &filters,
     const std::function<unique_ptr<BoundColumnRefExpression>(const Expression &)> &lookup_output,
-    vector<unique_ptr<Expression>> &result) {
+    vector<ExpressionPtr> &result) {
 	FilterCombiner combiner(context);
 	combiner.AddProjectionEqualities(filters);
 	auto representatives = ProjectEquivalenceSets(combiner.equivalence_map, lookup_output, result);
@@ -393,7 +392,7 @@ void FilterCombiner::GenerateProjectionFilters(
 }
 
 void FilterCombiner::GenerateEquivalentKeyFilters(const Expression &filter,
-                                                  const std::function<void(unique_ptr<Expression> filter)> &callback) {
+                                                  const std::function<void(ExpressionPtr filter)> &callback) {
 	if (!CanMatchExpression(filter)) {
 		return;
 	}
@@ -414,9 +413,9 @@ void FilterCombiner::GenerateEquivalentKeyFilters(const Expression &filter,
 	}
 }
 
-void FilterCombiner::GenerateFilters(const std::function<void(unique_ptr<Expression> filter)> &callback) {
+void FilterCombiner::GenerateFilters(const std::function<void(ExpressionPtr filter)> &callback) {
 	DeduplicateFilters(remaining_filters);
-	vector<unique_ptr<Expression>> inferred;
+	vector<ExpressionPtr> inferred;
 	{
 		expression_set_t seen;
 		for (auto &filter : remaining_filters) {
@@ -425,7 +424,7 @@ void FilterCombiner::GenerateFilters(const std::function<void(unique_ptr<Express
 			}
 		}
 		for (auto &filter : remaining_filters) {
-			GenerateEquivalentKeyFilters(*filter, [&](unique_ptr<Expression> copy) {
+			GenerateEquivalentKeyFilters(*filter, [&](ExpressionPtr copy) {
 				if (seen.insert(*copy).second) {
 					inferred.push_back(std::move(copy));
 				}
@@ -520,7 +519,7 @@ void FilterCombiner::GenerateFilters(const std::function<void(unique_ptr<Express
 
 bool FilterCombiner::HasFilters() {
 	bool has_filters = false;
-	GenerateFilters([&](unique_ptr<Expression> child) { has_filters = true; });
+	GenerateFilters([&](ExpressionPtr child) { has_filters = true; });
 	return has_filters;
 }
 
@@ -546,26 +545,26 @@ static bool TryGetProjectionIndex(const Expression &expr, ProjectionIndex &resul
 	}
 }
 
-static unique_ptr<Expression> CreateFilterTargetExpression(const Expression &expr,
-                                                           optional_ptr<const LogicalType> column_type = nullptr) {
+static ExpressionPtr CreateFilterTargetExpression(const Expression &expr,
+                                                  optional_ptr<const LogicalType> column_type = nullptr) {
 	auto result = expr.Copy();
 	ExpressionFilter::BindToColumn(result, column_type);
 	return result;
 }
 
-static unique_ptr<Expression> CreateComparisonExpression(const Expression &expr, ExpressionType comparison_type,
-                                                         Value constant) {
+static ExpressionPtr CreateComparisonExpression(const Expression &expr, ExpressionType comparison_type,
+                                                Value constant) {
 	auto left = CreateFilterTargetExpression(expr);
 	auto right = make_uniq<BoundConstantExpression>(std::move(constant));
 	return BoundComparisonExpression::Create(comparison_type, std::move(left), std::move(right));
 }
 
-static unique_ptr<ExpressionFilter> CreateOptionalExpressionFilter(unique_ptr<Expression> child_expr,
+static unique_ptr<ExpressionFilter> CreateOptionalExpressionFilter(ExpressionPtr child_expr,
                                                                    const LogicalType &col_type) {
 	return make_uniq<ExpressionFilter>(CreateOptionalFilterExpression(std::move(child_expr), col_type));
 }
 
-static unique_ptr<ExpressionFilter> CreateAdaptiveInFilter(unique_ptr<Expression> in_expr, const LogicalType &type) {
+static unique_ptr<ExpressionFilter> CreateAdaptiveInFilter(ExpressionPtr in_expr, const LogicalType &type) {
 	// Keep large lists pruning-only; evaluating them per row is expensive.
 	if (!ExpressionFilter::IsSmallNativeInFilter(*in_expr)) {
 		return CreateOptionalExpressionFilter(std::move(in_expr), type);
@@ -635,7 +634,7 @@ optional_ptr<const Expression> FilterCombiner::GetComparedExpression(const Expre
 
 void FilterCombiner::GenerateJoinFilters(const vector<JoinCondition> &conditions,
                                          const vector<reference<const Expression>> &filters, JoinSide target_side,
-                                         const std::function<void(unique_ptr<Expression> filter)> &callback) {
+                                         const std::function<void(ExpressionPtr filter)> &callback) {
 	D_ASSERT(target_side == JoinSide::LEFT || target_side == JoinSide::RIGHT);
 	for (auto &cond : conditions) {
 		// A matched row has the same key value, including NULL for NOT DISTINCT FROM.
@@ -1689,7 +1688,7 @@ FilterResult FilterCombiner::AddTransitiveFilters(BoundFunctionExpression &compa
  * Check for a match between the right column of bound comparisons and the expression,
  * then removes the bound comparison from the remaining filters and returns it
  */
-unique_ptr<Expression> FilterCombiner::FindTransitiveFilter(const Expression &expr) {
+ExpressionPtr FilterCombiner::FindTransitiveFilter(const Expression &expr) {
 	// We only check for bound column ref
 	if (expr.GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 		return nullptr;

@@ -14,10 +14,9 @@ OrderedAggregateOptimizer::OrderedAggregateOptimizer(ExpressionRewriter &rewrite
 	root->expr_class = ExpressionClass::BOUND_AGGREGATE;
 }
 
-unique_ptr<Expression> OrderedAggregateOptimizer::Apply(ClientContext &context, BoundAggregateExpression &aggr,
-                                                        vector<unique_ptr<Expression>> &groups,
-                                                        optional_ptr<vector<GroupingSet>> grouping_sets,
-                                                        bool &changes_made) {
+ExpressionPtr OrderedAggregateOptimizer::Apply(ClientContext &context, BoundAggregateExpression &aggr,
+                                               vector<ExpressionPtr> &groups,
+                                               optional_ptr<vector<GroupingSet>> grouping_sets, bool &changes_made) {
 	if (!aggr.GetOrderBys()) {
 		// no ORDER BYs defined
 		return nullptr;
@@ -42,8 +41,8 @@ unique_ptr<Expression> OrderedAggregateOptimizer::Apply(ClientContext &context, 
 	return rewrite;
 }
 
-unique_ptr<Expression> OrderedAggregateOptimizer::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                        bool &changes_made, bool is_root) {
+ExpressionPtr OrderedAggregateOptimizer::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                               bool &changes_made, bool is_root) {
 	auto &aggr = bindings[0].get().Cast<BoundAggregateExpression>();
 
 	// only apply to LogicalAggregate nodes

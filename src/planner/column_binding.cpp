@@ -19,8 +19,7 @@ bool ColumnBinding::operator==(const ColumnBinding &rhs) const {
 bool ColumnBinding::operator!=(const ColumnBinding &rhs) const {
 	return !(*this == rhs);
 }
-ProjectionIndex ColumnBinding::PushExpression(vector<unique_ptr<Expression>> &expressions,
-                                              unique_ptr<Expression> new_expr) {
+ProjectionIndex ColumnBinding::PushExpression(vector<ExpressionPtr> &expressions, ExpressionPtr new_expr) {
 	if (!new_expr) {
 		throw InternalException("No expression to push");
 	}

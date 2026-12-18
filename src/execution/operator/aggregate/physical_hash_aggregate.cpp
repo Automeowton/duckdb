@@ -74,7 +74,7 @@ HashAggregateGroupingLocalState::HashAggregateGroupingLocalState(const PhysicalH
 	}
 }
 
-static vector<LogicalType> CreateGroupChunkTypes(vector<unique_ptr<Expression>> &groups) {
+static vector<LogicalType> CreateGroupChunkTypes(vector<ExpressionPtr> &groups) {
 	set<idx_t> group_indices;
 
 	if (groups.empty()) {
@@ -111,24 +111,23 @@ bool PhysicalHashAggregate::CanSkipRegularSink() const {
 }
 
 PhysicalHashAggregate::PhysicalHashAggregate(PhysicalPlan &physical_plan, ClientContext &context,
-                                             vector<LogicalType> types, vector<unique_ptr<Expression>> expressions,
+                                             vector<LogicalType> types, vector<ExpressionPtr> expressions,
                                              idx_t estimated_cardinality)
     : PhysicalHashAggregate(physical_plan, context, std::move(types), std::move(expressions), {},
                             estimated_cardinality) {
 }
 
 PhysicalHashAggregate::PhysicalHashAggregate(PhysicalPlan &physical_plan, ClientContext &context,
-                                             vector<LogicalType> types, vector<unique_ptr<Expression>> expressions,
-                                             vector<unique_ptr<Expression>> groups_p, idx_t estimated_cardinality)
+                                             vector<LogicalType> types, vector<ExpressionPtr> expressions,
+                                             vector<ExpressionPtr> groups_p, idx_t estimated_cardinality)
     : PhysicalHashAggregate(physical_plan, context, std::move(types), std::move(expressions), std::move(groups_p), {},
                             {}, estimated_cardinality, TupleDataValidityType::CAN_HAVE_NULL_VALUES,
                             TupleDataValidityType::CAN_HAVE_NULL_VALUES) {
 }
 
 PhysicalHashAggregate::PhysicalHashAggregate(PhysicalPlan &physical_plan, ClientContext &context,
-                                             vector<LogicalType> types, vector<unique_ptr<Expression>> expressions,
-                                             vector<unique_ptr<Expression>> groups_p,
-                                             vector<GroupingSet> grouping_sets_p,
+                                             vector<LogicalType> types, vector<ExpressionPtr> expressions,
+                                             vector<ExpressionPtr> groups_p, vector<GroupingSet> grouping_sets_p,
                                              vector<unsafe_vector<ProjectionIndex>> grouping_functions_p,
                                              idx_t estimated_cardinality, TupleDataValidityType group_validity,
                                              TupleDataValidityType distinct_validity)

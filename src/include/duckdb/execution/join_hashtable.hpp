@@ -450,9 +450,9 @@ public:
 	//! The types of the keys used in equality comparison
 	vector<LogicalType> equality_types;
 	//! "hash(#0, #1, ...)" over the equality keys
-	unique_ptr<Expression> hash_expression;
+	ExpressionPtr hash_expression;
 	//! "hash(#i)" for every equality key i, for the per-key-column filters
-	vector<unique_ptr<Expression>> key_hash_expressions;
+	vector<ExpressionPtr> key_hash_expressions;
 	//! Executors of the build side, which is thread-local
 	unique_ptr<ExpressionExecutor> build_hash_executor;
 	unique_ptr<ExpressionExecutor> build_key_hash_executor;
@@ -527,7 +527,7 @@ public:
 		//! ANY()/ALL() expressions
 		vector<LogicalType> correlated_types;
 		//! The aggregate expression nodes used by the HT
-		vector<unique_ptr<Expression>> correlated_aggregates;
+		vector<ExpressionPtr> correlated_aggregates;
 		//! The HT that holds the group counts for every correlated column
 		unique_ptr<GroupedAggregateHashTable> correlated_counts;
 		//! Group chunk used for aggregating into correlated_counts

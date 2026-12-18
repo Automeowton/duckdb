@@ -24,7 +24,7 @@ public:
 	static void TrySpecialize(unique_ptr<LogicalOperator> &op);
 
 	//! The JoinCondition on which this join is performed
-	unique_ptr<Expression> condition;
+	ExpressionPtr condition;
 
 public:
 	InsertionOrderPreservingMap<string> ParamsToString() const override;

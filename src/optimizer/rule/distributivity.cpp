@@ -28,10 +28,10 @@ void DistributivityRule::AddExpressionSet(Expression &expr, expression_set_t &se
 	}
 }
 
-unique_ptr<Expression> DistributivityRule::ExtractExpression(BoundConjunctionExpression &conj, idx_t idx,
-                                                             const Expression &expr) {
+ExpressionPtr DistributivityRule::ExtractExpression(BoundConjunctionExpression &conj, idx_t idx,
+                                                    const Expression &expr) {
 	auto &child = conj.GetChildrenMutable()[idx];
-	unique_ptr<Expression> result;
+	ExpressionPtr result;
 	if (child->GetExpressionType() == ExpressionType::CONJUNCTION_AND) {
 		// AND, remove expression from the list
 		auto &and_expr = child->Cast<BoundConjunctionExpression>();
@@ -57,8 +57,8 @@ unique_ptr<Expression> DistributivityRule::ExtractExpression(BoundConjunctionExp
 	return result;
 }
 
-unique_ptr<Expression> DistributivityRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                 bool &changes_made, bool is_root) {
+ExpressionPtr DistributivityRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                        bool &changes_made, bool is_root) {
 	auto &initial_or = bindings[0].get().Cast<BoundConjunctionExpression>();
 
 	// we want to find expressions that occur in each of the children of the OR

@@ -17,11 +17,11 @@ namespace duckdb {
 //! JoinCondition represents a left-right comparison join condition
 struct JoinCondition {
 public:
-	JoinCondition(unique_ptr<Expression> lhs, unique_ptr<Expression> rhs, ExpressionType comparison)
+	JoinCondition(ExpressionPtr lhs, ExpressionPtr rhs, ExpressionType comparison)
 	    : left(std::move(lhs)), right(std::move(rhs)), comparison(comparison) {
 	}
 
-	explicit JoinCondition(unique_ptr<Expression> join_condition)
+	explicit JoinCondition(ExpressionPtr join_condition)
 	    : left(std::move(join_condition)), comparison(ExpressionType::INVALID) {
 	}
 
@@ -85,26 +85,26 @@ public:
 		std::swap(left_stats, right_stats);
 	}
 
-	unique_ptr<Expression> &LeftReference() {
+	ExpressionPtr &LeftReference() {
 		if (!IsComparison()) {
 			throw InternalException("LeftReference used on a JoinCondition that is not a left/right comparison");
 		}
 		return left;
 	}
-	const unique_ptr<Expression> &LeftReference() const {
+	const ExpressionPtr &LeftReference() const {
 		if (!IsComparison()) {
 			throw InternalException("LeftReference used on a JoinCondition that is not a left/right comparison");
 		}
 		return left;
 	}
 
-	unique_ptr<Expression> &RightReference() {
+	ExpressionPtr &RightReference() {
 		if (!IsComparison()) {
 			throw InternalException("RightReference used on a JoinCondition that is not a left/right comparison");
 		}
 		return right;
 	}
-	const unique_ptr<Expression> &RightReference() const {
+	const ExpressionPtr &RightReference() const {
 		if (!IsComparison()) {
 			throw InternalException("RightReference used on a JoinCondition that is not a left/right comparison");
 		}
@@ -125,14 +125,14 @@ public:
 		return *left;
 	}
 
-	unique_ptr<Expression> &JoinExpressionReference() {
+	ExpressionPtr &JoinExpressionReference() {
 		if (IsComparison()) {
 			throw InternalException("JoinExpressionReference used on a JoinCondition that is a comparison");
 		}
 		return left;
 	}
 
-	const unique_ptr<Expression> &JoinExpressionReference() const {
+	const ExpressionPtr &JoinExpressionReference() const {
 		if (IsComparison()) {
 			throw InternalException("JoinExpressionReference used on a JoinCondition that is a comparison");
 		}
@@ -183,15 +183,15 @@ public:
 
 	//! Turns the JoinCondition into an expression; note that this destroys the JoinCondition as the expression inherits
 	//! the left/right expressions
-	static unique_ptr<Expression> CreateExpression(JoinCondition cond);
-	static unique_ptr<Expression> CreateExpression(vector<JoinCondition> conditions);
+	static ExpressionPtr CreateExpression(JoinCondition cond);
+	static ExpressionPtr CreateExpression(vector<JoinCondition> conditions);
 
 	void Serialize(Serializer &serializer) const;
 	static JoinCondition Deserialize(Deserializer &deserializer);
 
 private:
-	unique_ptr<Expression> left;
-	unique_ptr<Expression> right;
+	ExpressionPtr left;
+	ExpressionPtr right;
 	ExpressionType comparison;
 
 	//! Optional statistics

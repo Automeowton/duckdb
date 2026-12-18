@@ -56,7 +56,7 @@ bool ExpressionUtil::ListEquals(const vector<unique_ptr<ParsedExpression>> &a,
 	return ExpressionListEquals<ParsedExpression>(a, b);
 }
 
-bool ExpressionUtil::ListEquals(const vector<unique_ptr<Expression>> &a, const vector<unique_ptr<Expression>> &b) {
+bool ExpressionUtil::ListEquals(const vector<ExpressionPtr> &a, const vector<ExpressionPtr> &b) {
 	return ExpressionListEquals<Expression>(a, b);
 }
 
@@ -65,7 +65,7 @@ bool ExpressionUtil::SetEquals(const vector<unique_ptr<ParsedExpression>> &a,
 	return ExpressionSetEquals<ParsedExpression, parsed_expression_map_t<idx_t>>(a, b);
 }
 
-bool ExpressionUtil::SetEquals(const vector<unique_ptr<Expression>> &a, const vector<unique_ptr<Expression>> &b) {
+bool ExpressionUtil::SetEquals(const vector<ExpressionPtr> &a, const vector<ExpressionPtr> &b) {
 	return ExpressionSetEquals<Expression, expression_map_t<idx_t>>(a, b);
 }
 

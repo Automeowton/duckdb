@@ -187,7 +187,7 @@ unique_ptr<BaseStatistics> ListLengthPropagateStats(ClientContext &context, Func
 	result.CopyValidity(list_stats);
 	if (min_length.GetIndex() == max_length.GetIndex() && input.expr_ptr) {
 		// all lists have the same length, so the result is that length unless the list is NULL
-		vector<unique_ptr<Expression>> children;
+		vector<ExpressionPtr> children;
 		children.push_back(
 		    make_uniq<BoundConstantExpression>(Value::BIGINT(NumericCast<int64_t>(min_length.GetIndex()))));
 		children.push_back(std::move(input.expr.GetChildrenMutable()[0]));

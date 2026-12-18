@@ -25,8 +25,8 @@ class ClientContext;
 // Expression Column Reader
 //===--------------------------------------------------------------------===//
 ExpressionColumnReader::ExpressionColumnReader(ClientContext &context_p,
-                                               vector<unique_ptr<ColumnReader>> child_readers_p,
-                                               unique_ptr<Expression> expr_p, const ParquetColumnSchema &schema_p)
+                                               vector<unique_ptr<ColumnReader>> child_readers_p, ExpressionPtr expr_p,
+                                               const ParquetColumnSchema &schema_p)
     : ColumnReader(child_readers_p[0]->Reader(), schema_p), child_readers(std::move(child_readers_p)),
       expr(std::move(expr_p)), executor(context_p, expr.get()), context(context_p) {
 	if (child_readers.empty()) {
@@ -41,8 +41,7 @@ ExpressionColumnReader::ExpressionColumnReader(ClientContext &context_p,
 }
 
 ExpressionColumnReader::ExpressionColumnReader(ClientContext &context_p,
-                                               vector<unique_ptr<ColumnReader>> child_readers_p,
-                                               unique_ptr<Expression> expr_p,
+                                               vector<unique_ptr<ColumnReader>> child_readers_p, ExpressionPtr expr_p,
                                                unique_ptr<ParquetColumnSchema> owned_schema_p)
     : ColumnReader(child_readers_p[0]->Reader(), *owned_schema_p), child_readers(std::move(child_readers_p)),
       expr(std::move(expr_p)), executor(context_p, expr.get()), owned_schema(std::move(owned_schema_p)),

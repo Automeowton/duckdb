@@ -66,7 +66,7 @@ struct JoinFilterPushdownColumn {
 	//! Whether runtime filters can reconstruct the pushed expression, or whether only storage-domain filters are safe
 	JoinFilterPushdownMode mode = JoinFilterPushdownMode::RECONSTRUCT_EXPRESSION;
 	//! Filter input over BoundReferenceExpression(0) in the existing scan projection's type.
-	unique_ptr<Expression> input_expression;
+	ExpressionPtr input_expression;
 	//! Whether the statistics of the scanned column prove that every cast in input_expression succeeds and returns
 	//! its input value on the rows the scan returns
 	bool value_preserving_input = false;
@@ -164,7 +164,7 @@ struct JoinFilterPushdownInfo {
 	//! The probes to push the filter into
 	vector<JoinFilterPushdownFilter> probe_info;
 	//! Min/Max aggregates
-	vector<unique_ptr<Expression>> min_max_aggregates;
+	vector<ExpressionPtr> min_max_aggregates;
 	//! Whether the build side has a filter -> we might be able to push down a bloom filter into the probe side
 	bool build_side_has_filter;
 

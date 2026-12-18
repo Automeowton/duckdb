@@ -15,8 +15,8 @@ ConjunctionSimplificationRule::ConjunctionSimplificationRule(ExpressionRewriter 
 	root = std::move(op);
 }
 
-unique_ptr<Expression> ConjunctionSimplificationRule::RemoveExpression(BoundConjunctionExpression &conj,
-                                                                       const Expression &expr) {
+ExpressionPtr ConjunctionSimplificationRule::RemoveExpression(BoundConjunctionExpression &conj,
+                                                              const Expression &expr) {
 	for (idx_t i = 0; i < conj.GetChildren().size(); i++) {
 		if (conj.GetChildren()[i].get() == &expr) {
 			// erase the expression
@@ -44,9 +44,8 @@ static bool HasVolatileChildBefore(const BoundConjunctionExpression &conj, const
 	return false;
 }
 
-unique_ptr<Expression> ConjunctionSimplificationRule::Apply(LogicalOperator &op,
-                                                            vector<reference<Expression>> &bindings, bool &changes_made,
-                                                            bool is_root) {
+ExpressionPtr ConjunctionSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                                   bool &changes_made, bool is_root) {
 	auto &conjunction = bindings[0].get().Cast<BoundConjunctionExpression>();
 	auto &constant_expr = bindings[1].get();
 	// the constant_expr is a scalar expression that we have to fold

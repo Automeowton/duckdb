@@ -127,7 +127,7 @@ enum class TimeStampIsAdjustedToUTC : uint8_t {
 class ParquetWriteTransformData {
 public:
 	ParquetWriteTransformData(ClientContext &context, const vector<LogicalType> &types,
-	                          vector<unique_ptr<Expression>> expressions);
+	                          vector<ExpressionPtr> expressions);
 
 public:
 	ColumnDataCollection &ApplyTransform(ColumnDataCollection &input);
@@ -139,7 +139,7 @@ private:
 	//! The types used to bind the expressions and initialize the buffer
 	vector<LogicalType> types;
 	//! The expression(s) to apply to the input chunk
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	//! The expression executor used to transform the input chunk
 	ExpressionExecutor executor;
 	//! The intermediate chunk to target the transform to

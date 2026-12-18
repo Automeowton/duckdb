@@ -40,15 +40,15 @@ public:
 		return depth;
 	}
 	//! Create a column reference with a different binding
-	unique_ptr<Expression> WithBinding(ColumnBinding new_binding) const;
+	ExpressionPtr WithBinding(ColumnBinding new_binding) const;
 	//! Create a column reference with a different binding and depth
-	unique_ptr<Expression> WithBinding(ColumnBinding new_binding, idx_t new_depth) const;
+	ExpressionPtr WithBinding(ColumnBinding new_binding, idx_t new_depth) const;
 	//! Create a column reference with a different binding and return type
-	unique_ptr<Expression> WithBinding(ColumnBinding new_binding, LogicalType new_type) const;
+	ExpressionPtr WithBinding(ColumnBinding new_binding, LogicalType new_type) const;
 	//! Create a column reference with a different return type
-	unique_ptr<Expression> WithReturnType(LogicalType new_type) const;
+	ExpressionPtr WithReturnType(LogicalType new_type) const;
 	//! Create a column reference with a different depth
-	unique_ptr<Expression> WithDepth(idx_t new_depth) const;
+	ExpressionPtr WithDepth(idx_t new_depth) const;
 
 	string ToString() const override;
 	Identifier GetName() const override;
@@ -59,7 +59,7 @@ public:
 	unique_ptr<Expression> Copy() const override;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);
+	static ExpressionPtr Deserialize(Deserializer &deserializer);
 
 private:
 	//! Column index set by the binder, used to generate the final BoundReferenceExpression

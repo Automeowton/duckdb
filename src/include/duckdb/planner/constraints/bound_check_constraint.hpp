@@ -26,7 +26,7 @@ public:
 	}
 
 	//! The expression
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	//! The columns used by the CHECK constraint
 	physical_index_set_t bound_columns;
 

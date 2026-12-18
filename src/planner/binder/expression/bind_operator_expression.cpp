@@ -17,7 +17,7 @@
 
 namespace duckdb {
 
-LogicalType ExpressionBinder::ResolveNotType(vector<unique_ptr<Expression>> &children) {
+LogicalType ExpressionBinder::ResolveNotType(vector<ExpressionPtr> &children) {
 	// NOT expression, cast child to BOOLEAN
 	D_ASSERT(children.size() == 1);
 	children[0] = BoundCastExpression::AddCastToType(context, std::move(children[0]), LogicalType::BOOLEAN);
@@ -25,7 +25,7 @@ LogicalType ExpressionBinder::ResolveNotType(vector<unique_ptr<Expression>> &chi
 }
 
 LogicalType ExpressionBinder::ResolveCoalesceType(ExpressionType operator_type, const ParsedExpression &op,
-                                                  vector<unique_ptr<Expression>> &children) {
+                                                  vector<ExpressionPtr> &children) {
 	if (children.empty()) {
 		throw InternalException("IN requires at least a single child node");
 	}
@@ -67,7 +67,7 @@ LogicalType ExpressionBinder::ResolveCoalesceType(ExpressionType operator_type, 
 }
 
 LogicalType ExpressionBinder::ResolveOperatorType(ExpressionType operator_type, const ParsedExpression &op,
-                                                  vector<unique_ptr<Expression>> &children) {
+                                                  vector<ExpressionPtr> &children) {
 	switch (operator_type) {
 	case ExpressionType::OPERATOR_IS_NULL:
 	case ExpressionType::OPERATOR_IS_NOT_NULL:
@@ -109,7 +109,7 @@ BindResult ExpressionBinder::BindGroupingFunction(const OperatorExpression &op, 
 //! backing name (say, a user macro called struct_extract) cannot be handed already-bound children, so
 //! it is reported rather than invoked.
 BindResult ExpressionBinder::BindOperatorAsFunction(const ParsedExpression &op, const QualifiedName &function_name,
-                                                    vector<unique_ptr<Expression>> children) {
+                                                    vector<ExpressionPtr> children) {
 	if (binder.GetBindingMode() == BindingMode::EXTRACT_NAMES ||
 	    binder.GetBindingMode() == BindingMode::EXTRACT_QUALIFIED_NAMES) {
 		return BindResult(make_uniq<BoundConstantExpression>(Value(LogicalType::SQLNULL)));
@@ -199,7 +199,7 @@ BindResult ExpressionBinder::BindOperator(const ParsedExpression &op, Expression
 	// Bind the children of the operator expression. We already create bound expressions.
 	// Only those children that trigger an error are not yet bound.
 	ErrorData error;
-	auto children = vector<unique_ptr<Expression>>::WithCapacity(parsed_children.size());
+	auto children = vector<ExpressionPtr>::WithCapacity(parsed_children.size());
 	if (operator_type == ExpressionType::OPERATOR_TRY || operator_type == ExpressionType::OPERATOR_HAS_ERROR) {
 		D_ASSERT(parsed_children.size() == 1);
 		const auto was_inside_try = inside_try;

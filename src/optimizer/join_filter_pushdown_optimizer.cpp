@@ -170,7 +170,7 @@ static optional_ptr<const Expression> TraceJoinFilterInput(const Expression &exp
 	return TraceJoinFilterInput(input, path);
 }
 
-static unique_ptr<Expression> &JoinFilterInputSlot(unique_ptr<Expression> &expr) {
+static ExpressionPtr &JoinFilterInputSlot(ExpressionPtr &expr) {
 	if (expr && expr->GetExpressionClass() == ExpressionClass::BOUND_FUNCTION) {
 		return JoinFilterInputSlot(expr->Cast<BoundFunctionExpression>().GetChildrenMutable()[0]);
 	}
@@ -470,8 +470,8 @@ void FilterTargetFinder::FindScanFilterTargets(LogicalGet &get, const FilterColu
 
 bool FilterTargetFinder::OperatorHasVolatileExpressions(const LogicalOperator &op) {
 	bool result = false;
-	LogicalOperatorVisitor::EnumerateExpressions(
-	    op, [&](const unique_ptr<Expression> *expr) { result |= (*expr)->IsVolatile(); });
+	LogicalOperatorVisitor::EnumerateExpressions(op,
+	                                             [&](const ExpressionPtr *expr) { result |= (*expr)->IsVolatile(); });
 	return result;
 }
 
@@ -777,7 +777,7 @@ static bool CanPushCompositeFilterThrough(const LogicalOperator &op) {
 		return false;
 	}
 	bool can_reorder = true;
-	LogicalOperatorVisitor::EnumerateExpressions(op, [&](const unique_ptr<Expression> *expr) {
+	LogicalOperatorVisitor::EnumerateExpressions(op, [&](const ExpressionPtr *expr) {
 		can_reorder &= !MaterializationCanThrow(**expr) && !ExpressionBarrier::Contains(**expr);
 	});
 	return can_reorder;
@@ -1264,7 +1264,7 @@ CreateCompositeFilter(ClientContext &context, const FilterTarget &target, const 
 		return nullopt;
 	}
 	// Keep one safe scan expression per equality, even if equality propagation found multiple bindings.
-	vector<unique_ptr<Expression>> scan_keys(join.conditions.size());
+	vector<ExpressionPtr> scan_keys(join.conditions.size());
 	for (auto &column : target.columns) {
 		const auto idx = conditions[column.join_filter_idx];
 		const auto &condition = join.conditions[idx];
@@ -1288,7 +1288,7 @@ CreateCompositeFilter(ClientContext &context, const FilterTarget &target, const 
 		scan_keys[idx] = std::move(input);
 	}
 	vector<LogicalType> key_types;
-	vector<unique_ptr<Expression>> keys;
+	vector<ExpressionPtr> keys;
 	vector<idx_t> selected_keys;
 	idx_t equality_count = 0;
 	for (idx_t i = 0; i < join.conditions.size(); i++) {
@@ -1468,7 +1468,7 @@ void JoinFilterPushdownOptimizer::GenerateJoinFilters(LogicalComparisonJoin &joi
 	for (auto &join_condition : pushdown_info->join_condition) {
 		for (const auto &aggr_name : {MinFun::Name, MaxFun::Name}) {
 			FunctionBinder function_binder(context);
-			vector<unique_ptr<Expression>> aggr_children;
+			vector<ExpressionPtr> aggr_children;
 			aggr_children.push_back(join.conditions[join_condition].GetRHS().Copy());
 			// the one-argument overload of the min/max set is the plain aggregate, min(x, n) takes two
 			auto aggr = GetBuiltinAggregateFunction(context, aggr_name, {aggr_children[0]->GetReturnType()});
@@ -1524,7 +1524,7 @@ static bool FilterRequiresLeftJoinMatch(Optimizer &optimizer, const Expression &
 	for (auto &entry : projections) {
 		auto &projection = entry.get();
 		predicate = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
-		    std::move(predicate), [&](const BoundColumnRefExpression &ref) -> unique_ptr<Expression> {
+		    std::move(predicate), [&](const BoundColumnRefExpression &ref) -> ExpressionPtr {
 			    if (ref.Depth() != 0 || ref.Binding().table_index != projection.table_index) {
 				    return nullptr;
 			    }

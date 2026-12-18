@@ -122,8 +122,8 @@ void Binder::BindTableInTableOutFunction(vector<unique_ptr<ParsedExpression>> &e
 }
 
 bool Binder::BindTableFunctionParameters(TableFunctionCatalogEntry &table_function, vector<FunctionArgument> &arguments,
-                                         vector<unique_ptr<Expression>> &positional_arguments,
-                                         vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments,
+                                         vector<ExpressionPtr> &positional_arguments,
+                                         vector<pair<Identifier, ExpressionPtr>> &named_arguments,
                                          BoundStatement &subquery, bool &table_in_out, ErrorData &error) {
 	auto bind_type = GetTableFunctionBindType(table_function, arguments);
 	// Named arguments alone do not make an otherwise scalar call table-in-out.
@@ -507,8 +507,8 @@ BoundStatement Binder::Bind(TableFunctionRef &ref) {
 	auto &function = func_catalog.Cast<TableFunctionCatalogEntry>();
 
 	// bind the input parameters to the function - they are folded to constants after the overload is chosen
-	vector<unique_ptr<Expression>> positional_arguments;
-	vector<pair<Identifier, unique_ptr<Expression>>> named_arguments;
+	vector<ExpressionPtr> positional_arguments;
+	vector<pair<Identifier, ExpressionPtr>> named_arguments;
 	BoundStatement subquery;
 	bool table_in_out = false;
 	ErrorData error;

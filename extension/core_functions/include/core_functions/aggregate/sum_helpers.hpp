@@ -306,8 +306,7 @@ struct BaseSumOperation {
 
 //! The DECIMAL overloads can be selected for non-DECIMAL arguments (e.g. through named arguments) - the bind runs
 //! before the argument is cast, so cast it to the DECIMAL type that represents its values here
-inline LogicalType BindDecimalArgument(ClientContext &context, unique_ptr<Expression> &argument,
-                                       const string &function_name) {
+inline LogicalType BindDecimalArgument(ClientContext &context, ExpressionPtr &argument, const string &function_name) {
 	auto type = argument->GetReturnType();
 	if (type.id() == LogicalTypeId::DECIMAL) {
 		return type;

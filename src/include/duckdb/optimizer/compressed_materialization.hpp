@@ -11,6 +11,7 @@
 #include "duckdb/common/types.hpp"
 #include "duckdb/planner/column_binding_map.hpp"
 #include "duckdb/storage/statistics/base_statistics.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 
@@ -18,7 +19,6 @@ class Optimizer;
 class ClientContext;
 class ColumnBindingReplacer;
 class LogicalOperator;
-class Expression;
 class BoundColumnRefExpression;
 class BoundFunctionExpression;
 struct JoinCondition;
@@ -77,11 +77,11 @@ public:
 
 struct CompressExpression {
 public:
-	CompressExpression(unique_ptr<Expression> expression, unique_ptr<BaseStatistics> stats,
+	CompressExpression(ExpressionPtr expression, unique_ptr<BaseStatistics> stats,
 	                   CompressedMaterializationType materialization_type);
 
 public:
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	unique_ptr<BaseStatistics> stats;
 	CompressedMaterializationType materialization_type;
 };
@@ -146,37 +146,36 @@ private:
 	void CreateDecompressProjection(unique_ptr<LogicalOperator> &op, CompressedMaterializationInfo &info);
 	//! Rebind references to compressed bindings, which can only occur in the ancestors of the compressed operator
 	void RebindAncestors(ColumnBindingReplacer &replacer);
-	unique_ptr<Expression> CreateRestoreExpression(unique_ptr<Expression> input, const CMBindingInfo &binding_info,
-	                                               const BaseStatistics &stats);
+	ExpressionPtr CreateRestoreExpression(ExpressionPtr input, const CMBindingInfo &binding_info,
+	                                      const BaseStatistics &stats);
 
 	//! Create expressions that apply a scalar compression function
 	unique_ptr<CompressExpression> GetCompressExpression(const ColumnBinding &binding, const LogicalType &type,
 	                                                     const bool &can_compress, bool skip_integral_cast = false);
-	unique_ptr<CompressExpression> GetCompressExpression(unique_ptr<Expression> input, const BaseStatistics &stats,
+	unique_ptr<CompressExpression> GetCompressExpression(ExpressionPtr input, const BaseStatistics &stats,
 	                                                     bool skip_integral_cast = false);
-	unique_ptr<CompressExpression> GetIntegralCompress(unique_ptr<Expression> input, const BaseStatistics &stats,
+	unique_ptr<CompressExpression> GetIntegralCompress(ExpressionPtr input, const BaseStatistics &stats,
 	                                                   bool skip_integral_cast = false);
-	unique_ptr<CompressExpression> GetStringCompress(unique_ptr<Expression> input, const BaseStatistics &stats);
-	unique_ptr<CompressExpression> GetGeometryCompress(unique_ptr<Expression> input, const BaseStatistics &stats);
-	unique_ptr<CompressExpression> GetVariantCompress(unique_ptr<Expression> input, const BaseStatistics &stats);
+	unique_ptr<CompressExpression> GetStringCompress(ExpressionPtr input, const BaseStatistics &stats);
+	unique_ptr<CompressExpression> GetGeometryCompress(ExpressionPtr input, const BaseStatistics &stats);
+	unique_ptr<CompressExpression> GetVariantCompress(ExpressionPtr input, const BaseStatistics &stats);
 	bool TryGetVariantJoinKeyInfo(const Expression &expr, VariantJoinKeyInfo &result);
 	static unique_ptr<BaseStatistics> CastVariantJoinKeyStats(const VariantJoinKeyInfo &key_info,
 	                                                          const LogicalType &target_type);
-	unique_ptr<Expression> CreateVariantJoinKeyCast(unique_ptr<Expression> input, const LogicalType &shredded_type,
-	                                                const LogicalType &target_type);
+	ExpressionPtr CreateVariantJoinKeyCast(ExpressionPtr input, const LogicalType &shredded_type,
+	                                       const LogicalType &target_type);
 	bool TryCompressVariantComparisonJoinKey(JoinCondition &condition);
 
 	//! Create an expression that applies a scalar decompression function
-	unique_ptr<Expression> GetDecompressExpression(unique_ptr<Expression> input, const LogicalType &result_type,
-	                                               const BaseStatistics &stats);
-	unique_ptr<Expression> GetIntegralDecompress(unique_ptr<Expression> input, const LogicalType &result_type,
-	                                             const BaseStatistics &stats);
-	unique_ptr<Expression> GetStringDecompress(unique_ptr<Expression> input, const LogicalType &result_type,
-	                                           const BaseStatistics &stats);
-	unique_ptr<Expression> GetGeometryDecompress(unique_ptr<Expression> input, const LogicalType &result_type,
-	                                             const BaseStatistics &stats);
-	unique_ptr<Expression> GetVariantDecompress(unique_ptr<Expression> input, const LogicalType &result_type,
-	                                            const BaseStatistics &stats);
+	ExpressionPtr GetDecompressExpression(ExpressionPtr input, const LogicalType &result_type,
+	                                      const BaseStatistics &stats);
+	ExpressionPtr GetIntegralDecompress(ExpressionPtr input, const LogicalType &result_type,
+	                                    const BaseStatistics &stats);
+	ExpressionPtr GetStringDecompress(ExpressionPtr input, const LogicalType &result_type, const BaseStatistics &stats);
+	ExpressionPtr GetGeometryDecompress(ExpressionPtr input, const LogicalType &result_type,
+	                                    const BaseStatistics &stats);
+	ExpressionPtr GetVariantDecompress(ExpressionPtr input, const LogicalType &result_type,
+	                                   const BaseStatistics &stats);
 
 private:
 	Optimizer &optimizer;

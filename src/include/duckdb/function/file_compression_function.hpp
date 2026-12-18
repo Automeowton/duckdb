@@ -16,10 +16,10 @@
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/function/function_set.hpp"
 #include "duckdb/function/scalar_function.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 class ClientContext;
-class Expression;
 class ExpressionExecutor;
 struct CreateFunctionInfo;
 
@@ -185,7 +185,7 @@ public:
 
 private:
 	string path;
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	unique_ptr<ExpressionExecutor> executor;
 	DataChunk input;
 	DataChunk output;
@@ -203,7 +203,7 @@ public:
 	void Decompress(const_data_ptr_t in, idx_t in_size, data_ptr_t out, idx_t out_size);
 
 private:
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	unique_ptr<ExpressionExecutor> executor;
 	DataChunk input;
 	DataChunk output;
@@ -227,7 +227,7 @@ public:
 	void Release();
 
 private:
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	unique_ptr<ExpressionExecutor> executor;
 	DataChunk input;
 	DataChunk output;
@@ -249,7 +249,7 @@ public:
 	bool Scan(const_data_ptr_t data, idx_t size, vector<FileCompressionFrame> &frames);
 
 private:
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	unique_ptr<ExpressionExecutor> executor;
 	DataChunk input;
 	DataChunk output;

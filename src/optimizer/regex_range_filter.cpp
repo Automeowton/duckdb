@@ -39,7 +39,7 @@ unique_ptr<LogicalOperator> RegexRangeFilter::Rewrite(unique_ptr<LogicalOperator
 			if (!info.range_success || !ExtensionManager::Get(context).ExtensionIsLoaded("core_functions")) {
 				continue;
 			}
-			vector<unique_ptr<Expression>> arguments;
+			vector<ExpressionPtr> arguments;
 			arguments.push_back(func.GetChildren()[0]->Copy());
 			auto blob_input = BindBuiltinScalarExpression(context, "encode", std::move(arguments));
 			auto filter_left =

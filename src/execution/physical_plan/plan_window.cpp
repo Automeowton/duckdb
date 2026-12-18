@@ -200,7 +200,7 @@ bool HasDegenerateFrame(ClientContext &client, BoundWindowExpression &wexpr, con
 	return case_i_iv;
 }
 
-bool HoistVolatileKey(unique_ptr<Expression> &key, const idx_t input_width, vector<unique_ptr<Expression>> &hoisted) {
+bool HoistVolatileKey(ExpressionPtr &key, const idx_t input_width, vector<ExpressionPtr> &hoisted) {
 	if (!key->IsVolatile()) {
 		return false;
 	}
@@ -210,20 +210,19 @@ bool HoistVolatileKey(unique_ptr<Expression> &key, const idx_t input_width, vect
 	return true;
 }
 
-bool ReplaceKey(unique_ptr<Expression> &expr, const Expression &key, const Expression &ref) {
+bool ReplaceKey(ExpressionPtr &expr, const Expression &key, const Expression &ref) {
 	if (expr->Equals(key)) {
 		expr = ref.Copy();
 		return true;
 	}
 	bool replaced = false;
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](unique_ptr<Expression> &child) { replaced = ReplaceKey(child, key, ref) || replaced; });
+	    *expr, [&](ExpressionPtr &child) { replaced = ReplaceKey(child, key, ref) || replaced; });
 	return replaced;
 }
 
 //	RANGE boundaries are bound as offsets from a copy of the ordering key
-void ReplaceRangeKey(const WindowBoundary boundary, unique_ptr<Expression> &expr, const Expression &key,
-                     const Expression &ref) {
+void ReplaceRangeKey(const WindowBoundary boundary, ExpressionPtr &expr, const Expression &key, const Expression &ref) {
 	switch (boundary) {
 	case WindowBoundary::EXPR_PRECEDING_RANGE:
 	case WindowBoundary::EXPR_FOLLOWING_RANGE:
@@ -262,7 +261,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalWindow &op) {
 	types.resize(input_width);
 
 	//	Evaluate volatile keys exactly once per row by projecting them below the window operators
-	vector<unique_ptr<Expression>> hoisted;
+	vector<ExpressionPtr> hoisted;
 	for (auto &expr : op.expressions) {
 		auto &wexpr = expr->Cast<BoundWindowExpression>();
 		for (auto &partition : wexpr.PartitionsMutable()) {
@@ -281,7 +280,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalWindow &op) {
 		}
 	}
 	if (!hoisted.empty()) {
-		vector<unique_ptr<Expression>> select_list;
+		vector<ExpressionPtr> select_list;
 		for (idx_t i = 0; i < input_width; ++i) {
 			select_list.emplace_back(make_uniq<BoundReferenceExpression>(types[i], i));
 		}
@@ -429,7 +428,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalWindow &op) {
 	for (idx_t i = 0; i < window_expressions.size(); ++i) {
 		// Extract the matching expressions
 		const auto &matching = window_expressions[i];
-		vector<unique_ptr<Expression>> select_list;
+		vector<ExpressionPtr> select_list;
 		for (const auto &expr_idx : matching) {
 			select_list.emplace_back(std::move(op.expressions[expr_idx]));
 			types.emplace_back(op.types[input_width + expr_idx]);
@@ -463,7 +462,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalWindow &op) {
 	}
 
 	// Put everything back into place if it moved
-	vector<unique_ptr<Expression>> select_list(op.types.size());
+	vector<ExpressionPtr> select_list(op.types.size());
 	// The inputs don't move
 	for (idx_t i = 0; i < input_width; ++i) {
 		select_list[i] = make_uniq<BoundReferenceExpression>(op.types[i], i);

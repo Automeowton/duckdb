@@ -15,11 +15,11 @@
 #include "duckdb/common/vector.hpp"
 #include "duckdb/planner/column_binding_map.hpp"
 #include "duckdb/planner/subquery/column_binding_layout.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 
 class ClientContext;
-class Expression;
 class LogicalAggregate;
 class LogicalComparisonJoin;
 class LogicalCTERef;
@@ -79,7 +79,7 @@ public:
 	//! Whether the output of the operator has at most one row per value of the keys
 	bool IsDistinctOn(LogicalOperator &op, const column_binding_set_t &keys);
 	//! Checks expression keys, including aliases and built-in injective casts.
-	bool IsDistinctOn(LogicalOperator &op, const vector<unique_ptr<Expression>> &keys);
+	bool IsDistinctOn(LogicalOperator &op, const vector<ExpressionPtr> &keys);
 	//! The sets of columns the output of the operator is distinct on (cached)
 	const vector<column_binding_set_t> &GetUniqueSets(LogicalOperator &op);
 	//! Proven alias merges in dependency order (see ColumnAlias).
@@ -87,7 +87,7 @@ public:
 	//! Work is batched and independent of key inference; separate CTE references remain separate row streams.
 	vector<ColumnAlias> GetColumnAliases(LogicalOperator &op, const vector<idx_t> &columns);
 	//! Indices refer to the requested expressions. Only direct column references can participate in a merge.
-	vector<ColumnAlias> GetDirectColumnAliases(LogicalOperator &op, const vector<unique_ptr<Expression>> &expressions);
+	vector<ColumnAlias> GetDirectColumnAliases(LogicalOperator &op, const vector<ExpressionPtr> &expressions);
 	//! Discard a changed node before refreshing it; callers must also discard all affected cached ancestors.
 	void Invalidate(LogicalOperator &op);
 	//! Each comparison operand belongs to its corresponding input, as in a normalized comparison join.

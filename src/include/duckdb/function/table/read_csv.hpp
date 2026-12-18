@@ -48,7 +48,7 @@ struct WriteCSVData : public BaseCSVData {
 	//! The size of the CSV file (in bytes) that we buffer before we flush it to disk
 	idx_t flush_size = 4096ULL * 8ULL;
 	//! Expressions used to convert the input into strings
-	vector<unique_ptr<Expression>> cast_expressions;
+	vector<ExpressionPtr> cast_expressions;
 };
 
 struct ColumnInfo {

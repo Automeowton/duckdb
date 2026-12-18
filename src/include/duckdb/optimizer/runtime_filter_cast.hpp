@@ -9,11 +9,11 @@
 #pragma once
 
 #include "duckdb/common/types.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 
 class ClientContext;
-class Expression;
 struct JoinFilterPushdownColumn;
 
 //! Utilities for expressions recorded on pushed runtime filter columns.
@@ -37,9 +37,9 @@ struct RuntimeFilterCastUtil {
 	//! Build the input expression for evaluating a pushed runtime filter on top of the raw scan column:
 	//! a copy of the bound input expression, with potentially failing casts made non-throwing.
 	//! Set `preserves_cast_errors` when a default (non-try) cast in the chain can fail.
-	static unique_ptr<Expression> CreateRuntimeFilterInputExpression(ClientContext &context,
-	                                                                 const JoinFilterPushdownColumn &column,
-	                                                                 bool &preserves_cast_errors);
+	static ExpressionPtr CreateRuntimeFilterInputExpression(ClientContext &context,
+	                                                        const JoinFilterPushdownColumn &column,
+	                                                        bool &preserves_cast_errors);
 };
 
 } // namespace duckdb

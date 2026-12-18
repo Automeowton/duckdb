@@ -151,8 +151,7 @@ vector<string> EncodingFunction::GetEncodings(ClientContext &context) {
 	return result;
 }
 
-unique_ptr<Expression> EncodingFunction::BindCall(ClientContext &context, vector<unique_ptr<Expression>> &children,
-                                                  bool is_encode) {
+ExpressionPtr EncodingFunction::BindCall(ClientContext &context, vector<ExpressionPtr> &children, bool is_encode) {
 	D_ASSERT(children.size() == 2);
 	if (children[1]->HasParameter()) {
 		throw ParameterNotResolvedException();
@@ -175,7 +174,7 @@ unique_ptr<Expression> EncodingFunction::BindCall(ClientContext &context, vector
 		// the error option of decode
 		return nullptr;
 	}
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	arguments.push_back(std::move(children[0]));
 	FunctionBinder binder(context);
 	if (encoding_name == "utf-8") {

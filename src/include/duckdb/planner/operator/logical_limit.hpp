@@ -44,7 +44,7 @@ public:
 	//! filter on a row number that follows the given order
 	static unique_ptr<LogicalOperator> CreatePartitionedLimit(Binder &binder, const BoundLimitNode &limit_val,
 	                                                          const BoundLimitNode &offset_val,
-	                                                          vector<unique_ptr<Expression>> partitions,
+	                                                          vector<ExpressionPtr> partitions,
 	                                                          vector<BoundOrderByNode> orders,
 	                                                          unique_ptr<LogicalOperator> child);
 

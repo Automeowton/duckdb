@@ -13,7 +13,7 @@ Expression::Expression(ExpressionType type, ExpressionClass expression_class, Lo
     : BaseExpression(type, expression_class), return_type(std::move(return_type)) {
 }
 
-unique_ptr<Expression> Expression::PreserveReturnType(const LogicalType &type, unique_ptr<Expression> replacement) {
+ExpressionPtr Expression::PreserveReturnType(const LogicalType &type, ExpressionPtr replacement) {
 	D_ASSERT(replacement);
 	D_ASSERT(replacement->GetReturnType() == type);
 	replacement->SetReturnType(type);
@@ -133,7 +133,7 @@ hash_t Expression::Hash() const {
 	return hash;
 }
 
-bool Expression::Equals(const unique_ptr<Expression> &left, const unique_ptr<Expression> &right) {
+bool Expression::Equals(const ExpressionPtr &left, const ExpressionPtr &right) {
 	if (left.get() == right.get()) {
 		return true;
 	}
@@ -143,7 +143,7 @@ bool Expression::Equals(const unique_ptr<Expression> &left, const unique_ptr<Exp
 	return left->Equals(*right);
 }
 
-bool Expression::ListEquals(const vector<unique_ptr<Expression>> &left, const vector<unique_ptr<Expression>> &right) {
+bool Expression::ListEquals(const vector<ExpressionPtr> &left, const vector<ExpressionPtr> &right) {
 	return ExpressionUtil::ListEquals(left, right);
 }
 

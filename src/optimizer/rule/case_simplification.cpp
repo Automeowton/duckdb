@@ -7,7 +7,7 @@
 
 namespace duckdb {
 
-static void SubstituteOperand(unique_ptr<Expression> &expr, const Expression &value) {
+static void SubstituteOperand(ExpressionPtr &expr, const Expression &value) {
 	if (expr->GetExpressionClass() == ExpressionClass::BOUND_CASE_OPERAND) {
 		expr = value.Copy();
 		return;
@@ -16,8 +16,7 @@ static void SubstituteOperand(unique_ptr<Expression> &expr, const Expression &va
 		SubstituteOperand(expr->Cast<BoundCaseExpression>().OperandMutable(), value);
 		return;
 	}
-	ExpressionIterator::EnumerateChildren(*expr,
-	                                      [&](unique_ptr<Expression> &child) { SubstituteOperand(child, value); });
+	ExpressionIterator::EnumerateChildren(*expr, [&](ExpressionPtr &child) { SubstituteOperand(child, value); });
 }
 
 CaseSimplificationRule::CaseSimplificationRule(ExpressionRewriter &rewriter) : Rule(rewriter) {
@@ -26,8 +25,8 @@ CaseSimplificationRule::CaseSimplificationRule(ExpressionRewriter &rewriter) : R
 	root = std::move(op);
 }
 
-unique_ptr<Expression> CaseSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                     bool &changes_made, bool is_root) {
+ExpressionPtr CaseSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                            bool &changes_made, bool is_root) {
 	auto &root = bindings[0].get().Cast<BoundCaseExpression>();
 	// A planned scalar subquery already has one result column shared by all its uses.
 	if (root.Operand() && root.Operand()->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {

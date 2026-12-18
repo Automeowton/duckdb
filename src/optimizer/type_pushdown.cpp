@@ -194,7 +194,7 @@ void CastCollect::VisitOperator(LogicalOperator &op) {
 	LogicalOperatorVisitor::VisitOperator(op);
 }
 
-unique_ptr<Expression> CastCollect::VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *ptr) {
+ExpressionPtr CastCollect::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *ptr) {
 	if (const auto binding = Resolve(expr.Binding(), analyses, projections)) {
 		// Column is used without cast applied to it, register a conflict.
 		// Not emplace() as we need to update the value if it was present
@@ -203,7 +203,7 @@ unique_ptr<Expression> CastCollect::VisitReplace(BoundColumnRefExpression &expr,
 	return std::move(*ptr);
 }
 
-unique_ptr<Expression> CastCollect::VisitReplace(BoundFunctionExpression &expr, unique_ptr<Expression> *ptr) {
+ExpressionPtr CastCollect::VisitReplace(BoundFunctionExpression &expr, ExpressionPtr *ptr) {
 	if (!BoundCastExpression::IsCast(expr)) {
 		// Descend into non-cast function children so e.g. fn(col, other) still sees "col"
 		return nullptr;
@@ -238,7 +238,7 @@ unique_ptr<Expression> CastCollect::VisitReplace(BoundFunctionExpression &expr, 
 	return std::move(*ptr);
 }
 
-unique_ptr<Expression> CastReplace::VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *ptr) {
+ExpressionPtr CastReplace::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *ptr) {
 	const auto binding = Resolve(expr.Binding(), analyses, projections);
 	if (!binding) {
 		return std::move(*ptr);
@@ -260,7 +260,7 @@ unique_ptr<Expression> CastReplace::VisitReplace(BoundColumnRefExpression &expr,
 	return std::move(*ptr);
 }
 
-unique_ptr<Expression> CastReplace::VisitReplace(BoundFunctionExpression &expr, unique_ptr<Expression> *ptr) {
+ExpressionPtr CastReplace::VisitReplace(BoundFunctionExpression &expr, ExpressionPtr *ptr) {
 	if (!BoundCastExpression::IsCast(expr)) {
 		return nullptr;
 	}

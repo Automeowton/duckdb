@@ -33,12 +33,12 @@ public:
 		this->bound_columns.clear();
 	}
 
-	static bool IsFunctionallyDependent(const unique_ptr<Expression> &expr, const vector<reference<Expression>> &deps);
+	static bool IsFunctionallyDependent(const ExpressionPtr &expr, const vector<reference<Expression>> &deps);
 
 	//! Binds a select list entry whose expression was moved into the GROUP BY clause (GroupBinder::ReplaceSelectRef).
 	//! The entry is a reference to that group
-	unique_ptr<Expression> BindGroupReference(const ParsedExpression &expr, ProjectionIndex group_index,
-	                                          optional_ptr<LogicalType> result_type);
+	ExpressionPtr BindGroupReference(const ParsedExpression &expr, ProjectionIndex group_index,
+	                                 optional_ptr<LogicalType> result_type);
 
 protected:
 	BindResult BindExpression(const ParsedExpression &expr, idx_t depth, bool root_expression = false) override;
@@ -53,19 +53,18 @@ protected:
 	virtual BindResult BindColumnRef(const ParsedExpression &expr, idx_t depth, bool root_expression);
 
 	//! Rewrites a qualified COUNT or supplies its already-bound row-presence argument
-	unique_ptr<ParsedExpression> TryRewriteQualifiedCountStar(const ParsedExpression &expr,
-	                                                          unique_ptr<Expression> &presence);
+	unique_ptr<ParsedExpression> TryRewriteQualifiedCountStar(const ParsedExpression &expr, ExpressionPtr &presence);
 	//! The row-presence column of a NULL-extended join input, created on its first use
 	ColumnBinding BindRowPresenceColumn(LogicalOperator &input);
 	//! The row-presence marker of the input aggregated over the groups of the node
-	unique_ptr<Expression> BindGroupedRowPresence(LogicalOperator &input);
+	ExpressionPtr BindGroupedRowPresence(LogicalOperator &input);
 
 	ProjectionIndex TryBindGroup(const ParsedExpression &expr);
 	ProjectionIndex FindGroup(const ParsedExpression &expr);
 	bool MatchesGroup(const ParsedExpression &expr) override;
 	bool MatchesGroupWithoutSubquery(const ParsedExpression &expr) override;
 	bool HasCompoundGroups() override;
-	unique_ptr<Expression> TryBindCasePredicate(const ParsedExpression &predicate, idx_t depth) override;
+	ExpressionPtr TryBindCasePredicate(const ParsedExpression &predicate, idx_t depth) override;
 	bool ClaimsAlias(const ColumnRefExpression &colref) override;
 	BindResult BindGroup(const ParsedExpression &expr, idx_t depth, ProjectionIndex group_index);
 

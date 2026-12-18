@@ -22,8 +22,8 @@ public:
 
 private:
 	struct Branch {
-		unique_ptr<Expression> left_expr;
-		unique_ptr<Expression> right_expr;
+		ExpressionPtr left_expr;
+		ExpressionPtr right_expr;
 		ExpressionType comparison_type;
 	};
 
@@ -82,13 +82,11 @@ private:
 	                                  ColumnBindingReplacer &right_replacer);
 
 	unique_ptr<LogicalOperator> CreateCTERef(const CTEInfo &cte, TableIndex ref_idx);
-	unique_ptr<LogicalOperator> CreateProjection(unique_ptr<LogicalOperator> child,
-	                                             vector<unique_ptr<Expression>> expressions);
-	unique_ptr<Expression> CreateColRef(ColumnBinding binding, const LogicalType &type,
-	                                    Identifier alias = Identifier());
-	unique_ptr<Expression> CreateNullExpr(const LogicalType &type);
-	vector<unique_ptr<Expression>> CreateColRefs(TableIndex table_index, const vector<LogicalType> &types);
-	vector<unique_ptr<Expression>> CreateNullExprs(const vector<LogicalType> &types);
+	unique_ptr<LogicalOperator> CreateProjection(unique_ptr<LogicalOperator> child, vector<ExpressionPtr> expressions);
+	ExpressionPtr CreateColRef(ColumnBinding binding, const LogicalType &type, Identifier alias = Identifier());
+	ExpressionPtr CreateNullExpr(const LogicalType &type);
+	vector<ExpressionPtr> CreateColRefs(TableIndex table_index, const vector<LogicalType> &types);
+	vector<ExpressionPtr> CreateNullExprs(const vector<LogicalType> &types);
 
 	vector<Branch> SwapBranches(const vector<Branch> &branches);
 };

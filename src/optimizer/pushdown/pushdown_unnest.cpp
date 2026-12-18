@@ -15,7 +15,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownUnnest(unique_ptr<LogicalOpe
 	auto child_pushdown = CreateChildPushdown();
 	// There are some expressions can not be pushed down. We should keep them
 	// and add an extra filter operator.
-	vector<unique_ptr<Expression>> remain_expressions;
+	vector<ExpressionPtr> remain_expressions;
 	for (auto &filter : filters) {
 		auto &f = *filter;
 		auto can_push = true;

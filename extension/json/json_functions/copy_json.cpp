@@ -103,7 +103,7 @@ static unique_ptr<ParsedExpression> JSONCopyPartitionColumnExpression(const stri
 	return result;
 }
 
-static unique_ptr<Expression> JSONCopyBoundFormatConstant(const string &format) {
+static ExpressionPtr JSONCopyBoundFormatConstant(const string &format) {
 	if (format.empty()) {
 		return make_uniq<BoundConstantExpression>(Value(LogicalType::VARCHAR));
 	}

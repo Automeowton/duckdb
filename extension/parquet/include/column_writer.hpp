@@ -29,6 +29,7 @@
 #include "duckdb/common/vector.hpp"
 #include "parquet_arena.h"
 #include "parquet_compression.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb_parquet {
 class RowGroup;
@@ -47,7 +48,6 @@ class ParquetBloomFilter;
 class AllocatedData;
 class BoundReferenceExpression;
 class ClientContext;
-class Expression;
 class Vector;
 struct ValidityMask;
 
@@ -154,7 +154,7 @@ public:
 	virtual LogicalType TransformedType() const {
 		throw NotImplementedException("Writer does not have a transformed type");
 	}
-	virtual unique_ptr<Expression> TransformExpression(unique_ptr<BoundReferenceExpression> expr) {
+	virtual ExpressionPtr TransformExpression(unique_ptr<BoundReferenceExpression> expr) {
 		throw NotImplementedException("Writer does not have a transform expression");
 	}
 

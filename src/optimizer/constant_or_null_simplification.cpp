@@ -70,11 +70,10 @@ static bool ConstantOrNullInputsAreVolatile(BoundFunctionExpression &func) {
 	return false;
 }
 
-unique_ptr<Expression> ConstantOrNullSimplification::SimplifyExpression(LogicalOperator &input,
-                                                                        unique_ptr<Expression> expr,
-                                                                        NotNullExpressionAnalyzer &analyzer,
-                                                                        bool allow_folding) {
-	ExpressionIterator::EnumerateChildren(*expr, [&](unique_ptr<Expression> &child) {
+ExpressionPtr ConstantOrNullSimplification::SimplifyExpression(LogicalOperator &input, ExpressionPtr expr,
+                                                               NotNullExpressionAnalyzer &analyzer,
+                                                               bool allow_folding) {
+	ExpressionIterator::EnumerateChildren(*expr, [&](ExpressionPtr &child) {
 		child = SimplifyExpression(input, std::move(child), analyzer, allow_folding);
 	});
 
@@ -109,7 +108,7 @@ void ConstantOrNullSimplification::OptimizeFilter(unique_ptr<LogicalOperator> &o
 	// Same-statement DML can add NULLs after statistics-based nullability analysis.
 	const bool allow_folding = !plan_has_side_effects;
 
-	vector<unique_ptr<Expression>> remaining_expressions;
+	vector<ExpressionPtr> remaining_expressions;
 	remaining_expressions.reserve(filter.expressions.size());
 	bool volatile_seen = false;
 	for (auto &expr : filter.expressions) {

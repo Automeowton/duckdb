@@ -275,7 +275,7 @@ static bool HasVisibleEstimationInputs(LogicalOperator &op) {
 	bool valid_bindings = true;
 	unordered_set<idx_t> referenced_children;
 	LogicalOperatorVisitor::EnumerateExpressions(static_cast<const LogicalOperator &>(op),
-	                                             [&](optional_ptr<const unique_ptr<Expression>> expr) {
+	                                             [&](optional_ptr<const ExpressionPtr> expr) {
 		                                             ExpressionIterator::VisitExpression<BoundColumnRefExpression>(
 		                                                 **expr, [&](const BoundColumnRefExpression &column) {
 			                                                 auto input = input_bindings.find(column.Binding());
@@ -746,7 +746,7 @@ bool RelationManager::ExtractJoinRelation(JoinOrderOptimizer &optimizer, Pending
 			vector<ColumnBinding> bindings;
 			for (auto &expression : op->expressions) {
 				ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-				    expression, [&](BoundReferenceExpression &ref, unique_ptr<Expression> &child) {
+				    expression, [&](BoundReferenceExpression &ref, ExpressionPtr &child) {
 					    if (bindings.empty()) {
 						    bindings = op->children[0]->GetColumnBindings();
 					    }
@@ -1045,7 +1045,7 @@ bool RelationManager::ExtractJoinRelation(JoinOrderOptimizer &optimizer, Pending
 
 		// create dummy aggregation for the duplicate elimination
 		auto dummy_aggr = make_uniq<LogicalAggregate>(TableIndex(DConstants::INVALID_INDEX - 1), TableIndex(),
-		                                              vector<unique_ptr<Expression>>());
+		                                              vector<ExpressionPtr>());
 		dummy_aggr->grouping_sets.emplace_back();
 		for (auto &delim_col : delim_join.duplicate_eliminated_columns) {
 			dummy_aggr->grouping_sets.back().insert(ProjectionIndex(dummy_aggr->groups.size()));
@@ -1340,7 +1340,7 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 				// Keep each condition as separate costing evidence, while every predicate retains the complete semantic
 				// left/right sets so the operator cannot be applied before all required inputs are available.
 				for (auto &cond : conditions) {
-					unique_ptr<Expression> expression;
+					ExpressionPtr expression;
 					bool is_residual = false;
 					if (cond.IsComparison()) {
 						expression = BoundComparisonExpression::Create(cond.GetComparisonType(), cond.GetLHS().Copy(),
@@ -1419,7 +1419,7 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 				}
 				// can extract every inner join condition individually.
 				for (auto &cond : join.conditions) {
-					unique_ptr<Expression> expr;
+					ExpressionPtr expr;
 					bool is_residual = false;
 
 					if (cond.IsComparison()) {
@@ -1453,7 +1453,7 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 			for (auto &expression : f_op.expressions) {
 				auto copy = expression->Copy();
 				ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-				    copy, [&](BoundReferenceExpression &ref, unique_ptr<Expression> &child) {
+				    copy, [&](BoundReferenceExpression &ref, ExpressionPtr &child) {
 					    if (input_bindings.empty()) {
 						    input_bindings = f_op.children[0]->GetColumnBindings();
 					    }

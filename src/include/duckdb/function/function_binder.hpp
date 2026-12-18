@@ -116,8 +116,8 @@ public:
 	FunctionCallArguments(vector<LogicalType> positional,                         // NOLINT: allow implicit conversion
 	                      vector<pair<Identifier, LogicalType>> named = {});
 	//! The types and locations of bound arguments
-	FunctionCallArguments(const vector<unique_ptr<Expression>> &positional, // NOLINT: allow implicit conversion
-	                      const vector<pair<Identifier, unique_ptr<Expression>>> &named = {});
+	FunctionCallArguments(const vector<ExpressionPtr> &positional, // NOLINT: allow implicit conversion
+	                      const vector<pair<Identifier, ExpressionPtr>> &named = {});
 
 public:
 	idx_t GetArgumentCount() const {
@@ -421,103 +421,103 @@ public:
 	//! arguments to the constants it is called with, cast to the types it declares. Returns nullptr and sets the error
 	//! if no overload matches
 	DUCKDB_API unique_ptr<ResolvedTableFunction>
-	BindTableFunction(const TableFunctionSet &functions, vector<unique_ptr<Expression>> &positional_arguments,
-	                  vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments, ErrorData &error);
+	BindTableFunction(const TableFunctionSet &functions, vector<ExpressionPtr> &positional_arguments,
+	                  vector<pair<Identifier, ExpressionPtr>> &named_arguments, ErrorData &error);
 	//! Select a table in-out function using input column types and bind its named scalar options.
 	DUCKDB_API unique_ptr<ResolvedTableFunction>
 	BindTableInOutFunction(const TableFunctionSet &functions, const vector<LogicalType> &input_types,
-	                       vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments, ErrorData &error);
+	                       vector<pair<Identifier, ExpressionPtr>> &named_arguments, ErrorData &error);
 	//! Bind a pragma function, as BindTableFunction binds a table function
-	DUCKDB_API unique_ptr<BoundPragmaInfo>
-	BindPragmaFunction(const PragmaFunctionSet &functions, vector<unique_ptr<Expression>> &positional_arguments,
-	                   vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments, ErrorData &error);
+	DUCKDB_API unique_ptr<BoundPragmaInfo> BindPragmaFunction(const PragmaFunctionSet &functions,
+	                                                          vector<ExpressionPtr> &positional_arguments,
+	                                                          vector<pair<Identifier, ExpressionPtr>> &named_arguments,
+	                                                          ErrorData &error);
 
 	//! Casts a constant to the type of the parameter it fills, as an argument of any function is cast - a parameter
 	//! whose type is not concrete, such as ANY, takes it as it is
 	DUCKDB_API static Value CastToParameterType(ClientContext &context, Value value, const LogicalType &parameter_type);
 
-	DUCKDB_API unique_ptr<Expression>
-	BindScalarFunction(const Identifier &schema, const Identifier &name, vector<unique_ptr<Expression>> children,
-	                   ErrorData &error, bool is_operator = false, optional_ptr<Binder> binder = nullptr,
-	                   Identifier alias = Identifier(), QueryLocation query_location = QueryLocation());
+	DUCKDB_API ExpressionPtr BindScalarFunction(const Identifier &schema, const Identifier &name,
+	                                            vector<ExpressionPtr> children, ErrorData &error,
+	                                            bool is_operator = false, optional_ptr<Binder> binder = nullptr,
+	                                            Identifier alias = Identifier(),
+	                                            QueryLocation query_location = QueryLocation());
 
 	//! Throws the binding error instead of returning nullptr
-	DUCKDB_API unique_ptr<Expression>
-	BindScalarFunction(const Identifier &schema, const Identifier &name, vector<unique_ptr<Expression>> children,
-	                   bool is_operator = false, optional_ptr<Binder> binder = nullptr, Identifier alias = Identifier(),
-	                   QueryLocation query_location = QueryLocation());
+	DUCKDB_API ExpressionPtr BindScalarFunction(const Identifier &schema, const Identifier &name,
+	                                            vector<ExpressionPtr> children, bool is_operator = false,
+	                                            optional_ptr<Binder> binder = nullptr, Identifier alias = Identifier(),
+	                                            QueryLocation query_location = QueryLocation());
 
-	DUCKDB_API unique_ptr<Expression>
-	BindScalarFunction(const ScalarFunctionCatalogEntry &function, vector<unique_ptr<Expression>> children,
-	                   ErrorData &error, bool is_operator = false, optional_ptr<Binder> binder = nullptr,
-	                   Identifier alias = Identifier(), QueryLocation query_location = QueryLocation());
+	DUCKDB_API ExpressionPtr BindScalarFunction(const ScalarFunctionCatalogEntry &function,
+	                                            vector<ExpressionPtr> children, ErrorData &error,
+	                                            bool is_operator = false, optional_ptr<Binder> binder = nullptr,
+	                                            Identifier alias = Identifier(),
+	                                            QueryLocation query_location = QueryLocation());
 
-	DUCKDB_API unique_ptr<Expression>
-	BindScalarFunction(const shared_ptr<const ScalarFunction> &function, vector<unique_ptr<Expression>> children,
-	                   bool is_operator = false, optional_ptr<Binder> binder = nullptr, Identifier alias = Identifier(),
-	                   QueryLocation query_location = QueryLocation());
+	DUCKDB_API ExpressionPtr BindScalarFunction(const shared_ptr<const ScalarFunction> &function,
+	                                            vector<ExpressionPtr> children, bool is_operator = false,
+	                                            optional_ptr<Binder> binder = nullptr, Identifier alias = Identifier(),
+	                                            QueryLocation query_location = QueryLocation());
 
 	//! Bind a function that does not come from a function set - the function is copied into a definition of its own
-	DUCKDB_API unique_ptr<Expression>
-	BindScalarFunction(const ScalarFunction &function, vector<unique_ptr<Expression>> children,
-	                   bool is_operator = false, optional_ptr<Binder> binder = nullptr, Identifier alias = Identifier(),
-	                   QueryLocation query_location = QueryLocation());
+	DUCKDB_API ExpressionPtr BindScalarFunction(const ScalarFunction &function, vector<ExpressionPtr> children,
+	                                            bool is_operator = false, optional_ptr<Binder> binder = nullptr,
+	                                            Identifier alias = Identifier(),
+	                                            QueryLocation query_location = QueryLocation());
 
 	//! Bind a scalar function from a catalog entry given the full list of (maybe-named) bound arguments. The
 	//! positional/named split is resolved per candidate overload (overloads flagged to capture argument aliases
 	//! treat every argument as positional and keep its alias).
-	DUCKDB_API unique_ptr<Expression> BindScalarFunction(const ScalarFunctionCatalogEntry &function,
-	                                                     vector<pair<Identifier, unique_ptr<Expression>>> arguments,
-	                                                     ErrorData &error, bool is_operator = false,
-	                                                     optional_ptr<Binder> binder = nullptr,
-	                                                     Identifier alias = Identifier(),
-	                                                     QueryLocation query_location = QueryLocation());
+	DUCKDB_API ExpressionPtr BindScalarFunction(const ScalarFunctionCatalogEntry &function,
+	                                            vector<pair<Identifier, ExpressionPtr>> arguments, ErrorData &error,
+	                                            bool is_operator = false, optional_ptr<Binder> binder = nullptr,
+	                                            Identifier alias = Identifier(),
+	                                            QueryLocation query_location = QueryLocation());
 
-	DUCKDB_API unique_ptr<Expression>
-	BindScalarFunction(const shared_ptr<const ScalarFunction> &function, vector<unique_ptr<Expression>> children,
-	                   vector<pair<Identifier, unique_ptr<Expression>>> keyword_args, bool is_operator = false,
-	                   optional_ptr<Binder> binder = nullptr, Identifier alias = Identifier(),
-	                   QueryLocation query_location = QueryLocation());
+	DUCKDB_API ExpressionPtr BindScalarFunction(const shared_ptr<const ScalarFunction> &function,
+	                                            vector<ExpressionPtr> children,
+	                                            vector<pair<Identifier, ExpressionPtr>> keyword_args,
+	                                            bool is_operator = false, optional_ptr<Binder> binder = nullptr,
+	                                            Identifier alias = Identifier(),
+	                                            QueryLocation query_location = QueryLocation());
 
-	DUCKDB_API unique_ptr<Expression>
-	BindScalarFunction(const ScalarFunction &function, vector<unique_ptr<Expression>> children,
-	                   vector<pair<Identifier, unique_ptr<Expression>>> keyword_args, bool is_operator = false,
-	                   optional_ptr<Binder> binder = nullptr, Identifier alias = Identifier(),
-	                   QueryLocation query_location = QueryLocation());
+	DUCKDB_API ExpressionPtr BindScalarFunction(const ScalarFunction &function, vector<ExpressionPtr> children,
+	                                            vector<pair<Identifier, ExpressionPtr>> keyword_args,
+	                                            bool is_operator = false, optional_ptr<Binder> binder = nullptr,
+	                                            Identifier alias = Identifier(),
+	                                            QueryLocation query_location = QueryLocation());
 
 	DUCKDB_API unique_ptr<BoundAggregateExpression>
-	BindAggregateFunction(const shared_ptr<const AggregateFunction> &function, vector<unique_ptr<Expression>> children,
-	                      unique_ptr<Expression> filter = nullptr,
-	                      AggregateType aggr_type = AggregateType::NON_DISTINCT);
+	BindAggregateFunction(const shared_ptr<const AggregateFunction> &function, vector<ExpressionPtr> children,
+	                      ExpressionPtr filter = nullptr, AggregateType aggr_type = AggregateType::NON_DISTINCT);
 
 	//! Bind a function that does not come from a function set - the function is copied into a definition of its own
 	DUCKDB_API unique_ptr<BoundAggregateExpression>
-	BindAggregateFunction(const AggregateFunction &function, vector<unique_ptr<Expression>> children,
-	                      unique_ptr<Expression> filter = nullptr,
-	                      AggregateType aggr_type = AggregateType::NON_DISTINCT);
+	BindAggregateFunction(const AggregateFunction &function, vector<ExpressionPtr> children,
+	                      ExpressionPtr filter = nullptr, AggregateType aggr_type = AggregateType::NON_DISTINCT);
 
 	DUCKDB_API unique_ptr<BoundAggregateExpression>
-	BindAggregateFunction(const shared_ptr<const AggregateFunction> &function, vector<unique_ptr<Expression>> children,
-	                      vector<pair<Identifier, unique_ptr<Expression>>> keyword_args, unique_ptr<Expression> filter,
+	BindAggregateFunction(const shared_ptr<const AggregateFunction> &function, vector<ExpressionPtr> children,
+	                      vector<pair<Identifier, ExpressionPtr>> keyword_args, ExpressionPtr filter,
 	                      AggregateType aggr_type);
 
 	DUCKDB_API unique_ptr<BoundAggregateExpression>
-	BindAggregateFunction(const AggregateFunction &function, vector<unique_ptr<Expression>> children,
-	                      vector<pair<Identifier, unique_ptr<Expression>>> keyword_args, unique_ptr<Expression> filter,
+	BindAggregateFunction(const AggregateFunction &function, vector<ExpressionPtr> children,
+	                      vector<pair<Identifier, ExpressionPtr>> keyword_args, ExpressionPtr filter,
 	                      AggregateType aggr_type);
 
 	DUCKDB_API unique_ptr<BoundAggregateExpression>
 	BindAggregateFunction(const AggregateFunctionCatalogEntry &function,
-	                      vector<pair<Identifier, unique_ptr<Expression>>> arguments, ErrorData &error,
-	                      unique_ptr<Expression> filter = nullptr,
-	                      AggregateType aggr_type = AggregateType::NON_DISTINCT);
+	                      vector<pair<Identifier, ExpressionPtr>> arguments, ErrorData &error,
+	                      ExpressionPtr filter = nullptr, AggregateType aggr_type = AggregateType::NON_DISTINCT);
 	DUCKDB_API unique_ptr<BoundAggregateExpression>
-	BindAggregateFunction(const AggregateFunctionCatalogEntry &function, vector<unique_ptr<Expression>> children,
-	                      ErrorData &error, unique_ptr<Expression> filter = nullptr,
+	BindAggregateFunction(const AggregateFunctionCatalogEntry &function, vector<ExpressionPtr> children,
+	                      ErrorData &error, ExpressionPtr filter = nullptr,
 	                      AggregateType aggr_type = AggregateType::NON_DISTINCT);
 
 	DUCKDB_API static void BindSortedAggregate(ClientContext &context, BoundAggregateExpression &expr,
-	                                           const vector<unique_ptr<Expression>> &groups,
+	                                           const vector<ExpressionPtr> &groups,
 	                                           optional_ptr<vector<GroupingSet>> grouping_sets);
 	DUCKDB_API static void BindSortedAggregate(ClientContext &context, BoundWindowExpression &expr);
 
@@ -537,64 +537,61 @@ public:
 	                         const vector<SortedAggregateStateOrder> &orders, idx_t argument_count);
 
 	DUCKDB_API unique_ptr<BoundWindowExpression>
-	BindWindowFunction(const shared_ptr<const WindowFunction> &function, vector<unique_ptr<Expression>> children,
-	                   vector<pair<Identifier, unique_ptr<Expression>>> keyword_args, vector<LogicalType> &order_types,
+	BindWindowFunction(const shared_ptr<const WindowFunction> &function, vector<ExpressionPtr> children,
+	                   vector<pair<Identifier, ExpressionPtr>> keyword_args, vector<LogicalType> &order_types,
 	                   vector<LogicalType> &arg_order_types);
 
-	DUCKDB_API unique_ptr<BoundWindowExpression>
-	BindWindowFunction(const WindowFunctionCatalogEntry &function,
-	                   vector<pair<Identifier, unique_ptr<Expression>>> arguments, ErrorData &error,
-	                   vector<LogicalType> &order_types, vector<LogicalType> &arg_order_types);
+	DUCKDB_API unique_ptr<BoundWindowExpression> BindWindowFunction(const WindowFunctionCatalogEntry &function,
+	                                                                vector<pair<Identifier, ExpressionPtr>> arguments,
+	                                                                ErrorData &error, vector<LogicalType> &order_types,
+	                                                                vector<LogicalType> &arg_order_types);
 
-	DUCKDB_API unique_ptr<Expression> BindScalarWindowFunction(BoundWindowExpression &wexpr,
-	                                                           const vector<LogicalType> &input_types);
+	DUCKDB_API ExpressionPtr BindScalarWindowFunction(BoundWindowExpression &wexpr,
+	                                                  const vector<LogicalType> &input_types);
 
 	//! Turn the overload a call binds to into a bound function. The arguments are passed as they were to the
 	//! selection, positional ones first. The overload is kept as the definition of the bound function
 	DUCKDB_API pair<BoundScalarFunction, unique_ptr<FunctionData>>
-	ResolveScalarFunction(const FunctionBinding &binding, vector<unique_ptr<Expression>> &children,
-	                      vector<pair<Identifier, unique_ptr<Expression>>> &keyword_args);
+	ResolveScalarFunction(const FunctionBinding &binding, vector<ExpressionPtr> &children,
+	                      vector<pair<Identifier, ExpressionPtr>> &keyword_args);
 	DUCKDB_API pair<BoundAggregateFunction, unique_ptr<FunctionData>>
-	ResolveAggregateFunction(const FunctionBinding &binding, vector<unique_ptr<Expression>> &children,
-	                         vector<pair<Identifier, unique_ptr<Expression>>> &keyword_args);
+	ResolveAggregateFunction(const FunctionBinding &binding, vector<ExpressionPtr> &children,
+	                         vector<pair<Identifier, ExpressionPtr>> &keyword_args);
 	//! Also resolves the types of the ORDER BY arguments, if they are passed
 	DUCKDB_API pair<BoundWindowFunction, unique_ptr<FunctionData>>
-	ResolveWindowFunction(const FunctionBinding &binding, vector<unique_ptr<Expression>> &children,
-	                      vector<pair<Identifier, unique_ptr<Expression>>> &keyword_args,
+	ResolveWindowFunction(const FunctionBinding &binding, vector<ExpressionPtr> &children,
+	                      vector<pair<Identifier, ExpressionPtr>> &keyword_args,
 	                      optional_ptr<vector<LogicalType>> order_types = nullptr,
 	                      optional_ptr<vector<LogicalType>> arg_order_types = nullptr);
 
 private:
 	//! Resolves the argument / return types of the function and casts the children to them - everything that happens
 	//! before the bind callback is invoked
-	ResolvedScalarFunctionTypes
-	ResolveScalarFunctionTypes(const FunctionBinding &binding, vector<unique_ptr<Expression>> &children,
-	                           vector<pair<Identifier, unique_ptr<Expression>>> &keyword_args);
+	ResolvedScalarFunctionTypes ResolveScalarFunctionTypes(const FunctionBinding &binding,
+	                                                       vector<ExpressionPtr> &children,
+	                                                       vector<pair<Identifier, ExpressionPtr>> &keyword_args);
 
-	unique_ptr<Expression> BindScalarFunction(const FunctionBinding &binding, vector<unique_ptr<Expression>> children,
-	                                          vector<pair<Identifier, unique_ptr<Expression>>> keyword_args,
-	                                          bool is_operator, optional_ptr<Binder> binder, Identifier alias,
-	                                          QueryLocation query_location);
-	unique_ptr<BoundAggregateExpression>
-	BindAggregateFunction(FunctionBinding binding, vector<unique_ptr<Expression>> children,
-	                      vector<pair<Identifier, unique_ptr<Expression>>> keyword_args, unique_ptr<Expression> filter,
-	                      AggregateType aggr_type);
-	unique_ptr<BoundWindowExpression> BindWindowFunction(const FunctionBinding &binding,
-	                                                     vector<unique_ptr<Expression>> children,
-	                                                     vector<pair<Identifier, unique_ptr<Expression>>> keyword_args,
+	ExpressionPtr BindScalarFunction(const FunctionBinding &binding, vector<ExpressionPtr> children,
+	                                 vector<pair<Identifier, ExpressionPtr>> keyword_args, bool is_operator,
+	                                 optional_ptr<Binder> binder, Identifier alias, QueryLocation query_location);
+	unique_ptr<BoundAggregateExpression> BindAggregateFunction(FunctionBinding binding, vector<ExpressionPtr> children,
+	                                                           vector<pair<Identifier, ExpressionPtr>> keyword_args,
+	                                                           ExpressionPtr filter, AggregateType aggr_type);
+	unique_ptr<BoundWindowExpression> BindWindowFunction(const FunctionBinding &binding, vector<ExpressionPtr> children,
+	                                                     vector<pair<Identifier, ExpressionPtr>> keyword_args,
 	                                                     vector<LogicalType> &order_types,
 	                                                     vector<LogicalType> &arg_order_types);
 	//! Cast the arguments of a call to the types of the parameters they fill
 	void CastToFunctionArguments(const Identifier &function_name, vector<LogicalType> &argument_types,
-	                             vector<unique_ptr<Expression>> &children);
+	                             vector<ExpressionPtr> &children);
 
 	//! Select the best matching overload for the given full (maybe-named) argument list, and split it into the
 	//! positional and named arguments. Names positional arguments by their alias if that is the only way the call
 	//! matches an overload that captures argument aliases
 	optional<FunctionBinding> SelectFunctionFromArguments(const BaseFunctionSet &functions,
-	                                                      vector<pair<Identifier, unique_ptr<Expression>>> arguments,
-	                                                      vector<unique_ptr<Expression>> &positional,
-	                                                      vector<pair<Identifier, unique_ptr<Expression>>> &named,
+	                                                      vector<pair<Identifier, ExpressionPtr>> arguments,
+	                                                      vector<ExpressionPtr> &positional,
+	                                                      vector<pair<Identifier, ExpressionPtr>> &named,
 	                                                      ErrorData &error);
 
 	//! Whether an overload matches a call - with how the call binds to it if it does, and why not if it does not. With
@@ -606,8 +603,8 @@ private:
 	//! How a call binds to a function it is known to call - the arguments are cast explicitly. Throws if the call does
 	//! not fit the signature of the function
 	template <class T>
-	FunctionBinding MatchFunction(const shared_ptr<const T> &function, const vector<unique_ptr<Expression>> &arguments,
-	                              const vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments);
+	FunctionBinding MatchFunction(const shared_ptr<const T> &function, const vector<ExpressionPtr> &arguments,
+	                              const vector<pair<Identifier, ExpressionPtr>> &named_arguments);
 };
 
 } // namespace duckdb

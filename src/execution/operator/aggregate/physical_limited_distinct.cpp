@@ -7,7 +7,7 @@
 
 namespace duckdb {
 
-static vector<LogicalType> GetPayloadTypes(const vector<unique_ptr<Expression>> &aggregates) {
+static vector<LogicalType> GetPayloadTypes(const vector<ExpressionPtr> &aggregates) {
 	vector<LogicalType> payload_types;
 	for (auto &aggr_expr : aggregates) {
 		auto &aggr = aggr_expr->Cast<BoundAggregateExpression>();
@@ -18,7 +18,7 @@ static vector<LogicalType> GetPayloadTypes(const vector<unique_ptr<Expression>> 
 	return payload_types;
 }
 
-static vector<AggregateObject> GetAggregateObjects(const vector<unique_ptr<Expression>> &aggregates) {
+static vector<AggregateObject> GetAggregateObjects(const vector<ExpressionPtr> &aggregates) {
 	vector<BoundAggregateExpression *> aggregate_ptrs;
 	for (auto &aggr : aggregates) {
 		aggregate_ptrs.push_back(&aggr->Cast<BoundAggregateExpression>());
@@ -27,9 +27,8 @@ static vector<AggregateObject> GetAggregateObjects(const vector<unique_ptr<Expre
 }
 
 PhysicalLimitedDistinct::PhysicalLimitedDistinct(PhysicalPlan &physical_plan, vector<LogicalType> types,
-                                                 vector<unique_ptr<Expression>> groups_p,
-                                                 vector<unique_ptr<Expression>> aggregates_p, idx_t limit_p,
-                                                 idx_t estimated_cardinality)
+                                                 vector<ExpressionPtr> groups_p, vector<ExpressionPtr> aggregates_p,
+                                                 idx_t limit_p, idx_t estimated_cardinality)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::LIMITED_DISTINCT, std::move(types), estimated_cardinality),
       groups(std::move(groups_p)), aggregates(std::move(aggregates_p)), limit(limit_p) {
 	for (auto &group : groups) {

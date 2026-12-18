@@ -17,7 +17,7 @@ namespace duckdb {
 //! Whether an expression of `op` itself is volatile
 static bool AnyVolatile(const LogicalOperator &op) {
 	bool is_volatile = false;
-	LogicalOperatorVisitor::EnumerateExpressions(op, [&](const unique_ptr<Expression> *expr) {
+	LogicalOperatorVisitor::EnumerateExpressions(op, [&](const ExpressionPtr *expr) {
 		if ((*expr)->IsVolatile()) {
 			is_volatile = true;
 		}
@@ -208,7 +208,7 @@ bool JoinElimination::TryEliminateJoin(unique_ptr<LogicalOperator> &op) {
 	return is_removable;
 }
 
-unique_ptr<Expression> JoinElimination::VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *expr_ptr) {
+ExpressionPtr JoinElimination::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
 	pipe_info.ref_table_ids.insert(expr.Binding().table_index);
 	return nullptr;
 }

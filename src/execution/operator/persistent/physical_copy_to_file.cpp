@@ -1591,7 +1591,7 @@ public:
 	//! Expression describing the directories of a partition's files relative to the COPY target:
 	//! PARTITION_PATH, or the hive layout by default. useful if partitions are registered in
 	//! locations that do not follow hive partition naming structures
-	unique_ptr<Expression> partition_path;
+	ExpressionPtr partition_path;
 
 	//! The partition input buffering the rows of a flush generation
 	const unique_ptr<const PartitionedCopyInput> input;
@@ -1679,17 +1679,17 @@ static bool UsePerPartitionFileOffsets(const PhysicalCopyToFile &op) {
 }
 
 //! The hive layout, e.g. year=2024/month=1, as an expression over the partition values
-static unique_ptr<Expression> CreateHivePartitionPath(ClientContext &context, const PhysicalCopyToFile &op) {
+static ExpressionPtr CreateHivePartitionPath(ClientContext &context, const PhysicalCopyToFile &op) {
 	if (op.partition_columns.empty()) {
 		return nullptr;
 	}
 	auto component_function = HivePartitionComponentFun::GetFunction();
 
 	FunctionBinder function_binder(context);
-	vector<unique_ptr<Expression>> components;
+	vector<ExpressionPtr> components;
 	for (idx_t i = 0; i < op.partition_columns.size(); i++) {
 		auto col_idx = op.partition_columns[i];
-		vector<unique_ptr<Expression>> children;
+		vector<ExpressionPtr> children;
 		children.push_back(make_uniq<BoundConstantExpression>(Value(op.names[col_idx].GetIdentifierName())));
 		children.push_back(make_uniq<BoundReferenceExpression>(op.expected_types[col_idx], i));
 		components.push_back(function_binder.BindScalarFunction(component_function, std::move(children)));
@@ -2203,7 +2203,7 @@ public:
 	const PartitionedCopy &partitioned_copy;
 	const unique_ptr<const SortStrategy> strategy;
 	//! DISTINCT FROM comparison of the partition columns
-	unique_ptr<Expression> partition_distinct_from;
+	ExpressionPtr partition_distinct_from;
 };
 
 //! A hash bin of a SortStrategyInput (or all bins of an overflow sort): sorted, materialized and masked for partition
@@ -2825,7 +2825,7 @@ unique_ptr<IntegerPartitionedTupleData> IntegerPartitionInput::CreatePartitions(
 
 unique_ptr<SortStrategyInput> IntegerPartitionInput::CreateOverflowInput(ClientContext &context, idx_t count) const {
 	auto &op = partitioned_copy.op;
-	vector<unique_ptr<Expression>> partition_bys;
+	vector<ExpressionPtr> partition_bys;
 	partition_bys.push_back(make_uniq<BoundReferenceExpression>(op.expected_types[key_col], key_col));
 	vector<unique_ptr<BaseStatistics>> no_stats;
 	OperatorPartitionInfo unpartitioned_info;
@@ -3763,7 +3763,7 @@ unique_ptr<const PartitionedCopyInput> PartitionedCopy::ConstructInput() const {
 		}
 	}
 
-	vector<unique_ptr<Expression>> partition_bys;
+	vector<ExpressionPtr> partition_bys;
 	for (auto &col : op.partition_columns) {
 		partition_bys.push_back(make_uniq<BoundReferenceExpression>(op.expected_types[col], col));
 	}

@@ -23,7 +23,7 @@ bool DomainAggregate::HasSimpleGrouping(const LogicalAggregate &aggregate) {
 	        (aggregate.grouping_sets.size() == 1 && aggregate.grouping_sets[0].size() == aggregate.groups.size()));
 }
 
-unique_ptr<Expression> DomainAggregate::GroupKey(const LogicalAggregate &domain) {
+ExpressionPtr DomainAggregate::GroupKey(const LogicalAggregate &domain) {
 	return make_uniq<BoundColumnRefExpression>(domain.groups[0]->GetReturnType(),
 	                                           ColumnBinding(domain.group_index, ProjectionIndex(0)));
 }
@@ -83,14 +83,13 @@ optional<AggregateKeyMatch> DomainAggregate::Match(LogicalOperator &op, vector<i
 	return AggregateKeyMatch {*candidate, std::move(keys)};
 }
 
-static bool AppendFixedKey(vector<vector<unique_ptr<Expression>>> &rows, const Expression &expression,
-                           const LogicalType &type) {
+static bool AppendFixedKey(vector<vector<ExpressionPtr>> &rows, const Expression &expression, const LogicalType &type) {
 	if ((expression.GetExpressionClass() != ExpressionClass::BOUND_CONSTANT &&
 	     expression.GetExpressionClass() != ExpressionClass::BOUND_PARAMETER) ||
 	    !expression.GetReturnType().EqualsIncludingCollation(type)) {
 		return false;
 	}
-	vector<unique_ptr<Expression>> row;
+	vector<ExpressionPtr> row;
 	row.push_back(expression.Copy());
 	rows.push_back(std::move(row));
 	return true;
@@ -98,8 +97,8 @@ static bool AppendFixedKey(vector<vector<unique_ptr<Expression>>> &rows, const E
 
 //! Copy keys already represented by expressions, leaving columnar inputs on the runtime path.
 //! The caller's payload and its evaluation remain in place.
-static bool CopyFixedKeys(LogicalOperator &op, idx_t key, const LogicalType &type,
-                          vector<vector<unique_ptr<Expression>>> &rows, const DomainAnalysis &analysis) {
+static bool CopyFixedKeys(LogicalOperator &op, idx_t key, const LogicalType &type, vector<vector<ExpressionPtr>> &rows,
+                          const DomainAnalysis &analysis) {
 	optional_ptr<LogicalOperator> current = op;
 	while (true) {
 		switch (current->type) {
@@ -150,7 +149,7 @@ static bool CopyFixedKeys(LogicalOperator &op, idx_t key, const LogicalType &typ
 
 //! The old restriction must be proven to contain every demanded key.
 static bool CopyExactFixedKeys(LogicalOperator &op, idx_t key, const LogicalType &type,
-                               vector<vector<unique_ptr<Expression>>> &rows, const DomainAnalysis &analysis) {
+                               vector<vector<ExpressionPtr>> &rows, const DomainAnalysis &analysis) {
 	optional_ptr<LogicalOperator> current = op;
 	while (true) {
 		optional_idx index;
@@ -190,9 +189,9 @@ static bool CopyExactFixedKeys(LogicalOperator &op, idx_t key, const LogicalType
 }
 
 static unique_ptr<LogicalAggregate> CreateKeyDomain(Optimizer &optimizer, unique_ptr<LogicalOperator> input,
-                                                    unique_ptr<Expression> key) {
+                                                    ExpressionPtr key) {
 	auto domain = make_uniq<LogicalAggregate>(optimizer.binder.GenerateTableIndex(),
-	                                          optimizer.binder.GenerateTableIndex(), vector<unique_ptr<Expression>>());
+	                                          optimizer.binder.GenerateTableIndex(), vector<ExpressionPtr>());
 	domain->groups.push_back(std::move(key));
 	domain->grouping_sets.push_back({ProjectionIndex(0)});
 	domain->children.push_back(std::move(input));
@@ -236,7 +235,7 @@ static bool FixedRestrictionContainsDemand(const DomainRestriction &existing, Lo
 	}
 	auto &condition = existing.GetCondition(0);
 	auto key = analysis.ReferenceIndex(condition.GetRHS(), *restriction->children[1]).GetIndex();
-	vector<vector<unique_ptr<Expression>>> original_rows;
+	vector<vector<ExpressionPtr>> original_rows;
 	if (!CopyExactFixedKeys(*restriction->children[1], key, condition.GetRHS().GetReturnType(), original_rows,
 	                        analysis)) {
 		return false;
@@ -492,7 +491,7 @@ bool DuplicateEliminatedDomainOptimizer::TryOptimizeDomain(unique_ptr<LogicalOpe
 		return false;
 	}
 	auto &aggregate = match->aggregate.get();
-	vector<vector<unique_ptr<Expression>>> rows;
+	vector<vector<ExpressionPtr>> rows;
 	if (!CopyFixedKeys(*join.children[1 - aggregate_side], demand_index.GetIndex(), demand_key.GetReturnType(), rows,
 	                   analysis)) {
 		auto changed = TryOptimizeRuntimeDomain(op, aggregate, aggregate_side, demand_index.GetIndex(),

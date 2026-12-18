@@ -66,7 +66,7 @@ static void CountExpressionCasts(const Expression &expr, CastCounts &counts) {
 static CastCounts CountPlanCasts(const LogicalOperator &op) {
 	CastCounts result;
 	LogicalOperatorVisitor::EnumerateExpressions(
-	    op, [&](const unique_ptr<Expression> *expr) { CountExpressionCasts(**expr, result); });
+	    op, [&](const ExpressionPtr *expr) { CountExpressionCasts(**expr, result); });
 	for (auto &child : op.children) {
 		auto child_counts = CountPlanCasts(*child);
 		result.checked += child_counts.checked;
@@ -83,7 +83,7 @@ static void RequireSingleCast(const LogicalOperator &op, bool specialized) {
 
 static optional_ptr<const BoundFunctionExpression> FindCast(const LogicalOperator &op) {
 	optional_ptr<const BoundFunctionExpression> result;
-	LogicalOperatorVisitor::EnumerateExpressions(op, [&](const unique_ptr<Expression> *expr) {
+	LogicalOperatorVisitor::EnumerateExpressions(op, [&](const ExpressionPtr *expr) {
 		ExpressionIterator::VisitExpression<BoundFunctionExpression>(
 		    **expr, [&](const BoundFunctionExpression &function) {
 			    if (!result && BoundCastExpression::IsCast(function)) {
@@ -437,7 +437,7 @@ static string ExplainPhysicalPlan(Connection &connection, const string &sql) {
 
 static bool PlanContainsFunction(const LogicalOperator &op, const string &name) {
 	bool found = false;
-	LogicalOperatorVisitor::EnumerateExpressions(op, [&](const unique_ptr<Expression> *expr) {
+	LogicalOperatorVisitor::EnumerateExpressions(op, [&](const ExpressionPtr *expr) {
 		ExpressionIterator::VisitExpression<BoundFunctionExpression>(**expr,
 		                                                             [&](const BoundFunctionExpression &function) {
 			                                                             if (function.Function().GetName() == name) {

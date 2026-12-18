@@ -86,7 +86,7 @@ CSVEncoder::CSVEncoder(ClientContext &context_p, const string &encoding_name_to_
 shared_ptr<const ScalarFunction> CSVEncoder::BindDecoder(ClientContext &context_p, ScalarFunctionCatalogEntry &entry) {
 	// Bind the streaming overload: decode_<name>(encoded BLOB, is_last BOOLEAN)
 	auto function = entry.functions.GetFunctionByArguments(context_p, {LogicalType::BLOB, LogicalType::BOOLEAN});
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.push_back(make_uniq<BoundReferenceExpression>(LogicalType::BLOB, 0));
 	children.push_back(make_uniq<BoundReferenceExpression>(LogicalType::BOOLEAN, 1));
 	decode_expression = function->Bind(context_p, std::move(children));

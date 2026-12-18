@@ -27,14 +27,14 @@ public:
 	//! Search for filters to be reordered
 	unique_ptr<LogicalOperator> Rewrite(unique_ptr<LogicalOperator> op);
 	//! Reorder the expressions of a filter
-	void ReorderExpressions(vector<unique_ptr<Expression>> &expressions);
+	void ReorderExpressions(vector<ExpressionPtr> &expressions);
 	//! Return the cost of an expression
 	static idx_t Cost(const Expression &expr);
 	static idx_t Cost(const TableFilter &filter);
 
 	static vector<idx_t> GetInitialOrder(const TableFilterSet &table_filters);
 
-	unique_ptr<Expression> VisitReplace(BoundConjunctionExpression &expr, unique_ptr<Expression> *expr_ptr) override;
+	ExpressionPtr VisitReplace(BoundConjunctionExpression &expr, ExpressionPtr *expr_ptr) override;
 	//! Override this function to search for filter operators
 	void VisitOperator(LogicalOperator &op) override;
 

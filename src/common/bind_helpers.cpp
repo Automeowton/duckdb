@@ -198,12 +198,12 @@ vector<BoundOrderByNode> ParseOrderByColumns(Binder &binder, const vector<Value>
 
 	// Convert BoundColumnRefExpression to BoundReferenceExpression
 	vector<Value> name_set;
-	case_insensitive_map_t<pair<idx_t, vector<reference<unique_ptr<Expression>>>>> name_map;
+	case_insensitive_map_t<pair<idx_t, vector<reference<ExpressionPtr>>>> name_map;
 	for (auto &bound_order : bound_orders) {
 		ExpressionIterator::VisitExpressionClassMutable(
-		    bound_order.expression, ExpressionClass::BOUND_COLUMN_REF, [&](unique_ptr<Expression> &child) {
-			    auto [it, inserted] = name_map.emplace(make_pair(
-			        child->ToString(), make_pair(name_set.size(), vector<reference<unique_ptr<Expression>>>())));
+		    bound_order.expression, ExpressionClass::BOUND_COLUMN_REF, [&](ExpressionPtr &child) {
+			    auto [it, inserted] = name_map.emplace(
+			        make_pair(child->ToString(), make_pair(name_set.size(), vector<reference<ExpressionPtr>>())));
 			    it->second.second.push_back(child);
 			    if (inserted) {
 				    // Ensure we only add unique values

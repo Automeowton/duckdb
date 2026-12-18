@@ -130,8 +130,8 @@ static bool PatternIsContains(const string &pattern, PatternMatchType match_type
 	return true;
 }
 
-unique_ptr<Expression> LikeOptimizationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                   bool &changes_made, bool is_root) {
+ExpressionPtr LikeOptimizationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                          bool &changes_made, bool is_root) {
 	auto &root = bindings[0].get().Cast<BoundFunctionExpression>();
 	auto &constant_expr = bindings[2].get().Cast<BoundConstantExpression>();
 	D_ASSERT(root.GetChildren().size() == 2);
@@ -179,9 +179,8 @@ unique_ptr<Expression> LikeOptimizationRule::Apply(LogicalOperator &op, vector<r
 	return nullptr;
 }
 
-unique_ptr<Expression> LikeOptimizationRule::ApplyRule(BoundFunctionExpression &expr, const Identifier &function_name,
-                                                       string pattern, bool is_not_like,
-                                                       PatternMatchType match_type) const {
+ExpressionPtr LikeOptimizationRule::ApplyRule(BoundFunctionExpression &expr, const Identifier &function_name,
+                                              string pattern, bool is_not_like, PatternMatchType match_type) const {
 	// replace LIKE by an optimized function
 	auto result = BindBuiltinScalarFunction(GetContext(), function_name, std::move(expr.GetChildrenMutable()));
 

@@ -38,7 +38,7 @@
 
 namespace duckdb {
 
-void ExpressionFilter::BindToColumn(unique_ptr<Expression> &expr, optional_ptr<const LogicalType> column_type) {
+void ExpressionFilter::BindToColumn(ExpressionPtr &expr, optional_ptr<const LogicalType> column_type) {
 	if (expr->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 		if (column_type) {
 			throw InternalException("Optional filter predicate contains a logical column reference");
@@ -67,8 +67,7 @@ void ExpressionFilter::BindToColumn(unique_ptr<Expression> &expr, optional_ptr<c
 			return;
 		}
 	}
-	ExpressionIterator::EnumerateChildren(*expr,
-	                                      [&](unique_ptr<Expression> &child) { BindToColumn(child, column_type); });
+	ExpressionIterator::EnumerateChildren(*expr, [&](ExpressionPtr &child) { BindToColumn(child, column_type); });
 }
 
 bool ExpressionFilter::IsNativeInFilter(const Expression &expr) {
@@ -110,10 +109,10 @@ bool ExpressionFilter::SupportsConstantFilterPushdown(const LogicalType &type) {
 	return false;
 }
 
-ExpressionFilter::ExpressionFilter(unique_ptr<Expression> expr_p) : ExpressionFilter(std::move(expr_p), {}) {
+ExpressionFilter::ExpressionFilter(ExpressionPtr expr_p) : ExpressionFilter(std::move(expr_p), {}) {
 }
 
-ExpressionFilter::ExpressionFilter(unique_ptr<Expression> expr_p, vector<ProjectionIndex> column_indexes_p)
+ExpressionFilter::ExpressionFilter(ExpressionPtr expr_p, vector<ProjectionIndex> column_indexes_p)
     : TableFilter(TableFilterType::EXPRESSION_FILTER), expr(std::move(expr_p)) {
 	column_indexes = std::move(column_indexes_p);
 }
@@ -134,7 +133,7 @@ ExpressionFilter &ExpressionFilter::GetExpressionFilter(TableFilter &filter, con
 	return filter.Cast<ExpressionFilter>();
 }
 
-unique_ptr<Expression> ExpressionFilter::CreateInExpression(unique_ptr<Expression> column, vector<Value> values) {
+ExpressionPtr ExpressionFilter::CreateInExpression(ExpressionPtr column, vector<Value> values) {
 	auto result =
 	    make_uniq<BoundOperatorExpression>(ExpressionType::COMPARE_IN, LogicalType::BOOLEAN, std::move(column));
 	for (auto &value : values) {
@@ -143,8 +142,7 @@ unique_ptr<Expression> ExpressionFilter::CreateInExpression(unique_ptr<Expressio
 	return std::move(result);
 }
 
-unique_ptr<Expression> ExpressionFilter::CreateNullCheckExpression(unique_ptr<Expression> column,
-                                                                   ExpressionType expression_type) {
+ExpressionPtr ExpressionFilter::CreateNullCheckExpression(ExpressionPtr column, ExpressionType expression_type) {
 	D_ASSERT(expression_type == ExpressionType::OPERATOR_IS_NULL ||
 	         expression_type == ExpressionType::OPERATOR_IS_NOT_NULL);
 	auto result = make_uniq<BoundOperatorExpression>(expression_type, LogicalType::BOOLEAN, std::move(column));
@@ -158,7 +156,7 @@ unique_ptr<ExpressionFilter> ExpressionFilter::CreateComparisonFilter(Expression
 	return make_uniq<ExpressionFilter>(std::move(comparison));
 }
 
-static void ExtractOptionalFilterInputs(unique_ptr<Expression> &expression, vector<unique_ptr<Expression>> &arguments,
+static void ExtractOptionalFilterInputs(ExpressionPtr &expression, vector<ExpressionPtr> &arguments,
                                         vector<idx_t> &argument_indexes) {
 	if (expression->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 		throw InternalException("Mapped optional filters require bound scan references");
@@ -181,17 +179,16 @@ static void ExtractOptionalFilterInputs(unique_ptr<Expression> &expression, vect
 		}
 		return;
 	}
-	ExpressionIterator::EnumerateChildren(*expression, [&](unique_ptr<Expression> &child) {
-		ExtractOptionalFilterInputs(child, arguments, argument_indexes);
-	});
+	ExpressionIterator::EnumerateChildren(
+	    *expression, [&](ExpressionPtr &child) { ExtractOptionalFilterInputs(child, arguments, argument_indexes); });
 }
 
-unique_ptr<ExpressionFilter> ExpressionFilter::CreateOptionalFilter(unique_ptr<Expression> predicate,
+unique_ptr<ExpressionFilter> ExpressionFilter::CreateOptionalFilter(ExpressionPtr predicate,
                                                                     vector<ProjectionIndex> column_indexes) {
 	if (column_indexes.size() < 2) {
 		throw InternalException("Mapped optional filters require at least two scan columns");
 	}
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	if (predicate) {
 		vector<idx_t> argument_indexes(column_indexes.size(), DConstants::INVALID_INDEX);
 		ExtractOptionalFilterInputs(predicate, arguments, argument_indexes);
@@ -207,7 +204,7 @@ unique_ptr<ExpressionFilter> ExpressionFilter::CreateOptionalFilter(unique_ptr<E
 	return make_uniq<ExpressionFilter>(std::move(expression), std::move(column_indexes));
 }
 
-unique_ptr<ExpressionFilter> ExpressionFilter::CreateSelectivityOptionalFilter(unique_ptr<Expression> child_expr,
+unique_ptr<ExpressionFilter> ExpressionFilter::CreateSelectivityOptionalFilter(ExpressionPtr child_expr,
                                                                                const LogicalType &column_type,
                                                                                SelectivityOptionalFilterType type) {
 	float selectivity_threshold;
@@ -306,7 +303,7 @@ bool ExpressionFilter::ContainsInternalTableFilterFunction(const Expression &exp
 	return found;
 }
 
-static unique_ptr<Expression> UnwrapOptionalFiltersForConstantEvaluation(const Expression &expr) {
+static ExpressionPtr UnwrapOptionalFiltersForConstantEvaluation(const Expression &expr) {
 	if (expr.GetExpressionClass() == ExpressionClass::BOUND_FUNCTION) {
 		auto &func = expr.Cast<BoundFunctionExpression>();
 		if (IsOptionalInternalFunction(func) && func.BindInfo()) {
@@ -317,7 +314,7 @@ static unique_ptr<Expression> UnwrapOptionalFiltersForConstantEvaluation(const E
 	}
 	auto result = expr.Copy();
 	ExpressionIterator::EnumerateChildren(
-	    *result, [&](unique_ptr<Expression> &child) { child = UnwrapOptionalFiltersForConstantEvaluation(*child); });
+	    *result, [&](ExpressionPtr &child) { child = UnwrapOptionalFiltersForConstantEvaluation(*child); });
 	return result;
 }
 
@@ -1363,7 +1360,7 @@ string ExpressionFilter::ToString(const string &column_name) const {
 
 string ExpressionFilter::ToString(array_ptr<const string> column_names) const {
 	auto named = ExpressionIterator::PreorderReplace<BoundReferenceExpression>(
-	    expr->Copy(), [&](const BoundReferenceExpression &reference) -> unique_ptr<Expression> {
+	    expr->Copy(), [&](const BoundReferenceExpression &reference) -> ExpressionPtr {
 		    if (reference.Index() >= column_names.size()) {
 			    throw InternalException("Table filter input name is out of range");
 		    }
@@ -1376,7 +1373,7 @@ string ExpressionFilter::ToString(array_ptr<const string> column_names) const {
 		if (function.Function().GetName() == BloomFilterScalarFun::NAME && children.size() > 1) {
 			const auto &data = function.BindInfo()->Cast<BloomFilterFunctionData>();
 			auto keys = StringUtil::Join(children, children.size(), ", ",
-			                             [](const unique_ptr<Expression> &child) { return child->ToString(); });
+			                             [](const ExpressionPtr &child) { return child->ToString(); });
 			return BloomFilterScalarFun::ToString("(" + keys + ")", data.key_column_name);
 		}
 	}
@@ -1387,25 +1384,25 @@ string ExpressionFilter::DebugToString() const {
 	return ExpressionToFriendlyString(*expr, "c1");
 }
 
-void ExpressionFilter::ReplaceExpressionRecursive(unique_ptr<Expression> &expr, const Expression &column,
+void ExpressionFilter::ReplaceExpressionRecursive(ExpressionPtr &expr, const Expression &column,
                                                   ExpressionType replace_type) {
 	if (expr->GetExpressionType() == replace_type) {
 		expr = column.Copy();
 		return;
 	}
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](unique_ptr<Expression> &child) { ReplaceExpressionRecursive(child, column, replace_type); });
+	    *expr, [&](ExpressionPtr &child) { ReplaceExpressionRecursive(child, column, replace_type); });
 }
 
-unique_ptr<Expression> ExpressionFilter::ToExpression(const Expression &column) const {
+ExpressionPtr ExpressionFilter::ToExpression(const Expression &column) const {
 	D_ASSERT(column_indexes.size() <= 1);
 	auto expr_copy = expr->Copy();
 	ReplaceExpressionRecursive(expr_copy, column);
 	return expr_copy;
 }
 
-unique_ptr<Expression> ExpressionFilter::ToScanExpression(unique_ptr<Expression> expression, const LogicalGet &get,
-                                                          array_ptr<const ProjectionIndex> columns) {
+ExpressionPtr ExpressionFilter::ToScanExpression(ExpressionPtr expression, const LogicalGet &get,
+                                                 array_ptr<const ProjectionIndex> columns) {
 	unordered_map<ProjectionIndex, idx_t> additional_slots;
 	for (idx_t i = 0; i < columns.size(); i++) {
 		auto column = columns[i];
@@ -1416,41 +1413,39 @@ unique_ptr<Expression> ExpressionFilter::ToScanExpression(unique_ptr<Expression>
 			additional_slots.emplace(column, i);
 		}
 	}
-	return ExpressionIterator::PreorderReplace(
-	    std::move(expression), [&](const Expression &child) -> unique_ptr<Expression> {
-		    if (child.GetExpressionClass() == ExpressionClass::BOUND_REF) {
-			    throw InternalException("Expected logical column bindings in a table filter");
-		    }
-		    if (child.GetExpressionClass() != ExpressionClass::BOUND_COLUMN_REF) {
-			    return nullptr;
-		    }
-		    auto &reference = child.Cast<BoundColumnRefExpression>();
-		    if (reference.Depth() != 0 || reference.Binding().table_index != get.table_index) {
-			    throw InternalException("Table filter reference belongs to another scan");
-		    }
-		    auto projection = reference.Binding().column_index;
-		    idx_t slot = 0;
-		    if (columns.empty() || columns[0] != projection) {
-			    auto entry = additional_slots.find(projection);
-			    if (entry == additional_slots.end()) {
-				    throw InternalException("Table filter reference is missing from its declared scan inputs");
-			    }
-			    slot = entry->second;
-		    }
-		    if (child.GetReturnType() != get.GetColumnType(get.GetColumnIndex(projection))) {
-			    throw InternalException("Table filter reference type does not match its scan input");
-		    }
-		    auto result = make_uniq<BoundReferenceExpression>(child.GetAlias(), child.GetReturnType(), slot);
-		    result->SetQueryLocation(child.GetQueryLocation());
-		    if (child.GetVerificationStats()) {
-			    result->SetVerificationStats(child.GetVerificationStats()->ToUnique());
-		    }
-		    return std::move(result);
-	    });
+	return ExpressionIterator::PreorderReplace(std::move(expression), [&](const Expression &child) -> ExpressionPtr {
+		if (child.GetExpressionClass() == ExpressionClass::BOUND_REF) {
+			throw InternalException("Expected logical column bindings in a table filter");
+		}
+		if (child.GetExpressionClass() != ExpressionClass::BOUND_COLUMN_REF) {
+			return nullptr;
+		}
+		auto &reference = child.Cast<BoundColumnRefExpression>();
+		if (reference.Depth() != 0 || reference.Binding().table_index != get.table_index) {
+			throw InternalException("Table filter reference belongs to another scan");
+		}
+		auto projection = reference.Binding().column_index;
+		idx_t slot = 0;
+		if (columns.empty() || columns[0] != projection) {
+			auto entry = additional_slots.find(projection);
+			if (entry == additional_slots.end()) {
+				throw InternalException("Table filter reference is missing from its declared scan inputs");
+			}
+			slot = entry->second;
+		}
+		if (child.GetReturnType() != get.GetColumnType(get.GetColumnIndex(projection))) {
+			throw InternalException("Table filter reference type does not match its scan input");
+		}
+		auto result = make_uniq<BoundReferenceExpression>(child.GetAlias(), child.GetReturnType(), slot);
+		result->SetQueryLocation(child.GetQueryLocation());
+		if (child.GetVerificationStats()) {
+			result->SetVerificationStats(child.GetVerificationStats()->ToUnique());
+		}
+		return std::move(result);
+	});
 }
 
-unique_ptr<Expression> ExpressionFilter::ToExpression(const LogicalGet &get,
-                                                      array_ptr<const ProjectionIndex> columns) const {
+ExpressionPtr ExpressionFilter::ToExpression(const LogicalGet &get, array_ptr<const ProjectionIndex> columns) const {
 	for (auto projection : columns) {
 		if (!projection.IsValid() || projection.GetIndex() >= get.GetColumnIds().size()) {
 			throw InternalException("Table filter projection does not match its scan inputs");
@@ -1459,31 +1454,30 @@ unique_ptr<Expression> ExpressionFilter::ToExpression(const LogicalGet &get,
 	// Optional bind data has its own argument positions; only visible inputs belong to this scan.
 	auto logical = expr->Copy();
 	CopyVerificationStats(*expr, *logical);
-	return ExpressionIterator::PreorderReplace(
-	    std::move(logical), [&](const Expression &expression) -> unique_ptr<Expression> {
-		    if (expression.GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
-			    throw InternalException("Table filter already contains a logical column binding");
-		    }
-		    if (expression.GetExpressionClass() != ExpressionClass::BOUND_REF) {
-			    return nullptr;
-		    }
-		    auto index = expression.Cast<BoundReferenceExpression>().Index();
-		    if (index >= columns.size()) {
-			    throw InternalException("Table filter reference does not match its scan inputs");
-		    }
-		    auto projection = columns[index];
-		    const auto &column = get.GetColumnIds()[projection];
-		    if (expression.GetReturnType() != get.GetColumnType(column)) {
-			    throw InternalException("Table filter reference type does not match its scan input");
-		    }
-		    auto result = make_uniq<BoundColumnRefExpression>(
-		        expression.HasAlias() ? expression.GetAlias() : get.GetColumnAlias(column), expression.GetReturnType(),
-		        ColumnBinding(get.table_index, projection), 0, expression.GetQueryLocation());
-		    if (expression.GetVerificationStats()) {
-			    result->SetVerificationStats(expression.GetVerificationStats()->ToUnique());
-		    }
-		    return std::move(result);
-	    });
+	return ExpressionIterator::PreorderReplace(std::move(logical), [&](const Expression &expression) -> ExpressionPtr {
+		if (expression.GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
+			throw InternalException("Table filter already contains a logical column binding");
+		}
+		if (expression.GetExpressionClass() != ExpressionClass::BOUND_REF) {
+			return nullptr;
+		}
+		auto index = expression.Cast<BoundReferenceExpression>().Index();
+		if (index >= columns.size()) {
+			throw InternalException("Table filter reference does not match its scan inputs");
+		}
+		auto projection = columns[index];
+		const auto &column = get.GetColumnIds()[projection];
+		if (expression.GetReturnType() != get.GetColumnType(column)) {
+			throw InternalException("Table filter reference type does not match its scan input");
+		}
+		auto result = make_uniq<BoundColumnRefExpression>(
+		    expression.HasAlias() ? expression.GetAlias() : get.GetColumnAlias(column), expression.GetReturnType(),
+		    ColumnBinding(get.table_index, projection), 0, expression.GetQueryLocation());
+		if (expression.GetVerificationStats()) {
+			result->SetVerificationStats(expression.GetVerificationStats()->ToUnique());
+		}
+		return std::move(result);
+	});
 }
 
 bool ExpressionFilter::Equals(const ExpressionFilter &other_p) const {
@@ -1503,9 +1497,9 @@ unique_ptr<ExpressionFilter> ExpressionFilter::CopyWithVerificationStats() const
 	return copy;
 }
 
-unique_ptr<Expression> ExpressionFilter::CopyForScanInput(idx_t input_count) const {
+ExpressionPtr ExpressionFilter::CopyForScanInput(idx_t input_count) const {
 	auto expression = ExpressionIterator::PreorderReplace<BoundReferenceExpression>(
-	    expr->Copy(), [&](const BoundReferenceExpression &ref) -> unique_ptr<Expression> {
+	    expr->Copy(), [&](const BoundReferenceExpression &ref) -> ExpressionPtr {
 		    if (ref.Index() >= column_indexes.size()) {
 			    throw InternalException("Multi-column filter reference is out of range");
 		    }

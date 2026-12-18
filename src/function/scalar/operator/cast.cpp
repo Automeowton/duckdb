@@ -118,7 +118,7 @@ static ExpressionType CastGetExpressionType(FunctionToStringInput &input) {
 	return ExpressionType::OPERATOR_CAST;
 }
 
-static unique_ptr<Expression> CastLegacySerializeCallback(FunctionToStringInput &input) {
+static ExpressionPtr CastLegacySerializeCallback(FunctionToStringInput &input) {
 	auto &cast_data = input.bind_data->Cast<CastFunctionData>();
 	return make_uniq<LegacyBoundCastExpression>(input.GetChild(0).Copy(), cast_data.target_type, cast_data.try_cast);
 }
@@ -161,12 +161,12 @@ ScalarFunction CastFun::GetFunction() {
 //===--------------------------------------------------------------------===//
 // BoundCastExpression
 //===--------------------------------------------------------------------===//
-unique_ptr<Expression> BoundCastExpression::Create(unique_ptr<Expression> child, const LogicalType &target_type,
-                                                   BoundCastInfo bound_cast, bool try_cast) {
+ExpressionPtr BoundCastExpression::Create(ExpressionPtr child, const LogicalType &target_type, BoundCastInfo bound_cast,
+                                          bool try_cast) {
 	auto source_type = child->GetReturnType();
 	auto query_location = child->GetQueryLocation();
 
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(child));
 
 	auto can_throw = BoundCastCanThrow(bound_cast, source_type, target_type, try_cast);
@@ -197,7 +197,7 @@ const Expression &BoundCastExpression::Child(const BoundFunctionExpression &cast
 	return *cast_expr.GetChildren()[0];
 }
 
-unique_ptr<Expression> &BoundCastExpression::ChildMutable(BoundFunctionExpression &cast_expr) {
+ExpressionPtr &BoundCastExpression::ChildMutable(BoundFunctionExpression &cast_expr) {
 	return cast_expr.GetChildrenMutable()[0];
 }
 

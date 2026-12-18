@@ -17,7 +17,7 @@ class GroupedAggregateData;
 
 struct DistinctAggregateCollectionInfo {
 public:
-	DistinctAggregateCollectionInfo(const vector<unique_ptr<Expression>> &aggregates, vector<idx_t> indices);
+	DistinctAggregateCollectionInfo(const vector<ExpressionPtr> &aggregates, vector<idx_t> indices);
 
 public:
 	// The indices of the aggregates that are distinct
@@ -28,12 +28,12 @@ public:
 	vector<idx_t> table_indices;
 	//! This indirection is used to allow two aggregates to share the same input data
 	unordered_map<idx_t, idx_t> table_map;
-	const vector<unique_ptr<Expression>> &aggregates;
+	const vector<ExpressionPtr> &aggregates;
 	// Total amount of children of the distinct aggregates
 	idx_t total_child_count;
 
 public:
-	static unique_ptr<DistinctAggregateCollectionInfo> Create(vector<unique_ptr<Expression>> &aggregates);
+	static unique_ptr<DistinctAggregateCollectionInfo> Create(vector<ExpressionPtr> &aggregates);
 	const unsafe_vector<idx_t> &Indices() const;
 	bool AnyDistinct() const;
 
@@ -46,8 +46,7 @@ struct DistinctAggregateData {
 public:
 	DistinctAggregateData(const DistinctAggregateCollectionInfo &info, TupleDataValidityType distinct_validity);
 	DistinctAggregateData(const DistinctAggregateCollectionInfo &info, const GroupingSet &groups,
-	                      const vector<unique_ptr<Expression>> *group_expressions,
-	                      TupleDataValidityType distinct_validity);
+	                      const vector<ExpressionPtr> *group_expressions, TupleDataValidityType distinct_validity);
 	//! The data used by the hashtables
 	vector<unique_ptr<GroupedAggregateData>> grouped_aggregate_data;
 	//! The hashtables

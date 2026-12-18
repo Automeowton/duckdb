@@ -17,7 +17,7 @@ namespace duckdb {
 static bool DateTimestampComparisonIsInvertible(ClientContext &context, BoundFunctionExpression &expr,
                                                 BoundFunctionExpression &cast_expression, const Value &constant_value,
                                                 Value &cast_constant, bool column_ref_left,
-                                                unique_ptr<Expression> &replacement) {
+                                                ExpressionPtr &replacement) {
 	auto timestamp = constant_value.GetValue<timestamp_t>();
 	if (!timestamp.IsFinite()) {
 		return false;
@@ -107,7 +107,7 @@ static bool CompareWithRoundedConstant(BoundFunctionExpression &expr, bool colum
 static bool ConstantCastIsInvertible(ClientContext &context, BoundFunctionExpression &expr,
                                      BoundFunctionExpression &cast_expression, const Value &constant_value,
                                      Value &cast_constant, const LogicalType &target_type, bool column_ref_left,
-                                     unique_ptr<Expression> &replacement) {
+                                     ExpressionPtr &replacement) {
 	auto &cast_type = cast_expression.GetReturnType();
 	if (cast_constant.IsNull() || BoundCastExpression::CastIsInvertible(cast_type, target_type)) {
 		return true;
@@ -162,10 +162,10 @@ static bool IsEqualityComparisonType(ExpressionType type) {
 
 //! Rewrites an (in)equality comparison of CAST(x) with a constant c, for a cast that is invertible for equality:
 //! CAST(x) = c holds for exactly the source value CAST(c), if that value casts back to c, and for no value otherwise
-static unique_ptr<Expression> SimplifyEqualityCastComparison(ClientContext &context, BoundFunctionExpression &expr,
-                                                             BoundFunctionExpression &cast_expression,
-                                                             const Value &constant_value, bool column_ref_left,
-                                                             bool &changes_made) {
+static ExpressionPtr SimplifyEqualityCastComparison(ClientContext &context, BoundFunctionExpression &expr,
+                                                    BoundFunctionExpression &cast_expression,
+                                                    const Value &constant_value, bool column_ref_left,
+                                                    bool &changes_made) {
 	D_ASSERT(!constant_value.IsNull());
 	auto source_constant = BoundCastExpression::TryInvertConstant(BoundCastExpression::SourceType(cast_expression),
 	                                                              cast_expression.GetReturnType(), constant_value);
@@ -191,7 +191,7 @@ static unique_ptr<Expression> SimplifyEqualityCastComparison(ClientContext &cont
 	return nullptr;
 }
 
-static unique_ptr<Expression> CreateNullCheckExpression(ExpressionType expression_type, unique_ptr<Expression> child) {
+static ExpressionPtr CreateNullCheckExpression(ExpressionType expression_type, ExpressionPtr child) {
 	D_ASSERT(expression_type == ExpressionType::OPERATOR_IS_NULL ||
 	         expression_type == ExpressionType::OPERATOR_IS_NOT_NULL);
 	auto result = make_uniq<BoundOperatorExpression>(expression_type, LogicalType::BOOLEAN, std::move(child));
@@ -216,9 +216,8 @@ BetweenNullSimplificationRule::BetweenNullSimplificationRule(ExpressionRewriter 
 	root = std::move(between);
 }
 
-unique_ptr<Expression> BetweenNullSimplificationRule::Apply(LogicalOperator &op,
-                                                            vector<reference<Expression>> &bindings, bool &changes_made,
-                                                            bool is_root) {
+ExpressionPtr BetweenNullSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                                   bool &changes_made, bool is_root) {
 	auto &between = bindings[0].get().Cast<BoundFunctionExpression>();
 	if (!BoundBetweenExpression::HasValidBindData(between)) {
 		return nullptr;
@@ -239,9 +238,8 @@ RowComparisonSimplificationRule::RowComparisonSimplificationRule(ExpressionRewri
 	root = std::move(comparison);
 }
 
-unique_ptr<Expression> RowComparisonSimplificationRule::Apply(LogicalOperator &op,
-                                                              vector<reference<Expression>> &bindings,
-                                                              bool &changes_made, bool is_root) {
+ExpressionPtr RowComparisonSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                                     bool &changes_made, bool is_root) {
 	if (!is_root || op.type != LogicalOperatorType::LOGICAL_FILTER) {
 		return nullptr;
 	}
@@ -274,8 +272,8 @@ unique_ptr<Expression> RowComparisonSimplificationRule::Apply(LogicalOperator &o
 	return std::move(result);
 }
 
-unique_ptr<Expression> ComparisonSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                           bool &changes_made, bool is_root) {
+ExpressionPtr ComparisonSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                                  bool &changes_made, bool is_root) {
 	auto &expr = bindings[0].get().Cast<BoundFunctionExpression>();
 	auto &constant_expr = bindings[1].get();
 	auto &left = BoundComparisonExpression::LeftMutable(expr);
@@ -349,7 +347,7 @@ unique_ptr<Expression> ComparisonSimplificationRule::Apply(LogicalOperator &op, 
 		auto &cast_constant = *new_constant;
 
 		// Is the constant cast invertible?
-		unique_ptr<Expression> replacement;
+		ExpressionPtr replacement;
 		if (!ConstantCastIsInvertible(GetContext(), expr, cast_expression, constant_value, cast_constant, target_type,
 		                              column_ref_left, replacement)) {
 			return nullptr;

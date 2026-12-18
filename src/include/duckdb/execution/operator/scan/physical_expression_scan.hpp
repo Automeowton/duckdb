@@ -20,14 +20,14 @@ public:
 
 public:
 	PhysicalExpressionScan(PhysicalPlan &physical_plan, vector<LogicalType> types,
-	                       vector<vector<unique_ptr<Expression>>> expressions, idx_t estimated_cardinality)
+	                       vector<vector<ExpressionPtr>> expressions, idx_t estimated_cardinality)
 	    : PhysicalOperator(physical_plan, PhysicalOperatorType::EXPRESSION_SCAN, std::move(types),
 	                       estimated_cardinality),
 	      expressions(std::move(expressions)) {
 	}
 
 	//! The set of expressions to scan
-	vector<vector<unique_ptr<Expression>>> expressions;
+	vector<vector<ExpressionPtr>> expressions;
 
 public:
 	unique_ptr<OperatorState> GetOperatorState(ExecutionContext &context) const override;

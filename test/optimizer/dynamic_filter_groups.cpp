@@ -57,7 +57,7 @@ TEST_CASE("Large flat scan filters preserve selected rows and NULL policy", "[dy
 	auto build_state = range->InitializeBuildState(context);
 	range->InsertKeys(build_keys, *build_state);
 	range->MergeBuildState(std::move(build_state));
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.push_back(make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 0ULL));
 	unique_ptr<FunctionData> bind_data;
 	if (prefix) {
@@ -68,8 +68,8 @@ TEST_CASE("Large flat scan filters preserve selected rows and NULL policy", "[dy
 	}
 	auto function = prefix ? PrefixRangeScalarFun::GetFunction(LogicalType::BIGINT)
 	                       : BloomFilterScalarFun::GetFunction(LogicalType::BIGINT);
-	unique_ptr<Expression> expression = make_uniq<BoundFunctionExpression>(BoundScalarFunction(std::move(function)),
-	                                                                       std::move(children), std::move(bind_data));
+	ExpressionPtr expression = make_uniq<BoundFunctionExpression>(BoundScalarFunction(std::move(function)),
+	                                                              std::move(children), std::move(bind_data));
 	if (optional) {
 		expression = CreateSelectivityOptionalFilterExpression(std::move(expression), LogicalType::BIGINT, 1.0f, 8);
 	}
@@ -176,7 +176,7 @@ TEST_CASE("Prefix range filters preserve earlier scan selections", "[dynamic_fil
 	prf->InsertKeys(build, *lane);
 	prf->MergeBuildState(std::move(lane));
 
-	vector<unique_ptr<Expression>> args;
+	vector<ExpressionPtr> args;
 	args.push_back(make_uniq<BoundReferenceExpression>(type, 0ULL));
 	auto expr = make_uniq<BoundFunctionExpression>(
 	    BoundScalarFunction(PrefixRangeScalarFun::GetFunction(type)), std::move(args),
@@ -241,7 +241,7 @@ TEST_CASE("Disjunctive scan filters preserve selection, validity and repeated ex
 		disjunction->GetChildrenMutable().push_back(
 		    CreateOptionalFilterExpression(comparison(ExpressionType::COMPARE_EQUAL, 0), type));
 	}
-	unique_ptr<Expression> expression = std::move(disjunction);
+	ExpressionPtr expression = std::move(disjunction);
 	if (nested) {
 		auto conjunction = make_uniq<BoundConjunctionExpression>(ExpressionType::CONJUNCTION_AND);
 		conjunction->GetChildrenMutable().push_back(std::move(expression));
@@ -330,7 +330,7 @@ static bool EvaluateGroupTestFilter(ClientContext &context, const TableFilterSet
 	auto evaluate = [&](const ExpressionFilter &filter, const vector<ProjectionIndex> &columns) {
 		auto expression = filter.expr->Copy();
 		ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-		    expression, [&](BoundReferenceExpression &ref, unique_ptr<Expression> &owned) {
+		    expression, [&](BoundReferenceExpression &ref, ExpressionPtr &owned) {
 			    owned = make_uniq<BoundConstantExpression>(values.at(columns.at(ref.Index()).GetIndex()));
 		    });
 		auto result = ExpressionExecutor::EvaluateScalar(context, *expression);
@@ -650,9 +650,9 @@ TEST_CASE("IN and other runtime filters from separate producers retain fast exec
 		writer.WriteValue(bloom ? 2 : 5);
 		writer.WriteValue(8);
 	}
-	unique_ptr<Expression> other;
+	ExpressionPtr other;
 	unique_ptr<PrefixRangeFilter> prf;
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	arguments.push_back(make_uniq<BoundReferenceExpression>(type, 0));
 	if (bloom) {
 		auto bf = make_shared_ptr<BloomFilter>();
@@ -707,7 +707,7 @@ TEST_CASE("Reconstructed IN consumers retain the pruning fallback", "[dynamic_fi
 	Connection con(db);
 	const auto cast = GENERATE(false, true);
 	auto type = LogicalType::INTEGER;
-	unique_ptr<Expression> input = make_uniq<BoundReferenceExpression>(type, 0);
+	ExpressionPtr input = make_uniq<BoundReferenceExpression>(type, 0);
 	if (cast) {
 		input = BoundCastExpression::AddCastToType(*con.context, std::move(input), LogicalType::BIGINT);
 	}

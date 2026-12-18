@@ -27,7 +27,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalFilter &op) {
 	}
 	if (op.HasProjectionMap()) {
 		// there is a projection map, generate a physical projection
-		vector<unique_ptr<Expression>> select_list;
+		vector<ExpressionPtr> select_list;
 		for (idx_t i = 0; i < op.projection_map.size(); i++) {
 			select_list.push_back(make_uniq<BoundReferenceExpression>(op.types[i], op.projection_map[i]));
 		}

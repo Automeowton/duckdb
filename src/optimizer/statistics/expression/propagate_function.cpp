@@ -14,7 +14,7 @@ namespace duckdb {
 namespace {
 bool TryEvaluateAtConstants(ClientContext &context, const BoundFunctionExpression &func,
                             const vector<Value> &arg_values, Value &result) {
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.reserve(arg_values.size());
 	for (auto &v : arg_values) {
 		children.push_back(make_uniq<BoundConstantExpression>(v));
@@ -243,7 +243,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateFiniteMonotoneBounds(C
 }
 
 unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(BoundFunctionExpression &func,
-                                                                     unique_ptr<Expression> &expr_ptr) {
+                                                                     ExpressionPtr &expr_ptr) {
 	if (func.GetExpressionType() == ExpressionType::COMPARE_BETWEEN) {
 		return PropagateBetween(func, expr_ptr);
 	}

@@ -51,7 +51,7 @@ EqualOrNullSimplification::EqualOrNullSimplification(ExpressionRewriter &rewrite
 }
 
 // a=b OR (a IS NULL AND b IS NULL) to a IS NOT DISTINCT FROM b
-static unique_ptr<Expression> TryRewriteEqualOrIsNull(Expression &equal_expr, Expression &and_expr) {
+static ExpressionPtr TryRewriteEqualOrIsNull(Expression &equal_expr, Expression &and_expr) {
 	if (equal_expr.GetExpressionType() != ExpressionType::COMPARE_EQUAL ||
 	    and_expr.GetExpressionType() != ExpressionType::CONJUNCTION_AND) {
 		return nullptr;
@@ -101,8 +101,8 @@ static unique_ptr<Expression> TryRewriteEqualOrIsNull(Expression &equal_expr, Ex
 	return nullptr;
 }
 
-unique_ptr<Expression> EqualOrNullSimplification::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                        bool &changes_made, bool is_root) {
+ExpressionPtr EqualOrNullSimplification::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
+                                               bool &changes_made, bool is_root) {
 	if (!IsPredicateRoot(op, is_root)) {
 		return nullptr;
 	}

@@ -33,11 +33,11 @@ unique_ptr<FunctionData> ListAggregatesBindFailure(BoundScalarFunction &bound_fu
 }
 
 struct ListAggregatesBindData : public FunctionData {
-	ListAggregatesBindData(const LogicalType &stype_p, unique_ptr<Expression> aggr_expr_p);
+	ListAggregatesBindData(const LogicalType &stype_p, ExpressionPtr aggr_expr_p);
 	~ListAggregatesBindData() override;
 
 	LogicalType stype;
-	unique_ptr<Expression> aggr_expr;
+	ExpressionPtr aggr_expr;
 
 	unique_ptr<FunctionData> Copy() const override {
 		return make_uniq<ListAggregatesBindData>(stype, aggr_expr->Copy());
@@ -53,7 +53,7 @@ struct ListAggregatesBindData : public FunctionData {
 	}
 	static unique_ptr<ListAggregatesBindData> Deserialize(Deserializer &deserializer) {
 		auto stype = deserializer.ReadProperty<LogicalType>(1, "stype");
-		auto aggr_expr = deserializer.ReadProperty<unique_ptr<Expression>>(2, "aggr_expr");
+		auto aggr_expr = deserializer.ReadProperty<ExpressionPtr>(2, "aggr_expr");
 		auto result = make_uniq<ListAggregatesBindData>(std::move(stype), std::move(aggr_expr));
 		return result;
 	}
@@ -78,7 +78,7 @@ struct ListAggregatesBindData : public FunctionData {
 	}
 };
 
-ListAggregatesBindData::ListAggregatesBindData(const LogicalType &stype_p, unique_ptr<Expression> aggr_expr_p)
+ListAggregatesBindData::ListAggregatesBindData(const LogicalType &stype_p, ExpressionPtr aggr_expr_p)
     : stype(stype_p), aggr_expr(std::move(aggr_expr_p)) {
 }
 
@@ -116,7 +116,7 @@ unique_ptr<FunctionLocalState> ListAggregatesInitLocalState(ExpressionState &sta
 }
 
 struct StateVector {
-	StateVector(idx_t count_p, unique_ptr<Expression> aggr_expr_p)
+	StateVector(idx_t count_p, ExpressionPtr aggr_expr_p)
 	    : count(count_p), aggr_expr(std::move(aggr_expr_p)), state_vector(Vector(LogicalType::POINTER, count_p)) {
 	}
 
@@ -134,7 +134,7 @@ struct StateVector {
 	//! The number of states that have been initialized so far. The vector holds uninitialized memory until then,
 	//! so an exception during initialization must not leave the destructor reading it as state pointers.
 	idx_t initialized_count = 0;
-	unique_ptr<Expression> aggr_expr;
+	ExpressionPtr aggr_expr;
 	Vector state_vector;
 };
 
@@ -458,11 +458,11 @@ AggregateFunctionCatalogEntry &GetListAggregateEntry(ClientContext &context, con
 template <bool IS_AGGR>
 unique_ptr<BoundAggregateExpression> BindListAggregate(FunctionBinder &function_binder, LogicalType child_type,
                                                        const string &function_name,
-                                                       vector<unique_ptr<Expression>> extra_arguments) {
+                                                       vector<ExpressionPtr> extra_arguments) {
 	auto &func = GetListAggregateEntry(function_binder.context, function_name);
 
 	// the child expression refers to the list elements
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.push_back(make_uniq<BoundReferenceExpression>(child_type, idx_t(0)));
 	for (auto &argument : extra_arguments) {
 		children.push_back(std::move(argument));
@@ -507,7 +507,7 @@ void ListAggregatesResolveTypes(ResolveScalarFunctionTypesInput &input) {
 		throw InvalidInputException("First argument of list aggregate must be a list, map or array");
 	}
 
-	vector<unique_ptr<Expression>> extra_arguments;
+	vector<ExpressionPtr> extra_arguments;
 	for (idx_t i = 2; i < input.GetArgumentCount(); i++) {
 		extra_arguments.push_back(input.GetArgument(i).Copy());
 	}
@@ -537,7 +537,7 @@ unique_ptr<FunctionData> ListAggregatesBind(BindScalarFunctionInput &input) {
 	}
 
 	// the extra arguments are pushed into the list aggregate bind
-	vector<unique_ptr<Expression>> extra_arguments;
+	vector<ExpressionPtr> extra_arguments;
 	for (idx_t i = 2; i < arguments.size(); i++) {
 		extra_arguments.push_back(std::move(arguments[i]));
 	}
