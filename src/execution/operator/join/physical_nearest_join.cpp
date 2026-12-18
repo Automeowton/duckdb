@@ -409,7 +409,7 @@ static bool RanksBySortKey(const PhysicalNearestJoin &op) {
 	}
 }
 
-//! The size of a heap entry of the join: a ranking and a row id, and the buffer of a ranking that is not inlined
+//! The size of a heap entry of the join: a ranking and a row id, and for a string also the reference to its buffer
 static idx_t NearestJoinEntrySize(const PhysicalNearestJoin &op) {
 	const auto type = op.ranking->GetReturnType().InternalType();
 	if (RanksBySortKey(op) || type == PhysicalType::VARCHAR) {
