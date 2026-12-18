@@ -1,0 +1,29 @@
+# name: test/sql/join/nearest/nearest_reference.test
+# description: NEAREST BY joins of many rows return the rows of a reference query
+# group: [nearest]
+
+require vector_size 2048
+
+statement ok
+CREATE TABLE many_left AS
+SELECT range AS id, CASE WHEN range % 11 = 0 THEN NULL ELSE (range * 7919) % 10007 END AS x FROM range(2500);
+
+statement ok
+CREATE TABLE many_right AS
+SELECT range AS rid, CASE WHEN range % 13 = 0 THEN NULL ELSE (range * 104729) % 10007 END AS y, 'tag' || range AS tag
+FROM range(3000);
+
+statement ok
+CREATE TABLE expected AS
+SELECT l.id, unnest(min(abs(l.x - r.y), 3)) AS r FROM many_left l, many_right r GROUP BY l.id;
+
+query I
+SELECT count(*) FROM (
+	(SELECT l.id, abs(l.x - r.y) FROM many_left l JOIN many_right r NEAREST 3 BY DISTANCE abs(l.x - r.y)
+	 EXCEPT ALL SELECT * FROM expected)
+	UNION ALL
+	(SELECT * FROM expected
+	 EXCEPT ALL SELECT l.id, abs(l.x - r.y) FROM many_left l JOIN many_right r NEAREST 3 BY DISTANCE abs(l.x - r.y))
+);
+----
+0

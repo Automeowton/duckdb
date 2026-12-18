@@ -136,6 +136,8 @@ enum class PhysicalOperatorType : uint8_t {
 	SECURE_VIEW,
 	//! Source of a MERGE INTO action pipeline. Keep appended to preserve existing enum values.
 	MERGE_ACTION_SOURCE,
+	//! Top-k join by a ranking of the pairs of rows. Keep appended to preserve existing enum values.
+	NEAREST_JOIN,
 };
 
 string PhysicalOperatorToString(PhysicalOperatorType type);

@@ -1,0 +1,22 @@
+# name: benchmark/micro/join/nearest_join_vectors.benchmark
+# description: NEAREST BY join by the distance between vectors
+# group: [join]
+
+name Nearest Join (vector distance)
+group join
+
+load
+CREATE TABLE queries AS
+SELECT q AS id, list(((q * 7919 + d * 104729) % 1009) / 1009.0 ORDER BY d)::FLOAT[32] AS v
+FROM range(5000) queries(q), range(32) dims(d) GROUP BY q;
+CREATE TABLE targets AS
+SELECT t AS id, list(((t * 15485863 + d * 7919) % 1013) / 1013.0 ORDER BY d)::FLOAT[32] AS v
+FROM range(600000) targets(t), range(32) dims(d) GROUP BY t;
+
+run
+SELECT count(*), round(min(array_distance(q.v, t.v)) * 1000)::BIGINT,
+       round(max(array_distance(q.v, t.v)) * 1000)::BIGINT
+FROM queries q JOIN targets t NEAREST 10 BY DISTANCE array_distance(q.v, t.v);
+
+result III
+50000	1659	2039

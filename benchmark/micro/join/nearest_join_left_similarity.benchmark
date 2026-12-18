@@ -1,0 +1,21 @@
+# name: benchmark/micro/join/nearest_join_left_similarity.benchmark
+# description: LEFT NEAREST BY join by a DOUBLE similarity that is NULL for a part of the rows
+# group: [join]
+
+name Nearest Join (LEFT, by similarity, NULL rankings)
+group join
+
+load
+CREATE TABLE queries AS
+SELECT range AS id, CASE WHEN range % 10 = 0 THEN NULL ELSE ((range * 7919) % 1000003) / 1000.0 END::DOUBLE AS x
+FROM range(10000);
+CREATE TABLE targets AS
+SELECT range AS id, CASE WHEN range % 7 = 0 THEN NULL ELSE ((range * 104729) % 1000003) / 1000.0 END::DOUBLE AS y
+FROM range(2000000);
+
+run
+SELECT count(*), count(t.id), round(max(q.x * t.y))::BIGINT, round(min(q.x * t.y))::BIGINT
+FROM queries q LEFT JOIN targets t NEAREST 10 BY SIMILARITY q.x * t.y;
+
+result IIII
+91000	90000	999879	208

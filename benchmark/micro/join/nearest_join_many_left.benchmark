@@ -1,0 +1,16 @@
+# name: benchmark/micro/join/nearest_join_many_left.benchmark
+# description: NEAREST BY join of many rows with the nearest rows of a small table
+# group: [join]
+
+name Nearest Join (many left rows, small target)
+group join
+
+load
+CREATE TABLE queries AS SELECT range AS id, (range * 7919) % 1000003 AS x FROM range(24000000);
+CREATE TABLE targets AS SELECT range AS id, (range * 104729) % 1000003 AS y FROM range(1000);
+
+run
+SELECT count(*), sum(abs(q.x - t.y)) FROM queries q JOIN targets t NEAREST 3 BY DISTANCE abs(q.x - t.y);
+
+result II
+72000000	57418946443

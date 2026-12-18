@@ -197,6 +197,13 @@
         "test/sql/collate/collate_rebound_function.test",
         "test/optimizer/partitioned_execution_collated_filter.test"
       ]
+    },
+    {
+      "reason": "The generated SQL of a nearest join with keys is not planned as a nearest join, whose operator log these tests read",
+      "paths": [
+        "test/sql/join/nearest/nearest_key_groups.test",
+        "test/sql/join/nearest/nearest_stream_left.test"
+      ]
     }
   ]
 }

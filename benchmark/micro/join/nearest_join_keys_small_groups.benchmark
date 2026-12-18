@@ -1,0 +1,18 @@
+# name: benchmark/micro/join/nearest_join_keys_small_groups.benchmark
+# description: Nearest join against the rows of a target with the same key, for many keys with few rows each
+# group: [join]
+
+name Nearest Join (target correlated on a key, many small groups)
+group join
+
+load
+CREATE TABLE queries AS SELECT range AS id, range % 100000 AS g, (range * 7919) % 1000003 AS x FROM range(400000);
+CREATE TABLE targets AS
+SELECT range AS id, range % 100000 AS g, (range * 104729) % 1000003 AS y FROM range(32000000);
+
+run
+SELECT count(*), sum(abs(q.x - t.y))
+FROM queries q JOIN LATERAL (SELECT * FROM targets t WHERE t.g = q.g) t NEAREST 3 BY DISTANCE abs(q.x - t.y);
+
+result II
+1200000	2878288784

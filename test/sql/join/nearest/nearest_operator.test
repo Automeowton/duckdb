@@ -66,7 +66,7 @@ SELECT q.id, t.y FROM lnums q JOIN rnums t NEAREST 2 BY DISTANCE abs(q.x - t.y) 
 2	19
 2	25
 
-# Both sides can be the materialized side of the fallback plan
+# The target can have more or fewer rows than the left side
 query II
 SELECT q.id, t.y FROM lnums q JOIN big t NEAREST 3 BY DISTANCE abs(q.x - t.y) ORDER BY ALL;
 ----

@@ -46,6 +46,13 @@
       ]
     },
     {
+      "reason": "The CAST to VARIANT of the ORDER BY of a lateral top-k keeps it from being planned as a nearest join, which these tests assert through the plan or the operator log. nearest_physical.test also orders ENUM values, which VARIANT orders lexically.",
+      "paths": [
+        "test/sql/join/nearest/nearest_physical.test",
+        "test/sql/join/nearest/nearest_stream_left.test"
+      ]
+    },
+    {
       "reason": "Unnamed (positional) STRUCT cannot be cast to VARIANT, so ORDER BY over such values cannot be rewritten.",
       "paths": [
         "test/sql/function/list/list_zip.test"

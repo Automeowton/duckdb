@@ -1,0 +1,82 @@
+# name: test/sql/join/nearest/nearest_batches.test
+# description: NEAREST BY joins with a memory limit, and with left rows from several threads
+# group: [nearest]
+
+require vector_size 2048
+
+statement ok
+SET threads=4;
+
+statement ok
+CREATE TABLE l AS
+SELECT range AS id, CASE WHEN range % 7 = 0 THEN NULL ELSE (range * 7919) % 10007 END AS x FROM range(3000);
+
+statement ok
+CREATE TABLE r AS SELECT range AS rid, (range * 104729) % 10007 AS y, 'tag' || range AS tag FROM range(2148);
+
+statement ok
+CREATE TABLE few AS SELECT range AS rid, (range * 1009) % 10007 AS y FROM range(50);
+
+# The left rows are joined in smaller batches when the matches of a batch per thread do not fit in memory
+statement ok
+SET memory_limit='100MB';
+
+statement ok
+CALL enable_logging('PhysicalOperator');
+
+query IIIII
+SELECT count(*), count(r.rid), count(DISTINCT l.id), sum(abs(l.x - r.y)), bool_and(r.tag = 'tag' || r.rid)
+FROM l LEFT JOIN r NEAREST 5000 BY DISTANCE abs(l.x - r.y);
+----
+5522937	5522508	3000	18419395068	true
+
+statement ok
+CALL disable_logging();
+
+# a batch per thread would have 750 left rows
+query III
+SELECT info.mode, info.capacity, info.batch_size::BIGINT < 750
+FROM duckdb_logs_parsed('PhysicalOperator') WHERE class = 'PhysicalNearestJoin' AND event = 'Finalize';
+----
+MATERIALIZE	2148	true
+
+query III
+SELECT count(*), count(DISTINCT l.id), sum(abs(l.x - r.y)) FROM l JOIN r NEAREST 2000 BY SIMILARITY abs(l.x - r.y);
+----
+5142000	2571	18352280519
+
+statement ok
+RESET memory_limit;
+
+query II
+SELECT count(*), sum(abs(l.x - r.y)) FROM l, r WHERE l.x IS NOT NULL;
+----
+5522508	18419395068
+
+# Left rows from several threads
+statement ok
+CREATE TABLE wide AS SELECT range AS id, (range * 7919) % 10007 AS x FROM range(400000);
+
+query III
+SELECT count(*), count(DISTINCT l.id), sum(abs(l.x - r.y)) FROM wide l JOIN few r NEAREST 2 BY DISTANCE abs(l.x - r.y);
+----
+800000	400000	128482962
+
+query I
+SELECT sum(d) FROM (SELECT unnest(min(abs(l.x - r.y), 2)) AS d FROM wide l, few r GROUP BY l.id);
+----
+128482962
+
+query III
+SELECT count(*), count(DISTINCT u.id), sum(abs(u.x - r.y))
+FROM (
+	SELECT * FROM l WHERE id % 4 = 0 UNION ALL SELECT * FROM l WHERE id % 4 = 1 UNION ALL
+	SELECT * FROM l WHERE id % 4 = 2 UNION ALL SELECT * FROM l WHERE id % 4 = 3
+) u JOIN r NEAREST 3 BY DISTANCE abs(u.x - r.y);
+----
+7713	2571	49403
+
+query I
+SELECT sum(d) FROM (SELECT unnest(min(abs(l.x - r.y), 3)) AS d FROM l, r GROUP BY l.id);
+----
+49403

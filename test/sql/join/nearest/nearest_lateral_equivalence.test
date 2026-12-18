@@ -214,7 +214,7 @@ ORDER BY ALL;
 1	c	8.0
 2	a	8.5
 
-# counts at the limit of the top-k aggregates
+# counts far above the number of rows
 query I
 SELECT count(*) FROM (VALUES (1)) l(x) JOIN (VALUES (2)) r(y) NEAREST 1000000 BY DISTANCE abs(l.x - r.y);
 ----

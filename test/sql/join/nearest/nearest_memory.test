@@ -1,5 +1,5 @@
 # name: test/sql/join/nearest/nearest_memory.test
-# description: The fallback plan of a NEAREST BY join does not materialize the columns of every pair
+# description: A NEAREST BY join does not materialize the columns of every pair
 # group: [nearest]
 
 statement ok
