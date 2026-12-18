@@ -16,7 +16,10 @@ namespace duckdb {
 
 class WindowAggregateExecutor : public WindowExecutor {
 public:
-	WindowAggregateExecutor(BoundWindowExpression &wexpr, ClientContext &client, WindowSharedExpressions &shared);
+	//! Removes the modifiers that do not affect the aggregate and binds it for the aggregator that evaluates it
+	static void Prepare(BoundWindowExpression &wexpr, ClientContext &client);
+
+	WindowAggregateExecutor(const BoundWindowExpression &wexpr, ClientContext &client, WindowSharedExpressions &shared);
 
 	void Sink(ExecutionContext &context, DataChunk &sink_chunk, DataChunk &coll_chunk, const idx_t input_idx,
 	          OperatorSinkInput &sink) const override;

@@ -16,9 +16,8 @@ class WindowConstantAggregator : public WindowAggregator {
 public:
 	static bool CanAggregate(const BoundWindowExpression &wexpr);
 
-	static BoundWindowExpression &RebindAggregate(ClientContext &client, BoundWindowExpression &wexpr);
-
-	WindowConstantAggregator(BoundWindowExpression &wexpr, WindowSharedExpressions &shared, ClientContext &context);
+	WindowConstantAggregator(const BoundWindowExpression &wexpr, WindowSharedExpressions &shared,
+	                         ClientContext &context);
 	~WindowConstantAggregator() override {
 	}
 

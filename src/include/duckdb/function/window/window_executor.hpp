@@ -53,10 +53,13 @@ class WindowExecutor {
 public:
 	using CollectionPtr = optional_ptr<WindowCollection>;
 
-	static unique_ptr<WindowExecutor> Factory(BoundWindowExpression &wexpr, ClientContext &client,
+	//! Rewrites a window expression into the form that its executor evaluates, when the expression is planned
+	static void Prepare(BoundWindowExpression &wexpr, ClientContext &client);
+	//! Creates the executor of a prepared window expression
+	static unique_ptr<WindowExecutor> Factory(const BoundWindowExpression &wexpr, ClientContext &client,
 	                                          WindowSharedExpressions &shared);
 
-	WindowExecutor(BoundWindowExpression &wexpr, WindowSharedExpressions &shared);
+	WindowExecutor(const BoundWindowExpression &wexpr, WindowSharedExpressions &shared);
 	virtual ~WindowExecutor() {
 	}
 

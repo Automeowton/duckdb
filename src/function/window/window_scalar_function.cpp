@@ -20,7 +20,9 @@ namespace {
 struct ScalarWindowBindData : public FunctionData {
 	using BindInfoPtr = unique_ptr<FunctionData>;
 
-	ScalarWindowBindData(ClientContext &client, BoundWindowExpression &wexpr) : client(client), wexpr(wexpr.Copy()) {
+	ScalarWindowBindData(ClientContext &client, const BoundWindowExpression &wexpr_p)
+	    : client(client), wexpr(wexpr_p.Copy()) {
+		WindowExecutor::Prepare(wexpr.write().Cast<BoundWindowExpression>(), client);
 	}
 
 	ScalarWindowBindData(const ScalarWindowBindData &other)
@@ -46,9 +48,7 @@ struct ScalarWindowBindData : public FunctionData {
 void WindowScalarFunc(DataChunk &args, ExpressionState &state, Vector &result) {
 	auto &func_expr = state.expr.Cast<BoundFunctionExpression>();
 	auto &scalar_info = func_expr.BindInfo()->Cast<ScalarWindowBindData>();
-	// the window executor rebinds the expression when it is created, which it does to a copy of the bound expression
-	auto local_wexpr = scalar_info.wexpr;
-	auto &wexpr = local_wexpr.write().Cast<BoundWindowExpression>();
+	auto &wexpr = scalar_info.wexpr->Cast<BoundWindowExpression>();
 
 	auto &client = scalar_info.client;
 	ThreadContext thread(client);
