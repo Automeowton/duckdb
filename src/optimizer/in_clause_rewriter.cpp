@@ -82,32 +82,41 @@ void InClauseRewriter::VisitExpression(ExpressionPtr *expression) {
 		});
 		return;
 	}
+	if (expr.GetExpressionClass() == ExpressionClass::BOUND_OPERATOR &&
+	    (expression_type == ExpressionType::COMPARE_IN || expression_type == ExpressionType::COMPARE_NOT_IN)) {
+		VisitInClause(expression);
+		return;
+	}
 	LogicalOperatorVisitor::VisitExpression(expression);
 }
 
-ExpressionPtr InClauseRewriter::VisitReplace(const BoundOperatorExpression &expr, ExpressionPtr *expr_ptr) {
-	if (expr.GetExpressionType() != ExpressionType::COMPARE_IN &&
-	    expr.GetExpressionType() != ExpressionType::COMPARE_NOT_IN) {
-		return nullptr;
-	}
-	D_ASSERT(root);
-	auto in_type = expr.GetChildren()[0]->GetReturnType();
-	bool is_regular_in = expr.GetExpressionType() == ExpressionType::COMPARE_IN;
-	bool all_scalar = true;
-	// IN clause with many children: try to generate a mark join that replaces this IN expression
-	// we can only do this if the expressions in the expression list are scalar
-	for (idx_t i = 1; i < expr.GetChildren().size(); i++) {
-		if (!expr.GetChildren()[i]->IsFoldable()) {
-			// non-scalar expression
-			all_scalar = false;
+static bool RewritesInClauseToJoin(const BoundOperatorExpression &in_expr) {
+	// we can only generate a mark join if the expressions in the expression list are scalar
+	for (idx_t i = 1; i < in_expr.GetChildren().size(); i++) {
+		if (!in_expr.GetChildren()[i]->IsFoldable()) {
+			return false;
 		}
 	}
-	const bool rewrite_to_join = expr.GetChildren().size() >= IN_CLAUSE_REWRITE_THRESHOLD && all_scalar;
+	return in_expr.GetChildren().size() >= IN_CLAUSE_REWRITE_THRESHOLD;
+}
+
+void InClauseRewriter::VisitInClause(ExpressionPtr *expression) {
+	const bool rewrite_to_join = RewritesInClauseToJoin((*expression)->Cast<BoundOperatorExpression>());
 	if (!rewrite_to_join) {
-		VisitExpressionChildren(expr_ptr);
+		VisitExpressionChildren(expression);
 	}
-	// visiting the children can replace the expression that the pointer holds
-	auto &in_expr = (*expr_ptr)->Cast<BoundOperatorExpression>();
+	auto replacement = RewriteInClause((*expression)->Cast<BoundOperatorExpression>(), rewrite_to_join);
+	if (replacement) {
+		*expression = std::move(replacement);
+	} else if (rewrite_to_join) {
+		VisitExpressionChildren(expression);
+	}
+}
+
+ExpressionPtr InClauseRewriter::RewriteInClause(const BoundOperatorExpression &in_expr, bool rewrite_to_join) {
+	D_ASSERT(root);
+	auto in_type = in_expr.GetChildren()[0]->GetReturnType();
+	bool is_regular_in = in_expr.GetExpressionType() == ExpressionType::COMPARE_IN;
 	if (in_expr.GetChildren().size() == 2) {
 		// only one child
 		// IN: turn into X = 1

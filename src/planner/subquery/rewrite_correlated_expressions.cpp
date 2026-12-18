@@ -53,8 +53,7 @@ void RewriteCorrelatedExpressions::VisitOperator(LogicalOperator &op) {
 	VisitOperatorExpressions(op);
 }
 
-ExpressionPtr RewriteCorrelatedExpressions::VisitReplace(const BoundColumnRefExpression &expr,
-                                                         ExpressionPtr *expr_ptr) {
+ExpressionPtr RewriteCorrelatedExpressions::VisitReplace(const BoundColumnRefExpression &expr) {
 	if (expr.Depth() == 0) {
 		return nullptr;
 	}
@@ -85,7 +84,7 @@ void RewriteCorrelatedAggregates::Rewrite(LogicalOperator &op,
 	rewriter.VisitOperator(op);
 }
 
-ExpressionPtr RewriteCorrelatedAggregates::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr RewriteCorrelatedAggregates::VisitReplace(const BoundColumnRefExpression &expr) {
 	auto entry = replacement_map.find(expr.Binding());
 	if (entry != replacement_map.end()) {
 		// Replace this with CASE WHEN the aggregate group is missing THEN EMPTY_RESULT ELSE AGGREGATE END.
@@ -94,7 +93,7 @@ ExpressionPtr RewriteCorrelatedAggregates::VisitReplace(const BoundColumnRefExpr
 		    make_uniq<BoundColumnRefExpression>(LogicalType::BIGINT, entry->second.marker));
 		auto check = std::move(is_null);
 		auto result_if_true = make_uniq<BoundColumnRefExpression>(expr.GetReturnType(), entry->second.empty_result);
-		auto result_if_false = std::move(*expr_ptr);
+		auto result_if_false = expr.Copy();
 		return make_uniq<BoundCaseExpression>(std::move(check), std::move(result_if_true), std::move(result_if_false));
 	}
 	return nullptr;

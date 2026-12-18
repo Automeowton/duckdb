@@ -2002,6 +2002,11 @@ void BaseColumnPruner::VisitExpression(ExpressionPtr *expression) {
 		// already handled
 		return;
 	}
+	if ((*expression)->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
+		// add a reference to the entire column
+		AddBinding(*expression);
+		return;
+	}
 	// recurse
 	LogicalOperatorVisitor::VisitExpression(expression);
 }
@@ -2010,13 +2015,7 @@ void BaseColumnPruner::VisitExpressionChildren(ExpressionPtr *expression) {
 	ExpressionIterator::EnumerateChildren(expression->write(), [&](ExpressionPtr &child) { VisitExpression(&child); });
 }
 
-ExpressionPtr BaseColumnPruner::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
-	// add a reference to the entire column
-	AddBinding(*expr_ptr);
-	return nullptr;
-}
-
-ExpressionPtr BaseColumnPruner::VisitReplace(const BoundReferenceExpression &expr, ExpressionPtr *expr_ptr) {
+void BaseColumnPruner::VisitExpression(const BoundReferenceExpression &expr) {
 	// BoundReferenceExpression should not be used here yet, they only belong in the physical plan
 	throw InternalException("BoundReferenceExpression should not be used here yet!");
 }

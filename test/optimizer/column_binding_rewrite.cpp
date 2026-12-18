@@ -370,9 +370,9 @@ public:
 	vector<ColumnBinding> visited;
 
 protected:
-	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override {
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override {
 		visited.push_back(expr.Binding());
-		return ColumnBindingReplacer::VisitReplace(expr, expr_ptr);
+		return ColumnBindingReplacer::VisitReplace(expr);
 	}
 };
 

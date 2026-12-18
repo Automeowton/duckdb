@@ -96,14 +96,14 @@ ExpressionPtr ExpandOptionalFilterExpression(const BoundFunctionExpression &expr
 		return make_uniq<BoundConstantExpression>(Value::BOOLEAN(true));
 	}
 	ExpressionPtr result = predicate->Copy();
-	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-	    result, [&](const BoundReferenceExpression &ref, ExpressionPtr &slot) {
-		    if (ref.Index() >= expression.GetChildren().size() ||
-		        ref.GetReturnType() != expression.GetChildren()[ref.Index()]->GetReturnType()) {
-			    throw InternalException("Optional filter reference does not match its input");
-		    }
-		    slot = expression.GetChildren()[ref.Index()];
-	    });
+	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(result, [&](ExpressionPtr &slot) {
+		auto &ref = slot->Cast<BoundReferenceExpression>();
+		if (ref.Index() >= expression.GetChildren().size() ||
+		    ref.GetReturnType() != expression.GetChildren()[ref.Index()]->GetReturnType()) {
+			throw InternalException("Optional filter reference does not match its input");
+		}
+		slot = expression.GetChildren()[ref.Index()];
+	});
 	return result;
 }
 

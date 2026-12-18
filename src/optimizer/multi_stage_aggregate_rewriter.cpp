@@ -931,7 +931,7 @@ bool MultiStageAggregateRewriter::HasNewFilters() const {
 	return has_new_filters;
 }
 
-ExpressionPtr MultiStageAggregateRewriter::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr MultiStageAggregateRewriter::VisitReplace(const BoundColumnRefExpression &expr) {
 	auto entry = replacement_map.find(expr.Binding());
 	if (entry != replacement_map.end()) {
 		return expr.WithBinding(entry->second);

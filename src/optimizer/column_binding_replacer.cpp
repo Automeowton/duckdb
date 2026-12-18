@@ -265,7 +265,7 @@ void ColumnBindingReplacer::VisitExpression(ExpressionPtr *expression) {
 	VisitExpressionIteratively(expression);
 }
 
-ExpressionPtr ColumnBindingReplacer::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr ColumnBindingReplacer::VisitReplace(const BoundColumnRefExpression &expr) {
 	if (replacement_graph) {
 		D_ASSERT(replacement_bindings.empty());
 		auto replacement = replacement_graph->ResolveReplacement(expr.Binding());
@@ -327,13 +327,11 @@ void CorrelatedColumnBindingReplacer::VisitOperatorBindings(LogicalOperator &op)
 	ColumnBindingReplacer::VisitOperatorBindings(op);
 }
 
-ExpressionPtr CorrelatedColumnBindingReplacer::VisitReplace(const BoundSubqueryExpression &expr,
-                                                            ExpressionPtr *expr_ptr) {
+void CorrelatedColumnBindingReplacer::VisitExpression(const BoundSubqueryExpression &expr) {
 	ReplaceCorrelatedColumns(expr.GetBinder()->correlated_columns, *this);
 	if (expr.Subquery().plan) {
 		VisitOperator(*expr.Subquery().plan);
 	}
-	return nullptr;
 }
 
 void ColumnBindingRewrite::RemapProjectionMapStrict(vector<ProjectionIndex> &projection_map,

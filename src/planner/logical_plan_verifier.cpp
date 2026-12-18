@@ -296,7 +296,7 @@ LogicalPlanVerifier::LogicalPlanVerifier(LogicalPlanVerificationState &verificat
     : ColumnBindingResolver(true), verification_state(verification_state_p) {
 }
 
-ExpressionPtr LogicalPlanVerifier::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalPlanVerifier::VisitReplace(const BoundColumnRefExpression &expr) {
 	D_ASSERT(expr.Depth() == 0);
 	for (idx_t binding_index = 0; binding_index < bindings.size(); binding_index++) {
 		if (expr.Binding() != bindings[binding_index]) {

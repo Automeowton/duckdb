@@ -29,6 +29,6 @@ protected:
 	vector<LogicalType> types;
 	bool verify_only;
 
-	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override;
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override;
 };
 } // namespace duckdb

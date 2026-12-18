@@ -329,10 +329,10 @@ static bool EvaluateGroupTestFilter(ClientContext &context, const TableFilterSet
                                     const vector<Value> &values) {
 	auto evaluate = [&](const ExpressionFilter &filter, const vector<ProjectionIndex> &columns) {
 		ExpressionPtr expression = filter.expr->Copy();
-		ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-		    expression, [&](const BoundReferenceExpression &ref, ExpressionPtr &owned) {
-			    owned = make_uniq<BoundConstantExpression>(values.at(columns.at(ref.Index()).GetIndex()));
-		    });
+		ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(expression, [&](ExpressionPtr &owned) {
+			auto &ref = owned->Cast<BoundReferenceExpression>();
+			owned = make_uniq<BoundConstantExpression>(values.at(columns.at(ref.Index()).GetIndex()));
+		});
 		auto result = ExpressionExecutor::EvaluateScalar(context, *expression);
 		return !result.IsNull() && result.GetValue<bool>();
 	};

@@ -27,7 +27,8 @@ static ExpressionPtr RenameColumnRef(const BoundColumnRefExpression &ref, Identi
  */
 static void NormalizeColumnRefAliases(ExpressionPtr &expr, const LogicalGet &get) {
 	const vector<ColumnIndex> &column_ids = get.GetColumnIds();
-	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(expr, [&](auto &ref, auto &slot) {
+	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(expr, [&](ExpressionPtr &slot) {
+		auto &ref = slot->Cast<BoundColumnRefExpression>();
 		const ColumnBinding &binding = ref.Binding();
 		if (binding.table_index != get.table_index || binding.column_index >= column_ids.size()) {
 			return;

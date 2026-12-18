@@ -1101,7 +1101,7 @@ private:
 		}
 	}
 
-	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *) override {
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override {
 		const auto entry = aggregate_map.find(expr.Binding());
 		if (entry != aggregate_map.end()) {
 			return expr.WithBinding(entry->second);

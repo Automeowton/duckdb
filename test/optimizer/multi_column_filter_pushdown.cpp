@@ -1472,12 +1472,12 @@ TEST_CASE("Mapped verification annotations follow reordered conjunction children
 	vector<ProjectionIndex> columns {ProjectionIndex(0), ProjectionIndex(1)};
 	auto predicate = ExpressionFilter::ToScanExpression(
 	    std::move(projection.expressions[0]), get, array_ptr<const ProjectionIndex>(columns.data(), columns.size()));
-	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-	    predicate, [](const BoundReferenceExpression &ref, ExpressionPtr &ref_ptr) {
-		    auto range = BaseStatistics::FromConstant(Value::INTEGER(ref.Index() == 0 ? 5 : 95));
-		    range.Merge(BaseStatistics::FromConstant(Value::INTEGER(ref.Index() == 0 ? 15 : 105)));
-		    ref_ptr.write().SetVerificationStats(range.ToUnique());
-	    });
+	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(predicate, [](ExpressionPtr &ref_ptr) {
+		auto &ref = ref_ptr->Cast<BoundReferenceExpression>();
+		auto range = BaseStatistics::FromConstant(Value::INTEGER(ref.Index() == 0 ? 5 : 95));
+		range.Merge(BaseStatistics::FromConstant(Value::INTEGER(ref.Index() == 0 ? 15 : 105)));
+		ref_ptr.write().SetVerificationStats(range.ToUnique());
+	});
 	get.table_filters.PushFilter(make_uniq<ExpressionFilter>(std::move(predicate), columns));
 	auto root = std::move(projection.children[0]);
 	Optimizer optimizer(*planner.binder, *con.context);

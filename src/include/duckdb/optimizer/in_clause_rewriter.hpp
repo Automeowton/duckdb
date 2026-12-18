@@ -34,7 +34,12 @@ public:
 	//! the rewrite would move the probe's evaluation (and its errors) below the operator, outside the
 	//! capture or the guard
 	void VisitExpression(ExpressionPtr *expression) override;
-	ExpressionPtr VisitReplace(const BoundOperatorExpression &expr, ExpressionPtr *expr_ptr) override;
+
+private:
+	//! Visits the children of an IN clause and replaces it by its rewrite
+	void VisitInClause(ExpressionPtr *expression);
+	//! Returns the rewrite of an IN clause, or nullptr if it stays as it is
+	ExpressionPtr RewriteInClause(const BoundOperatorExpression &in_expr, bool rewrite_to_join);
 };
 
 } // namespace duckdb

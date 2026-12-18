@@ -47,15 +47,15 @@ static TableIndex RenameResultIndex(LogicalOperator &root, TableIndex new_index)
 }
 
 static void ReplaceTableIndex(ExpressionPtr &expr, TableIndex old_index, TableIndex new_index) {
-	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    expr, [&](const BoundColumnRefExpression &colref, ExpressionPtr &ref) {
-		    auto &binding = colref.Binding();
-		    if (binding.table_index != old_index) {
-			    return;
-		    }
-		    ref = make_uniq<BoundColumnRefExpression>(colref.GetAlias(), colref.GetReturnType(),
-		                                              ColumnBinding(new_index, binding.column_index), colref.Depth());
-	    });
+	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(expr, [&](ExpressionPtr &ref) {
+		auto &colref = ref->Cast<BoundColumnRefExpression>();
+		auto &binding = colref.Binding();
+		if (binding.table_index != old_index) {
+			return;
+		}
+		ref = make_uniq<BoundColumnRefExpression>(colref.GetAlias(), colref.GetReturnType(),
+		                                          ColumnBinding(new_index, binding.column_index), colref.Depth());
+	});
 }
 
 static void ReplaceTableIndex(BoundOrderModifier &modifier, TableIndex old_index, TableIndex new_index) {

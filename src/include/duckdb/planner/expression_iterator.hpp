@@ -55,10 +55,10 @@ public:
 		                            [&](const Expression &child) { return callback(child.Cast<T>()); });
 	}
 
+	//! Visit the pointers to the expressions of a class - the children of these expressions are not visited
 	template <class T>
-	static void VisitExpressionMutable(ExpressionPtr &expr,
-	                                   const std::function<void(const T &child, ExpressionPtr &)> &callback) {
-		VisitExpressionClassMutable(expr, T::TYPE, [&](ExpressionPtr &child) { callback(child->Cast<T>(), child); });
+	static void VisitExpressionMutable(ExpressionPtr &expr, const std::function<void(ExpressionPtr &child)> &callback) {
+		VisitExpressionClassMutable(expr, T::TYPE, callback);
 	}
 	template <class T>
 	static void VisitExpression(const Expression &expr, const std::function<void(const T &child)> &callback) {

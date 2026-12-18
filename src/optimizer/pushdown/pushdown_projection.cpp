@@ -60,17 +60,17 @@ static ExpressionPtr CreateColumnReference(const Expression &expr, ColumnBinding
 }
 
 static ExpressionPtr ReplaceProjectionBindings(LogicalProjection &proj, ExpressionPtr root_expr) {
-	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    root_expr, [&](const BoundColumnRefExpression &colref, ExpressionPtr &expr) {
-		    D_ASSERT(colref.Depth() == 0);
-		    // replace the binding with a copy to the expression at the referenced index
-		    auto &proj_expr = proj.GetExpression(colref.Binding());
-		    auto copy = proj_expr.Copy();
-		    if (colref.HasAlias()) {
-			    copy->SetAlias(colref.GetAlias());
-		    }
-		    expr = std::move(copy);
-	    });
+	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(root_expr, [&](ExpressionPtr &expr) {
+		auto &colref = expr->Cast<BoundColumnRefExpression>();
+		D_ASSERT(colref.Depth() == 0);
+		// replace the binding with a copy to the expression at the referenced index
+		auto &proj_expr = proj.GetExpression(colref.Binding());
+		auto copy = proj_expr.Copy();
+		if (colref.HasAlias()) {
+			copy->SetAlias(colref.GetAlias());
+		}
+		expr = std::move(copy);
+	});
 	return root_expr;
 }
 

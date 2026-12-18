@@ -29,21 +29,28 @@ void ExpressionHeuristics::VisitOperator(LogicalOperator &op) {
 	VisitOperatorExpressions(op);
 }
 
-ExpressionPtr ExpressionHeuristics::VisitReplace(const BoundConjunctionExpression &expr, ExpressionPtr *expr_ptr) {
-	if (!expr_ptr->is_shared()) {
-		ReorderExpressions(expr_ptr->write().Cast<BoundConjunctionExpression>().GetChildrenMutable());
-		return nullptr;
+void ExpressionHeuristics::VisitExpression(ExpressionPtr *expression) {
+	if ((*expression)->GetExpressionClass() == ExpressionClass::BOUND_CONJUNCTION) {
+		ReorderConjunction(*expression);
+	}
+	LogicalOperatorVisitor::VisitExpression(expression);
+}
+
+void ExpressionHeuristics::ReorderConjunction(ExpressionPtr &expression) {
+	if (!expression.is_shared()) {
+		ReorderExpressions(expression.write().Cast<BoundConjunctionExpression>().GetChildrenMutable());
+		return;
 	}
 	// a shared conjunction is only copied when the order of its children changes
-	auto children = expr.GetChildren();
+	auto &conjunction = expression->Cast<BoundConjunctionExpression>();
+	auto children = conjunction.GetChildren();
 	ReorderExpressions(children);
 	for (idx_t i = 0; i < children.size(); i++) {
-		if (!children[i].shares_with(expr.GetChildren()[i])) {
-			expr_ptr->write().Cast<BoundConjunctionExpression>().GetChildrenMutable() = std::move(children);
+		if (!children[i].shares_with(conjunction.GetChildren()[i])) {
+			expression.write().Cast<BoundConjunctionExpression>().GetChildrenMutable() = std::move(children);
 			break;
 		}
 	}
-	return nullptr;
 }
 
 void ExpressionHeuristics::ReorderExpressions(vector<ExpressionPtr> &expressions) {

@@ -566,17 +566,17 @@ static vector<ExpressionPtr> BuildMatcherInputs(BoundSelectNode &define_node,
 	for (auto &condition : conditions) {
 		bool reads_match_number = false;
 		bool reads_navigation = false;
-		ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-		    condition, [&](const BoundColumnRefExpression &colref, ExpressionPtr &child) {
-			    if (colref.Binding().table_index != match_number_index) {
-				    return;
-			    }
-			    // the match number is the first of them, an aggregate's value one of the rest
-			    const auto slot = colref.Binding().column_index;
-			    child = make_uniq<BoundReferenceExpression>(colref.GetAlias(), colref.GetReturnType(),
-			                                                match_data.match_number_field + slot);
-			    reads_match_number = reads_match_number || slot == 0;
-		    });
+		ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(condition, [&](ExpressionPtr &child) {
+			auto &colref = child->Cast<BoundColumnRefExpression>();
+			if (colref.Binding().table_index != match_number_index) {
+				return;
+			}
+			// the match number is the first of them, an aggregate's value one of the rest
+			const auto slot = colref.Binding().column_index;
+			child = make_uniq<BoundReferenceExpression>(colref.GetAlias(), colref.GetReturnType(),
+			                                            match_data.match_number_field + slot);
+			reads_match_number = reads_match_number || slot == 0;
+		});
 		ExpressionIterator::VisitExpression<BoundReferenceExpression>(
 		    *condition, [&](const BoundReferenceExpression &bound_ref) {
 			    reads_navigation = reads_navigation || navigation_fields.count(bound_ref.Index()) > 0 ||

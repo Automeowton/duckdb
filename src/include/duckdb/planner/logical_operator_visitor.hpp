@@ -64,19 +64,43 @@ protected:
 	// expressions in an expression tree. It can be overloaded to prevent automatically visiting the entire tree.
 	virtual void VisitExpressionChildren(ExpressionPtr *expression);
 
-	virtual ExpressionPtr VisitReplace(const BoundAggregateExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(const BoundCaseExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(const BoundConjunctionExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(const BoundConstantExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(const BoundDefaultExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(const BoundFunctionExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(const BoundLambdaExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(const BoundOperatorExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(const BoundReferenceExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(const BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(const BoundParameterExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(const BoundWindowExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(const BoundUnnestExpression &expr, ExpressionPtr *expr_ptr);
+	// The hooks below are called for every expression that VisitExpression visits, by the class of the expression.
+	// A visitor that writes to an expression overrides VisitExpression(ExpressionPtr *) instead.
+
+	//! Returns the replacement of an expression, or nullptr to keep it: a replacement is not visited
+	virtual ExpressionPtr VisitReplace(const BoundAggregateExpression &expr);
+	virtual ExpressionPtr VisitReplace(const BoundCaseExpression &expr);
+	virtual ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr);
+	virtual ExpressionPtr VisitReplace(const BoundConjunctionExpression &expr);
+	virtual ExpressionPtr VisitReplace(const BoundConstantExpression &expr);
+	virtual ExpressionPtr VisitReplace(const BoundDefaultExpression &expr);
+	virtual ExpressionPtr VisitReplace(const BoundFunctionExpression &expr);
+	virtual ExpressionPtr VisitReplace(const BoundLambdaExpression &expr);
+	virtual ExpressionPtr VisitReplace(const BoundOperatorExpression &expr);
+	virtual ExpressionPtr VisitReplace(const BoundReferenceExpression &expr);
+	virtual ExpressionPtr VisitReplace(const BoundSubqueryExpression &expr);
+	virtual ExpressionPtr VisitReplace(const BoundParameterExpression &expr);
+	virtual ExpressionPtr VisitReplace(const BoundWindowExpression &expr);
+	virtual ExpressionPtr VisitReplace(const BoundUnnestExpression &expr);
+
+	//! Visits an expression that is not replaced, before its children are visited
+	virtual void VisitExpression(const BoundAggregateExpression &expr);
+	virtual void VisitExpression(const BoundCaseExpression &expr);
+	virtual void VisitExpression(const BoundColumnRefExpression &expr);
+	virtual void VisitExpression(const BoundConjunctionExpression &expr);
+	virtual void VisitExpression(const BoundConstantExpression &expr);
+	virtual void VisitExpression(const BoundDefaultExpression &expr);
+	virtual void VisitExpression(const BoundFunctionExpression &expr);
+	virtual void VisitExpression(const BoundLambdaExpression &expr);
+	virtual void VisitExpression(const BoundOperatorExpression &expr);
+	virtual void VisitExpression(const BoundReferenceExpression &expr);
+	virtual void VisitExpression(const BoundSubqueryExpression &expr);
+	virtual void VisitExpression(const BoundParameterExpression &expr);
+	virtual void VisitExpression(const BoundWindowExpression &expr);
+	virtual void VisitExpression(const BoundUnnestExpression &expr);
+
+private:
+	template <class T>
+	ExpressionPtr VisitExpressionOfClass(const Expression &expr);
 };
 } // namespace duckdb

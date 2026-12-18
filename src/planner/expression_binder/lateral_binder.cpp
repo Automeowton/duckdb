@@ -93,7 +93,7 @@ public:
 				*expression = std::move(reduced);
 			}
 		} else if (expr.GetExpressionType() == ExpressionType::SUBQUERY) {
-			ReduceExpressionSubquery(expression->write().Cast<BoundSubqueryExpression>(), correlated_columns);
+			ReduceExpressionSubquery(expr.Cast<BoundSubqueryExpression>(), correlated_columns);
 		}
 		LogicalOperatorVisitor::VisitExpression(expression);
 	}
@@ -108,7 +108,8 @@ public:
 		LogicalOperatorVisitor::VisitOperator(op);
 	}
 
-	static void ReduceExpressionSubquery(BoundSubqueryExpression &expr, const CorrelatedColumns &correlated_columns) {
+	static void ReduceExpressionSubquery(const BoundSubqueryExpression &expr,
+	                                     const CorrelatedColumns &correlated_columns) {
 		ReduceColumnDepth(expr.GetBinder()->correlated_columns, correlated_columns);
 		if (expr.Subquery().plan) {
 			ExpressionDepthReducerRecursive recursive(correlated_columns);
@@ -126,14 +127,12 @@ public:
 	}
 
 protected:
-	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override {
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override {
 		return ReduceColumnRefDepth(expr, correlated_columns);
 	}
 
-	ExpressionPtr VisitReplace(const BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) override {
-		ExpressionDepthReducerRecursive::ReduceExpressionSubquery(expr_ptr->write().Cast<BoundSubqueryExpression>(),
-		                                                          correlated_columns);
-		return nullptr;
+	void VisitExpression(const BoundSubqueryExpression &expr) override {
+		ExpressionDepthReducerRecursive::ReduceExpressionSubquery(expr, correlated_columns);
 	}
 
 	const CorrelatedColumns &correlated_columns;
@@ -178,7 +177,7 @@ protected:
 		LogicalOperatorVisitor::VisitOperator(op);
 	}
 
-	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override {
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override {
 		if (!NeedsRebase(expr.Binding(), expr.Depth(), scope_depth)) {
 			return nullptr;
 		}
@@ -187,7 +186,7 @@ protected:
 		return rebased;
 	}
 
-	ExpressionPtr VisitReplace(const BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) override {
+	void VisitExpression(const BoundSubqueryExpression &expr) override {
 		AdjustCorrelatedColumns(expr.GetBinder()->correlated_columns, scope_depth + 1);
 		if (expr.Subquery().plan) {
 			CollectLocalBindings(*expr.Subquery().plan);
@@ -195,7 +194,6 @@ protected:
 			VisitOperator(*expr.Subquery().plan);
 			scope_depth--;
 		}
-		return nullptr;
 	}
 
 private:

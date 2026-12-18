@@ -1287,7 +1287,7 @@ void PartialAggregatePushdown::VisitOperator(unique_ptr<LogicalOperator> &op) {
 	}
 }
 
-ExpressionPtr PartialAggregatePushdown::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr PartialAggregatePushdown::VisitReplace(const BoundColumnRefExpression &expr) {
 	auto entry = replacement_map.find(expr.Binding());
 	if (entry != replacement_map.end()) {
 		return expr.WithBinding(entry->second);

@@ -222,14 +222,14 @@ static optional<ColumnBinding> PromoteAggregateBinding(LogicalOperator &op, Logi
 
 static void FinalizeAggregateReferences(ExpressionPtr &expression, const ColumnBinding &binding,
                                         const LogicalType &state_type, Optimizer &optimizer) {
-	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    expression, [&](const BoundColumnRefExpression &ref, ExpressionPtr &expr) {
-		    if (ref.Binding() != binding) {
-			    return;
-		    }
-		    auto state_ref = make_uniq<BoundColumnRefExpression>(ref.GetAlias(), state_type, binding);
-		    expr = optimizer.BindScalarFunction("finalize", std::move(state_ref));
-	    });
+	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(expression, [&](ExpressionPtr &expr) {
+		auto &ref = expr->Cast<BoundColumnRefExpression>();
+		if (ref.Binding() != binding) {
+			return;
+		}
+		auto state_ref = make_uniq<BoundColumnRefExpression>(ref.GetAlias(), state_type, binding);
+		expr = optimizer.BindScalarFunction("finalize", std::move(state_ref));
+	});
 }
 
 static bool FinalizeAggregateConsumers(LogicalOperator &op, LogicalAggregate &aggregate, const ColumnBinding &binding,
@@ -456,8 +456,7 @@ void AggregateReuseOptimizer::VisitOperator(unique_ptr<LogicalOperator> &op) {
 	}
 }
 
-ExpressionPtr AggregateReuseOptimizer::VisitReplace(const BoundColumnRefExpression &expression,
-                                                    ExpressionPtr *expression_ptr) {
+ExpressionPtr AggregateReuseOptimizer::VisitReplace(const BoundColumnRefExpression &expression) {
 	auto entry = replacement_map.find(expression.Binding());
 	if (entry != replacement_map.end()) {
 		return expression.WithBinding(entry->second);

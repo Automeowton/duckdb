@@ -27,14 +27,14 @@ namespace duckdb {
 using Filter = FilterPushdown::Filter;
 
 static ExpressionPtr ReplaceColRefWithNull(ExpressionPtr root_expr, const unordered_set<TableIndex> &right_bindings) {
-	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    root_expr, [&](const BoundColumnRefExpression &bound_colref, ExpressionPtr &expr) {
-		    if (right_bindings.find(bound_colref.Binding().table_index) != right_bindings.end()) {
-			    // bound colref belongs to RHS
-			    // replace it with a constant NULL
-			    expr = make_uniq<BoundConstantExpression>(Value(expr->GetReturnType()));
-		    }
-	    });
+	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(root_expr, [&](ExpressionPtr &expr) {
+		auto &bound_colref = expr->Cast<BoundColumnRefExpression>();
+		if (right_bindings.find(bound_colref.Binding().table_index) != right_bindings.end()) {
+			// bound colref belongs to RHS
+			// replace it with a constant NULL
+			expr = make_uniq<BoundConstantExpression>(Value(expr->GetReturnType()));
+		}
+	});
 	return root_expr;
 }
 

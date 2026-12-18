@@ -28,7 +28,7 @@ private:
 	enum class TypeResolution { RESOLVE, EXISTING };
 	explicit LogicalPlanVerifier(LogicalPlanVerificationState &verification_state);
 
-	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override;
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override;
 	static bool ResolveOperatorTypes(LogicalOperator &op, LogicalPlanVerificationState &verification_state,
 	                                 TypeResolution resolution = TypeResolution::RESOLVE);
 	static void VerifyColumnBindings(LogicalOperator &op, LogicalPlanVerificationState &verification_state);

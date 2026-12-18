@@ -827,7 +827,7 @@ public:
 		VisitOperatorExpressions(op);
 	}
 
-	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override {
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override {
 		if (expr.Depth() != 0) {
 			return nullptr;
 		}

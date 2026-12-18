@@ -383,7 +383,7 @@ PhysicalOperator &PhysicalPlanGenerator::ExtractAggregateExpressions(PhysicalOpe
 			} else {
 				// the filter stays with the aggregate: only the columns it reads are projected
 				ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-				    filter, [&](const BoundReferenceExpression &, ExpressionPtr &ref) { extract(ref, true); });
+				    filter, [&](ExpressionPtr &ref) { extract(ref, true); });
 			}
 		}
 	}

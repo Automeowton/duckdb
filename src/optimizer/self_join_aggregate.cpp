@@ -132,9 +132,9 @@ public:
 	}
 
 protected:
-	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override {
+	using LogicalOperatorVisitor::VisitExpression;
+	void VisitExpression(const BoundColumnRefExpression &expr) override {
 		read.insert(expr.Binding());
-		return nullptr;
 	}
 
 private:

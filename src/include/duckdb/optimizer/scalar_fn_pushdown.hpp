@@ -22,8 +22,10 @@ struct ScalarFnCollect final : LogicalOperatorVisitor {
 
 	ScalarFnCollect(Analyses &analyses, const Projections &projections);
 	void VisitOperator(LogicalOperator &op) override;
-	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *ptr) override;
-	ExpressionPtr VisitReplace(const BoundFunctionExpression &expr, ExpressionPtr *ptr) override;
+	void VisitExpression(ExpressionPtr *expression) override;
+	void VisitExpression(const BoundColumnRefExpression &expr) override;
+	//! Records a function over a column: returns whether the expression is one
+	bool CollectFunction(const BoundFunctionExpression &expr);
 };
 
 /*
@@ -36,8 +38,8 @@ struct ScalarFnReplace final : LogicalOperatorVisitor {
 	const Projections &projections;
 
 	ScalarFnReplace(Analyses &analyses, const Projections &aliases);
-	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *ptr) override;
-	ExpressionPtr VisitReplace(const BoundFunctionExpression &expr, ExpressionPtr *ptr) override;
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override;
+	ExpressionPtr VisitReplace(const BoundFunctionExpression &expr) override;
 };
 
 class ScalarFnPushdown {

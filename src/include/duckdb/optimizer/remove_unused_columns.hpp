@@ -94,8 +94,7 @@ protected:
 	//! The pruner keeps the pointers to the column references it visits, so it does not visit shared expressions
 	void VisitExpressionChildren(ExpressionPtr *expression) override;
 
-	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override;
-	ExpressionPtr VisitReplace(const BoundReferenceExpression &expr, ExpressionPtr *expr_ptr) override;
+	void VisitExpression(const BoundReferenceExpression &expr) override;
 
 protected:
 	//! Add a reference to the column in its entirety - col holds a BoundColumnRefExpression

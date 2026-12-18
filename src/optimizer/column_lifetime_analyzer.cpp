@@ -254,12 +254,11 @@ void ColumnLifetimeAnalyzer::AddVerificationProjection(unique_ptr<LogicalOperato
 	}
 }
 
-ExpressionPtr ColumnLifetimeAnalyzer::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
+void ColumnLifetimeAnalyzer::VisitExpression(const BoundColumnRefExpression &expr) {
 	column_references.insert(expr.Binding());
-	return nullptr;
 }
 
-ExpressionPtr ColumnLifetimeAnalyzer::VisitReplace(const BoundReferenceExpression &expr, ExpressionPtr *expr_ptr) {
+void ColumnLifetimeAnalyzer::VisitExpression(const BoundReferenceExpression &expr) {
 	// BoundReferenceExpression should not be used here yet, they only belong in the physical plan
 	throw InternalException("BoundReferenceExpression should not be used here yet!");
 }

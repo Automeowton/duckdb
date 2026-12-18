@@ -746,7 +746,8 @@ bool RelationManager::ExtractJoinRelation(JoinOrderOptimizer &optimizer, Pending
 			vector<ColumnBinding> bindings;
 			for (auto &expression : op->expressions) {
 				ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-				    expression, [&](const BoundReferenceExpression &ref, ExpressionPtr &child) {
+				    expression, [&](ExpressionPtr &child) {
+					    auto &ref = child->Cast<BoundReferenceExpression>();
 					    if (bindings.empty()) {
 						    bindings = op->children[0]->GetColumnBindings();
 					    }
@@ -1452,14 +1453,14 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 			vector<ColumnBinding> input_bindings;
 			for (auto &expression : f_op.expressions) {
 				ExpressionPtr copy = expression;
-				ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-				    copy, [&](const BoundReferenceExpression &ref, ExpressionPtr &child) {
-					    if (input_bindings.empty()) {
-						    input_bindings = f_op.children[0]->GetColumnBindings();
-					    }
-					    child = make_uniq<BoundColumnRefExpression>(ref.GetAlias(), ref.GetReturnType(),
-					                                                input_bindings.at(ref.Index()));
-				    });
+				ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(copy, [&](ExpressionPtr &child) {
+					auto &ref = child->Cast<BoundReferenceExpression>();
+					if (input_bindings.empty()) {
+						input_bindings = f_op.children[0]->GetColumnBindings();
+					}
+					child = make_uniq<BoundColumnRefExpression>(ref.GetAlias(), ref.GetReturnType(),
+					                                            input_bindings.at(ref.Index()));
+				});
 				unordered_set<RelationIndex> bindings;
 				if (!ExtractFilterBindings(*copy, bindings)) {
 					// the filter is on a column that is not in our relational map. (example: limit_rownum)

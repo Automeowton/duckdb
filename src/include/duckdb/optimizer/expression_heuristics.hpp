@@ -34,11 +34,15 @@ public:
 
 	static vector<idx_t> GetInitialOrder(const TableFilterSet &table_filters);
 
-	ExpressionPtr VisitReplace(const BoundConjunctionExpression &expr, ExpressionPtr *expr_ptr) override;
+	//! Reorders the children of the conjunctions it visits
+	void VisitExpression(ExpressionPtr *expression) override;
 	//! Override this function to search for filter operators
 	void VisitOperator(LogicalOperator &op) override;
 
 private:
+	//! Reorder the children of a conjunction
+	void ReorderConjunction(ExpressionPtr &expression);
+
 	static idx_t ExpressionCost(const BoundCaseExpression &expr);
 	static idx_t ExpressionCost(const BoundConjunctionExpression &expr);
 	static idx_t ExpressionCost(const BoundFunctionExpression &expr);

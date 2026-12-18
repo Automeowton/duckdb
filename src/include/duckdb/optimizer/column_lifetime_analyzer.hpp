@@ -31,8 +31,8 @@ public:
 	static void ExtractColumnBindings(const Expression &expr, vector<ColumnBinding> &bindings);
 
 protected:
-	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override;
-	ExpressionPtr VisitReplace(const BoundReferenceExpression &expr, ExpressionPtr *expr_ptr) override;
+	void VisitExpression(const BoundColumnRefExpression &expr) override;
+	void VisitExpression(const BoundReferenceExpression &expr) override;
 
 private:
 	Optimizer &optimizer;

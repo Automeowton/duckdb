@@ -170,11 +170,11 @@ ExpressionPtr BoundIndex::CopyUnboundExpression(const idx_t index) const {
 }
 
 ExpressionPtr BoundIndex::BindExpression(ExpressionPtr root_expr) {
-	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    root_expr, [&](const BoundColumnRefExpression &bound_colref, ExpressionPtr &expr) {
-		    expr = make_uniq<BoundReferenceExpression>(expr->GetReturnType(),
-		                                               column_ids[bound_colref.Binding().column_index]);
-	    });
+	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(root_expr, [&](ExpressionPtr &expr) {
+		auto &bound_colref = expr->Cast<BoundColumnRefExpression>();
+		expr =
+		    make_uniq<BoundReferenceExpression>(expr->GetReturnType(), column_ids[bound_colref.Binding().column_index]);
+	});
 	return root_expr;
 }
 

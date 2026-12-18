@@ -762,14 +762,13 @@ TEST_CASE("Logical filter mapping preserves declared inputs and diagnostic metad
 	filter->expr.write().SetAlias("mapped_hint");
 	filter->expr.write().SetQueryLocation(QueryLocation(10, 8));
 	idx_t position = 0;
-	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-	    filter->expr, [&](const BoundReferenceExpression &, ExpressionPtr &ref_ptr) {
-		    auto &ref = ref_ptr.write();
-		    if (position == 1) {
-			    ref.SetAlias(Identifier(""));
-		    }
-		    ref.SetQueryLocation(QueryLocation(12 + position++, 1));
-	    });
+	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(filter->expr, [&](ExpressionPtr &ref_ptr) {
+		auto &ref = ref_ptr.write();
+		if (position == 1) {
+			ref.SetAlias(Identifier(""));
+		}
+		ref.SetQueryLocation(QueryLocation(12 + position++, 1));
+	});
 	auto logical = filter->ToExpression(get, columns);
 	REQUIRE(logical->GetAlias() == Identifier("mapped_hint"));
 	REQUIRE(logical->GetQueryLocation() == QueryLocation(10, 8));

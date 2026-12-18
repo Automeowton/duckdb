@@ -26,7 +26,7 @@ public:
 private:
 	bool TryRewriteGroupingSets(unique_ptr<LogicalOperator> &op);
 	bool TryExpandGroupingSets(unique_ptr<LogicalOperator> &op);
-	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override;
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override;
 
 private:
 	Optimizer &optimizer;
