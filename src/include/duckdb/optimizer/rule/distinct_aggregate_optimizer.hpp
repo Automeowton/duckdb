@@ -18,7 +18,7 @@ public:
 	explicit DistinctAggregateOptimizer(ExpressionRewriter &rewriter);
 
 	static ExpressionPtr Apply(ClientContext &context, BoundAggregateExpression &aggr, bool &changes_made);
-	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
 	                    bool is_root) override;
 };
 
@@ -27,7 +27,7 @@ public:
 	explicit DistinctWindowedOptimizer(ExpressionRewriter &rewriter);
 
 	static ExpressionPtr Apply(ClientContext &context, BoundWindowExpression &wexpr, bool &changes_made);
-	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
 	                    bool is_root) override;
 };
 

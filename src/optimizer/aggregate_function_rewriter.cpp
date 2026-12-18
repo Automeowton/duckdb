@@ -52,10 +52,11 @@ public:
 
 public:
 	virtual bool ShouldSkip(const LogicalAggregate &aggr) const = 0;
-	virtual bool ShouldRewrite(LogicalAggregate &aggr, Expression &expr) {
+	virtual bool ShouldRewrite(LogicalAggregate &aggr, const ExpressionPtr &expr) {
 		return true;
 	}
-	virtual ExpressionPtr Rewrite(ExpressionPtr &expr, vector<reference<Expression>> &bindings,
+	//! Rewrites the aggregate in its slot. The bindings refer to the matched aggregate and cannot be modified
+	virtual ExpressionPtr Rewrite(ExpressionPtr &expr, const vector<reference<const ExpressionPtr>> &bindings,
 	                              vector<ExpressionPtr> &additional_expressions) = 0;
 	virtual ExpressionPtr CreateProjectionExpression(const LogicalType &aggr_type, ExpressionPtr aggr_ref,
 	                                                 vector<ExpressionPtr> additional_expressions) = 0;
@@ -335,8 +336,9 @@ public:
 		return !aggr.grouping_functions.empty();
 	}
 
-	bool ShouldRewrite(LogicalAggregate &aggr, Expression &expr) override {
-		auto &child_type = expr.Cast<BoundAggregateExpression>().GetChildren()[0]->GetReturnType();
+	bool ShouldRewrite(LogicalAggregate &aggr, const ExpressionPtr &expr) override {
+		auto &child = expr->Cast<BoundAggregateExpression>().GetChildren()[0];
+		auto &child_type = child->GetReturnType();
 		if (child_type.id() == LogicalTypeId::DECIMAL && Decimal::IsWide(DecimalType::GetWidth(child_type))) {
 			// the wide avg divides its exact sum before the result becomes a DOUBLE, SUM / COUNT would overflow it
 			return false;
@@ -347,16 +349,15 @@ public:
 		if (optimizer.OptimizerDisabled(OptimizerType::COMMON_AGGREGATE)) {
 			return false;
 		}
-		auto &child = *expr.Cast<BoundAggregateExpression>().GetChildren()[0];
 		FunctionBinder binder(optimizer.context);
 		vector<ExpressionPtr> sum_args;
-		sum_args.push_back(child.Copy());
-		auto sum = binder.BindAggregateFunction(
-		    GetBuiltinAggregateFunction(optimizer.context, "sum", {child.GetReturnType()}), std::move(sum_args));
+		sum_args.push_back(child);
+		auto sum = binder.BindAggregateFunction(GetBuiltinAggregateFunction(optimizer.context, "sum", {child_type}),
+		                                        std::move(sum_args));
 		vector<ExpressionPtr> count_args;
-		count_args.push_back(child.Copy());
-		auto count = binder.BindAggregateFunction(
-		    GetBuiltinAggregateFunction(optimizer.context, "count", {child.GetReturnType()}), std::move(count_args));
+		count_args.push_back(child);
+		auto count = binder.BindAggregateFunction(GetBuiltinAggregateFunction(optimizer.context, "count", {child_type}),
+		                                          std::move(count_args));
 
 		D_ASSERT(aggr.children.size() == 1);
 		auto is_not_null = [&](const Expression &input) {
@@ -366,10 +367,10 @@ public:
 			return nullability.IsNotNull(*aggr.children[0], input);
 		};
 		const auto can_share_count =
-		    !optimizer.OptimizerDisabled(OptimizerType::STATISTICS_PROPAGATION) && is_not_null(child);
+		    !optimizer.OptimizerDisabled(OptimizerType::STATISTICS_PROPAGATION) && is_not_null(*child);
 		for (auto &other : aggr.expressions) {
 			// Identical AVGs already share their native state.
-			if (expr.Equals(*other)) {
+			if (expr->Equals(*other)) {
 				continue;
 			}
 			if (sum->Equals(*other) || count->Equals(*other)) {
@@ -378,8 +379,8 @@ public:
 			if (!can_share_count || other->IsVolatile()) {
 				continue;
 			}
-			vector<reference<Expression>> bindings;
-			if (!count_matcher->Match(other.write(), bindings) && !matcher->Match(other.write(), bindings)) {
+			vector<reference<const ExpressionPtr>> bindings;
+			if (!count_matcher->Match(other, bindings) && !matcher->Match(other, bindings)) {
 				continue;
 			}
 			auto &children = other->Cast<BoundAggregateExpression>().GetChildren();
@@ -390,21 +391,20 @@ public:
 		return false;
 	}
 
-	ExpressionPtr Rewrite(ExpressionPtr &expr, vector<reference<Expression>> &bindings,
+	ExpressionPtr Rewrite(ExpressionPtr &expr, const vector<reference<const ExpressionPtr>> &bindings,
 	                      vector<ExpressionPtr> &additional_expressions) override {
 		FunctionBinder function_binder(optimizer.context);
 
-		// Move the child out of AVG(x)
-		auto avg_child = std::move(bindings[0].get().Cast<BoundAggregateExpression>().GetChildrenMutable()[0]);
+		// SUM(x) and COUNT(x) share the child of AVG(x)
+		ExpressionPtr avg_child = bindings[0].get()->Cast<BoundAggregateExpression>().GetChildren()[0];
 
 		// Replace AVG(x) with SUM(x)
 		auto sum_fun = GetBuiltinAggregateFunction(optimizer.context, "sum", {avg_child->GetReturnType()});
 		vector<ExpressionPtr> args;
-		args.push_back(std::move(avg_child));
-		auto count_arg = args.back()->Copy();
+		args.push_back(avg_child);
 		expr = function_binder.BindAggregateFunction(sum_fun, std::move(args));
 
-		return count_arg;
+		return avg_child;
 	}
 
 	ExpressionPtr CreateProjectionExpression(const LogicalType &, ExpressionPtr aggr_ref,
@@ -449,7 +449,7 @@ public:
 		return !aggr.grouping_functions.empty();
 	}
 
-	bool ShouldRewrite(LogicalAggregate &aggr, Expression &expr) override {
+	bool ShouldRewrite(LogicalAggregate &aggr, const ExpressionPtr &expr) override {
 		auto &arithmetic = GetArithmetic(expr);
 		// unsigned subtraction commonly underflows and throws, and the rewrite would hide that error
 		if (arithmetic.Function().GetName() == "-" && !arithmetic.GetReturnType().IsSigned()) {
@@ -464,28 +464,28 @@ public:
 		// the added COUNT(x) is extra per-group state, so only rewrite if SUM(x) or COUNT(x) is shared
 		auto &argument = *arithmetic.GetChildren()[1 - GetConstantIndex(arithmetic)];
 		for (auto &other : aggr.expressions) {
-			if (expr.Equals(*other)) {
+			if (expr->Equals(*other)) {
 				continue;
 			}
-			if (ComputesSumOrCount(other.write(), argument)) {
+			if (ComputesSumOrCount(other, argument)) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	ExpressionPtr Rewrite(ExpressionPtr &, vector<reference<Expression>> &bindings,
+	ExpressionPtr Rewrite(ExpressionPtr &expr, const vector<reference<const ExpressionPtr>> &bindings,
 	                      vector<ExpressionPtr> &additional_expressions) override {
-		auto &sum = bindings[0].get().Cast<BoundAggregateExpression>();
-		auto &arithmetic = bindings[1].get().Cast<BoundFunctionExpression>();
+		auto &arithmetic = bindings[1].get()->Cast<BoundFunctionExpression>();
 		const auto const_idx = GetConstantIndex(arithmetic);
 		const bool is_subtract = arithmetic.Function().GetName() == "-";
 		const bool sum_is_left = !is_subtract || const_idx == 1;
-		auto const_expr = std::move(arithmetic.GetChildrenMutable()[const_idx]);
-		auto main_expr = std::move(arithmetic.GetChildrenMutable()[1 - const_idx]);
+		ExpressionPtr const_expr = arithmetic.GetChildren()[const_idx];
+		ExpressionPtr main_expr = arithmetic.GetChildren()[1 - const_idx];
 
-		// Turn SUM(x +/- C) into SUM(x) - this destroys the arithmetic expression
-		sum.GetChildrenMutable()[0] = main_expr->Copy();
+		// Turn SUM(x +/- C) into SUM(x)
+		auto &sum = expr.write().Cast<BoundAggregateExpression>();
+		sum.GetChildrenMutable()[0] = main_expr;
 
 		additional_expressions.push_back(std::move(const_expr));
 		additional_expressions.push_back(make_uniq<BoundConstantExpression>(Value::BOOLEAN(is_subtract)));
@@ -516,22 +516,22 @@ private:
 		return arithmetic.GetChildren()[0]->GetExpressionType() == ExpressionType::VALUE_CONSTANT ? 0 : 1;
 	}
 
-	BoundFunctionExpression &GetArithmetic(Expression &expr) {
-		vector<reference<Expression>> bindings;
+	const BoundFunctionExpression &GetArithmetic(const ExpressionPtr &expr) {
+		vector<reference<const ExpressionPtr>> bindings;
 		if (!matcher->Match(expr, bindings)) {
 			throw InternalException("SumRewriteRule: expression does not match SUM(x +/- C)");
 		}
-		return bindings[1].get().Cast<BoundFunctionExpression>();
+		return bindings[1].get()->Cast<BoundFunctionExpression>();
 	}
 
 	//! Whether expr is SUM(argument), COUNT(argument) or SUM(argument +/- C)
-	bool ComputesSumOrCount(Expression &expr, const Expression &argument) {
-		vector<reference<Expression>> bindings;
+	bool ComputesSumOrCount(const ExpressionPtr &expr, const Expression &argument) {
+		vector<reference<const ExpressionPtr>> bindings;
 		if (matcher->Match(expr, bindings)) {
-			auto &arithmetic = bindings[1].get().Cast<BoundFunctionExpression>();
+			auto &arithmetic = bindings[1].get()->Cast<BoundFunctionExpression>();
 			return arithmetic.GetChildren()[1 - GetConstantIndex(arithmetic)]->Equals(argument);
 		}
-		auto &aggregate = expr.Cast<BoundAggregateExpression>();
+		auto &aggregate = expr->Cast<BoundAggregateExpression>();
 		if (aggregate.GetFilter() || aggregate.GetOrderBys() ||
 		    aggregate.GetAggregateType() != AggregateType::NON_DISTINCT) {
 			return false;
@@ -548,10 +548,10 @@ public:
 	explicit BindingMatcher(idx_t binding_idx) : ExpressionMatcher(ExpressionClass::INVALID), binding_idx(binding_idx) {
 	}
 
-	bool Match(Expression &expr, vector<reference<Expression>> &bindings) override {
-		const auto &binding = bindings[binding_idx].get();
+	bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings) override {
+		const auto &binding = *bindings[binding_idx].get();
 		// list_sort sorts by the collation of the element type, so the key must have the same collation
-		if (!expr.Equals(binding) || !expr.GetReturnType().EqualsIncludingCollation(binding.GetReturnType())) {
+		if (!expr->Equals(binding) || !expr->GetReturnType().EqualsIncludingCollation(binding.GetReturnType())) {
 			return false;
 		}
 		bindings.push_back(expr);
@@ -566,11 +566,11 @@ public:
 	OrderedAggregateMatcher() : ExpressionMatcher(ExpressionClass::BOUND_AGGREGATE) {
 	}
 
-	bool Match(Expression &expr_p, vector<reference<Expression>> &bindings) override {
+	bool Match(const ExpressionPtr &expr_p, vector<reference<const ExpressionPtr>> &bindings) override {
 		if (!ExpressionMatcher::Match(expr_p, bindings)) {
 			return false;
 		}
-		auto &expr = expr_p.Cast<BoundAggregateExpression>();
+		auto &expr = expr_p->Cast<BoundAggregateExpression>();
 		// don't rewrite state-export aggregates - list(x ORDER BY x) EXPORT_STATE would become
 		// list_sort(list(x) EXPORT_STATE, ...), which cannot bind list_sort on the AGGREGATE_STATE result
 		if (expr.StateExportMode() == AggregateStateExportMode::STATE_EXPORT) {
@@ -579,7 +579,7 @@ public:
 		if (!FunctionMatcher::Match(function, expr.Function().GetName())) {
 			return false;
 		}
-		if (!SetMatcher::Match(matchers, expr.GetChildrenMutable(), bindings, policy)) {
+		if (!SetMatcher::Match(matchers, expr.GetChildren(), bindings, policy)) {
 			return false;
 		}
 		if (!expr.GetOrderBys() && !order_bys.empty()) {
@@ -589,7 +589,7 @@ public:
 			return false;
 		}
 		for (idx_t i = 0; i < order_bys.size(); ++i) {
-			if (!order_bys[i]->Match(expr.GetOrderBys()->orders[i].expression.write(), bindings)) {
+			if (!order_bys[i]->Match(expr.GetOrderBys()->orders[i].expression, bindings)) {
 				return false;
 			}
 		}
@@ -622,7 +622,7 @@ public:
 		return false;
 	}
 
-	ExpressionPtr Rewrite(ExpressionPtr &expr, vector<reference<Expression>> &bindings,
+	ExpressionPtr Rewrite(ExpressionPtr &expr, const vector<reference<const ExpressionPtr>> &bindings,
 	                      vector<ExpressionPtr> &additional_expressions) override;
 
 	ExpressionPtr CreateProjectionExpression(const LogicalType &, ExpressionPtr aggr_ref,
@@ -631,12 +631,9 @@ public:
 	}
 };
 
-ExpressionPtr ListRewriteRule::Rewrite(ExpressionPtr &expr, vector<reference<Expression>> &bindings,
+ExpressionPtr ListRewriteRule::Rewrite(ExpressionPtr &expr, const vector<reference<const ExpressionPtr>> &bindings,
                                        vector<ExpressionPtr> &additional_expressions) {
-	auto &aggr = bindings[0].get().Cast<BoundAggregateExpression>();
-
-	auto &order_bys = aggr.GetOrderBysMutable();
-	auto &order_by = order_bys->orders[0];
+	auto &order_by = bindings[0].get()->Cast<BoundAggregateExpression>().GetOrderBys()->orders[0];
 
 	auto sense = make_uniq<BoundConstantExpression>(EnumUtil::ToChars(order_by.type));
 	auto nulls = make_uniq<BoundConstantExpression>(EnumUtil::ToChars(order_by.null_order));
@@ -644,7 +641,7 @@ ExpressionPtr ListRewriteRule::Rewrite(ExpressionPtr &expr, vector<reference<Exp
 	additional_expressions.emplace_back(std::move(sense));
 	additional_expressions.emplace_back(std::move(nulls));
 
-	order_bys.reset();
+	expr.write().Cast<BoundAggregateExpression>().GetOrderBysMutable().reset();
 
 	return nullptr;
 }
@@ -1157,11 +1154,11 @@ private:
 				continue;
 			}
 			auto &expr = aggr.expressions[i];
-			vector<reference<Expression>> bindings;
-			if (!rule->matcher->Match(expr.write(), bindings)) {
+			vector<reference<const ExpressionPtr>> bindings;
+			if (!rule->matcher->Match(expr, bindings)) {
 				continue;
 			}
-			if (!rule->ShouldRewrite(aggr, expr.write())) {
+			if (!rule->ShouldRewrite(aggr, expr)) {
 				continue;
 			}
 

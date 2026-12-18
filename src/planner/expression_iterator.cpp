@@ -8,7 +8,12 @@ namespace duckdb {
 
 void ExpressionIterator::EnumerateChildren(const Expression &expr,
                                            const std::function<void(const Expression &child)> &callback) {
-	EnumerateChildren((Expression &)expr, [&](ExpressionPtr &child) { callback(*child); });
+	EnumerateChildren(expr, [&](const ExpressionPtr &child) { callback(*child); });
+}
+
+void ExpressionIterator::EnumerateChildren(const Expression &expr,
+                                           const std::function<void(const ExpressionPtr &child)> &callback) {
+	EnumerateChildren((Expression &)expr, [&](ExpressionPtr &child) { callback(child); });
 }
 
 void ExpressionIterator::EnumerateChildren(Expression &expr, const std::function<void(Expression &child)> &callback) {

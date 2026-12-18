@@ -17,7 +17,7 @@ class InClauseSimplificationRule : public Rule {
 public:
 	explicit InClauseSimplificationRule(ExpressionRewriter &rewriter);
 
-	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
 	                    bool is_root) override;
 };
 
@@ -26,7 +26,7 @@ class InEnumSimplificationRule : public Rule {
 public:
 	explicit InEnumSimplificationRule(ExpressionRewriter &rewriter);
 
-	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
 	                    bool is_root) override;
 };
 
@@ -35,7 +35,7 @@ class EnumCompareSimplificationRule : public Rule {
 public:
 	explicit EnumCompareSimplificationRule(ExpressionRewriter &rewriter);
 
-	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
 	                    bool is_root) override;
 };
 

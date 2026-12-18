@@ -9,18 +9,19 @@ NotConjunctionSimplificationRule::NotConjunctionSimplificationRule(ExpressionRew
 	root = make_uniq<NotExpressionMatcher>();
 }
 
-ExpressionPtr NotConjunctionSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                      bool &changes_made, bool is_root) {
-	auto &not_expr = bindings[0].get().Cast<BoundOperatorExpression>();
+ExpressionPtr NotConjunctionSimplificationRule::Apply(LogicalOperator &op,
+                                                      const vector<reference<const ExpressionPtr>> &bindings,
+                                                      bool is_root) {
+	auto &not_expr = bindings[0].get()->Cast<BoundOperatorExpression>();
 	D_ASSERT(not_expr.GetExpressionType() == ExpressionType::OPERATOR_NOT);
 	D_ASSERT(not_expr.GetChildren().size() == 1);
 
-	auto &child = not_expr.GetChildrenMutable()[0];
+	auto &child = not_expr.GetChildren()[0];
 	if (child->GetExpressionClass() != ExpressionClass::BOUND_CONJUNCTION) {
 		return nullptr;
 	}
 
-	auto &conjunction = child.write().Cast<BoundConjunctionExpression>();
+	auto &conjunction = child->Cast<BoundConjunctionExpression>();
 	D_ASSERT(conjunction.GetExpressionType() == ExpressionType::CONJUNCTION_AND ||
 	         conjunction.GetExpressionType() == ExpressionType::CONJUNCTION_OR);
 	if (conjunction.IsVolatile() || conjunction.CanThrow()) {
@@ -32,12 +33,11 @@ ExpressionPtr NotConjunctionSimplificationRule::Apply(LogicalOperator &op, vecto
 
 	auto result = make_uniq<BoundConjunctionExpression>(negated_type);
 	result->GetChildrenMutable().reserve(conjunction.GetChildren().size());
-	for (auto &conj_child : conjunction.GetChildrenMutable()) {
-		result->GetChildrenMutable().push_back(make_uniq<BoundOperatorExpression>(
-		    ExpressionType::OPERATOR_NOT, LogicalType::BOOLEAN, std::move(conj_child)));
+	for (auto &conj_child : conjunction.GetChildren()) {
+		result->GetChildrenMutable().push_back(
+		    make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_NOT, LogicalType::BOOLEAN, conj_child));
 	}
 
-	changes_made = true;
 	return std::move(result);
 }
 

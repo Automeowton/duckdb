@@ -8,6 +8,19 @@
 
 namespace duckdb {
 
+//! Whether the ORDER BY of the aggregate can be removed or simplified
+static bool HasRedundantOrderBy(const BoundAggregateExpression &aggr, const vector<ExpressionPtr> &groups,
+                                optional_ptr<vector<GroupingSet>> grouping_sets) {
+	if (aggr.Function().GetOrderDependent() == AggregateOrderDependent::NOT_ORDER_DEPENDENT) {
+		return true;
+	}
+	// simplify a copy of the order nodes, which share their expressions
+	auto order_bys = aggr.GetOrderBys()->Copy();
+	const auto order_count = order_bys->orders.size();
+	order_bys->Simplify(groups, grouping_sets);
+	return order_bys->orders.size() != order_count;
+}
+
 OrderedAggregateOptimizer::OrderedAggregateOptimizer(ExpressionRewriter &rewriter) : Rule(rewriter) {
 	// we match on an OR expression within a LogicalFilter node
 	root = make_uniq<ExpressionMatcher>();
@@ -41,9 +54,9 @@ ExpressionPtr OrderedAggregateOptimizer::Apply(ClientContext &context, BoundAggr
 	return rewrite;
 }
 
-ExpressionPtr OrderedAggregateOptimizer::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                               bool &changes_made, bool is_root) {
-	auto &aggr = bindings[0].get().Cast<BoundAggregateExpression>();
+ExpressionPtr OrderedAggregateOptimizer::Apply(LogicalOperator &op,
+                                               const vector<reference<const ExpressionPtr>> &bindings, bool is_root) {
+	auto &aggr = bindings[0].get()->Cast<BoundAggregateExpression>();
 
 	// only apply to LogicalAggregate nodes
 	if (op.type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
@@ -53,9 +66,24 @@ ExpressionPtr OrderedAggregateOptimizer::Apply(LogicalOperator &op, vector<refer
 	if (aggr.StateExportMode() == AggregateStateExportMode::STATE_EXPORT) {
 		return nullptr;
 	}
-
-	return Apply(rewriter.context, aggr, op.Cast<LogicalAggregate>().groups, op.Cast<LogicalAggregate>().grouping_sets,
-	             changes_made);
+	if (!aggr.GetOrderBys()) {
+		// no ORDER BYs defined
+		return nullptr;
+	}
+	auto &aggregate_op = op.Cast<LogicalAggregate>();
+	if (!HasRedundantOrderBy(aggr, aggregate_op.groups, aggregate_op.grouping_sets)) {
+		// the ORDER BY stays as it is: only a direct rewrite replaces the aggregate
+		AggregateRewriteInput input(rewriter.context, aggr);
+		return TryDirectAggregateRewrite(input);
+	}
+	auto result = aggr.Copy();
+	bool changes_made = false;
+	auto rewrite = Apply(rewriter.context, result->Cast<BoundAggregateExpression>(), aggregate_op.groups,
+	                     aggregate_op.grouping_sets, changes_made);
+	if (rewrite) {
+		return rewrite;
+	}
+	return std::move(result);
 }
 
 } // namespace duckdb

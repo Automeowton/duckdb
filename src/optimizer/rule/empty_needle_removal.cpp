@@ -10,11 +10,11 @@
 
 namespace duckdb {
 
-static ExpressionPtr TryRemoveEmptyStringConcat(ClientContext &context, BoundFunctionExpression &root) {
+static ExpressionPtr TryRemoveEmptyStringConcat(ClientContext &context, const BoundFunctionExpression &root) {
 	if (root.GetReturnType().id() != LogicalTypeId::VARCHAR) {
 		return nullptr;
 	}
-	auto &children = root.GetChildrenMutable();
+	auto &children = root.GetChildren();
 	for (idx_t child_idx = 0; child_idx < children.size(); child_idx++) {
 		if (!children[child_idx]->IsFoldable()) {
 			continue;
@@ -26,7 +26,7 @@ static ExpressionPtr TryRemoveEmptyStringConcat(ClientContext &context, BoundFun
 		if (value.IsNull() || value.type().id() != LogicalTypeId::VARCHAR || !StringValue::Get(value).empty()) {
 			continue;
 		}
-		return Expression::PreserveReturnType(root.GetReturnType(), std::move(children[1 - child_idx]));
+		return Expression::PreserveReturnType(root.GetReturnType(), children[1 - child_idx]);
 	}
 	return nullptr;
 }
@@ -43,18 +43,18 @@ EmptyNeedleRemovalRule::EmptyNeedleRemovalRule(ExpressionRewriter &rewriter) : R
 	root = std::move(func);
 }
 
-ExpressionPtr EmptyNeedleRemovalRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                            bool &changes_made, bool is_root) {
-	auto &root = bindings[0].get().Cast<BoundFunctionExpression>();
+ExpressionPtr EmptyNeedleRemovalRule::Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+                                            bool is_root) {
+	auto &root = bindings[0].get()->Cast<BoundFunctionExpression>();
 	D_ASSERT(root.GetChildren().size() == 2);
 	if (root.Function().GetName() == "||") {
 		return TryRemoveEmptyStringConcat(GetContext(), root);
 	}
-	auto &input_expr = bindings[1].get();
+	auto &input_expr = *bindings[1].get();
 	if (input_expr.GetReturnType().InternalType() != PhysicalType::VARCHAR) {
 		return nullptr;
 	}
-	auto &prefix_expr = bindings[2].get();
+	auto &prefix_expr = *bindings[2].get();
 
 	// the constant_expr is a scalar expression that we have to fold
 	if (!prefix_expr.IsFoldable()) {
@@ -81,8 +81,7 @@ ExpressionPtr EmptyNeedleRemovalRule::Apply(LogicalOperator &op, vector<referenc
 	// PREFIX(NULL, '') is NULL
 	// so rewrite PREFIX(x, '') to TRUE_OR_NULL(x)
 	if (needle_string.empty()) {
-		return ExpressionRewriter::ConstantOrNull(GetContext(), std::move(root.GetChildrenMutable()[0]),
-		                                          Value::BOOLEAN(true));
+		return ExpressionRewriter::ConstantOrNull(GetContext(), root.GetChildren()[0], Value::BOOLEAN(true));
 	}
 	return nullptr;
 }
@@ -97,12 +96,12 @@ NoopReplaceRemovalRule::NoopReplaceRemovalRule(ExpressionRewriter &rewriter) : R
 	root = std::move(func);
 }
 
-ExpressionPtr NoopReplaceRemovalRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                            bool &changes_made, bool is_root) {
-	auto &root = bindings[0].get().Cast<BoundFunctionExpression>();
+ExpressionPtr NoopReplaceRemovalRule::Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+                                            bool is_root) {
+	auto &root = bindings[0].get()->Cast<BoundFunctionExpression>();
 	D_ASSERT(root.GetChildren().size() == 3);
-	auto &needle_expr = bindings[2].get();
-	auto &replacement_expr = bindings[3].get();
+	auto &needle_expr = *bindings[2].get();
+	auto &replacement_expr = *bindings[3].get();
 	if (!needle_expr.IsFoldable() || !replacement_expr.IsFoldable()) {
 		return nullptr;
 	}
@@ -120,7 +119,7 @@ ExpressionPtr NoopReplaceRemovalRule::Apply(LogicalOperator &op, vector<referenc
 	if (StringValue::Get(needle) != StringValue::Get(replacement)) {
 		return nullptr;
 	}
-	return Expression::PreserveReturnType(root.GetReturnType(), std::move(root.GetChildrenMutable()[0]));
+	return Expression::PreserveReturnType(root.GetReturnType(), root.GetChildren()[0]);
 }
 
 } // namespace duckdb

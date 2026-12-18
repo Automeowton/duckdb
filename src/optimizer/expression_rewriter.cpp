@@ -90,76 +90,101 @@ void ExpressionRewriter::AddRule(unique_ptr<Rule> rule) {
 	rules.push_back(std::move(rule));
 }
 
+//! A frame of the rewrite stack: the stack holds the path from the root to the expression that is being rewritten
 struct RewriteFrame {
-	reference<ExpressionPtr> expr;
-	bool is_root;
-	bool children_visited;
+	//! The expression of this frame
+	optional_ptr<const ExpressionPtr> expr;
+	//! The children of the expression
+	vector<reference<const ExpressionPtr>> children;
+	//! The children as they can be replaced, set once the expression is written
+	vector<reference<ExpressionPtr>> writable_children;
+	//! The next child to rewrite
+	idx_t next_child = 0;
+	bool is_root = false;
+
+	void Initialize(const ExpressionPtr &expr_p, bool is_root_p) {
+		expr = expr_p;
+		is_root = is_root_p;
+		next_child = 0;
+		children.clear();
+		writable_children.clear();
+		ExpressionIterator::EnumerateChildren(*expr_p, [&](const ExpressionPtr &child) { children.push_back(child); });
+	}
 };
 
-static ExpressionPtr ApplyRule(LogicalOperator &op, const vector<unique_ptr<Rule>> &rules, ExpressionPtr expr,
-                               bool &changes_made, bool is_root) {
+static ExpressionPtr ApplyRule(LogicalOperator &op, const vector<unique_ptr<Rule>> &rules, const ExpressionPtr &expr,
+                               bool is_root) {
+	vector<reference<const ExpressionPtr>> bindings;
 	for (auto &rule : rules) {
-		vector<reference<Expression>> bindings;
-		if (rule->root->Match(expr.write(), bindings)) {
-			// the rule matches! try to apply it
-			bool rule_made_change = false;
-			auto alias = expr->GetAlias();
-#ifdef D_ASSERT_IS_ENABLED
-			auto return_type = expr->GetReturnType();
-#endif
-			auto result = rule->Apply(op, bindings, rule_made_change, is_root);
-			if (result) {
-				D_ASSERT(result->GetReturnType() != return_type ||
-				         result->GetReturnType().EqualsIncludingCollation(return_type));
-				changes_made = true;
-				// the base node changed: the rule applied changes
-				if (alias.IsSet()) {
-					result.write().SetAlias(std::move(alias));
-				}
-				return result;
-			} else if (rule_made_change) {
-				changes_made = true;
-				return expr;
-			}
-			// else nothing changed, continue to the next rule
+		bindings.clear();
+		if (!rule->root->Match(expr, bindings)) {
 			continue;
 		}
+		// the rule matches! try to apply it
+		auto result = rule->Apply(op, bindings, is_root);
+		if (result) {
+			D_ASSERT(result->GetReturnType() != expr->GetReturnType() ||
+			         result->GetReturnType().EqualsIncludingCollation(expr->GetReturnType()));
+			return result;
+		}
 	}
-	return expr;
-}
-
-static void CollectChildren(Expression &expr, vector<reference<ExpressionPtr>> &children) {
-	children.clear();
-	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) { children.push_back(child); });
+	return nullptr;
 }
 
 ExpressionPtr ExpressionRewriter::ApplyRules(LogicalOperator &op, const vector<unique_ptr<Rule>> &rules,
                                              ExpressionPtr expr, bool &changes_made, bool is_root) {
+	// frames above the depth are kept to reuse their allocations
 	vector<RewriteFrame> stack;
-	vector<reference<ExpressionPtr>> children;
-	stack.push_back({expr, is_root, false});
+	idx_t depth = 0;
+	// the number of frames at the bottom of the stack of which the expression has been written
+	idx_t written_depth = 0;
+	auto push_frame = [&](const ExpressionPtr &child, bool child_is_root) {
+		if (depth == stack.size()) {
+			stack.emplace_back();
+		}
+		stack[depth++].Initialize(child, child_is_root);
+	};
+	push_frame(expr, is_root);
 
-	while (!stack.empty()) {
-		auto &frame = stack.back();
-		auto &current_expr = frame.expr.get();
-		D_ASSERT(current_expr);
-		if (!frame.children_visited) {
-			frame.children_visited = true;
+	while (depth > 0) {
+		auto &frame = stack[depth - 1];
+		if (frame.next_child < frame.children.size()) {
 			// Rewrite the subtree bottom-up so parent rules see already-simplified children.
-			CollectChildren(current_expr.write(), children);
-			for (idx_t i = children.size(); i > 0; i--) {
-				stack.push_back({children[i - 1], false, false});
+			auto &child = frame.children[frame.next_child++].get();
+			push_frame(child, false);
+			continue;
+		}
+		auto result = ApplyRule(op, rules, *frame.expr, frame.is_root);
+		if (!result) {
+			depth--;
+			written_depth = MinValue(written_depth, depth);
+			continue;
+		}
+		changes_made = true;
+		// write the path from the root to this expression: only shared expressions on the path are copied
+		reference<ExpressionPtr> target = expr;
+		for (idx_t i = 0; i + 1 < depth; i++) {
+			auto &parent = stack[i];
+			if (i >= written_depth) {
+				auto &parent_expr = i == 0 ? expr : stack[i - 1].writable_children[stack[i - 1].next_child - 1].get();
+				parent.expr = parent_expr;
+				parent.children.clear();
+				parent.writable_children.clear();
+				ExpressionIterator::EnumerateChildren(parent_expr.write(), [&](ExpressionPtr &child) {
+					parent.children.push_back(child);
+					parent.writable_children.push_back(child);
+				});
 			}
-			continue;
+			target = parent.writable_children[parent.next_child - 1];
 		}
-		bool node_made_change = false;
-		current_expr = ApplyRule(op, rules, std::move(current_expr), node_made_change, frame.is_root);
-		if (node_made_change) {
-			changes_made = true;
-			frame.children_visited = false;
-			continue;
+		written_depth = depth - 1;
+		auto alias = target.get()->GetAlias();
+		target.get() = std::move(result);
+		if (alias.IsSet()) {
+			target.get().write().SetAlias(std::move(alias));
 		}
-		stack.pop_back();
+		// the expression changed: rewrite it again
+		stack[depth - 1].Initialize(target, stack[depth - 1].is_root);
 	}
 	return expr;
 }

@@ -159,10 +159,10 @@ static LikeString LikeMatchFromRegex(duckdb_re2::RE2 &pattern) {
 	return ret;
 }
 
-ExpressionPtr RegexOptimizationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                           bool &changes_made, bool is_root) {
-	auto &root = bindings[0].get().Cast<BoundFunctionExpression>();
-	auto &constant_expr = bindings[2].get().Cast<BoundConstantExpression>();
+ExpressionPtr RegexOptimizationRule::Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+                                           bool is_root) {
+	auto &root = bindings[0].get()->Cast<BoundFunctionExpression>();
+	auto &constant_expr = bindings[2].get()->Cast<BoundConstantExpression>();
 	D_ASSERT(root.GetChildren().size() == 2 || root.GetChildren().size() == 3);
 	for (idx_t i = 0; i < 2; i++) {
 		const auto &type = root.GetChildren()[i]->GetReturnType();
@@ -207,13 +207,12 @@ ExpressionPtr RegexOptimizationRule::Apply(LogicalOperator &op, vector<reference
 		}
 
 		// if regexp had options, remove them so the new Contains Expression can be matched for other optimizers.
-		if (root.GetChildren().size() == 3) {
-			root.GetChildrenMutable().pop_back();
-			D_ASSERT(root.GetChildren().size() == 2);
-		}
+		vector<ExpressionPtr> children;
+		children.push_back(root.GetChildren()[0]);
+		children.push_back(root.GetChildren()[1]);
 
 		auto parameter = make_uniq<BoundConstantExpression>(Value(std::move(escaped_like_string.like_string)));
-		auto contains = BindBuiltinScalarFunction(GetContext(), "contains", std::move(root.GetChildrenMutable()));
+		auto contains = BindBuiltinScalarFunction(GetContext(), "contains", std::move(children));
 
 		contains.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[1] = std::move(parameter);
 
@@ -229,12 +228,11 @@ ExpressionPtr RegexOptimizationRule::Apply(LogicalOperator &op, vector<reference
 	}
 
 	// if regexp had options, remove them so the new Like Expression can be matched for other optimizers.
-	if (root.GetChildren().size() == 3) {
-		root.GetChildrenMutable().pop_back();
-		D_ASSERT(root.GetChildren().size() == 2);
-	}
+	vector<ExpressionPtr> children;
+	children.push_back(root.GetChildren()[0]);
+	children.push_back(root.GetChildren()[1]);
 
-	auto like_expression = BindBuiltinScalarFunction(GetContext(), LikeFun::Name, std::move(root.GetChildrenMutable()));
+	auto like_expression = BindBuiltinScalarFunction(GetContext(), LikeFun::Name, std::move(children));
 
 	// Clear the bind info, as the LikeFun bind info is not valid for this new expression.
 	auto &like_function = like_expression.write().Cast<BoundFunctionExpression>();
@@ -267,9 +265,9 @@ static bool RegexpHasWholeTextAnchors(duckdb_re2::Regexp *regexp) {
 // Rewrites `regexp_replace(s, P, '\N')` into `regexp_extract(s, P, N, 'k')` when parsed RE2 anchors
 // prove that any match spans the whole input. The original pattern is preserved; any regexp_extract
 // pattern simplification belongs in a separate optimization.
-ExpressionPtr RegexpReplaceExtractRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                              bool &changes_made, bool is_root) {
-	auto &root = bindings[0].get().Cast<BoundFunctionExpression>();
+ExpressionPtr RegexpReplaceExtractRule::Apply(LogicalOperator &op,
+                                              const vector<reference<const ExpressionPtr>> &bindings, bool is_root) {
+	auto &root = bindings[0].get()->Cast<BoundFunctionExpression>();
 	if (!root.BindInfo()) {
 		return nullptr;
 	}
@@ -282,7 +280,7 @@ ExpressionPtr RegexpReplaceExtractRule::Apply(LogicalOperator &op, vector<refere
 		return nullptr;
 	}
 
-	const auto &replace_const = bindings[3].get().Cast<BoundConstantExpression>();
+	const auto &replace_const = bindings[3].get()->Cast<BoundConstantExpression>();
 	if (replace_const.GetValue().IsNull() || replace_const.GetValue().type().id() != LogicalTypeId::VARCHAR) {
 		return nullptr;
 	}
@@ -307,7 +305,7 @@ ExpressionPtr RegexpReplaceExtractRule::Apply(LogicalOperator &op, vector<refere
 
 	string options_str = "k";
 	if (root.GetChildren().size() == 4) {
-		auto &options_const = root.GetChildrenMutable()[3]->Cast<BoundConstantExpression>();
+		auto &options_const = root.GetChildren()[3]->Cast<BoundConstantExpression>();
 		if (options_const.GetValue().IsNull() || options_const.GetValue().type().id() != LogicalTypeId::VARCHAR) {
 			return nullptr;
 		}
@@ -315,7 +313,7 @@ ExpressionPtr RegexpReplaceExtractRule::Apply(LogicalOperator &op, vector<refere
 	}
 
 	vector<ExpressionPtr> extract_children;
-	extract_children.emplace_back(std::move(root.GetChildrenMutable()[0]));
+	extract_children.emplace_back(root.GetChildren()[0]);
 	extract_children.emplace_back(make_uniq<BoundConstantExpression>(Value(pattern)));
 	extract_children.emplace_back(make_uniq<BoundConstantExpression>(Value::INTEGER(group_index)));
 	extract_children.emplace_back(make_uniq<BoundConstantExpression>(Value(std::move(options_str))));

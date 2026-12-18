@@ -127,12 +127,12 @@ public:
 	}
 
 	template <class T, class MATCHER>
-	static bool Match(vector<unique_ptr<MATCHER>> &matchers, vector<cow_ptr<T>> &entries,
-	                  vector<reference<T>> &bindings, Policy policy) {
-		// the bindings are mutable, so the entries are matched through their mutable nodes
-		vector<reference<T>> ptr_entries;
+	static bool Match(vector<unique_ptr<MATCHER>> &matchers, const vector<cow_ptr<T>> &entries,
+	                  vector<reference<const cow_ptr<T>>> &bindings, Policy policy) {
+		// the entries are matched and bound where they are stored
+		vector<reference<const cow_ptr<T>>> ptr_entries;
 		for (auto &entry : entries) {
-			ptr_entries.push_back(entry.write());
+			ptr_entries.push_back(entry);
 		}
 		return Match(matchers, ptr_entries, bindings, policy);
 	}

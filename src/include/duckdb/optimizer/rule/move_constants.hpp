@@ -18,7 +18,7 @@ class MoveConstantsRule : public Rule {
 public:
 	explicit MoveConstantsRule(ExpressionRewriter &rewriter);
 
-	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
 	                    bool is_root) override;
 };
 
@@ -27,7 +27,7 @@ class MoveUnaryMinusRule : public Rule {
 public:
 	explicit MoveUnaryMinusRule(ExpressionRewriter &rewriter);
 
-	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
 	                    bool is_root) override;
 };
 

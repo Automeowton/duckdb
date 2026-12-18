@@ -15,26 +15,28 @@ ConjunctionSimplificationRule::ConjunctionSimplificationRule(ExpressionRewriter 
 	root = std::move(op);
 }
 
-ExpressionPtr ConjunctionSimplificationRule::RemoveExpression(BoundConjunctionExpression &conj,
-                                                              const Expression &expr) {
+ExpressionPtr ConjunctionSimplificationRule::RemoveExpression(const BoundConjunctionExpression &conj,
+                                                              const ExpressionPtr &expr) {
+	auto result = conj.Copy();
+	auto &children = result->Cast<BoundConjunctionExpression>().GetChildrenMutable();
 	for (idx_t i = 0; i < conj.GetChildren().size(); i++) {
-		if (conj.GetChildren()[i].get() == &expr) {
+		if (&conj.GetChildren()[i] == &expr) {
 			// erase the expression
-			conj.GetChildrenMutable().erase_at(i);
+			children.erase_at(i);
 			break;
 		}
 	}
-	if (conj.GetChildren().size() == 1) {
+	if (children.size() == 1) {
 		// one expression remaining: simply return that expression and erase the conjunction
-		return std::move(conj.GetChildrenMutable()[0]);
+		return children[0];
 	}
-	return nullptr;
+	return std::move(result);
 }
 
 //! Whether a volatile child stands in front of the constant, whose evaluation replacing the conjunction would drop
-static bool HasVolatileChildBefore(const BoundConjunctionExpression &conj, const Expression &constant_expr) {
+static bool HasVolatileChildBefore(const BoundConjunctionExpression &conj, const ExpressionPtr &constant_expr) {
 	for (auto &child : conj.GetChildren()) {
-		if (child.get() == &constant_expr) {
+		if (&child == &constant_expr) {
 			break;
 		}
 		if (child->IsVolatile()) {
@@ -44,15 +46,16 @@ static bool HasVolatileChildBefore(const BoundConjunctionExpression &conj, const
 	return false;
 }
 
-ExpressionPtr ConjunctionSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                   bool &changes_made, bool is_root) {
-	auto &conjunction = bindings[0].get().Cast<BoundConjunctionExpression>();
+ExpressionPtr ConjunctionSimplificationRule::Apply(LogicalOperator &op,
+                                                   const vector<reference<const ExpressionPtr>> &bindings,
+                                                   bool is_root) {
+	auto &conjunction = bindings[0].get()->Cast<BoundConjunctionExpression>();
 	auto &constant_expr = bindings[1].get();
 	// the constant_expr is a scalar expression that we have to fold
 	// use an ExpressionExecutor to execute the expression
-	D_ASSERT(constant_expr.IsFoldable());
+	D_ASSERT(constant_expr->IsFoldable());
 	Value constant_value;
-	if (!ExpressionExecutor::TryEvaluateScalar(GetContext(), constant_expr, constant_value)) {
+	if (!ExpressionExecutor::TryEvaluateScalar(GetContext(), *constant_expr, constant_value)) {
 		return nullptr;
 	}
 	constant_value = constant_value.CastAs(GetContext(), LogicalType::BOOLEAN);
@@ -62,8 +65,6 @@ ExpressionPtr ConjunctionSimplificationRule::Apply(LogicalOperator &op, vector<r
 		    (op.type != LogicalOperatorType::LOGICAL_FILTER && op.type != LogicalOperatorType::LOGICAL_ANY_JOIN)) {
 			return nullptr;
 		}
-		// Continue until every NULL is removed
-		changes_made = true;
 		return RemoveExpression(conjunction, constant_expr);
 	}
 	if (conjunction.GetExpressionType() == ExpressionType::CONJUNCTION_AND) {

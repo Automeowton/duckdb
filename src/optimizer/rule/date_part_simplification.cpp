@@ -24,10 +24,10 @@ DatePartSimplificationRule::DatePartSimplificationRule(ExpressionRewriter &rewri
 	root = std::move(func);
 }
 
-ExpressionPtr DatePartSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                bool &changes_made, bool is_root) {
-	auto &date_part = bindings[0].get().Cast<BoundFunctionExpression>();
-	auto &constant_expr = bindings[1].get().Cast<BoundConstantExpression>();
+ExpressionPtr DatePartSimplificationRule::Apply(LogicalOperator &op,
+                                                const vector<reference<const ExpressionPtr>> &bindings, bool is_root) {
+	auto &date_part = bindings[0].get()->Cast<BoundFunctionExpression>();
+	auto &constant_expr = bindings[1].get()->Cast<BoundConstantExpression>();
 	const auto &constant = constant_expr.GetValue();
 
 	if (constant.IsNull()) {
@@ -94,7 +94,7 @@ ExpressionPtr DatePartSimplificationRule::Apply(LogicalOperator &op, vector<refe
 	}
 	// found a replacement function: bind it
 	vector<ExpressionPtr> children;
-	children.push_back(std::move(date_part.GetChildrenMutable()[1]));
+	children.push_back(date_part.GetChildren()[1]);
 
 	FunctionBinder binder(rewriter.context);
 	return binder.BindScalarFunction(Identifier::DefaultSchema(), new_function_name, std::move(children));

@@ -17,7 +17,7 @@ class ComparisonSimplificationRule : public Rule {
 public:
 	explicit ComparisonSimplificationRule(ExpressionRewriter &rewriter);
 
-	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
 	                    bool is_root) override;
 };
 
@@ -26,7 +26,7 @@ class BetweenNullSimplificationRule : public Rule {
 public:
 	explicit BetweenNullSimplificationRule(ExpressionRewriter &rewriter);
 
-	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
 	                    bool is_root) override;
 };
 
@@ -35,7 +35,7 @@ class RowComparisonSimplificationRule : public Rule {
 public:
 	explicit RowComparisonSimplificationRule(ExpressionRewriter &rewriter);
 
-	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
 	                    bool is_root) override;
 };
 

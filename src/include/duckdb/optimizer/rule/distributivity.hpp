@@ -18,12 +18,12 @@ class DistributivityRule : public Rule {
 public:
 	explicit DistributivityRule(ExpressionRewriter &rewriter);
 
-	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
 	                    bool is_root) override;
 
 private:
 	void AddExpressionSet(const Expression &expr, expression_set_t &set);
-	ExpressionPtr ExtractExpression(BoundConjunctionExpression &conj, idx_t idx, const Expression &expr);
+	ExpressionPtr ExtractExpression(vector<ExpressionPtr> &children, idx_t idx, const Expression &expr);
 };
 
 } // namespace duckdb

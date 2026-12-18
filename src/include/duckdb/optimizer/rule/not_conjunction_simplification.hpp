@@ -17,7 +17,7 @@ class NotConjunctionSimplificationRule : public Rule {
 public:
 	explicit NotConjunctionSimplificationRule(ExpressionRewriter &rewriter);
 
-	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
 	                    bool is_root) override;
 };
 

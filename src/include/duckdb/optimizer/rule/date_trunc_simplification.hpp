@@ -57,20 +57,19 @@ class DateTruncSimplificationRule : public Rule {
 public:
 	explicit DateTruncSimplificationRule(ExpressionRewriter &rewriter);
 
-	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
 	                    bool is_root) override;
 
 	static string DatePartToFunc(const DatePartSpecifier &date_part);
 
-	ExpressionPtr CreateTrunc(const BoundConstantExpression &date_part, const BoundConstantExpression &rhs,
-	                          const LogicalType &return_type);
-	ExpressionPtr CreateTruncAdd(const BoundConstantExpression &date_part, const BoundConstantExpression &rhs,
+	ExpressionPtr CreateTrunc(const ExpressionPtr &date_part, const ExpressionPtr &rhs, const LogicalType &return_type);
+	ExpressionPtr CreateTruncAdd(const ExpressionPtr &date_part, const ExpressionPtr &rhs,
 	                             const LogicalType &return_type);
 
-	bool DateIsTruncated(const BoundConstantExpression &date_part, const BoundConstantExpression &rhs);
+	bool DateIsTruncated(const ExpressionPtr &date_part, const ExpressionPtr &rhs);
 	bool IsInfinity(const Value &value);
 	void ReplaceDateTruncWithColumn(ExpressionPtr &column_side, ExpressionPtr &constant_side,
-	                                const BoundColumnRefExpression &column_part, const LogicalType &return_type);
+	                                const ExpressionPtr &column_part, const LogicalType &return_type);
 
 	ExpressionPtr CastAndEvaluate(ExpressionPtr rhs, const LogicalType &return_type);
 };

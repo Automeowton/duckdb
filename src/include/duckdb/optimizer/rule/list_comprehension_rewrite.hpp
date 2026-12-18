@@ -16,7 +16,7 @@ class ListComprehensionRewriteRule : public Rule {
 public:
 	explicit ListComprehensionRewriteRule(ExpressionRewriter &rewriter);
 
-	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &fixed_point,
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
 	                    bool is_root) override;
 };
 

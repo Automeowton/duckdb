@@ -20,24 +20,24 @@ StructExtractStructPackFoldingRule::StructExtractStructPackFoldingRule(Expressio
 	root = std::move(func);
 }
 
-ExpressionPtr StructExtractStructPackFoldingRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                        bool &changes_made, bool is_root) {
-	auto &extract = bindings[0].get().Cast<BoundFunctionExpression>();
-	auto &packed = bindings[1].get().Cast<BoundFunctionExpression>();
+ExpressionPtr StructExtractStructPackFoldingRule::Apply(LogicalOperator &op,
+                                                        const vector<reference<const ExpressionPtr>> &bindings,
+                                                        bool is_root) {
+	auto &extract = bindings[0].get()->Cast<BoundFunctionExpression>();
+	auto &packed = bindings[1].get()->Cast<BoundFunctionExpression>();
 	auto &bind_info = extract.BindInfo();
 	if (!bind_info) {
 		return nullptr;
 	}
 	auto &extract_data = bind_info->Cast<StructExtractBindData>();
-	auto &packed_children = packed.GetChildrenMutable();
+	auto &packed_children = packed.GetChildren();
 	if (extract_data.index >= packed_children.size()) {
 		return nullptr;
 	}
 	// struct_extract(struct_pack(e0, .., en), ki) is equivalent to ei
-	auto result = std::move(packed_children[extract_data.index]);
 	auto &return_type = extract.GetReturnType();
 	// AddCastToType skips the cast when only the collation differs - keep the collation of the extract
-	auto cast = BoundCastExpression::AddCastToType(GetContext(), std::move(result), return_type);
+	auto cast = BoundCastExpression::AddCastToType(GetContext(), packed_children[extract_data.index], return_type);
 	return Expression::PreserveReturnType(return_type, std::move(cast));
 }
 

@@ -26,16 +26,16 @@ static inline bool ExpressionReferencesMultipleTables(const Expression &binding)
 	return table_idxs.size() > 1;
 }
 
-static inline void ExtractConjunctedExpressions(const Expression &expression,
+static inline void ExtractConjunctedExpressions(const ExpressionPtr &expression,
                                                 unordered_map<TableIndex, ExpressionPtr> &expressions) {
-	if (expression.GetExpressionType() == ExpressionType::CONJUNCTION_AND) {
-		auto &conjunction = expression.Cast<BoundConjunctionExpression>();
+	if (expression->GetExpressionType() == ExpressionType::CONJUNCTION_AND) {
+		auto &conjunction = expression->Cast<BoundConjunctionExpression>();
 		for (auto &child : conjunction.GetChildren()) {
-			ExtractConjunctedExpressions(*child, expressions);
+			ExtractConjunctedExpressions(child, expressions);
 		}
-	} else if (!expression.IsVolatile()) {
+	} else if (!expression->IsVolatile()) {
 		unordered_set<TableIndex> table_idxs;
-		GetTableIndices(expression, table_idxs);
+		GetTableIndices(*expression, table_idxs);
 		if (table_idxs.size() != 1) {
 			return; // Needs to reference exactly one table
 		}
@@ -44,13 +44,13 @@ static inline void ExtractConjunctedExpressions(const Expression &expression,
 		auto &table_expressions = expressions[*table_idxs.begin()];
 		table_expressions = table_expressions
 		                        ? make_uniq<BoundConjunctionExpression>(ExpressionType::CONJUNCTION_AND,
-		                                                                std::move(table_expressions), expression.Copy())
-		                        : expression.Copy();
+		                                                                std::move(table_expressions), expression)
+		                        : expression;
 	}
 }
 
-ExpressionPtr JoinDependentFilterRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                             bool &changes_made, bool is_root) {
+ExpressionPtr JoinDependentFilterRule::Apply(LogicalOperator &op,
+                                             const vector<reference<const ExpressionPtr>> &bindings, bool is_root) {
 	// Only applies to top-level expressions
 	if (!is_root) {
 		return nullptr;
@@ -79,7 +79,7 @@ ExpressionPtr JoinDependentFilterRule::Apply(LogicalOperator &op, vector<referen
 	}
 
 	// The expression must be an OR
-	auto &conjunction = bindings[0].get().Cast<BoundConjunctionExpression>();
+	auto &conjunction = bindings[0].get()->Cast<BoundConjunctionExpression>();
 	if (conjunction.GetExpressionType() != ExpressionType::CONJUNCTION_OR) {
 		return nullptr;
 	}
@@ -103,13 +103,13 @@ ExpressionPtr JoinDependentFilterRule::Apply(LogicalOperator &op, vector<referen
 	auto conjuncted_expressions = make_uniq_array<unordered_map<TableIndex, ExpressionPtr>>(children.size());
 	for (idx_t child_idx = 0; child_idx < children.size(); child_idx++) {
 		conjuncted_expressions[child_idx] = unordered_map<TableIndex, ExpressionPtr>();
-		ExtractConjunctedExpressions(*children[child_idx], conjuncted_expressions[child_idx]);
+		ExtractConjunctedExpressions(children[child_idx], conjuncted_expressions[child_idx]);
 	}
 
 	auto derived_filter = make_uniq<BoundConjunctionExpression>(ExpressionType::CONJUNCTION_AND);
 	for (auto &entry : conjuncted_expressions[0]) {
 		auto derived_entry_filter = make_uniq<BoundConjunctionExpression>(ExpressionType::CONJUNCTION_OR);
-		derived_entry_filter->GetChildrenMutable().push_back(entry.second->Copy());
+		derived_entry_filter->GetChildrenMutable().push_back(entry.second);
 
 		bool found = true;
 		for (idx_t conj_idx = 1; conj_idx < children.size(); conj_idx++) {
@@ -119,7 +119,7 @@ ExpressionPtr JoinDependentFilterRule::Apply(LogicalOperator &op, vector<referen
 				found = false;
 				break; // Expression does not appear in every conjuncted expression, cannot derive any restriction
 			}
-			derived_entry_filter->GetChildrenMutable().push_back(other_it->second->Copy());
+			derived_entry_filter->GetChildrenMutable().push_back(other_it->second);
 		}
 
 		if (!found) {
@@ -136,7 +136,7 @@ ExpressionPtr JoinDependentFilterRule::Apply(LogicalOperator &op, vector<referen
 	// Add the derived expression to the original expression with an AND
 	auto result = make_uniq_base<Expression, BoundConjunctionExpression>(ExpressionType::CONJUNCTION_AND);
 	auto &result_conjunction = result->Cast<BoundConjunctionExpression>();
-	result_conjunction.GetChildrenMutable().push_back(conjunction.Copy());
+	result_conjunction.GetChildrenMutable().push_back(bindings[0].get());
 
 	if (derived_filter->GetChildren().size() == 1) {
 		result_conjunction.GetChildrenMutable().push_back(std::move(derived_filter->GetChildrenMutable()[0]));

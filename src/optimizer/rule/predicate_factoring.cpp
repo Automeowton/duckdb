@@ -20,12 +20,12 @@ static bool ExpressionIsDisjunction(const Expression &expr) {
 	       expr.GetExpressionType() == ExpressionType::CONJUNCTION_OR;
 }
 
-static void ExtractDisjunctedPredicates(const Expression &expression,
-                                        vector<reference<const Expression>> &disjuncted_children) {
-	if (ExpressionIsDisjunction(expression)) {
-		auto &disjunction = expression.Cast<BoundConjunctionExpression>();
+static void ExtractDisjunctedPredicates(const ExpressionPtr &expression,
+                                        vector<reference<const ExpressionPtr>> &disjuncted_children) {
+	if (ExpressionIsDisjunction(*expression)) {
+		auto &disjunction = expression->Cast<BoundConjunctionExpression>();
 		for (auto &child : disjunction.GetChildren()) {
-			ExtractDisjunctedPredicates(*child, disjuncted_children);
+			ExtractDisjunctedPredicates(child, disjuncted_children);
 		}
 	} else {
 		disjuncted_children.push_back(expression);
@@ -55,63 +55,62 @@ static bool GetSingleColumnBinding(const Expression &expr, ColumnBinding &column
 	return ColumnBindingIsvalid(column_binding) && !found_multiple;
 }
 
-static void ExtractDisjunctedPredicates(const Expression &expression,
-                                        column_binding_map_t<vector<reference<const Expression>>> &binding_map);
+static void ExtractDisjunctedPredicates(const ExpressionPtr &expression,
+                                        column_binding_map_t<vector<reference<const ExpressionPtr>>> &binding_map);
 
 static void ExtractConjunctedPredicates(const BoundConjunctionExpression &conjunction,
-                                        column_binding_map_t<vector<reference<const Expression>>> &binding_map) {
+                                        column_binding_map_t<vector<reference<const ExpressionPtr>>> &binding_map) {
 	D_ASSERT(conjunction.GetExpressionType() == ExpressionType::CONJUNCTION_AND);
 	for (auto &conjunction_child : conjunction.GetChildren()) {
 		if (conjunction_child->GetExpressionClass() == ExpressionClass::BOUND_CONJUNCTION &&
 		    conjunction_child->GetExpressionType() == ExpressionType::CONJUNCTION_AND) {
 			ExtractConjunctedPredicates(conjunction_child->Cast<BoundConjunctionExpression>(), binding_map);
 		} else {
-			ExtractDisjunctedPredicates(*conjunction_child, binding_map);
+			ExtractDisjunctedPredicates(conjunction_child, binding_map);
 		}
 	}
 }
 
-static void ExtractDisjunctedPredicates(const Expression &expression,
-                                        column_binding_map_t<vector<reference<const Expression>>> &binding_map) {
-	if (expression.GetExpressionClass() == ExpressionClass::BOUND_CONJUNCTION &&
-	    expression.GetExpressionType() == ExpressionType::CONJUNCTION_AND) {
-		ExtractConjunctedPredicates(expression.Cast<BoundConjunctionExpression>(), binding_map);
+static void ExtractDisjunctedPredicates(const ExpressionPtr &expression,
+                                        column_binding_map_t<vector<reference<const ExpressionPtr>>> &binding_map) {
+	if (expression->GetExpressionClass() == ExpressionClass::BOUND_CONJUNCTION &&
+	    expression->GetExpressionType() == ExpressionType::CONJUNCTION_AND) {
+		ExtractConjunctedPredicates(expression->Cast<BoundConjunctionExpression>(), binding_map);
 	} else {
 		ColumnBinding single_binding;
-		if (GetSingleColumnBinding(expression, single_binding)) {
+		if (GetSingleColumnBinding(*expression, single_binding)) {
 			binding_map[single_binding].push_back(expression);
 		}
 	}
 }
 
 //! The predicates one disjunct has on a column all hold together
-static ExpressionPtr CombineConjuncts(const vector<reference<const Expression>> &predicates) {
+static ExpressionPtr CombineConjuncts(const vector<reference<const ExpressionPtr>> &predicates) {
 	D_ASSERT(!predicates.empty());
 	vector<ExpressionPtr> children;
 	for (auto &predicate : predicates) {
-		auto copy = predicate.get().Copy();
 		bool found = false;
 		for (auto &child : children) {
-			found = found || child->Equals(*copy);
+			found = found || child->Equals(*predicate.get());
 		}
 		if (!found) {
-			children.push_back(std::move(copy));
+			children.push_back(predicate.get());
 		}
 	}
 	return BoundConjunctionExpression::Create(ExpressionType::CONJUNCTION_AND, std::move(children));
 }
 
 //! For every column that each disjunct restricts, the distinct restrictions the disjuncts place on it
-static column_binding_map_t<vector<ExpressionPtr>> GetDisjunctedPredicateMap(const Expression &expression) {
-	vector<reference<const Expression>> disjuncted_children;
+static column_binding_map_t<vector<ExpressionPtr>> GetDisjunctedPredicateMap(const ExpressionPtr &expression) {
+	vector<reference<const ExpressionPtr>> disjuncted_children;
 	ExtractDisjunctedPredicates(expression, disjuncted_children);
 	D_ASSERT(disjuncted_children.size() > 1);
 
 	column_binding_map_t<vector<ExpressionPtr>> result;
 	for (idx_t child_idx = 0; child_idx < disjuncted_children.size(); child_idx++) {
 		auto &child = disjuncted_children[child_idx].get();
-		D_ASSERT(!ExpressionIsDisjunction(child));
-		column_binding_map_t<vector<reference<const Expression>>> child_binding_map;
+		D_ASSERT(!ExpressionIsDisjunction(*child));
+		column_binding_map_t<vector<reference<const ExpressionPtr>>> child_binding_map;
 		ExtractDisjunctedPredicates(child, child_binding_map);
 
 		if (child_idx == 0) {
@@ -141,8 +140,8 @@ static column_binding_map_t<vector<ExpressionPtr>> GetDisjunctedPredicateMap(con
 	return result;
 }
 
-ExpressionPtr PredicateFactoringRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                            bool &changes_made, bool is_root) {
+ExpressionPtr PredicateFactoringRule::Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+                                            bool is_root) {
 	// Only applies to top-level FILTER expressions
 	if ((op.type != LogicalOperatorType::LOGICAL_FILTER && op.type != LogicalOperatorType::LOGICAL_ANY_JOIN) ||
 	    !is_root) {
@@ -150,12 +149,12 @@ ExpressionPtr PredicateFactoringRule::Apply(LogicalOperator &op, vector<referenc
 	}
 
 	// The expression must be an OR TODO: could also implement some common expression extraction for AND
-	if (!ExpressionIsDisjunction(bindings[0])) {
+	if (!ExpressionIsDisjunction(*bindings[0].get())) {
 		return nullptr;
 	}
 
 	ColumnBinding column_binding;
-	if (GetSingleColumnBinding(bindings[0], column_binding)) {
+	if (GetSingleColumnBinding(*bindings[0].get(), column_binding)) {
 		return nullptr; // If it only applies to one column binding it can be pushed down already
 	}
 
@@ -184,7 +183,7 @@ ExpressionPtr PredicateFactoringRule::Apply(LogicalOperator &op, vector<referenc
 	}
 
 	// Now add the derived filter as an AND to the original expression
-	auto result = make_uniq<BoundConjunctionExpression>(ExpressionType::CONJUNCTION_AND, bindings[0].get().Copy(),
+	auto result = make_uniq<BoundConjunctionExpression>(ExpressionType::CONJUNCTION_AND, bindings[0].get(),
 	                                                    std::move(derived_filter));
 	return std::move(result);
 }

@@ -43,12 +43,12 @@ bool IsStructPack(const BoundFunctionExpression &expr) {
 	return expr.Function().GetName() == "struct_pack";
 }
 
-optional_ptr<const Expression> FindStructPackChildByName(const BoundFunctionExpression &struct_pack,
-                                                         const string &name) {
+optional_ptr<const ExpressionPtr> FindStructPackChildByName(const BoundFunctionExpression &struct_pack,
+                                                            const string &name) {
 	D_ASSERT(struct_pack.GetReturnType().id() == LogicalTypeId::STRUCT);
 	for (auto &child : struct_pack.GetChildren()) {
 		if (child->GetAlias() == name) {
-			return child.get();
+			return child;
 		}
 	}
 	return nullptr;
@@ -115,12 +115,12 @@ bool MatchesStructFieldProjection(const Expression &expr, const string &field_na
 }
 
 struct ListComprehensionMatch {
-	optional_ptr<BoundFunctionExpression> root;
+	optional_ptr<const BoundFunctionExpression> root;
 	optional_ptr<const BoundFunctionExpression> list_filter_expr;
-	optional_ptr<BoundFunctionExpression> inner_apply;
+	optional_ptr<const BoundFunctionExpression> inner_apply;
 	optional_ptr<const ListLambdaBindData> inner_bind;
-	optional_ptr<const Expression> filter_expr;
-	optional_ptr<const Expression> result_expr;
+	optional_ptr<const ExpressionPtr> filter_expr;
+	optional_ptr<const ExpressionPtr> result_expr;
 };
 
 //! Returns the lambda of a bound list function, if it has one
@@ -136,13 +136,12 @@ optional_ptr<const BoundLambdaExpression> GetLambdaChild(const BoundFunctionExpr
 	return lambda_child.Cast<BoundLambdaExpression>();
 }
 
-//! Builds the lambda child that accompanies a rewritten list function. The bind data keeps its own copy
-//! of the body, this is the copy that stays in the expression tree
-ExpressionPtr MakeLambdaChild(const Expression &lambda_body, const bool has_index,
+//! Builds the lambda child that accompanies a rewritten list function. It shares the body with the bind data
+ExpressionPtr MakeLambdaChild(const ExpressionPtr &lambda_body, const bool has_index,
                               const BoundLambdaExpression &source) {
 	const idx_t parameter_count = has_index ? 2 : 1;
-	auto lambda = make_uniq<BoundLambdaExpression>(ExpressionType::LAMBDA, LogicalType::LAMBDA, lambda_body.Copy(),
-	                                               parameter_count);
+	auto lambda =
+	    make_uniq<BoundLambdaExpression>(ExpressionType::LAMBDA, LogicalType::LAMBDA, lambda_body, parameter_count);
 	// carry the original names over, so that the rewritten lambda still prints like the one the user wrote
 	auto parameter_names = source.ParameterNames();
 	if (parameter_names.size() > parameter_count) {
@@ -151,13 +150,13 @@ ExpressionPtr MakeLambdaChild(const Expression &lambda_body, const bool has_inde
 	lambda->SetParameterNames(std::move(parameter_names));
 	// the body is a part of the source lambda's body, so it refers to the same captures
 	for (auto &capture : source.Captures()) {
-		lambda->CapturesMutable().push_back(capture->Copy());
+		lambda->CapturesMutable().push_back(capture);
 	}
 	return std::move(lambda);
 }
 
 unique_ptr<ListComprehensionMatch> MatchListComprehensionRewrite(ClientContext &context,
-                                                                 BoundFunctionExpression &root) {
+                                                                 const BoundFunctionExpression &root) {
 	// Check if expression has a list_transform -> list_filter -> list_transform pattern from list comprehension
 	if (!IsTargetListFunction(context, root, "list_transform")) {
 		return nullptr;
@@ -214,26 +213,24 @@ unique_ptr<ListComprehensionMatch> MatchListComprehensionRewrite(ClientContext &
 	if (!filter_expr || !result_expr) {
 		return nullptr;
 	}
-	if (inner_bind.has_index && UsesIndexParameter(*result_expr)) {
+	if (inner_bind.has_index && UsesIndexParameter(**result_expr)) {
 		return nullptr;
 	}
-	if (result_expr->IsVolatile()) {
+	if ((*result_expr)->IsVolatile()) {
 		return nullptr;
 	}
 
 	auto match = make_uniq<ListComprehensionMatch>();
 	match->root = root;
 	match->list_filter_expr = list_filter_expr;
-	// the rewrite moves the list argument out of the inner list_transform
-	auto &mutable_list_filter = root.GetChildrenMutable()[0].write().Cast<BoundFunctionExpression>();
-	match->inner_apply = mutable_list_filter.GetChildrenMutable()[0].write().Cast<BoundFunctionExpression>();
+	match->inner_apply = inner_apply;
 	match->inner_bind = inner_bind;
 	match->filter_expr = filter_expr;
 	match->result_expr = result_expr;
 	return match;
 }
 
-ExpressionPtr BuildListComprehensionRewrite(ClientContext &context, ListComprehensionMatch &match) {
+ExpressionPtr BuildListComprehensionRewrite(ClientContext &context, const ListComprehensionMatch &match) {
 	auto &inner_apply = *match.inner_apply;
 	auto &list_filter_expr = *match.list_filter_expr;
 	auto &root = *match.root;
@@ -245,13 +242,13 @@ ExpressionPtr BuildListComprehensionRewrite(ClientContext &context, ListComprehe
 
 	// Build list_filter(list, lambda filter_expr)
 	auto filter_return_type = inner_apply.GetChildren()[0]->GetReturnType();
-	ExpressionPtr filter_lambda = filter_expr.Copy();
+	ExpressionPtr filter_lambda = filter_expr;
 	if (filter_lambda->GetReturnType() != LogicalType::BOOLEAN) {
 		filter_lambda = BoundCastExpression::AddCastToType(context, std::move(filter_lambda), LogicalType::BOOLEAN);
 	}
 	vector<ExpressionPtr> filter_children;
-	filter_children.push_back(std::move(inner_apply.GetChildrenMutable()[0]));
-	filter_children.push_back(MakeLambdaChild(*filter_lambda, inner_bind.has_index, inner_lambda));
+	filter_children.push_back(inner_apply.GetChildren()[0]);
+	filter_children.push_back(MakeLambdaChild(filter_lambda, inner_bind.has_index, inner_lambda));
 	auto filter_bind_info =
 	    make_uniq<ListLambdaBindData>(filter_return_type, std::move(filter_lambda), inner_bind.has_index);
 
@@ -262,8 +259,8 @@ ExpressionPtr BuildListComprehensionRewrite(ClientContext &context, ListComprehe
 	                                                     std::move(filter_bind_info), list_filter_expr.IsOperator());
 
 	// Build list_apply(list_filter(...), lambda result_expr)
-	auto apply_return_type = LogicalType::LIST(result_expr.GetReturnType());
-	ExpressionPtr apply_lambda = result_expr.Copy();
+	auto apply_return_type = LogicalType::LIST(result_expr->GetReturnType());
+	ExpressionPtr apply_lambda = result_expr;
 	if (inner_bind.has_index) {
 		// The apply function included an index but it was not used. Adapt references to exclude index
 		RemoveIndexInputSlot(apply_lambda);
@@ -271,7 +268,7 @@ ExpressionPtr BuildListComprehensionRewrite(ClientContext &context, ListComprehe
 
 	vector<ExpressionPtr> apply_children;
 	apply_children.push_back(std::move(new_filter));
-	apply_children.push_back(MakeLambdaChild(*apply_lambda, false, inner_lambda));
+	apply_children.push_back(MakeLambdaChild(apply_lambda, false, inner_lambda));
 
 	auto apply_bind_info = make_uniq<ListLambdaBindData>(apply_return_type, std::move(apply_lambda));
 	return make_uniq<BoundFunctionExpression>(root.Function(), std::move(apply_children), std::move(apply_bind_info),
@@ -284,9 +281,9 @@ ListComprehensionRewriteRule::ListComprehensionRewriteRule(ExpressionRewriter &r
 	root = make_uniq<ExpressionMatcher>(ExpressionClass::BOUND_FUNCTION);
 }
 
-ExpressionPtr ListComprehensionRewriteRule::Apply(LogicalOperator &, vector<reference<Expression>> &bindings, bool &,
-                                                  bool) {
-	auto &root = bindings[0].get().Cast<BoundFunctionExpression>();
+ExpressionPtr ListComprehensionRewriteRule::Apply(LogicalOperator &,
+                                                  const vector<reference<const ExpressionPtr>> &bindings, bool) {
+	auto &root = bindings[0].get()->Cast<BoundFunctionExpression>();
 	auto match = MatchListComprehensionRewrite(GetContext(), root);
 	if (!match) {
 		return nullptr;

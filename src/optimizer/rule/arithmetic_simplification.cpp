@@ -23,13 +23,14 @@ ArithmeticSimplificationRule::ArithmeticSimplificationRule(ExpressionRewriter &r
 	root = std::move(op);
 }
 
-ExpressionPtr ArithmeticSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                  bool &changes_made, bool is_root) {
-	auto &root = bindings[0].get().Cast<BoundFunctionExpression>();
-	auto &constant = bindings[1].get().Cast<BoundConstantExpression>();
-	idx_t constant_child = root.GetChildren()[0].get() == &constant ? 0 : 1;
+ExpressionPtr ArithmeticSimplificationRule::Apply(LogicalOperator &op,
+                                                  const vector<reference<const ExpressionPtr>> &bindings,
+                                                  bool is_root) {
+	auto &root = bindings[0].get()->Cast<BoundFunctionExpression>();
+	auto &constant = bindings[1].get()->Cast<BoundConstantExpression>();
 	D_ASSERT(root.GetChildren().size() == 2);
-	(void)root;
+	idx_t constant_child = &root.GetChildren()[0] == &bindings[1].get() ? 0 : 1;
+	auto &other_child = root.GetChildren()[1 - constant_child];
 	// any arithmetic operator involving NULL is always NULL
 	if (constant.GetValue().IsNull()) {
 		return make_uniq<BoundConstantExpression>(Value(root.GetReturnType()));
@@ -39,7 +40,7 @@ ExpressionPtr ArithmeticSimplificationRule::Apply(LogicalOperator &op, vector<re
 		if (constant_child == 1 && constant.GetValue() == 1 &&
 		    (root.GetChildren()[0]->GetReturnType().id() == LogicalTypeId::FLOAT ||
 		     root.GetChildren()[0]->GetReturnType().id() == LogicalTypeId::DOUBLE)) {
-			return std::move(root.GetChildrenMutable()[0]);
+			return root.GetChildren()[0];
 		}
 		return nullptr;
 	}
@@ -50,33 +51,28 @@ ExpressionPtr ArithmeticSimplificationRule::Apply(LogicalOperator &op, vector<re
 		if (constant.GetValue() == 0) {
 			// addition with 0
 			// we can remove the entire operator and replace it with the non-constant child
-			return Expression::PreserveReturnType(root.GetReturnType(),
-			                                      std::move(root.GetChildrenMutable()[1 - constant_child]));
+			return Expression::PreserveReturnType(root.GetReturnType(), other_child);
 		}
 	} else if (func_name == "-") {
 		if (constant_child == 1 && constant.GetValue() == 0) {
 			// subtraction by 0
 			// we can remove the entire operator and replace it with the non-constant child
-			return Expression::PreserveReturnType(root.GetReturnType(),
-			                                      std::move(root.GetChildrenMutable()[1 - constant_child]));
+			return Expression::PreserveReturnType(root.GetReturnType(), other_child);
 		}
 	} else if (func_name == "*") {
 		if (constant.GetValue() == 1) {
 			// multiply with 1, replace with non-constant child
-			return Expression::PreserveReturnType(root.GetReturnType(),
-			                                      std::move(root.GetChildrenMutable()[1 - constant_child]));
+			return Expression::PreserveReturnType(root.GetReturnType(), other_child);
 		} else if (constant.GetValue() == 0) {
 			// multiply by zero: replace with constant or null
-			return ExpressionRewriter::ConstantOrNull(GetContext(),
-			                                          std::move(root.GetChildrenMutable()[1 - constant_child]),
+			return ExpressionRewriter::ConstantOrNull(GetContext(), other_child,
 			                                          Value::Numeric(root.GetReturnType(), 0));
 		}
 	} else if (func_name == "//") {
 		if (constant_child == 1) {
 			if (constant.GetValue() == 1) {
 				// divide by 1, replace with non-constant child
-				return Expression::PreserveReturnType(root.GetReturnType(),
-				                                      std::move(root.GetChildrenMutable()[1 - constant_child]));
+				return Expression::PreserveReturnType(root.GetReturnType(), other_child);
 			} else if (constant.GetValue() == 0 && !Settings::Get<ErrorOnDivisionByZeroSetting>(rewriter.context)) {
 				// divide by 0, replace with NULL
 				return make_uniq<BoundConstantExpression>(Value(root.GetReturnType()));

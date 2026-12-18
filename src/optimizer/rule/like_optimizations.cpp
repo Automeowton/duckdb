@@ -130,10 +130,10 @@ static bool PatternIsContains(const string &pattern, PatternMatchType match_type
 	return true;
 }
 
-ExpressionPtr LikeOptimizationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                          bool &changes_made, bool is_root) {
-	auto &root = bindings[0].get().Cast<BoundFunctionExpression>();
-	auto &constant_expr = bindings[2].get().Cast<BoundConstantExpression>();
+ExpressionPtr LikeOptimizationRule::Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+                                          bool is_root) {
+	auto &root = bindings[0].get()->Cast<BoundFunctionExpression>();
+	auto &constant_expr = bindings[2].get()->Cast<BoundConstantExpression>();
 	D_ASSERT(root.GetChildren().size() == 2);
 
 	if (constant_expr.GetValue().IsNull()) {
@@ -163,9 +163,9 @@ ExpressionPtr LikeOptimizationRule::Apply(LogicalOperator &op, vector<reference<
 	                                  : PatternMatchType::LIKE;
 	if (PatternIsConstant(patt_str, match_type)) {
 		// Pattern is constant
-		return BoundComparisonExpression::Create(
-		    is_not_like ? ExpressionType::COMPARE_NOTEQUAL : ExpressionType::COMPARE_EQUAL,
-		    std::move(root.GetChildrenMutable()[0]), std::move(root.GetChildrenMutable()[1]));
+		return BoundComparisonExpression::Create(is_not_like ? ExpressionType::COMPARE_NOTEQUAL
+		                                                     : ExpressionType::COMPARE_EQUAL,
+		                                         root.GetChildren()[0], root.GetChildren()[1]);
 	} else if (PatternIsPrefix(patt_str, match_type)) {
 		// Prefix LIKE pattern : [^%_]*[%]+, ignoring underscore
 		return ApplyRule(root, "prefix", patt_str, is_not_like, match_type);
@@ -179,10 +179,10 @@ ExpressionPtr LikeOptimizationRule::Apply(LogicalOperator &op, vector<reference<
 	return nullptr;
 }
 
-ExpressionPtr LikeOptimizationRule::ApplyRule(BoundFunctionExpression &expr, const Identifier &function_name,
+ExpressionPtr LikeOptimizationRule::ApplyRule(const BoundFunctionExpression &expr, const Identifier &function_name,
                                               string pattern, bool is_not_like, PatternMatchType match_type) const {
 	// replace LIKE by an optimized function
-	auto result = BindBuiltinScalarFunction(GetContext(), function_name, std::move(expr.GetChildrenMutable()));
+	auto result = BindBuiltinScalarFunction(GetContext(), function_name, expr.GetChildren());
 
 	// removing wildcard from the pattern
 	char wildcard_any = match_type == PatternMatchType::GLOB ? '*' : '%';

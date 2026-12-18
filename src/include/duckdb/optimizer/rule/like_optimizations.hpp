@@ -20,10 +20,10 @@ class LikeOptimizationRule : public Rule {
 public:
 	explicit LikeOptimizationRule(ExpressionRewriter &rewriter);
 
-	ExpressionPtr Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
 	                    bool is_root) override;
 
-	ExpressionPtr ApplyRule(BoundFunctionExpression &expr, const Identifier &function_name, string pattern,
+	ExpressionPtr ApplyRule(const BoundFunctionExpression &expr, const Identifier &function_name, string pattern,
 	                        bool is_not_like, PatternMatchType match_type) const;
 };
 

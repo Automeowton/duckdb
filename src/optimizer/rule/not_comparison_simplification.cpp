@@ -11,20 +11,21 @@ NotComparisonSimplificationRule::NotComparisonSimplificationRule(ExpressionRewri
 	root = make_uniq<NotExpressionMatcher>();
 }
 
-ExpressionPtr NotComparisonSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                     bool &changes_made, bool is_root) {
-	auto &not_expr = bindings[0].get().Cast<BoundOperatorExpression>();
+ExpressionPtr NotComparisonSimplificationRule::Apply(LogicalOperator &op,
+                                                     const vector<reference<const ExpressionPtr>> &bindings,
+                                                     bool is_root) {
+	auto &not_expr = bindings[0].get()->Cast<BoundOperatorExpression>();
 	D_ASSERT(not_expr.GetExpressionType() == ExpressionType::OPERATOR_NOT);
 	D_ASSERT(not_expr.GetChildren().size() == 1);
 
-	auto &child = not_expr.GetChildrenMutable()[0];
+	auto &child = not_expr.GetChildren()[0];
 
 	if (op.type == LogicalOperatorType::LOGICAL_FILTER && child->GetExpressionType() == ExpressionType::OPERATOR_NOT) {
-		auto &column = child.write().Cast<BoundOperatorExpression>().GetChildrenMutable()[0];
+		auto &column = child->Cast<BoundOperatorExpression>().GetChildren()[0];
 		if (column->GetExpressionType() == ExpressionType::BOUND_COLUMN_REF &&
 		    column->GetReturnType() == LogicalType::BOOLEAN) {
 			// A Boolean equality lets scans check the column bounds.
-			return BoundComparisonExpression::Create(ExpressionType::COMPARE_EQUAL, std::move(column),
+			return BoundComparisonExpression::Create(ExpressionType::COMPARE_EQUAL, column,
 			                                         make_uniq<BoundConstantExpression>(Value::BOOLEAN(true)));
 		}
 	}
@@ -32,13 +33,13 @@ ExpressionPtr NotComparisonSimplificationRule::Apply(LogicalOperator &op, vector
 		return nullptr;
 	}
 
-	auto &comparison = child.write().Cast<BoundFunctionExpression>();
+	auto result = child->Copy();
+	auto &comparison = result->Cast<BoundFunctionExpression>();
 	auto negated_type = NegateComparisonExpression(comparison.GetExpressionType());
 
 	BoundComparisonExpression::SetType(comparison, negated_type);
-	changes_made = true;
 
-	return std::move(child);
+	return std::move(result);
 }
 
 } // namespace duckdb

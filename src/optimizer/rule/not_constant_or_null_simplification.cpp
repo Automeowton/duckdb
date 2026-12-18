@@ -24,11 +24,12 @@ NotConstantOrNullSimplificationRule::NotConstantOrNullSimplificationRule(Express
 
 // NOT(constant_or_null(v, e)) => constant_or_null(!v, e)
 // the NULL check on e is preserved, only the constant is negated
-ExpressionPtr NotConstantOrNullSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                         bool &changes_made, bool is_root) {
-	auto &not_expr = bindings[0].get().Cast<BoundOperatorExpression>();
-	auto &func = bindings[1].get().Cast<BoundFunctionExpression>();
-	auto &value_expr = bindings[2].get().Cast<BoundConstantExpression>();
+ExpressionPtr NotConstantOrNullSimplificationRule::Apply(LogicalOperator &op,
+                                                         const vector<reference<const ExpressionPtr>> &bindings,
+                                                         bool is_root) {
+	auto &not_expr = bindings[0].get()->Cast<BoundOperatorExpression>();
+	auto &func = bindings[1].get()->Cast<BoundFunctionExpression>();
+	auto &value_expr = bindings[2].get()->Cast<BoundConstantExpression>();
 	D_ASSERT(not_expr.GetExpressionType() == ExpressionType::OPERATOR_NOT);
 
 	auto value = value_expr.GetValue();
@@ -37,15 +38,14 @@ ExpressionPtr NotConstantOrNullSimplificationRule::Apply(LogicalOperator &op, ve
 	}
 
 	// the first child is the constant value; the remaining children carry the NULL check
-	auto &func_children = func.GetChildrenMutable();
+	auto &func_children = func.GetChildren();
 	D_ASSERT(func_children.size() >= 2);
 	vector<ExpressionPtr> children;
 	children.reserve(func_children.size() - 1);
 	for (idx_t child_idx = 1; child_idx < func_children.size(); ++child_idx) {
-		children.push_back(std::move(func_children[child_idx]));
+		children.push_back(func_children[child_idx]);
 	}
 
-	changes_made = true;
 	return rewriter.ConstantOrNull(GetContext(), std::move(children), Value::BOOLEAN(!value.GetValue<bool>()));
 }
 

@@ -66,12 +66,12 @@ InstrPrefixRule::InstrPrefixRule(ExpressionRewriter &rewriter) : Rule(rewriter) 
 	root = std::move(op);
 }
 
-ExpressionPtr StringPrefixRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+ExpressionPtr StringPrefixRule::Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
                                       bool is_root) {
-	const auto &comparison = bindings[0].get().Cast<BoundFunctionExpression>();
-	auto &func = bindings[1].get().Cast<BoundFunctionExpression>();
-	const auto &constant = bindings[4].get().Cast<BoundConstantExpression>();
-	auto &children = func.GetChildrenMutable();
+	const auto &comparison = bindings[0].get()->Cast<BoundFunctionExpression>();
+	auto &func = bindings[1].get()->Cast<BoundFunctionExpression>();
+	const auto &constant = bindings[4].get()->Cast<BoundConstantExpression>();
+	auto &children = func.GetChildren();
 
 	if (constant.GetValue().IsNull()) {
 		return make_uniq<BoundConstantExpression>(Value(comparison.GetReturnType()));
@@ -92,7 +92,7 @@ ExpressionPtr StringPrefixRule::Apply(LogicalOperator &op, vector<reference<Expr
 		}
 		// a count above the maximum string size covers any string, so this compares the entire string
 		if (num_characters > NumericLimits<uint32_t>::Maximum()) {
-			return RewriteAsEquality(std::move(children[0]), constant.GetValue());
+			return RewriteAsEquality(children[0], constant.GetValue());
 		}
 	} else if (function_name == "substring" || function_name == "substr") {
 		D_ASSERT(children.size() == 2 || children.size() == 3);
@@ -105,7 +105,7 @@ ExpressionPtr StringPrefixRule::Apply(LogicalOperator &op, vector<reference<Expr
 		}
 		if (children.size() == 2) {
 			// substr(s, 1) is the same as comparing the entire string
-			return RewriteAsEquality(std::move(children[0]), constant.GetValue());
+			return RewriteAsEquality(children[0], constant.GetValue());
 		}
 		if (children[2]->GetExpressionClass() != ExpressionClass::BOUND_CONSTANT) {
 			return nullptr;
@@ -143,7 +143,7 @@ ExpressionPtr StringPrefixRule::Apply(LogicalOperator &op, vector<reference<Expr
 			return RewriteAsNull(comparison);
 		}
 		if (end.type().id() == LogicalTypeId::LIST) {
-			return RewriteAsEquality(std::move(children[0]), constant.GetValue());
+			return RewriteAsEquality(children[0], constant.GetValue());
 		}
 		num_characters = end.GetValue<int64_t>();
 		if (num_characters < 0) {
@@ -157,26 +157,26 @@ ExpressionPtr StringPrefixRule::Apply(LogicalOperator &op, vector<reference<Expr
 
 	// The constant is longer than the extracted prefix, so the comparison can only be FALSE
 	if (constant_length > num_characters) {
-		return ExpressionRewriter::ConstantOrNull(GetContext(), std::move(children[0]), Value::BOOLEAN(false));
+		return ExpressionRewriter::ConstantOrNull(GetContext(), children[0], Value::BOOLEAN(false));
 	}
 
 	// A prefix extraction can only return fewer than n characters if it returns the entire string.
 	if (constant_length < num_characters) {
-		return RewriteAsEquality(std::move(children[0]), constant.GetValue());
+		return RewriteAsEquality(children[0], constant.GetValue());
 	}
 
 	// Convert to prefix comparison
 	vector<ExpressionPtr> prefix_children;
-	prefix_children.emplace_back(std::move(children[0]));
+	prefix_children.emplace_back(children[0]);
 	prefix_children.emplace_back(make_uniq<BoundConstantExpression>(constant.GetValue()));
 	return BindBuiltinScalarFunction(GetContext(), PrefixFun::Name, std::move(prefix_children));
 }
 
-ExpressionPtr InstrPrefixRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
+ExpressionPtr InstrPrefixRule::Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
                                      bool is_root) {
-	auto &func = bindings[1].get().Cast<BoundFunctionExpression>();
-	auto &needle = bindings[3].get().Cast<BoundConstantExpression>();
-	auto &position = bindings[4].get().Cast<BoundConstantExpression>();
+	auto &func = bindings[1].get()->Cast<BoundFunctionExpression>();
+	auto &needle = bindings[3].get()->Cast<BoundConstantExpression>();
+	auto &position = bindings[4].get()->Cast<BoundConstantExpression>();
 
 	// If requested position is 1, rewrite as prefix comparison.
 	if (position.GetValue().IsNull() || position.GetValue().GetValue<int64_t>() != 1) {
@@ -187,10 +187,10 @@ ExpressionPtr InstrPrefixRule::Apply(LogicalOperator &op, vector<reference<Expre
 		return nullptr;
 	}
 
-	auto &children = func.GetChildrenMutable();
+	auto &children = func.GetChildren();
 	D_ASSERT(children.size() == 2);
 	vector<ExpressionPtr> prefix_children;
-	prefix_children.emplace_back(std::move(children[0]));
+	prefix_children.emplace_back(children[0]);
 	prefix_children.emplace_back(make_uniq<BoundConstantExpression>(needle.GetValue()));
 	return BindBuiltinScalarFunction(GetContext(), PrefixFun::Name, std::move(prefix_children));
 }

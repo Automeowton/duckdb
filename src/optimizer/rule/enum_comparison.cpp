@@ -47,11 +47,11 @@ static bool AreMatchesPossible(const LogicalType &left, const LogicalType &right
 	}
 	return false;
 }
-ExpressionPtr EnumComparisonRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                        bool &changes_made, bool is_root) {
-	auto &root = bindings[0].get().Cast<BoundFunctionExpression>();
-	auto &left_child = bindings[1].get().Cast<BoundFunctionExpression>();
-	auto &right_child = bindings[3].get().Cast<BoundFunctionExpression>();
+ExpressionPtr EnumComparisonRule::Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+                                        bool is_root) {
+	auto &root = bindings[0].get()->Cast<BoundFunctionExpression>();
+	auto &left_child = bindings[1].get()->Cast<BoundFunctionExpression>();
+	auto &right_child = bindings[3].get()->Cast<BoundFunctionExpression>();
 
 	// the rewrite relies on the built-in enum casts - a registered cast need not match by label
 	auto &casts = CastFunctionSet::Get(GetContext());
@@ -65,21 +65,17 @@ ExpressionPtr EnumComparisonRule::Apply(LogicalOperator &op, vector<reference<Ex
 
 	if (!AreMatchesPossible(BoundCastExpression::Child(left_child).GetReturnType(),
 	                        BoundCastExpression::Child(right_child).GetReturnType())) {
-		vector<ExpressionPtr> children;
-		children.push_back(std::move(BoundComparisonExpression::LeftMutable(root)));
-		children.push_back(std::move(BoundComparisonExpression::RightMutable(root)));
-		return ExpressionRewriter::ConstantOrNull(GetContext(), std::move(children), Value::BOOLEAN(false));
+		return ExpressionRewriter::ConstantOrNull(GetContext(), root.GetChildren(), Value::BOOLEAN(false));
 	}
 
 	if (!is_root || op.type != LogicalOperatorType::LOGICAL_FILTER) {
 		return nullptr;
 	}
 
-	auto cast_left_to_right =
-	    BoundCastExpression::AddCastToType(GetContext(), std::move(BoundCastExpression::ChildMutable(left_child)),
-	                                       BoundCastExpression::Child(right_child).GetReturnType(), true);
+	auto cast_left_to_right = BoundCastExpression::AddCastToType(
+	    GetContext(), left_child.GetChildren()[0], BoundCastExpression::Child(right_child).GetReturnType(), true);
 	return BoundComparisonExpression::Create(root.GetExpressionType(), std::move(cast_left_to_right),
-	                                         std::move(BoundCastExpression::ChildMutable(right_child)));
+	                                         right_child.GetChildren()[0]);
 }
 
 } // namespace duckdb

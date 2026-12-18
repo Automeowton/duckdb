@@ -27,7 +27,8 @@ public:
 
 	//! Checks if the given expression matches this ExpressionMatcher. If it does, the expression is appended to the
 	//! bindings list and true is returned. Otherwise, false is returned.
-	virtual bool Match(Expression &expr, vector<reference<Expression>> &bindings);
+	//! The bindings refer to the matched expressions where they are stored: they can be shared, but not modified.
+	virtual bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings);
 
 	//! The ExpressionClass of the to-be-matched expression. ExpressionClass::INVALID for ANY.
 	ExpressionClass expr_class;
@@ -44,7 +45,7 @@ public:
 	    : ExpressionMatcher(ExpressionClass::INVALID), expression(expr) {
 	}
 
-	bool Match(Expression &expr, vector<reference<Expression>> &bindings) override;
+	bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings) override;
 
 private:
 	const Expression &expression;
@@ -61,7 +62,7 @@ public:
 	CaseExpressionMatcher() : ExpressionMatcher(ExpressionClass::BOUND_CASE) {
 	}
 
-	bool Match(Expression &expr, vector<reference<Expression>> &bindings) override;
+	bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings) override;
 };
 
 class ComparisonExpressionMatcher : public ExpressionMatcher {
@@ -74,7 +75,7 @@ public:
 	//! The set matcher matching policy to use
 	SetMatcher::Policy policy;
 
-	bool Match(Expression &expr, vector<reference<Expression>> &bindings) override;
+	bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings) override;
 };
 
 class CastExpressionMatcher : public ExpressionMatcher {
@@ -84,7 +85,7 @@ public:
 	//! The matcher for the child expressions
 	unique_ptr<ExpressionMatcher> matcher;
 
-	bool Match(Expression &expr, vector<reference<Expression>> &bindings) override;
+	bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings) override;
 };
 
 class NotExpressionMatcher : public ExpressionMatcher {
@@ -95,7 +96,7 @@ public:
 	//! The matcher for the operand of the NOT (nullptr for ANY)
 	unique_ptr<ExpressionMatcher> child;
 
-	bool Match(Expression &expr, vector<reference<Expression>> &bindings) override;
+	bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings) override;
 };
 
 class InClauseExpressionMatcher : public ExpressionMatcher {
@@ -107,7 +108,7 @@ public:
 	//! The set matcher matching policy to use
 	SetMatcher::Policy policy;
 
-	bool Match(Expression &expr, vector<reference<Expression>> &bindings) override;
+	bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings) override;
 };
 
 class InUniformExpressionMatcher : public ExpressionMatcher {
@@ -118,7 +119,7 @@ public:
 	unique_ptr<ExpressionMatcher> probe_matcher;
 	unique_ptr<ExpressionMatcher> child_matcher;
 
-	bool Match(Expression &expr, vector<reference<Expression>> &bindings) override;
+	bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings) override;
 };
 
 class ConjunctionExpressionMatcher : public ExpressionMatcher {
@@ -131,7 +132,7 @@ public:
 	//! The set matcher matching policy to use
 	SetMatcher::Policy policy;
 
-	bool Match(Expression &expr, vector<reference<Expression>> &bindings) override;
+	bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings) override;
 };
 
 class FunctionExpressionMatcher : public ExpressionMatcher {
@@ -145,7 +146,7 @@ public:
 	//! The function name to match
 	unique_ptr<FunctionMatcher> function;
 
-	bool Match(Expression &expr, vector<reference<Expression>> &bindings) override;
+	bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings) override;
 };
 
 class AggregateExpressionMatcher : public ExpressionMatcher {
@@ -159,7 +160,7 @@ public:
 	//! The function name to match
 	unique_ptr<FunctionMatcher> function;
 
-	bool Match(Expression &expr, vector<reference<Expression>> &bindings) override;
+	bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings) override;
 };
 
 //! The FoldableConstant matcher matches any expression that is foldable into a constant by the ExpressionExecutor (i.e.
@@ -169,7 +170,7 @@ public:
 	FoldableConstantMatcher() : ExpressionMatcher(ExpressionClass::INVALID) {
 	}
 
-	bool Match(Expression &expr, vector<reference<Expression>> &bindings) override;
+	bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings) override;
 };
 
 //! The stable expression matcher matches only stable expressions (non-volatile)
@@ -178,7 +179,7 @@ public:
 	StableExpressionMatcher() : ExpressionMatcher(ExpressionClass::INVALID) {
 	}
 
-	bool Match(Expression &expr, vector<reference<Expression>> &bindings) override;
+	bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings) override;
 };
 
 } // namespace duckdb

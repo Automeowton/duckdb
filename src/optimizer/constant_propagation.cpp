@@ -31,7 +31,7 @@ bool ConstantPropagation::RewriteExpression(ExpressionPtr &expr, const ConstantM
 	ExpressionIterator::EnumerateChildren(
 	    expr.write(), [&](ExpressionPtr &child) { changed |= RewriteExpression(child, constants); });
 	if (changed && !ExpressionBarrier::Contains(*expr)) {
-		auto replacement = ConstantFoldingRule::TryFold(context, expr.write());
+		auto replacement = ConstantFoldingRule::TryFold(context, expr);
 		if (replacement) {
 			replacement.write().SetAlias(expr->GetAlias());
 			expr = std::move(replacement);

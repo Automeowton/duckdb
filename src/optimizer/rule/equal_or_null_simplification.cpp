@@ -51,7 +51,7 @@ EqualOrNullSimplification::EqualOrNullSimplification(ExpressionRewriter &rewrite
 }
 
 // a=b OR (a IS NULL AND b IS NULL) to a IS NOT DISTINCT FROM b
-static ExpressionPtr TryRewriteEqualOrIsNull(Expression &equal_expr, Expression &and_expr) {
+static ExpressionPtr TryRewriteEqualOrIsNull(const Expression &equal_expr, const Expression &and_expr) {
 	if (equal_expr.GetExpressionType() != ExpressionType::COMPARE_EQUAL ||
 	    and_expr.GetExpressionType() != ExpressionType::CONJUNCTION_AND) {
 		return nullptr;
@@ -94,20 +94,19 @@ static ExpressionPtr TryRewriteEqualOrIsNull(Expression &equal_expr, Expression 
 		}
 	}
 	if (a_is_null_found && b_is_null_found) {
-		return BoundComparisonExpression::Create(ExpressionType::COMPARE_NOT_DISTINCT_FROM,
-		                                         std::move(BoundComparisonExpression::LeftMutable(equal_cast)),
-		                                         std::move(BoundComparisonExpression::RightMutable(equal_cast)));
+		return BoundComparisonExpression::Create(ExpressionType::COMPARE_NOT_DISTINCT_FROM, equal_cast.GetChildren()[0],
+		                                         equal_cast.GetChildren()[1]);
 	}
 	return nullptr;
 }
 
-ExpressionPtr EqualOrNullSimplification::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                               bool &changes_made, bool is_root) {
+ExpressionPtr EqualOrNullSimplification::Apply(LogicalOperator &op,
+                                               const vector<reference<const ExpressionPtr>> &bindings, bool is_root) {
 	if (!IsPredicateRoot(op, is_root)) {
 		return nullptr;
 	}
 
-	Expression &or_exp = bindings[0].get();
+	auto &or_exp = *bindings[0].get();
 
 	if (or_exp.GetExpressionType() != ExpressionType::CONJUNCTION_OR) {
 		return nullptr;
@@ -119,8 +118,8 @@ ExpressionPtr EqualOrNullSimplification::Apply(LogicalOperator &op, vector<refer
 		return nullptr;
 	}
 
-	auto &left_exp = or_exp_cast.GetChildrenMutable()[0].write();
-	auto &right_exp = or_exp_cast.GetChildrenMutable()[1].write();
+	auto &left_exp = *or_exp_cast.GetChildren()[0];
+	auto &right_exp = *or_exp_cast.GetChildren()[1];
 	// Test for: a=b OR (a IS NULL AND b IS NULL)
 	auto first_try = TryRewriteEqualOrIsNull(left_exp, right_exp);
 	if (first_try) {
