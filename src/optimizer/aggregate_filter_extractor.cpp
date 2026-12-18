@@ -69,7 +69,7 @@ ExpressionPtr AggregateFilterExtractor::Extract(const vector<idx_t> &aggregate_i
 			return nullptr;
 		}
 		if (seen.insert(*filter).second) {
-			predicates.push_back(filter->Copy());
+			predicates.push_back(filter);
 		}
 	}
 	const bool shared_filter = predicates.size() == 1;

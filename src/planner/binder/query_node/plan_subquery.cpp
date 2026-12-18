@@ -1148,7 +1148,7 @@ static ExpressionPtr BindTryRethrowFunction(Binder &binder, const char *name, ve
 //! user; the original message is not available here, since HAS_ERROR captures only the fact that an
 //! error occurred, so the fixed message states that.
 static ExpressionPtr CreateTryErrorRethrow(Binder &binder, ExpressionPtr subquery_result) {
-	auto flag_input = subquery_result->Copy();
+	auto flag_input = subquery_result;
 
 	vector<ExpressionPtr> value_children;
 	value_children.push_back(std::move(subquery_result));

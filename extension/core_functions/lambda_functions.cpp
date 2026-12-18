@@ -401,7 +401,7 @@ unique_ptr<FunctionData> LambdaFunctions::ListLambdaBind(ClientContext &context,
 	// copy the lambda expression into the bind info - the argument keeps its own copy, so that the
 	// bound lambda expression stays intact as a child of the function
 	auto &bound_lambda_expr = arguments[1]->Cast<BoundLambdaExpression>();
-	auto lambda_expr = bound_lambda_expr.LambdaExpr()->Copy();
+	auto lambda_expr = bound_lambda_expr.LambdaExpr();
 	if (lambda_expr->IsVolatile()) {
 		bound_function.SetVolatile();
 	}

@@ -299,7 +299,7 @@ static void RemapToProjection(ExpressionPtr &expr, MatchRecognizeConditionInputs
 		}
 		auto entry = input_columns.find(colref.Binding());
 		if (entry == input_columns.end()) {
-			auto column = inputs.ProjectAs(expr->Copy(), inputs.generated.Reserve("__mr_read"));
+			auto column = inputs.ProjectAs(expr, inputs.generated.Reserve("__mr_read"));
 			input_columns[colref.Binding()] = inputs.projection.select_list.size() - 1;
 			expr = std::move(column);
 			return;
@@ -331,7 +331,7 @@ static idx_t AddMatcherInput(const ExpressionPtr &column, vector<ExpressionPtr> 
 		return entry->second;
 	}
 	const auto index = children.size();
-	children.push_back(column->Copy());
+	children.push_back(column);
 	child_index[*children.back()] = index;
 	return index;
 }

@@ -64,8 +64,8 @@ SelectivityOptionalFilterFunctionData::SelectivityOptionalFilterFunctionData(Exp
 }
 
 unique_ptr<FunctionData> SelectivityOptionalFilterFunctionData::Copy() const {
-	return make_uniq<SelectivityOptionalFilterFunctionData>(child_filter_expr ? child_filter_expr->Copy() : nullptr,
-	                                                        selectivity_threshold, n_vectors_to_check);
+	return make_uniq<SelectivityOptionalFilterFunctionData>(child_filter_expr, selectivity_threshold,
+	                                                        n_vectors_to_check);
 }
 
 bool SelectivityOptionalFilterFunctionData::Equals(const FunctionData &other_p) const {

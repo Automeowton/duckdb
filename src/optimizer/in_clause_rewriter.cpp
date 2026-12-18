@@ -126,7 +126,7 @@ ExpressionPtr InClauseRewriter::VisitReplace(BoundOperatorExpression &expr, Expr
 		for (idx_t i = 1; i < expr.GetChildren().size(); i++) {
 			conjunction->GetChildrenMutable().push_back(BoundComparisonExpression::Create(
 			    is_regular_in ? ExpressionType::COMPARE_EQUAL : ExpressionType::COMPARE_NOTEQUAL,
-			    expr.GetChildrenMutable()[0]->Copy(), std::move(expr.GetChildrenMutable()[i])));
+			    expr.GetChildrenMutable()[0], std::move(expr.GetChildrenMutable()[i])));
 		}
 		return std::move(conjunction);
 	}

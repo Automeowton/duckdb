@@ -106,7 +106,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownLeftJoin(unique_ptr<LogicalO
 			if (isComparison) {
 				// we MIGHT be able to push it down the RHS as well, but only if it is a comparison that matches the
 				// join predicates we use the FilterCombiner to figure this out add the expression to the FilterCombiner
-				filter_combiner.AddFilter(filters[i]->filter->Copy());
+				filter_combiner.AddFilter(filters[i]->filter);
 			}
 			left_pushdown.filters.push_back(std::move(filters[i]));
 			// erase the filter from the list of filters
@@ -167,7 +167,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownLeftJoin(unique_ptr<LogicalO
 		}
 	} else if (op->type == LogicalOperatorType::LOGICAL_ANY_JOIN) {
 		auto &any_join = join.Cast<LogicalAnyJoin>();
-		if (AddFilter(any_join.condition->Copy()) == FilterResult::UNSATISFIABLE) {
+		if (AddFilter(any_join.condition) == FilterResult::UNSATISFIABLE) {
 			has_unsatisfiable_condition = true;
 		}
 	}

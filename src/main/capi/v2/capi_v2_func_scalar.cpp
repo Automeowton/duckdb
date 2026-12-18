@@ -38,7 +38,7 @@ public:
 	ExpressionPtr expression;
 
 	auto Copy() const -> unique_ptr<FunctionData> override {
-		return make_uniq<CV2ReplacementData>(expression->Copy());
+		return make_uniq<CV2ReplacementData>(expression);
 	}
 
 	auto Equals(const FunctionData &other) const -> bool override {
@@ -228,7 +228,7 @@ static auto CV2ScalarResolveTypes(ResolveScalarFunctionTypesInput &input) -> voi
 
 //! Emits the bound replacement of a replaced call
 static auto CV2ScalarEmitReplacement(FunctionBindExpressionInput &input) -> ExpressionPtr {
-	return input.bind_data->Cast<CV2ReplacementData>().expression->Copy();
+	return input.bind_data->Cast<CV2ReplacementData>().expression;
 }
 
 //! How much a stability restricts reuse of the result: VOLATILE restricts most
@@ -292,7 +292,7 @@ static auto CV2ScalarReplaceCall(BindScalarFunctionInput &input, const Identifie
 		if (index >= arguments.size()) {
 			throw InvalidInputException("Argument index %llu of the replacement call is out of range", index);
 		}
-		children.push_back(arguments[index]->Copy());
+		children.push_back(arguments[index]);
 	}
 	CV2ReplacementDepthGuard depth_guard;
 	auto &catalog = Catalog::GetSystemCatalog(context);

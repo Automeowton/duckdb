@@ -664,9 +664,9 @@ void HashedSort::GenerateOrderings(Orders &partitions, Orders &orders, const vec
 		auto &pexpr = partition_bys[prt_idx];
 
 		if (partition_stats.empty() || !partition_stats[prt_idx]) {
-			orders.emplace_back(OrderType::ASCENDING, OrderByNullType::NULLS_FIRST, pexpr->Copy(), nullptr);
+			orders.emplace_back(OrderType::ASCENDING, OrderByNullType::NULLS_FIRST, pexpr, nullptr);
 		} else {
-			orders.emplace_back(OrderType::ASCENDING, OrderByNullType::NULLS_FIRST, pexpr->Copy(),
+			orders.emplace_back(OrderType::ASCENDING, OrderByNullType::NULLS_FIRST, pexpr,
 			                    partition_stats[prt_idx]->ToUnique());
 		}
 		partitions.emplace_back(orders.back().Copy());

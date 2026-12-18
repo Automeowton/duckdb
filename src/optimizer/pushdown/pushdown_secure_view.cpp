@@ -16,7 +16,7 @@ static bool RetainSecureViewFilter(ExpressionPtr &expression, const LogicalSecur
 		}
 		for (idx_t i = 0; i < view.output_bindings.size(); i++) {
 			if (column.Binding() == view.output_bindings[i]) {
-				expression = view.output_expressions[i]->Copy();
+				expression = view.output_expressions[i];
 				return true;
 			}
 		}
@@ -46,7 +46,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownSecureView(unique_ptr<Logica
 	for (auto &f : filters) {
 		auto expr = std::move(f->filter);
 		if (secure_view.has_source) {
-			ExpressionPtr source_filter = expr->Copy();
+			ExpressionPtr source_filter = expr;
 			if (!RetainSecureViewFilter(source_filter, secure_view)) {
 				source_filter.reset();
 			}

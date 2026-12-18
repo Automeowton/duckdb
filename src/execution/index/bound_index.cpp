@@ -28,8 +28,8 @@ BoundIndex::BoundIndex(const Identifier &name, const string &index_type, IndexCo
 	for (auto &expr : unbound_expressions_p) {
 		types.push_back(expr->GetReturnType().InternalType());
 		logical_types.push_back(expr->GetReturnType());
-		unbound_expressions.emplace_back(expr->Copy());
-		bound_expressions.push_back(BindExpression(expr->Copy()));
+		unbound_expressions.emplace_back(expr);
+		bound_expressions.push_back(BindExpression(expr));
 		const bool computed = bound_expressions.back()->GetExpressionClass() != ExpressionClass::BOUND_REF;
 		initialize_expr_chunk.push_back(computed);
 		has_computed_expressions = has_computed_expressions || computed;
@@ -166,7 +166,7 @@ ExpressionPtr BoundIndex::CopyUnboundExpression(const idx_t index) const {
 	D_ASSERT(index < unbound_expressions.size());
 	auto &expression = unbound_expressions[index];
 	D_ASSERT(expression);
-	return expression->Copy();
+	return expression;
 }
 
 ExpressionPtr BoundIndex::BindExpression(ExpressionPtr root_expr) {

@@ -102,7 +102,7 @@ ExpressionPtr ExpandOptionalFilterExpression(const BoundFunctionExpression &expr
 		        ref.GetReturnType() != expression.GetChildren()[ref.Index()]->GetReturnType()) {
 			    throw InternalException("Optional filter reference does not match its input");
 		    }
-		    slot = expression.GetChildren()[ref.Index()]->Copy();
+		    slot = expression.GetChildren()[ref.Index()];
 	    });
 	return result;
 }

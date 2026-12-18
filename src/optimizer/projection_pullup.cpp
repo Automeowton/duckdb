@@ -387,7 +387,7 @@ void ProjectionPullup::VisitOperator(unique_ptr<LogicalOperator> &op) {
 		bool all_column_refs = true;
 		column_binding_map_t<ExpressionPtr> projection_map;
 		for (idx_t i = 0; i < proj.expressions.size(); i++) {
-			projection_map[proj_bindings[i]] = proj.expressions[i]->Copy();
+			projection_map[proj_bindings[i]] = proj.expressions[i];
 			if (proj.expressions[i]->GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 				all_column_refs = false;
 			}

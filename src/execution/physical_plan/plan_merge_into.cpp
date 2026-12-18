@@ -63,7 +63,7 @@ unique_ptr<MergeIntoOperator> PlanMergeIntoAction(ClientContext &context, Logica
 	case MergeActionType::MERGE_UPDATE: {
 		vector<ExpressionPtr> defaults;
 		for (auto &def : op.bound_defaults) {
-			defaults.push_back(def->Copy());
+			defaults.push_back(def);
 		}
 		auto &action_input = PlanMergeActionSource(planner, plan, condition, *result);
 		result->op = planner.Make<PhysicalUpdate>(std::move(return_types), op.table.Cast<DuckTableEntry>(),
@@ -102,7 +102,7 @@ unique_ptr<MergeIntoOperator> PlanMergeIntoAction(ClientContext &context, Logica
 				auto mapped_index = action.column_index_map[col.Physical()];
 				if (mapped_index == DConstants::INVALID_INDEX) {
 					// push default value
-					new_expressions.push_back(op.bound_defaults[storage_idx]->Copy());
+					new_expressions.push_back(op.bound_defaults[storage_idx]);
 				} else {
 					// push reference
 					new_expressions.push_back(std::move(action.expressions[mapped_index]));
@@ -225,7 +225,7 @@ static unique_ptr<MergeIntoOperator> PlanGenericMergeIntoAction(ClientContext &c
 				continue;
 			}
 			auto storage_idx = op.table.GetColumns().GetColumn(action.columns[i]).StorageOid();
-			action.expressions[i] = op.bound_defaults[storage_idx]->Copy();
+			action.expressions[i] = op.bound_defaults[storage_idx];
 		}
 		CastActionExpressionsToColumnTypes(context, op.table, action.expressions, action.columns);
 		for (auto &expr : action.expressions) {
@@ -245,7 +245,7 @@ static unique_ptr<MergeIntoOperator> PlanGenericMergeIntoAction(ClientContext &c
 		update.update_is_del_and_insert = action.update_is_del_and_insert;
 		update.bound_constraints = CopyBoundConstraints(op);
 		for (auto &def : op.bound_defaults) {
-			update.bound_defaults.push_back(def->Copy());
+			update.bound_defaults.push_back(def);
 		}
 		update.estimated_cardinality = cardinality;
 		update.ResolveOperatorTypes();
@@ -274,7 +274,7 @@ static unique_ptr<MergeIntoOperator> PlanGenericMergeIntoAction(ClientContext &c
 				auto storage_idx = col.StorageOid();
 				auto mapped_index = action.column_index_map[col.Physical()];
 				if (mapped_index == DConstants::INVALID_INDEX) {
-					new_expressions.push_back(op.bound_defaults[storage_idx]->Copy());
+					new_expressions.push_back(op.bound_defaults[storage_idx]);
 				} else {
 					new_expressions.push_back(std::move(action.expressions[mapped_index]));
 				}
@@ -288,7 +288,7 @@ static unique_ptr<MergeIntoOperator> PlanGenericMergeIntoAction(ClientContext &c
 		LogicalInsert insert(op.table, TableIndex(0));
 		insert.bound_constraints = CopyBoundConstraints(op);
 		for (auto &def : op.bound_defaults) {
-			insert.bound_defaults.push_back(def->Copy());
+			insert.bound_defaults.push_back(def);
 		}
 		insert.estimated_cardinality = cardinality;
 		insert.ResolveOperatorTypes();

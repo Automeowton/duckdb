@@ -33,7 +33,7 @@ public:
 public:
 	unique_ptr<BoundConstraint> Copy() const override {
 		auto result = make_uniq<BoundCheckConstraint>();
-		result->expression = expression->Copy();
+		result->expression = expression;
 		result->bound_columns = bound_columns;
 		return std::move(result);
 	}

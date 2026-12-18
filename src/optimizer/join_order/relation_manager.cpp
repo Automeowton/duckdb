@@ -1049,7 +1049,7 @@ bool RelationManager::ExtractJoinRelation(JoinOrderOptimizer &optimizer, Pending
 		dummy_aggr->grouping_sets.emplace_back();
 		for (auto &delim_col : delim_join.duplicate_eliminated_columns) {
 			dummy_aggr->grouping_sets.back().insert(ProjectionIndex(dummy_aggr->groups.size()));
-			dummy_aggr->groups.push_back(delim_col->Copy());
+			dummy_aggr->groups.push_back(delim_col);
 		}
 		RelationStatsExtractor extractor(context, optimizer.GetSourceStats());
 		auto lhs_delim_stats = RelationStatisticsHelper::ExtractAggregationStats(*dummy_aggr, lhs_stats, extractor);
@@ -1451,7 +1451,7 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 			// handle filters from logical filters
 			vector<ColumnBinding> input_bindings;
 			for (auto &expression : f_op.expressions) {
-				ExpressionPtr copy = expression->Copy();
+				ExpressionPtr copy = expression;
 				ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
 				    copy, [&](BoundReferenceExpression &ref, ExpressionPtr &child) {
 					    if (input_bindings.empty()) {

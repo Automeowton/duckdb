@@ -63,7 +63,7 @@ static ExpressionPtr CopyConsumerFilter(const CTEConsumer &consumer, const vecto
 		    ((!all_repeatable || may_skip) && expr->CanThrow())) {
 			continue;
 		}
-		ExpressionPtr copy = expr->Copy();
+		ExpressionPtr copy = expr;
 		replacer.VisitExpression(&copy);
 		conjunction->GetChildrenMutable().push_back(std::move(copy));
 	}
@@ -127,7 +127,7 @@ static void RemoveEnforcedConjuncts(const LogicalFilter &restriction, const vect
 			if (!CanRemoveRepeatedFilter(*filter.expressions[i - 1])) {
 				continue;
 			}
-			ExpressionPtr copy = filter.expressions[i - 1]->Copy();
+			ExpressionPtr copy = filter.expressions[i - 1];
 			replacer.VisitExpression(&copy);
 			if (enforced.count(*copy)) {
 				filter.expressions.erase_at(i - 1);

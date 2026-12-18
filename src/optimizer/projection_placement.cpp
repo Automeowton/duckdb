@@ -1073,7 +1073,7 @@ static bool FindPlacement(LogicalProjection &projection, idx_t expression_index,
 		can_credit_input_transport = false;
 		PlacementCandidate candidate;
 		candidate.path_size = path.size();
-		candidate.expression = current_expression->Copy();
+		candidate.expression = current_expression;
 		candidate.evaluation_cardinality = static_cast<double>(child->estimated_cardinality);
 		candidate.output_transport_cardinality = transport_cardinality;
 		candidate.input_transport_savings_cardinality = input_transport_savings_cardinality;

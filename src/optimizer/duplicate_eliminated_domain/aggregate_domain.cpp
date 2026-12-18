@@ -288,7 +288,7 @@ public:
 			}
 		}
 		LogicalComparisonJoin restriction(JoinType::SEMI);
-		restriction.conditions.emplace_back(aggregate.groups[0]->Copy(), DomainAggregate::GroupKey(domain), comparison);
+		restriction.conditions.emplace_back(aggregate.groups[0], DomainAggregate::GroupKey(domain), comparison);
 		auto choice = best;
 		choice.Consider(costs.ChooseInsertion(restriction, keys));
 		if (choice.restriction == RestrictionAction::INSERT &&
@@ -327,7 +327,7 @@ void AggregateDomainConsumer::Apply(Optimizer &optimizer, DomainProducer &produc
 		return;
 	case RestrictionAction::INSERT: {
 		auto restriction = make_uniq<LogicalComparisonJoin>(JoinType::SEMI);
-		restriction->conditions.emplace_back(aggregate.groups[0]->Copy(), DomainAggregate::GroupKey(*producer.plan),
+		restriction->conditions.emplace_back(aggregate.groups[0], DomainAggregate::GroupKey(*producer.plan),
 		                                     comparison);
 		restriction->children.push_back(std::move(aggregate.children[0]));
 		restriction->children.push_back(std::move(producer.plan));

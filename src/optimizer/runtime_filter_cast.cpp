@@ -129,7 +129,7 @@ ExpressionPtr RuntimeFilterCastUtil::CreateRuntimeFilterInputExpression(ClientCo
                                                                         bool &preserves_cast_errors) {
 	D_ASSERT(column.storage_type.IsValid());
 	preserves_cast_errors = false;
-	ExpressionPtr input = column.input_expression ? column.input_expression->Copy()
+	ExpressionPtr input = column.input_expression ? column.input_expression
 	                                              : make_uniq<BoundReferenceExpression>(column.storage_type, idx_t(0));
 	PreserveRuntimeFilterCastErrors(input, !column.value_preserving_input, preserves_cast_errors);
 	return input;

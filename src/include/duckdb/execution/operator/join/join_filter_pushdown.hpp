@@ -52,7 +52,7 @@ struct JoinFilterPushdownColumn {
 		result.probe_column_index = probe_column_index;
 		result.storage_type = storage_type;
 		result.mode = mode;
-		result.input_expression = input_expression ? input_expression->Copy() : nullptr;
+		result.input_expression = input_expression;
 		result.value_preserving_input = value_preserving_input;
 		return result;
 	}

@@ -1372,7 +1372,7 @@ string ExpressionFilter::ToString(const string &column_name) const {
 
 string ExpressionFilter::ToString(array_ptr<const string> column_names) const {
 	auto named = ExpressionIterator::PreorderReplace<BoundReferenceExpression>(
-	    expr->Copy(), [&](const BoundReferenceExpression &reference) -> ExpressionPtr {
+	    expr, [&](const BoundReferenceExpression &reference) -> ExpressionPtr {
 		    if (reference.Index() >= column_names.size()) {
 			    throw InternalException("Table filter input name is out of range");
 		    }
@@ -1408,7 +1408,7 @@ void ExpressionFilter::ReplaceExpressionRecursive(ExpressionPtr &expr, const Exp
 
 ExpressionPtr ExpressionFilter::ToExpression(const Expression &column) const {
 	D_ASSERT(column_indexes.size() <= 1);
-	ExpressionPtr expr_copy = expr->Copy();
+	ExpressionPtr expr_copy = expr;
 	ReplaceExpressionRecursive(expr_copy, column);
 	return expr_copy;
 }
@@ -1511,7 +1511,7 @@ unique_ptr<ExpressionFilter> ExpressionFilter::CopyWithVerificationStats() const
 
 ExpressionPtr ExpressionFilter::CopyForScanInput(idx_t input_count) const {
 	auto expression = ExpressionIterator::PreorderReplace<BoundReferenceExpression>(
-	    expr->Copy(), [&](const BoundReferenceExpression &ref) -> ExpressionPtr {
+	    expr, [&](const BoundReferenceExpression &ref) -> ExpressionPtr {
 		    if (ref.Index() >= column_indexes.size()) {
 			    throw InternalException("Multi-column filter reference is out of range");
 		    }

@@ -417,7 +417,7 @@ static bool PushEligibleFilterExpressionsIntoDelimJoinInputs(unique_ptr<LogicalO
 	for (auto &expr : expressions) {
 		if (!projections.empty()) {
 			if (!ExpressionBarrier::Required(*expr) && !ExpressionBarrier::Contains(*expr)) {
-				ExpressionPtr rewritten = expr->Copy();
+				ExpressionPtr rewritten = expr;
 				if (RewriteFilterThroughProjections(rewritten, projections) &&
 				    FilterReferencesDelimInput(delim_join, *rewritten)) {
 					AddFilterToOperator(delim_join.children[0], std::move(rewritten));
@@ -512,7 +512,7 @@ static vector<ExpressionPtr> TraceCorrelatedColumnsIntoChild(const LogicalOperat
 	vector<ExpressionPtr> result;
 	result.reserve(correlated_columns.size());
 	for (auto &column : correlated_columns) {
-		result.push_back(column->Copy());
+		result.push_back(column);
 	}
 	if (op.type == LogicalOperatorType::LOGICAL_PROJECTION && child_idx == 0) {
 		auto &projection = op.Cast<LogicalProjection>();
@@ -833,7 +833,7 @@ public:
 		}
 		for (idx_t idx = 0; idx < bindings.size(); idx++) {
 			if (expr.Binding() == bindings[idx]) {
-				return expressions[idx]->Copy();
+				return expressions[idx];
 			}
 		}
 		return nullptr;
@@ -1171,7 +1171,7 @@ struct GeneratedDomainReplacement {
 			return false;
 		}
 		for (auto &expression : domain.output_expressions) {
-			ExpressionPtr output = expression->Copy();
+			ExpressionPtr output = expression;
 			ReplaceExpressionBindings(output, source_bindings, source_expressions);
 			if (ReferencesDomain(output.write(), domain) || output->IsVolatile()) {
 				return false;
@@ -1351,7 +1351,7 @@ ReadGeneratedDomainRef(LogicalOperator &op,
 		}
 		if (collect_filters) {
 			for (auto &expr : filter.expressions) {
-				ExpressionPtr filter_expr = expr->Copy();
+				ExpressionPtr filter_expr = expr;
 				ReplaceExpressionBindings(filter_expr, result->output_bindings, result->output_expressions);
 				result->filters.push_back(std::move(filter_expr));
 			}
@@ -1374,7 +1374,7 @@ ReadGeneratedDomainRef(LogicalOperator &op,
 		result->output_expressions.clear();
 		result->output_expressions.reserve(projection.expressions.size());
 		for (auto &expr : projection.expressions) {
-			ExpressionPtr rewritten_expr = expr->Copy();
+			ExpressionPtr rewritten_expr = expr;
 			ReplaceExpressionBindings(rewritten_expr, child_bindings, child_expressions);
 			result->output_expressions.push_back(std::move(rewritten_expr));
 		}
@@ -1570,8 +1570,8 @@ bool GeneratedDedupRefEliminator::RemoveInequalityJoinConditions(LogicalOperator
 						break;
 					}
 				}
-				auto left_copy = delim_condition.LeftReference()->Copy();
-				auto right_copy = delim_condition.RightReference()->Copy();
+				auto left_copy = delim_condition.LeftReference();
+				auto right_copy = delim_condition.RightReference();
 
 				rewritten_conditions[cond_idx] = JoinCondition(std::move(left_copy), std::move(right_copy),
 				                                               FlipComparisonExpression(join_comparison));
@@ -1585,8 +1585,8 @@ bool GeneratedDedupRefEliminator::RemoveInequalityJoinConditions(LogicalOperator
 						final_comparison = ExpressionType::COMPARE_EQUAL;
 					}
 					rewritten_conditions[cond_idx] =
-					    JoinCondition(rewritten_conditions[cond_idx].LeftReference()->Copy(),
-					                  rewritten_conditions[cond_idx].RightReference()->Copy(), final_comparison);
+					    JoinCondition(rewritten_conditions[cond_idx].LeftReference(),
+					                  rewritten_conditions[cond_idx].RightReference(), final_comparison);
 				}
 				found = true;
 				break;
@@ -2303,7 +2303,7 @@ DelimJoinCTERewriter::MaterializeDelimJoinAsCTE(unique_ptr<LogicalOperator> &pla
 			dedup_column_indices.push_back(binding_index.GetIndex());
 		} else {
 			dedup_column_indices.push_back(left_bindings.size() + extra_left_expressions.size());
-			extra_left_expressions.push_back(expr->Copy());
+			extra_left_expressions.push_back(expr);
 		}
 		dedup_types.push_back(expr->GetReturnType());
 		dedup_names.push_back(expr->GetName());

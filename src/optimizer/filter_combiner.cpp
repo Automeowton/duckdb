@@ -299,7 +299,7 @@ static void AddProjectedKey(ExpressionPtr key, ExpressionPtr &representative, ve
 	} else if (!representative->Equals(*key)) {
 		// Connect formulas and output columns in one linear equality star.
 		result.push_back(
-		    BoundComparisonExpression::Create(ExpressionType::COMPARE_EQUAL, representative->Copy(), std::move(key)));
+		    BoundComparisonExpression::Create(ExpressionType::COMPARE_EQUAL, representative, std::move(key)));
 	}
 }
 

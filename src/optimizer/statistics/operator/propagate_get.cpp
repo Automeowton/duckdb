@@ -267,7 +267,7 @@ FilterPropagateResult StatisticsPropagator::PropagateTableFilter(LogicalGet &get
 	}
 	if (prune_result == FilterPropagateResult::FILTER_TRUE_OR_NULL && columns.size() == 1 &&
 	    get.GetExpressionColumn(*logical) == columns[0]) {
-		auto rewritten = ExpressionFilter::ToScanExpression(logical->Copy(), get, columns);
+		auto rewritten = ExpressionFilter::ToScanExpression(logical, get, columns);
 		if (IsNullOnlyForNullColumn(rewritten.write())) {
 			replacement = make_uniq<ExpressionFilter>(
 			    ExpressionFilter::CreateNullCheckExpression(
@@ -355,7 +355,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::TryGetSafeValueStatistics(const
 	}
 	for (idx_t i = 0; i < specialized_children.size(); i++) {
 		safe_function.GetChildrenMutable()[i] =
-		    specialized_children[i] ? std::move(specialized_children[i]) : function.GetChildren()[i]->Copy();
+		    specialized_children[i] ? std::move(specialized_children[i]) : function.GetChildren()[i];
 	}
 	if (scratch->CanThrow() || !scratch->IsConsistent() || ExpressionBarrier::Contains(*scratch) ||
 	    !scratch->GetReturnType().EqualsIncludingCollation(expression.GetReturnType())) {

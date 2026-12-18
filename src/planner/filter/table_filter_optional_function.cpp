@@ -18,7 +18,7 @@ OptionalFilterFunctionData::OptionalFilterFunctionData(ExpressionPtr child_filte
 }
 
 unique_ptr<FunctionData> OptionalFilterFunctionData::Copy() const {
-	return make_uniq<OptionalFilterFunctionData>(child_filter_expr ? child_filter_expr->Copy() : nullptr);
+	return make_uniq<OptionalFilterFunctionData>(child_filter_expr);
 }
 
 bool OptionalFilterFunctionData::Equals(const FunctionData &other_p) const {

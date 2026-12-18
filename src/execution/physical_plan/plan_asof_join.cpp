@@ -434,7 +434,7 @@ optional_ptr<PhysicalOperator> PhysicalPlanGenerator::PlanAsOfInequalityJoin(Log
 	vector<ExpressionPtr> partitions;
 	vector<BoundOrderByNode> orders;
 
-	children.emplace_back(asof_column->Copy());
+	children.emplace_back(asof_column);
 
 	// TODO: If infinities are not supported for a type, fake them by looking at LHS statistics?
 	children.emplace_back(make_uniq<BoundConstantExpression>(Value::BIGINT(1)));
@@ -444,12 +444,12 @@ optional_ptr<PhysicalOperator> PhysicalPlanGenerator::PlanAsOfInequalityJoin(Log
 	switch (asof_comp.GetComparisonType()) {
 	case ExpressionType::COMPARE_GREATERTHANOREQUALTO:
 	case ExpressionType::COMPARE_GREATERTHAN:
-		orders.emplace_back(OrderType::ASCENDING, OrderByNullType::NULLS_FIRST, asof_column->Copy());
+		orders.emplace_back(OrderType::ASCENDING, OrderByNullType::NULLS_FIRST, asof_column);
 		children.emplace_back(make_uniq<BoundConstantExpression>(Value::Infinity(asof_type)));
 		break;
 	case ExpressionType::COMPARE_LESSTHANOREQUALTO:
 	case ExpressionType::COMPARE_LESSTHAN:
-		orders.emplace_back(OrderType::DESCENDING, OrderByNullType::NULLS_FIRST, asof_column->Copy());
+		orders.emplace_back(OrderType::DESCENDING, OrderByNullType::NULLS_FIRST, asof_column);
 		children.emplace_back(make_uniq<BoundConstantExpression>(Value::NegativeInfinity(asof_type)));
 		break;
 	default:

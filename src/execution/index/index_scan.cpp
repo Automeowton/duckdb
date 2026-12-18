@@ -130,7 +130,7 @@ private:
 			if (scan_column.HasType() && scan_column.GetScanType() != column->GetReturnType()) {
 				return nullptr;
 			}
-			return column->Copy();
+			return column;
 		}
 
 		// the scan extracts a struct field: it is a key if the index is over that field

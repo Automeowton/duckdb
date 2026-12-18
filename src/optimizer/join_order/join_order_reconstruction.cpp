@@ -130,7 +130,7 @@ RelationStats QueryGraphManager::ApplyAncestorStats(const vector<reference<Logic
 			vector<ExpressionPtr> remaining;
 			for (auto &expression : op.expressions) {
 				if (!extracted_filter_expressions.count(*expression)) {
-					remaining.push_back(expression->Copy());
+					remaining.push_back(expression);
 				}
 			}
 			output_stats = RelationStatisticsHelper::ExtractFilterStats(op.Cast<LogicalFilter>(), stats, remaining);

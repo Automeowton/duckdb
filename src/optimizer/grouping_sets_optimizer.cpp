@@ -287,7 +287,7 @@ bool GroupingSetsOptimizer::TryRewriteGroupingSets(unique_ptr<LogicalOperator> &
 		if (level_idx == 0) {
 			// the finest level aggregates the base data and exports the aggregate states
 			for (auto &group_idx : grouping_set) {
-				level_groups.push_back(aggr.groups[group_idx]->Copy());
+				level_groups.push_back(aggr.groups[group_idx]);
 			}
 			// bind the aggregates
 			for (auto &expr : aggr.expressions) {

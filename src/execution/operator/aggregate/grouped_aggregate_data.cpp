@@ -72,7 +72,7 @@ void GroupedAggregateData::InitializeDistinct(const ExpressionPtr &aggregate, co
 	for (idx_t i = 0; i < aggr.GetChildren().size(); i++) {
 		auto &child = aggr.GetChildren()[i];
 		group_types.push_back(child->GetReturnType());
-		groups.push_back(child->Copy());
+		groups.push_back(child);
 		payload_types.push_back(child->GetReturnType());
 		if (aggr.GetFilter()) {
 			filter_count++;
@@ -89,7 +89,7 @@ void GroupedAggregateData::InitializeDistinctGroups(const vector<ExpressionPtr> 
 	}
 	for (auto &expr : *groups_p) {
 		group_types.push_back(expr->GetReturnType());
-		groups.push_back(expr->Copy());
+		groups.push_back(expr);
 	}
 }
 

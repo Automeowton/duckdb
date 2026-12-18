@@ -760,7 +760,7 @@ ExpressionPtr DynamicTableFilterSet::CopyFilterOnColumns(const vector<Projection
 	for (auto &entry : filters) {
 		for (auto filter : entry.second->GetFilters()) {
 			if (filter->GetColumnIndexes() == columns) {
-				conjunction->GetChildrenMutable().push_back(filter->Cast<ExpressionFilter>().expr->Copy());
+				conjunction->GetChildrenMutable().push_back(filter->Cast<ExpressionFilter>().expr);
 			}
 		}
 	}

@@ -107,7 +107,7 @@ unique_ptr<Filter> CreateAuxiliaryFilter(ClientContext &context, const Expressio
 	//	Generate an auxiliary filter b 𝜃 c => e(b) 𝜃' e(c)
 	auto e_b = partition_func.Copy();
 	auto c_b = partition_func.Copy();
-	c_b->Cast<BoundFunctionExpression>().GetChildrenMutable()[0] = children[const_idx]->Copy();
+	c_b->Cast<BoundFunctionExpression>().GetChildrenMutable()[0] = children[const_idx];
 	//	e can be NULL for a non-NULL argument (e.g. year(infinity)), which leaves nothing to compare e(b) with
 	Value c_value, e_c_value;
 	if (!ExpressionExecutor::TryEvaluateScalar(context, *children[const_idx], c_value) ||

@@ -257,7 +257,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushFiltersIntoDelimJoin(unique_ptr<
 			}
 
 			// copy the filter
-			auto filter_copy = f.filter->Copy();
+			auto filter_copy = f.filter;
 			if (pushdown.AddFilter(std::move(filter_copy)) == FilterResult::UNSATISFIABLE) {
 				return make_uniq<LogicalEmptyResult>(std::move(op));
 			}

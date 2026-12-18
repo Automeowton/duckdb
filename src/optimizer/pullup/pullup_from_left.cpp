@@ -20,7 +20,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupFromLeft(unique_ptr<LogicalOpera
 	vector<ExpressionPtr> constraints;
 	for (auto &filter : left_pullup.filters_expr_pullup) {
 		if (FilterCombiner::CanCopyFilter(*filter)) {
-			constraints.push_back(filter->Copy());
+			constraints.push_back(filter);
 		}
 	}
 	op->children[0] = GeneratePullupFilter(std::move(op->children[0]), left_pullup.filters_expr_pullup);

@@ -997,7 +997,7 @@ FlattenDependentJoins::UnnestingState FlattenDependentJoins::PushDownAggregate(u
 		if (bound_func.GetNullHandling() == FunctionNullHandling::SPECIAL_HANDLING) {
 			special_handling_bindings.emplace_back(aggr.aggregate_index, ProjectionIndex(i));
 			special_handling_types.push_back(aggr.expressions[i]->GetReturnType());
-			empty_aggregates.push_back(aggr.expressions[i]->Copy());
+			empty_aggregates.push_back(aggr.expressions[i]);
 		}
 	}
 	// recovered rows belong to an originally empty grouping set: substitute empty-input aggregate values and

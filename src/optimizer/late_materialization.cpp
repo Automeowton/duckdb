@@ -275,7 +275,7 @@ bool LateMaterialization::TryLateMaterialization(unique_ptr<LogicalOperator> &op
 		// construct the columns from the root projection
 		auto &root_proj = source_operators[0].get();
 		for (auto &expr : root_proj.expressions) {
-			final_proj_list.push_back(expr->Copy());
+			final_proj_list.push_back(expr);
 		}
 		// now we need to "flatten" the projection list by traversing the set of projections and inlining them
 		for (idx_t i = 0; i < source_operators.size(); i++) {
@@ -298,7 +298,7 @@ bool LateMaterialization::TryLateMaterialization(unique_ptr<LogicalOperator> &op
 		// for top-n we need to re-order by the top-n conditions
 		auto &top_n = op->Cast<LogicalTopN>();
 		for (auto &order : top_n.orders) {
-			auto expr = order.expression->Copy();
+			auto expr = order.expression;
 			final_orders.emplace_back(order.type, order.null_order, std::move(expr));
 		}
 	} else {

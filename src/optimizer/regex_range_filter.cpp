@@ -40,10 +40,10 @@ unique_ptr<LogicalOperator> RegexRangeFilter::Rewrite(unique_ptr<LogicalOperator
 				continue;
 			}
 			vector<ExpressionPtr> arguments;
-			arguments.push_back(func.GetChildren()[0]->Copy());
+			arguments.push_back(func.GetChildren()[0]);
 			auto blob_input = BindBuiltinScalarExpression(context, "encode", std::move(arguments));
 			auto filter_left =
-			    BoundComparisonExpression::Create(ExpressionType::COMPARE_GREATERTHANOREQUALTO, blob_input->Copy(),
+			    BoundComparisonExpression::Create(ExpressionType::COMPARE_GREATERTHANOREQUALTO, blob_input,
 			                                      make_uniq<BoundConstantExpression>(Value::BLOB_RAW(info.range_min)));
 			auto filter_right =
 			    BoundComparisonExpression::Create(ExpressionType::COMPARE_LESSTHANOREQUALTO, std::move(blob_input),

@@ -407,8 +407,8 @@ unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::NormalizeOutput(
 
 JoinCondition DisjunctiveJoinRewriter::CreateJoinCondition(const Branch &branch, ColumnBindingReplacer &left_replacer,
                                                            ColumnBindingReplacer &right_replacer) {
-	ExpressionPtr left_expr = branch.left_expr->Copy();
-	ExpressionPtr right_expr = branch.right_expr->Copy();
+	ExpressionPtr left_expr = branch.left_expr;
+	ExpressionPtr right_expr = branch.right_expr;
 	left_replacer.VisitExpression(&left_expr);
 	right_replacer.VisitExpression(&right_expr);
 	return JoinCondition(std::move(left_expr), std::move(right_expr), branch.comparison_type);
@@ -462,8 +462,8 @@ vector<DisjunctiveJoinRewriter::Branch> DisjunctiveJoinRewriter::SwapBranches(co
 	vector<Branch> swapped;
 	for (auto &branch : branches) {
 		Branch b;
-		b.left_expr = branch.right_expr->Copy();
-		b.right_expr = branch.left_expr->Copy();
+		b.left_expr = branch.right_expr;
+		b.right_expr = branch.left_expr;
 		b.comparison_type = branch.comparison_type;
 		swapped.push_back(std::move(b));
 	}

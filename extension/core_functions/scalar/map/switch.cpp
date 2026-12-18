@@ -83,7 +83,7 @@ ExpressionPtr SwitchBindExpression(FunctionBindExpressionInput &input) {
 			auto max_type =
 			    LogicalType::MaxLogicalType(input.context, base_expr->GetReturnType(), key->GetReturnType());
 			case_check.when_expr = BoundComparisonExpression::Create(
-			    ExpressionType::COMPARE_EQUAL, base_expr->Copy(),
+			    ExpressionType::COMPARE_EQUAL, base_expr,
 			    BoundCastExpression::AddCastToType(input.context, std::move(key), max_type));
 		} else {
 			case_check.when_expr =

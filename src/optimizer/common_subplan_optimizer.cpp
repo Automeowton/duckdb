@@ -1010,7 +1010,7 @@ private:
 				result = ColumnBinding(scan.table_index, column_index);
 			} else {
 				auto &source = *expression_sources.at(binding.table_index);
-				ExpressionPtr expression = source.expressions[binding.column_index]->Copy();
+				ExpressionPtr expression = source.expressions[binding.column_index];
 				expression = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
 				    std::move(expression), [&](const BoundColumnRefExpression &ref) {
 					    return ref.WithBinding(source.input->Expose(ref.Binding()));
@@ -1378,7 +1378,7 @@ private:
 		auto &expressions = canonical_expressions[to_canonical_table_index.at(output_table_index)];
 		unordered_set<idx_t> used_indexes;
 		for (idx_t i = 0; i < op->expressions.size(); i++) {
-			ExpressionPtr expression = op->expressions[i]->Copy();
+			ExpressionPtr expression = op->expressions[i];
 			expression = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
 			    std::move(expression), [&](const BoundColumnRefExpression &ref) {
 				    return ref.WithBinding(GetCanonicalBinding(ref.Binding()));
@@ -1889,7 +1889,7 @@ private:
 			auto &get = scan->Cast<LogicalGet>();
 			vector<ExpressionPtr> disjuncts;
 			for (idx_t j = 0; j < predicates.size(); j++) {
-				ExpressionPtr predicate = predicates[j]->Copy();
+				ExpressionPtr predicate = predicates[j];
 				ColumnBindingReplacer replacer;
 				for (auto index : ProjectionIndex::GetIndexes(get.GetColumnIds().size())) {
 					replacer.replacement_bindings.emplace_back(ColumnBinding(table_indexes[j], index),
@@ -1907,7 +1907,7 @@ private:
 			ExposeFilterColumns(*op);
 			op->SetEstimatedCardinality(cardinality);
 			auto new_bindings = op->GetColumnBindings();
-			auto residual = make_uniq<LogicalFilter>(predicates[i]->Copy());
+			auto residual = make_uniq<LogicalFilter>(predicates[i]);
 			for (auto &binding : old_bindings) {
 				auto entry = std::find(new_bindings.begin(), new_bindings.end(), binding);
 				D_ASSERT(entry != new_bindings.end());

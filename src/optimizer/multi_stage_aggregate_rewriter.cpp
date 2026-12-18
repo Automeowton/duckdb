@@ -101,7 +101,7 @@ static vector<ExpressionPtr> GetOrderExpressions(const BoundAggregateExpression 
 			continue;
 		}
 		if (!FindExpression(result, *order.expression).IsValid()) {
-			result.push_back(order.expression->Copy());
+			result.push_back(order.expression);
 		}
 	}
 	return result;
@@ -316,7 +316,7 @@ static bool TryMergeRewrite(AggregateRewriteSet &target, idx_t source_index, Agg
 			return false;
 		}
 		for (idx_t group_idx = 0; group_idx < candidate_stage.groups.size(); group_idx++) {
-			ExpressionPtr group = candidate_stage.groups[group_idx]->Copy();
+			ExpressionPtr group = candidate_stage.groups[group_idx];
 			RebindRewriteExpression(group, replacements);
 			if (!Expression::Equals(*target_stage.groups[group_idx], *group)) {
 				return false;
@@ -325,7 +325,7 @@ static bool TryMergeRewrite(AggregateRewriteSet &target, idx_t source_index, Agg
 			    ColumnBinding(target_stage.group_index, ProjectionIndex(group_idx));
 		}
 		for (idx_t aggregate_idx = 0; aggregate_idx < candidate_stage.aggregates.size(); aggregate_idx++) {
-			ExpressionPtr aggregate = candidate_stage.aggregates[aggregate_idx]->Copy();
+			ExpressionPtr aggregate = candidate_stage.aggregates[aggregate_idx];
 			RebindRewriteExpression(aggregate, replacements);
 			auto target_idx = FindExpression(target_stage.aggregates, additions[stage_idx], *aggregate);
 			if (!target_idx.IsValid()) {
@@ -776,7 +776,7 @@ bool MultiStageAggregateRewriter::TryRewrite(unique_ptr<LogicalOperator> &op) {
 		// value-returning aggregate with the same argument still needs its collation applied.
 		vector<ExpressionPtr> keys;
 		for (auto &child : aggregate.GetChildren()) {
-			ExpressionPtr key = child->Copy();
+			ExpressionPtr key = child;
 			if (aggregate.Function().GetCollationHandling() != FunctionCollationHandling::PUSH_DISTINCT_COLLATIONS) {
 				ExpressionBinder::PushCollation(optimizer.GetContext(), key, key->GetReturnType());
 			}

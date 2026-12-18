@@ -559,7 +559,7 @@ BindResult MatchRecognizeDefineBinder::BindExpression(const ParsedExpression &ex
 		}
 		if (function_name == "MATCH_NUMBER" && function.GetArguments().empty()) {
 			OutsideMatch("MATCH_NUMBER()");
-			return BindResult(match_number->Copy());
+			return BindResult(match_number);
 		}
 		if (function_name == "PREV" || function_name == "NEXT") {
 			if (scope == MatchRecognizeScope::PARTITION_BY || scope == MatchRecognizeScope::ORDER_BY) {

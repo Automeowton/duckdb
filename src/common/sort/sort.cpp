@@ -32,7 +32,7 @@ Sort::Sort(ClientContext &client_context_p, const vector<BoundOrderByNode> &orde
 		const auto order_modifier = order.GetOrderModifier();
 
 		// Create: for each column we have two arguments: 1. the column, 2. sort specifier
-		create_children.emplace_back(order.expression->Copy());
+		create_children.emplace_back(order.expression);
 		create_children.emplace_back(make_uniq<BoundConstantExpression>(Value(order_modifier)));
 
 		// Decode: bind field types directly and use the same modifiers as the encoder

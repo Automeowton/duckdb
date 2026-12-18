@@ -233,7 +233,7 @@ vector<ExpressionPtr> BoundWindowExpression::SerializedChildren(Serializer &seri
 	}
 
 	for (idx_t i = 0; i < nargs; ++i) {
-		result.emplace_back(children[i]->Copy());
+		result.emplace_back(children[i]);
 	}
 
 	return result;
@@ -243,7 +243,7 @@ ExpressionPtr BoundWindowExpression::SerializedOffset(Serializer &serializer) co
 	if (!serializer.ShouldSerialize(StorageVersion::V2_0_0) && children.size() > 1 && window) {
 		const auto &function_name = window->GetName();
 		if (function_name == "lead" || function_name == "lag") {
-			return children[1]->Copy();
+			return children[1];
 		}
 	}
 
@@ -254,7 +254,7 @@ ExpressionPtr BoundWindowExpression::SerializedDefault(Serializer &serializer) c
 	if (!serializer.ShouldSerialize(StorageVersion::V2_0_0) && children.size() > 2 && window) {
 		const auto &function_name = window->GetName();
 		if (function_name == "lead" || function_name == "lag") {
-			return children[2]->Copy();
+			return children[2];
 		}
 	}
 

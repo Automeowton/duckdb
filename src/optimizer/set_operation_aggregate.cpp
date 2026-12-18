@@ -416,17 +416,17 @@ unique_ptr<LogicalOperator> SetOperationAggregate::CreateAggregate(LogicalSetOpe
 		return BoundComparisonExpression::Create(type, std::move(left), bigint(right));
 	};
 	// the blocks: one row per started block of copies, TRUE for the first block and NULL for the others
-	auto block_count = call("+", call("//", call("-", copies->Copy(), bigint(1)), bigint(COPY_BLOCK_SIZE)), bigint(1));
+	auto block_count = call("+", call("//", call("-", copies, bigint(1)), bigint(COPY_BLOCK_SIZE)), bigint(1));
 	auto block_list = make_uniq<BoundCaseExpression>(
-	    compare(ExpressionType::COMPARE_LESSTHANOREQUALTO, copies->Copy(), COPY_BLOCK_SIZE),
-	    list_of({Value::BOOLEAN(true)}), call("list_resize", list_of({Value::BOOLEAN(true)}), std::move(block_count)));
+	    compare(ExpressionType::COMPARE_LESSTHANOREQUALTO, copies, COPY_BLOCK_SIZE), list_of({Value::BOOLEAN(true)}),
+	    call("list_resize", list_of({Value::BOOLEAN(true)}), std::move(block_count)));
 	auto blocks_index = binder.GenerateTableIndex();
 	auto blocks = make_uniq<LogicalUnnest>(blocks_index);
 	blocks->expressions.push_back(unnest_of(std::move(block_list)));
 	blocks->AddChild(std::move(filter));
 
 	// a block: a list of COPY_BLOCK_SIZE entries, the first block holds the remainder
-	auto first_block = call("+", call("%", call("-", copies->Copy(), bigint(1)), bigint(COPY_BLOCK_SIZE)), bigint(1));
+	auto first_block = call("+", call("%", call("-", copies, bigint(1)), bigint(COPY_BLOCK_SIZE)), bigint(1));
 	auto is_first_block =
 	    make_uniq<BoundColumnRefExpression>(LogicalType::BOOLEAN, ColumnBinding(blocks_index, ProjectionIndex(0)));
 	auto block_size =

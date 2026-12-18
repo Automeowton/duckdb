@@ -40,7 +40,7 @@ struct ListAggregatesBindData : public FunctionData {
 	ExpressionPtr aggr_expr;
 
 	unique_ptr<FunctionData> Copy() const override {
-		return make_uniq<ListAggregatesBindData>(stype, aggr_expr->Copy());
+		return make_uniq<ListAggregatesBindData>(stype, aggr_expr);
 	}
 
 	bool Equals(const FunctionData &other_p) const override {
@@ -271,7 +271,7 @@ void ListAggregatesFunction(DataChunk &args, ExpressionState &state, Vector &res
 	auto state_buffer = make_unsafe_uniq_array_uninitialized<data_t>(size * count);
 
 	// state vector for initialize and finalize
-	StateVector state_vector(count, info.aggr_expr->Copy());
+	StateVector state_vector(count, info.aggr_expr);
 	auto states = FlatVector::GetDataMutable<data_ptr_t>(state_vector.state_vector);
 
 	// state vector of STANDARD_VECTOR_SIZE holds the pointers to the states
@@ -567,7 +567,7 @@ unique_ptr<FunctionData> ListAggregatesBind(BindScalarFunctionInput &input) {
 	// Preserve folded SQL arguments without evaluating them again.
 	if (extra_argument_count + 2 == bound_function.GetLogicalArguments().size()) {
 		for (idx_t child_idx = 1; child_idx <= extra_argument_count && child_idx < aggr_children.size(); child_idx++) {
-			arguments.push_back(aggr_children[child_idx]->Copy());
+			arguments.push_back(aggr_children[child_idx]);
 		}
 	}
 

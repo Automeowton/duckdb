@@ -81,7 +81,7 @@ ListSortBindData::ListSortBindData(OrderType order_type_p, OrderByNullType null_
 		// payload keeps the original (non-normalized) values.
 		ExpressionBinder::PushCollation(context, sort_key_p, child_type);
 	}
-	sort_key = sort_key_p->Copy();
+	sort_key = sort_key_p;
 	vector<BoundOrderByNode> orders;
 	orders.emplace_back(OrderType::ASCENDING, OrderByNullType::ORDER_DEFAULT, std::move(idx_col_expr));
 	orders.emplace_back(order_type, null_order, std::move(sort_key_p));
@@ -97,7 +97,7 @@ ListSortBindData::ListSortBindData(OrderType order_type_p, OrderByNullType null_
 ListSortBindData::ListSortBindData(const ListSortBindData &other)
     : FunctionData(other), order_type(other.order_type), null_order(other.null_order), return_type(other.return_type),
       child_type(other.child_type), is_grade_up(other.is_grade_up), types(other.types), context(other.context),
-      sort_key(other.sort_key->Copy()), default_collation(other.default_collation), sort(other.sort) {
+      sort_key(other.sort_key), default_collation(other.default_collation), sort(other.sort) {
 }
 
 unique_ptr<FunctionData> ListSortBindData::Copy() const {
@@ -440,7 +440,7 @@ static void ReplaceElementReference(ExpressionPtr &expr, const Expression &eleme
 //! Exports the sort by its retained key: the list is rearranged by the order of create_sort_key over the key of each
 //! element. The key holds the collation functions the sort was bound with, so the generated SQL binds no collation.
 static unique_ptr<ParsedExpression> ListSortKeyUnbind(FunctionUnbindInput &input, const ListSortBindData &data) {
-	ExpressionPtr key = data.sort_key->Copy();
+	ExpressionPtr key = data.sort_key;
 	ReplaceElementReference(
 	    key, BoundColumnRefExpression(data.child_type, ColumnBinding(TableIndex(0), ProjectionIndex(0))));
 	BoundExpressionSQLExportContext context;

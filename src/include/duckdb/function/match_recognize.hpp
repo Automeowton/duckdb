@@ -145,7 +145,7 @@ struct MatchRecognizeFunctionData : FunctionData {
 			       Expression::Equals(expression, other.expression);
 		}
 		Aggregate Copy() const {
-			return Aggregate {symbol, operand, field, expression->Copy()};
+			return Aggregate {symbol, operand, field, expression};
 		}
 	};
 	vector<Aggregate> aggregates;
@@ -172,7 +172,7 @@ struct MatchRecognizeFunctionData : FunctionData {
 
 		res->pattern = pattern->Copy();
 		for (auto &condition : conditions) {
-			res->conditions.push_back(condition->Copy());
+			res->conditions.push_back(condition);
 		}
 		res->symbols = symbols;
 		res->depends_on_match_number = depends_on_match_number;

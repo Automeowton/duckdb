@@ -251,7 +251,7 @@ BindResult BaseSelectBinder::BindAggregate(const FunctionExpression &aggr, Aggre
 		if (aggr.GetArguments().size() < ordered_set_agg) {
 			for (auto &bound_order : bound_orders) {
 				if (order_sensitive) {
-					arguments.emplace_back(Identifier(), bound_order->Copy());
+					arguments.emplace_back(Identifier(), bound_order);
 				} else {
 					arguments.emplace_back(Identifier(), std::move(bound_order));
 				}

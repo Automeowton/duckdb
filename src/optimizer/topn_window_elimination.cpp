@@ -316,7 +316,7 @@ ExpressionPtr TopNWindowElimination::CreateAggregateExpression(vector<Expression
 	const bool change_to_arg = !requires_arg && params.can_be_null && params.limit > 1;
 	if (change_to_arg) {
 		// Copy value as argument
-		aggregate_params.insert(aggregate_params.begin() + 1, aggregate_params[0]->Copy());
+		aggregate_params.insert(aggregate_params.begin() + 1, aggregate_params[0]);
 	}
 
 	D_ASSERT(params.order_type == OrderType::ASCENDING || params.order_type == OrderType::DESCENDING);
@@ -343,9 +343,9 @@ bool TopNWindowElimination::AggregateKeepsZeroSign(const LogicalWindow &window, 
 
 	vector<ExpressionPtr> aggregate_params;
 	if (!payload.empty()) {
-		aggregate_params.push_back(payload[0]->Copy());
+		aggregate_params.push_back(payload[0]);
 	}
-	aggregate_params.push_back(order_key->Copy());
+	aggregate_params.push_back(order_key);
 	if (params.limit > 1) {
 		aggregate_params.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(params.limit)));
 	}

@@ -512,7 +512,7 @@ static auto CV2TableInitConvertedColumns(ClientContext &context, const CV2DataSo
 		}
 		CV2DataSourceLocalState::ConvertedColumn converted;
 		converted.position = position;
-		converted.expression = entry.second.expression->Copy();
+		converted.expression = entry.second.expression;
 		converted.executor = make_uniq<ExpressionExecutor>(context, *converted.expression);
 		vector<LogicalType> input_types(file_types.begin() + NumericCast<int64_t>(position),
 		                                file_types.begin() + NumericCast<int64_t>(position + input_count));

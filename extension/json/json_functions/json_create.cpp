@@ -143,9 +143,7 @@ public:
 	unique_ptr<FunctionData> Copy() const override {
 		return make_uniq<JSONCopyToJSONFunctionData>(
 		    const_struct_names.Copy(), has_date_format, date_format_string, date_format, has_timestamp_format,
-		    timestamp_format_string, timestamp_format,
-		    timestamptz_format_expression ? timestamptz_format_expression->Copy() : nullptr,
-		    timestamptz_ns_format_expression ? timestamptz_ns_format_expression->Copy() : nullptr);
+		    timestamp_format_string, timestamp_format, timestamptz_format_expression, timestamptz_ns_format_expression);
 	}
 
 	bool Equals(const FunctionData &other_p) const override {

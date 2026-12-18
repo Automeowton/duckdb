@@ -725,7 +725,7 @@ BoundStatement Binder::BindSelectNode(SelectNode &statement, BoundStatement from
 			// the group and the first(x) aggregate below are separate expression trees, so we need our own
 			// copy - it must be made before pushing the collation, which can replace the expression
 			bool contains_subquery = bound_expr->HasSubquery();
-			ExpressionPtr uncollated_expr = contains_subquery ? nullptr : bound_expr->Copy();
+			ExpressionPtr uncollated_expr = contains_subquery ? nullptr : bound_expr;
 
 			// push a potential collation, if necessary
 			bool requires_collation = ExpressionBinder::PushCollation(context, bound_expr, group_type);
@@ -865,7 +865,7 @@ BoundStatement Binder::BindSelectNode(SelectNode &statement, BoundStatement from
 		if (!expr->IsVolatile()) {
 			// copy before pushing the collation, which can replace the expression
 			bool contains_subquery = expr->HasSubquery();
-			ExpressionPtr uncollated_expr = contains_subquery ? nullptr : expr->Copy();
+			ExpressionPtr uncollated_expr = contains_subquery ? nullptr : expr;
 			if (ExpressionBinder::PushCollation(context, expr, return_type)) {
 				if (contains_subquery) {
 					// bound subqueries cannot be copied, so bind the select-list expression again

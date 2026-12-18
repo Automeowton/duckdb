@@ -436,7 +436,7 @@ void RemoveUnusedColumns::ApplySecureViewReplacements() {
 			for (auto &column : replacement->second) {
 				auto source = column.expression
 				                  ? ComposeSecureViewSource(*column.expression, binding, *view.output_expressions[i])
-				                  : view.output_expressions[i]->Copy();
+				                  : view.output_expressions[i];
 				if (!source) {
 					valid = false;
 					break;
@@ -482,7 +482,7 @@ void RemoveUnusedColumns::VisitSecureView(LogicalSecureView &view) {
 				view.output_expressions.clear();
 				return;
 			}
-			source_expression = view.output_expressions[i]->Copy();
+			source_expression = view.output_expressions[i];
 		}
 		if (!source_expression) {
 			view.output_bindings.clear();
@@ -898,7 +898,7 @@ void RemoveUnusedColumns::VisitOperator(unique_ptr<LogicalOperator> &op_ref) {
 				// in this case we only need to project a single constant
 				proj.expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(42)));
 				auto binding = ColumnBinding(proj.table_index, ProjectionIndex(0));
-				RecordSecureViewReplacement(binding, binding, proj.expressions[0]->Copy());
+				RecordSecureViewReplacement(binding, binding, proj.expressions[0]);
 			}
 			ApplySecureViewReplacements();
 		}
@@ -1211,7 +1211,7 @@ void RemoveUnusedColumns::WritePushdownExtractColumns(
 
 		auto &colref = col.bindings[struct_extract.bindings_idx].get()->Cast<BoundColumnRefExpression>();
 		auto old_binding = colref.Binding();
-		auto source = root.active_secure_views.empty() ? nullptr : expr->Copy();
+		auto source = root.active_secure_views.empty() ? nullptr : expr;
 
 		auto column_index = callback(*entry, component.cast ? &(*component.cast)->GetReturnType() : nullptr);
 		auto new_binding = ColumnBinding(old_binding.table_index, column_index);

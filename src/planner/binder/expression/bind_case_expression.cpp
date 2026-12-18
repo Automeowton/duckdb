@@ -60,7 +60,7 @@ BindResult ExpressionBinder::BindExpression(const CaseExpression &expr, idx_t de
 			if (share_operand) {
 				lhs = make_uniq<BoundCaseOperandExpression>(operand->GetReturnType());
 			} else {
-				lhs = operand->Copy();
+				lhs = operand;
 			}
 			auto comparison = CreateBoundComparison(test.comparison_type, std::move(lhs), std::move(rhs), error);
 			if (!comparison) {

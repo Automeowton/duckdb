@@ -474,7 +474,7 @@ static ExpressionPtr CreateJoinFilterComparisonExpression(ClientContext &context
 	auto input_type = input.expression->GetReturnType();
 	ExpressionPtr null_check_input;
 	if (input.preserves_cast_errors || retain_nulls) {
-		null_check_input = input.expression->Copy();
+		null_check_input = input.expression;
 	}
 	auto filter_expr =
 	    CreateComparisonExpressionFilter(comparison_type, std::move(input.expression), constant, input_type);
@@ -595,7 +595,7 @@ bool JoinFilterPushdownInfo::PushInFilter(ClientContext &context, const JoinFilt
 		auto input = CreateRuntimeFilterInputExpression(context, column, runtime_type);
 		filter_input_type = input.expression->GetReturnType();
 		if (input.preserves_cast_errors || retain_nulls) {
-			null_check_input = input.expression->Copy();
+			null_check_input = input.expression;
 		}
 		filter_input = std::move(input.expression);
 	} else {

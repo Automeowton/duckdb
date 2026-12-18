@@ -594,7 +594,7 @@ static vector<ExpressionPtr> CreateUpperGroups(LogicalAggregate &aggr, LogicalCo
 		auto &group_ref = group->Cast<BoundColumnRefExpression>();
 		auto entry = info.lower_group_map.find(group_ref.Binding());
 		if (entry == info.lower_group_map.end()) {
-			upper_groups.push_back(group->Copy());
+			upper_groups.push_back(group);
 			continue;
 		}
 		auto type = new_join.children[info.aggregate_side]->types[entry->second.column_index.GetIndex()];
@@ -1188,7 +1188,7 @@ bool PartialAggregatePushdown::TryOwnerOuterCountPushdown(unique_ptr<LogicalOper
 	auto upper_aggregate_index = optimizer.binder.GenerateTableIndex();
 	auto upper = make_uniq<LogicalAggregate>(upper_group_index, upper_aggregate_index, std::move(upper_aggregates));
 	for (auto &group : aggr.groups) {
-		upper->groups.push_back(group->Copy());
+		upper->groups.push_back(group);
 	}
 	upper->grouping_sets = aggr.grouping_sets;
 	upper->estimated_cardinality = aggr.estimated_cardinality;
@@ -1226,7 +1226,7 @@ static void DEInlineProjection(ExpressionPtr &expr, const LogicalProjection &pro
 	if (expr->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 		auto &ref = expr->Cast<BoundColumnRefExpression>();
 		if (ref.Binding().table_index == proj.table_index) {
-			expr = proj.expressions[ref.Binding().column_index.GetIndex()]->Copy();
+			expr = proj.expressions[ref.Binding().column_index.GetIndex()];
 			return;
 		}
 	}

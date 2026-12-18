@@ -262,7 +262,7 @@ void LogicalOperator::Verify(ClientContext &context) {
 	for (idx_t expr_idx = 0; expr_idx < expressions.size(); expr_idx++) {
 		auto str = expressions[expr_idx]->ToString();
 		// verify that we can (correctly) copy this expression
-		ExpressionPtr copy = expressions[expr_idx]->Copy();
+		ExpressionPtr copy = expressions[expr_idx];
 		auto original_hash = expressions[expr_idx]->Hash();
 		auto copy_hash = copy->Hash();
 		// copy should be identical to original

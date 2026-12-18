@@ -28,7 +28,7 @@ struct BetweenFunctionData : public FunctionData {
 
 public:
 	unique_ptr<FunctionData> Copy() const override {
-		return make_uniq<BetweenFunctionData>(lower_inclusive, upper_inclusive, comparison->Copy());
+		return make_uniq<BetweenFunctionData>(lower_inclusive, upper_inclusive, comparison);
 	};
 
 	bool Equals(const FunctionData &other_p) const override {

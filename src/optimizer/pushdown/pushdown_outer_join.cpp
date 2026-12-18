@@ -164,8 +164,8 @@ static void PushDownFiltersOnCoalescedEqualJoinKeys(vector<unique_ptr<Filter>> &
 			continue;
 		}
 
-		auto left_filter = ReplaceIn(filter->Copy(), coalesce_exprs_to_replace, join_cond_ptr->GetLHS());
-		auto right_filter = ReplaceIn(filter->Copy(), coalesce_exprs_to_replace, join_cond_ptr->GetRHS());
+		auto left_filter = ReplaceIn(filter, coalesce_exprs_to_replace, join_cond_ptr->GetLHS());
+		auto right_filter = ReplaceIn(filter, coalesce_exprs_to_replace, join_cond_ptr->GetRHS());
 		pushdown_left(std::move(left_filter));
 		pushdown_right(std::move(right_filter));
 		filters.erase_at(i);

@@ -49,7 +49,7 @@ static bool IsTryErrorRethrow(const Expression &expr) {
 //! that eager reading of a nested subquery error is accepted and pinned in tests.
 static void CollectTryErrorRethrowFlags(const Expression &expr, bool select_context, vector<ExpressionPtr> &flags) {
 	if (IsTryErrorRethrow(expr)) {
-		flags.push_back(expr.Cast<BoundFunctionExpression>().GetChildren()[0]->Copy());
+		flags.push_back(expr.Cast<BoundFunctionExpression>().GetChildren()[0]);
 		return;
 	}
 	switch (expr.GetExpressionClass()) {
@@ -153,8 +153,8 @@ bool ExpressionBinder::GateTryAggregates(const ParsedExpression &location, Logic
 	for (auto position : aggregate_positions) {
 		auto &aggr_expr = aggregate.expressions[position].write().Cast<BoundAggregateExpression>();
 		for (auto &child : aggr_expr.GetChildrenMutable()) {
-			auto probe = make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_HAS_ERROR, LogicalType::BOOLEAN,
-			                                                child->Copy());
+			auto probe =
+			    make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_HAS_ERROR, LogicalType::BOOLEAN, child);
 			gate = OrErrorFlags(std::move(gate), std::move(probe));
 			child = WrapInTry(std::move(child));
 		}
@@ -335,7 +335,7 @@ optional<LogicalType> ExpressionBinder::LowerTrySubquery(const ParsedExpression 
 			if (expose_error_flag) {
 				// the error flag carries the gate; the CASE below still guards the projected
 				// expression, whose evaluation can depend on the gated aggregate results
-				error_flag = gate->Copy();
+				error_flag = gate;
 			}
 			// gate the projected expression: an input error turns the aggregated result into NULL
 			auto case_expr = make_uniq<BoundCaseExpression>(expr->GetReturnType());
@@ -359,8 +359,8 @@ optional<LogicalType> ExpressionBinder::LowerTrySubquery(const ParsedExpression 
 			return optional<LogicalType>();
 		}
 		if (expose_error_flag) {
-			auto probe = make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_HAS_ERROR, LogicalType::BOOLEAN,
-			                                                expr->Copy());
+			auto probe =
+			    make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_HAS_ERROR, LogicalType::BOOLEAN, expr);
 			error_flag = std::move(probe);
 		}
 		expr = WrapInTry(std::move(expr));

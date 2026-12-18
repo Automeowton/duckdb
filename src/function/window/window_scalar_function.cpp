@@ -24,7 +24,7 @@ struct ScalarWindowBindData : public FunctionData {
 	}
 
 	ScalarWindowBindData(const ScalarWindowBindData &other)
-	    : FunctionData(other), client(other.client), wexpr(other.wexpr->Copy()) {
+	    : FunctionData(other), client(other.client), wexpr(other.wexpr) {
 	}
 
 	unique_ptr<FunctionData> Copy() const override {

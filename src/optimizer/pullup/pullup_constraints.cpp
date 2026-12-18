@@ -57,7 +57,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupWindow(unique_ptr<LogicalOperato
 	vector<ExpressionPtr> constraints;
 	for (auto &filter : child_pullup.filters_expr_pullup) {
 		if (FilterCombiner::IsKeyConstraint(*filter, keys)) {
-			constraints.push_back(filter->Copy());
+			constraints.push_back(filter);
 		}
 	}
 	// Keep partition membership and the rows evaluated by window arguments and frames unchanged.

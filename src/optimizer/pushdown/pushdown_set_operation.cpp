@@ -75,7 +75,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownSetOperation(unique_ptr<Logi
 		auto right_pushdown = CreateChildPushdown();
 		for (auto &original_filter : filters) {
 			auto filter = make_uniq<Filter>();
-			filter->filter = original_filter->filter->Copy();
+			filter->filter = original_filter->filter;
 			ReplaceSetOpBindings(left_bindings, *filter, filter->filter, setop);
 			if (!KeepsEqualRowsTogether(*filter->filter, comparisons)) {
 				remaining_filters.push_back(std::move(original_filter));
@@ -109,7 +109,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownSetOperation(unique_ptr<Logi
 		for (auto &original_filter : filters) {
 			// first create a copy of the filter
 			auto filter = make_uniq<Filter>();
-			filter->filter = original_filter->filter->Copy();
+			filter->filter = original_filter->filter;
 
 			//  rewrite references to the result of the union into references to the child index
 			ReplaceSetOpBindings(child_bindings, *filter, filter->filter, setop);

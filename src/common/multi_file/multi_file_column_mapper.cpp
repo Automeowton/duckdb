@@ -1138,7 +1138,7 @@ static ExpressionPtr CreateReferenceExpression(const LogicalType &type) {
 
 static ExpressionPtr GetFilterExpression(const TableFilter &filter) {
 	auto &expr_filter = ExpressionFilter::GetExpressionFilter(filter, "GetFilterExpression");
-	return expr_filter.expr->Copy();
+	return expr_filter.expr;
 }
 
 static ExpressionPtr CreateStructExtractExpression(ExpressionPtr source_expr, const LogicalType &source_type,

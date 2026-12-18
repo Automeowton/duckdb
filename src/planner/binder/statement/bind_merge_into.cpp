@@ -147,7 +147,7 @@ unique_ptr<BoundMergeIntoAction> Binder::BindMergeAction(LogicalMergeInto &merge
 			auto storage_idx = col.StorageOid();
 			auto mapped_index = column_index_map.empty() ? storage_idx : column_index_map[col.Physical()];
 			if (mapped_index == DConstants::INVALID_INDEX) {
-				result->expressions.push_back(merge_into.bound_defaults[storage_idx]->Copy());
+				result->expressions.push_back(merge_into.bound_defaults[storage_idx]);
 			} else {
 				result->expressions.push_back(table.GetDefaultExpressionForColumn(
 				    context, insert_types[mapped_index], col.Type(), insert_bindings[mapped_index],

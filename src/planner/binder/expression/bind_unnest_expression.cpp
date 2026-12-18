@@ -295,7 +295,7 @@ BindResult UnnestBinder::Bind(const FunctionExpression &function, idx_t depth, b
 					if (expr->GetReturnType().id() == LogicalTypeId::TUPLE) {
 						for (idx_t child_index = 0; child_index < child_types.size(); child_index++) {
 							new_expressions.push_back(CreateBoundStructExtractIndex(
-							    context, expr->Copy(), child_types[child_index].second, child_index + 1));
+							    context, expr, child_types[child_index].second, child_index + 1));
 						}
 					} else {
 						for (auto &entry : child_types) {
@@ -306,7 +306,7 @@ BindResult UnnestBinder::Bind(const FunctionExpression &function, idx_t depth, b
 								current_key_path.emplace_back(expr->GetAlias().GetIdentifierName());
 							}
 							current_key_path.emplace_back(entry.first);
-							new_expressions.push_back(CreateBoundStructExtract(context, expr->Copy(), entry.second,
+							new_expressions.push_back(CreateBoundStructExtract(context, expr, entry.second,
 							                                                   current_key_path, keep_parent_names));
 						}
 					}

@@ -748,7 +748,7 @@ void FunctionBinder::BindSortedAggregate(ClientContext &context, BoundWindowExpr
 		for (auto &order : expr.OrderBy()) {
 			const auto type = order.type;
 			const auto null_order = order.null_order;
-			auto expression = order.expression->Copy();
+			auto expression = order.expression;
 			expr.ArgOrdersMutable().emplace_back(type, null_order, std::move(expression));
 		}
 	}

@@ -82,7 +82,7 @@ static unique_ptr<BoundAggregateExpression> BindMinAggregate(ClientContext &cont
 static ExpressionPtr CreateAggregateSortKey(ClientContext &context, const BoundOrderModifier &order_bys) {
 	vector<ExpressionPtr> sort_children;
 	for (auto &order : order_bys.orders) {
-		sort_children.push_back(order.expression->Copy());
+		sort_children.push_back(order.expression);
 		sort_children.push_back(make_uniq<BoundConstantExpression>(Value(order.GetOrderModifier())));
 	}
 	FunctionBinder function_binder(context);
@@ -103,14 +103,14 @@ unique_ptr<AggregateRewritePlan> FrequencyAggregateRewrite::Create(AggregateRewr
 	vector<ExpressionPtr> frequency_groups;
 	frequency_groups.reserve(group_count + 2);
 	for (auto &group : op.groups) {
-		frequency_groups.push_back(group->Copy());
+		frequency_groups.push_back(group);
 	}
-	frequency_groups.push_back(input.aggregate.GetChildren()[0]->Copy());
+	frequency_groups.push_back(input.aggregate.GetChildren()[0]);
 
 	optional_idx filter_column;
 	if (input.aggregate.GetFilter()) {
 		filter_column = frequency_groups.size();
-		frequency_groups.push_back(input.aggregate.GetFilter()->Copy());
+		frequency_groups.push_back(input.aggregate.GetFilter());
 	}
 
 	vector<ExpressionPtr> frequency_aggregates;

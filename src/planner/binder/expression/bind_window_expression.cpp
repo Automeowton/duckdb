@@ -58,7 +58,7 @@ static LogicalType BindRangeExpression(ClientContext &context, const string &nam
 	auto children = vector<ExpressionPtr>::WithCapacity(2);
 
 	D_ASSERT(bound_order);
-	children.emplace_back(bound_order->Copy());
+	children.emplace_back(bound_order);
 
 	D_ASSERT(bound);
 	QueryErrorContext error_context(bound->GetQueryLocation());
@@ -67,7 +67,7 @@ static LogicalType BindRangeExpression(ClientContext &context, const string &nam
 	}
 	// the function binder casts the operands and folds a constant offset to its value. The origin recognizes a
 	// constant offset in the bound call by value, so keep a copy of it - any other offset stays in place
-	ExpressionPtr offset_copy = origin && bound->IsFoldable() ? bound->Copy() : nullptr;
+	ExpressionPtr offset_copy = origin && bound->IsFoldable() ? bound : nullptr;
 	optional_ptr<const Expression> offset = offset_copy ? offset_copy.get() : bound.get();
 	children.emplace_back(std::move(bound));
 

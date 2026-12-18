@@ -165,13 +165,13 @@ private:
 		// DISTINCT COUNT binds the comparison key, including its collation. Test the original value for NULL.
 		result->aggregate = binder.BindAggregateFunction(
 		    GetBuiltinAggregateFunction(optimizer.context, CountFun::Name, {key.GetReturnType()}),
-		    std::move(count_args), filter ? filter->Copy() : nullptr, AggregateType::DISTINCT);
+		    std::move(count_args), filter, AggregateType::DISTINCT);
 		vector<ExpressionPtr> null_args;
 		null_args.push_back(
 		    make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_IS_NULL, LogicalType::BOOLEAN, key.Copy()));
 		result->helpers.push_back(binder.BindAggregateFunction(
 		    GetBuiltinAggregateFunction(optimizer.context, "bool_or", {LogicalType::BOOLEAN}), std::move(null_args),
-		    filter ? filter->Copy() : nullptr));
+		    filter));
 		return result;
 	}
 
@@ -707,7 +707,7 @@ struct CaseToFilterRewrite : public AnalyzedAggregateRewrite {
 		case CaseToFilterKind::NULLABLE_SUM: {
 			// coalesce(sum(x) FILTER (WHERE c), 0)
 			auto coalesce = make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_COALESCE, result_type);
-			coalesce->GetChildrenMutable().push_back(aggregate_ref->Copy());
+			coalesce->GetChildrenMutable().push_back(aggregate_ref);
 			coalesce->GetChildrenMutable().push_back(make_uniq<BoundConstantExpression>(constant));
 			if (kind == CaseToFilterKind::NULLABLE_SUM) {
 				// only a group with a row that did not match holds the ELSE 0: without one the sum is the result

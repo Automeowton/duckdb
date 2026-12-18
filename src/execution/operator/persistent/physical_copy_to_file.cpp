@@ -3745,7 +3745,7 @@ PartitionedCopy::PartitionedCopy(const PhysicalCopyToFile &op_p, ClientContext &
 		}
 	}
 	if (op.partition_path_expression) {
-		partition_path = op.partition_path_expression->Copy();
+		partition_path = op.partition_path_expression;
 	} else if (op.hive_file_pattern) {
 		partition_path = CreateHivePartitionPath(context, op);
 	}

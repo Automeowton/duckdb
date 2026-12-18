@@ -449,7 +449,7 @@ void ExtractPivotAggregates(BoundStatement &node, vector<ExpressionPtr> &aggrega
 		if (aggr->GetAlias() == "__collated_group") {
 			continue;
 		}
-		aggregates.push_back(aggr->Copy());
+		aggregates.push_back(aggr);
 	}
 }
 
@@ -499,7 +499,7 @@ BoundStatement Binder::BindBoundPivot(PivotRef &ref) {
 		auto expanded_aggs = vector<ExpressionPtr>::WithCapacity(ref.bound_aggregate_names.size());
 		for (auto &expected_name : ref.bound_aggregate_names) {
 			idx_t position = name_to_position[expected_name];
-			expanded_aggs.push_back(aggregates[position]->Copy());
+			expanded_aggs.push_back(aggregates[position]);
 		}
 
 		result.bound_pivot.aggregates = std::move(expanded_aggs);

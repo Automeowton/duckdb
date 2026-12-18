@@ -115,7 +115,7 @@ JoinFilterPushdownBinding JoinFilterPushdownBinding::Copy() const {
 	result.join_filter_idx = join_filter_idx;
 	result.probe_column_index = probe_column_index;
 	result.mode = mode;
-	result.input_expression = input_expression ? input_expression->Copy() : nullptr;
+	result.input_expression = input_expression;
 	return result;
 }
 
@@ -209,7 +209,7 @@ optional<JoinFilterPushdownColumn> JoinFilterPushdownBinding::BindTarget(const L
 	result.storage_type = type;
 	result.mode = mode;
 	if (input_expression) {
-		ExpressionPtr expr = input_expression->Copy();
+		ExpressionPtr expr = input_expression;
 		CMUtils::FoldCompressionRoundTrips(expr);
 		JoinFilterExpressionPath path;
 		auto leaf = TraceJoinFilterInput(*expr, path);
@@ -1230,10 +1230,9 @@ static void MakeRedundantProbeFiltersAdaptive(LogicalComparisonJoin &join) {
 			continue;
 		}
 		// The build predicate and equality still enforce this constraint on every output row.
-		probe.table_filters.SetFilterByColumnIndex(
-		    probe_column,
-		    ExpressionFilter::CreateSelectivityOptionalFilter(probe_expression.expr->Copy(), probe_key.GetReturnType(),
-		                                                      SelectivityOptionalFilterType::MIN_MAX));
+		probe.table_filters.SetFilterByColumnIndex(probe_column, ExpressionFilter::CreateSelectivityOptionalFilter(
+		                                                             probe_expression.expr, probe_key.GetReturnType(),
+		                                                             SelectivityOptionalFilterType::MIN_MAX));
 	}
 }
 

@@ -355,7 +355,7 @@ void HivePartitioning::ApplyFiltersToFileList(ClientContext &context, vector<Ope
 			case PartitionFilterResult::NOT_EVALUATED:
 				// can not be evaluated only with the filename/hive columns added, we can not prune this filter
 				if (!have_preserved_filter[j]) {
-					pruned_filters.emplace_back(filter->Copy());
+					pruned_filters.emplace_back(filter);
 					have_preserved_filter[j] = true;
 				}
 				break;
@@ -382,7 +382,7 @@ void HivePartitioning::ApplyFiltersToFileList(ClientContext &context, vector<Ope
 		if (have_preserved_filter[i]) {
 			continue;
 		}
-		ExpressionPtr retained = filters[i]->Copy();
+		ExpressionPtr retained = filters[i];
 		bool representable = true;
 		retained = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
 		    std::move(retained), [&](const BoundColumnRefExpression &column) -> ExpressionPtr {

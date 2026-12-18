@@ -295,7 +295,7 @@ BoundStatement Binder::BindNode(RecursiveCTENode &statement) {
 			auto &group = key_targets[group_idx]->Cast<BoundColumnRefExpression>();
 			const auto column_index = group.Binding().column_index;
 			const auto group_type = group.GetReturnType();
-			auto uncollated_group = key_targets[group_idx]->Copy();
+			auto uncollated_group = key_targets[group_idx];
 			if (ExpressionBinder::PushCollation(context, key_targets[group_idx], group_type)) {
 				vector<ExpressionPtr> first_children;
 				first_children.push_back(std::move(uncollated_group));

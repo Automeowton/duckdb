@@ -93,13 +93,13 @@ static ExpressionPtr TranslateAggregate(ClientContext &client, const BoundWindow
 
 	vector<ExpressionPtr> children;
 	for (auto &child : w_expr.GetChildren()) {
-		auto child_copy = child->Copy();
+		auto child_copy = child;
 		children.push_back(std::move(child_copy));
 	}
 
 	ExpressionPtr filter;
 	if (w_expr.Filter()) {
-		filter = w_expr.Filter()->Copy();
+		filter = w_expr.Filter();
 	}
 
 	const auto aggr_type = w_expr.Distinct() ? AggregateType::DISTINCT : AggregateType::NON_DISTINCT;
@@ -281,7 +281,7 @@ unique_ptr<LogicalOperator> WindowSelfJoinOptimizer::OptimizeInternal(unique_ptr
 
 		// Create Aggregate Operator
 		for (auto &part : partitions) {
-			auto part_copy = part->Copy();
+			auto part_copy = part;
 			groups.push_back(std::move(part_copy));
 		}
 
@@ -309,7 +309,7 @@ unique_ptr<LogicalOperator> WindowSelfJoinOptimizer::OptimizeInternal(unique_ptr
 		} else {
 			auto cjoin = make_uniq<LogicalComparisonJoin>(JoinType::INNER);
 			for (size_t i = 0; i < partitions.size(); ++i) {
-				auto left_expr = partitions[i]->Copy();
+				auto left_expr = partitions[i];
 				auto right_expr = make_uniq<BoundColumnRefExpression>(partitions[i]->GetReturnType(),
 				                                                      ColumnBinding(group_index, ProjectionIndex(i)));
 				cjoin->conditions.push_back(JoinCondition(std::move(left_expr), std::move(right_expr),

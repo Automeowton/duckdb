@@ -656,11 +656,10 @@ namespace {
 static FrequencyAggregateFinalizeResult FinalizeEntropyRewrite(FrequencyAggregateFinalizeInput &input) {
 	auto &context = input.rewrite_input.context;
 	vector<ExpressionPtr> total_children;
-	total_children.push_back(input.frequency->Copy());
-	auto total =
-	    BindAggregate(context, "sum", std::move(total_children), input.filter ? input.filter->Copy() : nullptr);
+	total_children.push_back(input.frequency);
+	auto total = BindAggregate(context, "sum", std::move(total_children), input.filter);
 
-	auto log_frequency = BindScalar(context, "log2", input.frequency->Copy());
+	auto log_frequency = BindScalar(context, "log2", input.frequency);
 	auto weighted_frequency = BindScalar(context, "*", std::move(input.frequency), std::move(log_frequency));
 	vector<ExpressionPtr> weighted_children;
 	weighted_children.push_back(std::move(weighted_frequency));
