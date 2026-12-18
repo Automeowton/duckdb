@@ -15,7 +15,7 @@ static void FromWKBFunction(DataChunk &input, ExpressionState &state, Vector &re
 	Geometry::FromBinary(input.data[0], result, input.size(), true);
 }
 
-static auto FromWKBStats(ClientContext &context, FunctionStatisticsInput &input) -> unique_ptr<BaseStatistics> {
+static auto FromWKBStats(ClientContext &context, const FunctionStatisticsInput &input) -> unique_ptr<BaseStatistics> {
 	const auto &child_stats = input.child_stats[0];
 
 	// Start from fully unknown geometry stats and copy over the validity (null-ness) of the input.
@@ -91,7 +91,7 @@ static auto FromWKBStats(ClientContext &context, FunctionStatisticsInput &input)
 ScalarFunction StGeomfromwkbFun::GetFunction() {
 	ScalarFunction function({}, LogicalType::GEOMETRY(), FromWKBFunction);
 	function.GetSignature().AddParameter("wkb", LogicalType::BLOB);
-	function.SetStatisticsCallback(FromWKBStats);
+	function.SetStatsPropagateCallback(FromWKBStats);
 	// throws when the input is not valid WKB
 	function.SetFallible();
 	return function;
@@ -119,7 +119,7 @@ static void FromWKBGeographyFunction(DataChunk &input, ExpressionState &state, V
 ScalarFunction StGeogfromwkbFun::GetFunction() {
 	ScalarFunction function({}, LogicalType::GEOGRAPHY(), FromWKBGeographyFunction);
 	function.GetSignature().AddParameter("wkb", LogicalType::BLOB);
-	function.SetStatisticsCallback(FromWKBStats);
+	function.SetStatsPropagateCallback(FromWKBStats);
 	// throws when the input is not valid WKB, or is outside the canonical GEOGRAPHY ranges
 	function.SetFallible();
 	return function;
@@ -392,7 +392,27 @@ static auto VertexExtractBind(BindScalarFunctionInput &input) -> unique_ptr<Func
 	                      vertex_str);
 }
 
-static auto VertexExtractStats(ClientContext &context, FunctionStatisticsInput &input) -> unique_ptr<BaseStatistics> {
+//! Whether the statistics prove that there is no vertex to extract in any row
+static bool VertexExtractIsAlwaysNull(const VertexExtractBindData &bind_data, const BaseStatistics &geometry_stats) {
+	const auto &types = GeometryStats::GetTypes(geometry_stats);
+	const auto &flags = GeometryStats::GetFlags(geometry_stats);
+	if (!types.Has(GeometryType::POINT) || !flags.HasNonEmptyGeometry()) {
+		// No non-empty points present
+		return true;
+	}
+	if (bind_data.vertex_index == 2) {
+		// Z is absent on XY and XYM points
+		return !types.Has(VertexType::XYZ) && !types.Has(VertexType::XYZM);
+	}
+	if (bind_data.vertex_index == 3) {
+		// M is absent on XY and XYZ points
+		return !types.Has(VertexType::XYM) && !types.Has(VertexType::XYZM);
+	}
+	return false;
+}
+
+static auto VertexExtractStats(ClientContext &context, const FunctionStatisticsInput &input)
+    -> unique_ptr<BaseStatistics> {
 	const auto &child_stats = input.child_stats;
 	const auto &bind_data = input.bind_data->Cast<VertexExtractBindData>();
 
@@ -402,9 +422,7 @@ static auto VertexExtractStats(ClientContext &context, FunctionStatisticsInput &
 
 	auto new_stats = NumericStats::CreateUnknown(LogicalType::DOUBLE);
 
-	if (!types.Has(GeometryType::POINT) || !flags.HasNonEmptyGeometry()) {
-		// No non-empty points present, so vertex extraction will always return NULL
-		*input.expr_ptr = make_uniq<BoundConstantExpression>(Value(LogicalType::DOUBLE));
+	if (VertexExtractIsAlwaysNull(bind_data, child_stats[0])) {
 		new_stats.Set(StatsInfo::CANNOT_HAVE_VALID_VALUES);
 		new_stats.Set(StatsInfo::CAN_HAVE_NULL_VALUES);
 		return new_stats.ToUnique();
@@ -422,32 +440,13 @@ static auto VertexExtractStats(ClientContext &context, FunctionStatisticsInput &
 		new_stats.Set(StatsInfo::CAN_HAVE_NULL_VALUES);
 	}
 
-	if (bind_data.vertex_index == 2) {
-		// Z is absent on XY and XYM points
-		if (types.Has(VertexType::XY) || types.Has(VertexType::XYM)) {
-			new_stats.Set(StatsInfo::CAN_HAVE_NULL_VALUES);
-		}
-		if (!types.Has(VertexType::XYZ) && !types.Has(VertexType::XYZM)) {
-			// If there are no vertex types with Z, we can guarantee that all rows will yield NULL
-			*input.expr_ptr = make_uniq<BoundConstantExpression>(Value(LogicalType::DOUBLE));
-			new_stats.Set(StatsInfo::CANNOT_HAVE_VALID_VALUES);
-			new_stats.Set(StatsInfo::CAN_HAVE_NULL_VALUES);
-			return new_stats.ToUnique();
-		}
+	// Z is absent on XY and XYM points
+	if (bind_data.vertex_index == 2 && (types.Has(VertexType::XY) || types.Has(VertexType::XYM))) {
+		new_stats.Set(StatsInfo::CAN_HAVE_NULL_VALUES);
 	}
-
-	if (bind_data.vertex_index == 3) {
-		// M is absent on XY and XYZ points
-		if (types.Has(VertexType::XY) || types.Has(VertexType::XYZ)) {
-			new_stats.Set(StatsInfo::CAN_HAVE_NULL_VALUES);
-		}
-		if (!types.Has(VertexType::XYM) && !types.Has(VertexType::XYZM)) {
-			// If there are no vertex types with M, we can guarantee that all rows will yield NULL
-			*input.expr_ptr = make_uniq<BoundConstantExpression>(Value(LogicalType::DOUBLE));
-			new_stats.Set(StatsInfo::CANNOT_HAVE_VALID_VALUES);
-			new_stats.Set(StatsInfo::CAN_HAVE_NULL_VALUES);
-			return new_stats.ToUnique();
-		}
+	// M is absent on XY and XYZ points
+	if (bind_data.vertex_index == 3 && (types.Has(VertexType::XY) || types.Has(VertexType::XYZ))) {
+		new_stats.Set(StatsInfo::CAN_HAVE_NULL_VALUES);
 	}
 
 	if (bind_data.vertex_index == 0 && extent.HasXY()) { // X
@@ -477,6 +476,14 @@ static auto VertexExtractStats(ClientContext &context, FunctionStatisticsInput &
 	}
 
 	return nullptr;
+}
+
+static auto OptimizeVertexExtract(ClientContext &context, FunctionStatsOptimizeInput &input) -> unique_ptr<Expression> {
+	const auto &bind_data = input.expr.BindInfo()->Cast<VertexExtractBindData>();
+	if (!VertexExtractIsAlwaysNull(bind_data, input.child_stats[0])) {
+		return nullptr;
+	}
+	return make_uniq<BoundConstantExpression>(Value(LogicalType::DOUBLE));
 }
 
 static auto VertexExtractFunction(DataChunk &input, ExpressionState &state, Vector &result) {
@@ -544,6 +551,7 @@ ScalarFunctionSet VertexExtractFun::GetFunctions() {
 	for (const auto &geo_type : {LogicalType::GEOMETRY(), LogicalType::GEOGRAPHY()}) {
 		auto fun =
 		    ScalarFunction({}, LogicalTypeId::DOUBLE, VertexExtractFunction, VertexExtractBind, VertexExtractStats);
+		fun.SetStatsOptimizeCallback(OptimizeVertexExtract);
 		fun.GetSignature()
 		    .AddParameter("geom", geo_type)
 		    .AddParameter("coordinate", LogicalTypeId::VARCHAR)

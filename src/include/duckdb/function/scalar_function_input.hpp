@@ -51,19 +51,25 @@ struct FunctionStatisticsPruneInput {
 	}
 };
 
+//! The input of the propagate callback: the statistics of the arguments of a function expression
 struct FunctionStatisticsInput {
-	FunctionStatisticsInput(BoundFunctionExpression &expr_p, cow_ptr<FunctionData> &bind_data_p,
-	                        vector<BaseStatistics> &child_stats_p, unique_ptr<Expression> *expr_ptr_p)
-	    : expr(expr_p), bind_data(bind_data_p), child_stats(child_stats_p), expr_ptr(expr_ptr_p) {
+	FunctionStatisticsInput(const BoundFunctionExpression &expr_p, const vector<BaseStatistics> &child_stats_p);
+
+	const BoundFunctionExpression &expr;
+	//! The bind data of the function
+	optional_ptr<const FunctionData> bind_data;
+	const vector<BaseStatistics> &child_stats;
+};
+
+//! The input of the optimize callback
+struct FunctionStatsOptimizeInput {
+	FunctionStatsOptimizeInput(BoundFunctionExpression &expr_p, const vector<BaseStatistics> &child_stats_p)
+	    : expr(expr_p), child_stats(child_stats_p) {
 	}
 
+	//! The expression to optimize: only its children and bind data may be moved out, into a returned replacement
 	BoundFunctionExpression &expr;
-	//! The bind data of the function - use write() to modify it
-	cow_ptr<FunctionData> &bind_data;
-	vector<BaseStatistics> &child_stats;
-	//! Owning slot of the expression for statistics-based rewrites. Null when the callback is
-	//! invoked outside the statistics propagator (e.g. join-order cardinality estimation).
-	unique_ptr<Expression> *expr_ptr;
+	const vector<BaseStatistics> &child_stats;
 };
 
 struct FunctionModifiedDatabasesInput {

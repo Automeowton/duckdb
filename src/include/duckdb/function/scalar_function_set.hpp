@@ -41,8 +41,11 @@ public:
 	void SetUnaryArgProperties(ArgProperties props) {
 		ApplyToFunctions([&](ScalarFunction &fun) { fun.SetUnaryArgProperties(props); });
 	}
-	void SetStatisticsCallback(function_statistics_t callback) {
-		ApplyToFunctions([&](ScalarFunction &fun) { fun.SetStatisticsCallback(callback); });
+	void SetStatsPropagateCallback(function_stats_propagate_t callback) {
+		ApplyToFunctions([&](ScalarFunction &fun) { fun.SetStatsPropagateCallback(callback); });
+	}
+	void SetStatsOptimizeCallback(function_stats_optimize_t callback) {
+		ApplyToFunctions([&](ScalarFunction &fun) { fun.SetStatsOptimizeCallback(callback); });
 	}
 };
 

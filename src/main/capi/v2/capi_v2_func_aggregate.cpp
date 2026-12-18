@@ -348,8 +348,9 @@ static auto CV2AggregateDestroy(Vector &state, AggregateInputData &aggr_input_da
 	// The destructor path may not throw: an error reported through the slot is dropped.
 }
 
-static auto CV2AggregateStats(ClientContext &context, BoundAggregateExpression &expr, AggregateStatisticsInput &input)
+static auto CV2AggregateStats(ClientContext &context, const AggregateStatisticsInput &input)
     -> unique_ptr<BaseStatistics> {
+	auto &expr = input.expr;
 	const auto &function = expr.Function();
 	const auto &info = function.GetExtraFunctionInfo().Cast<CV2AggregateFunctionInfo>();
 
@@ -436,7 +437,7 @@ public:
 			function.SetStateDestructorCallback(CV2AggregateDestroy);
 		}
 		if (info.stats_cb) {
-			function.SetStatisticsCallback(CV2AggregateStats);
+			function.SetStatsPropagateCallback(CV2AggregateStats);
 		}
 		function.SetExtraFunctionInfo<CV2AggregateFunctionInfo>(std::move(info));
 

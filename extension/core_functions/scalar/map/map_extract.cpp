@@ -97,7 +97,7 @@ static void MapExtractListFunc(DataChunk &args, ExpressionState &state, Vector &
 	}
 }
 
-static unique_ptr<BaseStatistics> MapExtractValueStats(ClientContext &, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> MapExtractValueStats(ClientContext &, const FunctionStatisticsInput &input) {
 	auto &entry_stats = ListStats::GetChildStats(input.child_stats[0]);
 	auto value_copy = StructStats::GetChildStats(entry_stats, 1).Copy();
 	// missing keys return NULL
@@ -114,7 +114,7 @@ ScalarFunction MapExtractValueFun::GetFunction() {
 
 	ScalarFunction fun({}, val_type, MapExtractValueFunc);
 	fun.GetSignature().AddParameter("map", LogicalType::MAP(key_type, val_type)).AddParameter("key", key_type);
-	fun.SetStatisticsCallback(MapExtractValueStats);
+	fun.SetStatsPropagateCallback(MapExtractValueStats);
 	fun.SetNullHandling(FunctionNullHandling::SPECIAL_HANDLING);
 	return fun;
 }

@@ -25,8 +25,8 @@ void ListFinalize(Vector &states_vector, AggregateFinalizeInputData &aggr_input_
 	functions.BuildLists(linked_lists, result, offset);
 }
 
-unique_ptr<BaseStatistics> ListStatsFunction(ClientContext &context, BoundAggregateExpression &expr,
-                                             AggregateStatisticsInput &input) {
+unique_ptr<BaseStatistics> ListStatsFunction(ClientContext &context, const AggregateStatisticsInput &input) {
+	auto &expr = input.expr;
 	if (expr.StateExportMode() == AggregateStateExportMode::STATE_EXPORT) {
 		return nullptr;
 	}
@@ -63,7 +63,7 @@ AggregateFunction ListFun::GetFunction() {
 	    ListCombineFunction<ListFunction>, ListFinalize, ListClusterUpdate<>, nullptr, nullptr, nullptr);
 	func.GetSignature().AddParameter("arg", LogicalType::TEMPLATE("T"));
 	AggregateFunction::WireStructStateType<ListAggState>(func);
-	func.SetStatisticsCallback(ListStatsFunction);
+	func.SetStatsPropagateCallback(ListStatsFunction);
 
 	return func;
 }

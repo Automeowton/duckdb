@@ -600,7 +600,7 @@ ScalarFunction ListAggregateFun::GetFunction() {
 }
 
 //! The distinct non-NULL elements of a list are at most as many as its elements
-static unique_ptr<BaseStatistics> ListDistinctStats(ClientContext &context, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> ListDistinctStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &list_stats = input.child_stats[0];
 	if (list_stats.GetStatsType() != StatisticsType::LIST_STATS || list_stats.GetType() != input.expr.GetReturnType()) {
 		return nullptr;
@@ -615,7 +615,7 @@ ScalarFunction ListDistinctFun::GetFunction() {
 	                   ListAggregatesBind<false>, nullptr, ListAggregatesInitLocalState);
 	fun.GetSignature().AddParameter("list", LogicalType::LIST(LogicalType::TEMPLATE("T")));
 	fun.SetResolveTypesCallback(ListAggregatesResolveTypes<false>);
-	fun.SetStatisticsCallback(ListDistinctStats);
+	fun.SetStatsPropagateCallback(ListDistinctStats);
 	return fun;
 }
 

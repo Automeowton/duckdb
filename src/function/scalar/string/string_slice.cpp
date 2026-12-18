@@ -50,7 +50,7 @@ bool GetStringSliceStatsBound(const string &value, idx_t prefix_size, optional_i
 
 } // namespace
 
-unique_ptr<BaseStatistics> PropagateStringSliceStats(FunctionStatisticsInput &input, idx_t start_character_index,
+unique_ptr<BaseStatistics> PropagateStringSliceStats(const FunctionStatisticsInput &input, idx_t start_character_index,
                                                      optional_idx character_count) {
 	auto &string_stats = input.child_stats[0];
 	if (!StringStats::HasMinMax(string_stats)) {

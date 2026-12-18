@@ -75,7 +75,7 @@ static FilterPropagateResult ListContainsFilterPrune(const FunctionStatisticsPru
 	return can_have_null ? FilterPropagateResult::FILTER_FALSE_OR_NULL : FilterPropagateResult::FILTER_ALWAYS_FALSE;
 }
 
-static unique_ptr<BaseStatistics> ListPositionPropagateStats(ClientContext &, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> ListPositionPropagateStats(ClientContext &, const FunctionStatisticsInput &input) {
 	if (input.child_stats.size() != 2) {
 		return nullptr;
 	}
@@ -109,7 +109,7 @@ ScalarFunction ListPositionFun::GetFunction() {
 	    .AddParameter("element", LogicalType::TEMPLATE("T"));
 	fun.SetNullHandling(FunctionNullHandling::SPECIAL_HANDLING);
 	fun.SetCollationHandling(FunctionCollationHandling::PUSH_COMBINABLE_COLLATIONS);
-	fun.SetStatisticsCallback(ListPositionPropagateStats);
+	fun.SetStatsPropagateCallback(ListPositionPropagateStats);
 	return fun;
 }
 
