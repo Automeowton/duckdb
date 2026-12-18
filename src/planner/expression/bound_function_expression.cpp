@@ -143,11 +143,7 @@ bool BoundFunctionExpression::Equals(const BaseExpression &other_p) const {
 }
 
 unique_ptr<Expression> BoundFunctionExpression::Copy() const {
-	vector<ExpressionPtr> new_children;
-	new_children.reserve(children.size());
-	for (auto &child : children) {
-		new_children.push_back(child->Copy());
-	}
+	auto new_children = CopyShared(children);
 	unique_ptr<FunctionData> new_bind_info = bind_info ? bind_info->Copy() : nullptr;
 
 	auto copy =

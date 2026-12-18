@@ -45,11 +45,10 @@ bool BoundLambdaExpression::Equals(const BaseExpression &other_p) const {
 }
 
 unique_ptr<Expression> BoundLambdaExpression::Copy() const {
-	auto copy = make_uniq<BoundLambdaExpression>(type, return_type, lambda_expr->Copy(), parameter_count);
+	auto copy = make_uniq<BoundLambdaExpression>(type, return_type, CopyShared(lambda_expr), parameter_count);
 	copy->parameter_names = parameter_names;
-	for (auto &capture : captures) {
-		copy->captures.push_back(capture->Copy());
-	}
+	copy->CopyProperties(*this);
+	copy->captures = CopyShared(captures);
 	return std::move(copy);
 }
 

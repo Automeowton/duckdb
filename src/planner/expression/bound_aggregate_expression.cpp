@@ -127,13 +127,9 @@ bool BoundAggregateExpression::CanForwardSingletonInputDomain() const {
 }
 
 unique_ptr<Expression> BoundAggregateExpression::Copy() const {
-	vector<ExpressionPtr> new_children;
-	new_children.reserve(children.size());
-	for (auto &child : children) {
-		new_children.push_back(child->Copy());
-	}
+	auto new_children = CopyShared(children);
 	auto new_bind_info = bind_info ? bind_info->Copy() : nullptr;
-	auto new_filter = filter ? filter->Copy() : nullptr;
+	auto new_filter = CopyShared(filter);
 	auto copy = make_uniq<BoundAggregateExpression>(function, std::move(new_children), std::move(new_filter),
 	                                                std::move(new_bind_info), aggr_type);
 	copy->CopyProperties(*this);

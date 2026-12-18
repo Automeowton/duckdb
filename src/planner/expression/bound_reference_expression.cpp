@@ -40,7 +40,7 @@ hash_t BoundReferenceExpression::Hash() const {
 
 ExpressionPtr BoundReferenceExpression::WithIndex(idx_t new_index) const {
 	auto result = make_uniq<BoundReferenceExpression>(alias, return_type, new_index);
-	result->query_location = query_location;
+	result->CopyProperties(*this);
 	return std::move(result);
 }
 
