@@ -278,7 +278,7 @@ unique_ptr<ExportAggregateBindData> BindExportedAggregate(FunctionBinder &functi
 
 	// Bind callbacks can use NULL placeholders for parameters carried by the serialized state.
 	// Parameters required by the binding itself must retain their recorded constant values.
-	vector<unique_ptr<Expression>> args;
+	vector<ExpressionPtr> args;
 	args.reserve(argument_types.size());
 	for (idx_t arg_idx = 0; arg_idx < argument_types.size(); arg_idx++) {
 		auto constant_entry = constant_parameters.find(arg_idx);
@@ -291,7 +291,7 @@ unique_ptr<ExportAggregateBindData> BindExportedAggregate(FunctionBinder &functi
 
 	// The recorded signature already holds the collations the state was built with
 	function_binder.arguments_collated = true;
-	vector<pair<Identifier, unique_ptr<Expression>>> keyword_args;
+	vector<pair<Identifier, ExpressionPtr>> keyword_args;
 	auto [bound_aggr, bind_info] =
 	    function_binder.ResolveAggregateFunction(best_function.GetBinding(), args, keyword_args);
 
@@ -559,7 +559,7 @@ void ParseOrderBys(const Value &order_value, idx_t column_count, vector<SortedAg
 
 unique_ptr<ExportAggregateBindData> BindAggregateStateInternal(FunctionBinder &function_binder,
                                                                BoundSimpleFunction &function,
-                                                               vector<unique_ptr<Expression>> &arguments) {
+                                                               vector<ExpressionPtr> &arguments) {
 	auto &context = function_binder.context;
 	auto &arg_return_type = arguments[0]->GetReturnType();
 	if (!arg_return_type.IsAggregateState()) {

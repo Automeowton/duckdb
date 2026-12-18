@@ -15,7 +15,7 @@ public:
 	explicit RecursiveFunctionExpressionMatcher(vector<unique_ptr<FunctionExpressionMatcher>> func_matchers)
 	    : func_matchers(std::move(func_matchers)) {
 	}
-	bool Match(Expression &expr, vector<reference<Expression>> &bindings) override {
+	bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings) override {
 		FunctionExpressionMatcher *target_matcher = nullptr;
 		for (const auto &matcher : func_matchers) {
 			if (matcher->Match(expr, bindings)) {
@@ -33,13 +33,13 @@ public:
 	}
 
 private:
-	void RecursiveMatch(FunctionExpressionMatcher *func_matcher, Expression &expr,
-	                    vector<reference<Expression>> &bindings) {
-		vector<reference<Expression>> curr_bindings;
+	void RecursiveMatch(FunctionExpressionMatcher *func_matcher, const ExpressionPtr &expr,
+	                    vector<reference<const ExpressionPtr>> &bindings) {
+		vector<reference<const ExpressionPtr>> curr_bindings;
 		if (func_matcher->Match(expr, curr_bindings)) {
-			auto &func_expr = expr.Cast<BoundFunctionExpression>();
+			auto &func_expr = expr->Cast<BoundFunctionExpression>();
 			for (auto &child : func_expr.GetChildren()) {
-				RecursiveMatch(func_matcher, *(child.get()), bindings);
+				RecursiveMatch(func_matcher, child, bindings);
 			}
 		} else {
 			bindings.push_back(expr);
@@ -80,18 +80,18 @@ ConstantOrderNormalizationRule::ConstantOrderNormalizationRule(ExpressionRewrite
 	root = std::move(op);
 }
 
-unique_ptr<Expression> ConstantOrderNormalizationRule::Apply(LogicalOperator &op,
-                                                             vector<reference<Expression>> &bindings,
-                                                             bool &changes_made, bool is_root) {
-	auto &root = bindings.back().get().Cast<BoundFunctionExpression>();
+ExpressionPtr ConstantOrderNormalizationRule::Apply(LogicalOperator &op,
+                                                    const vector<reference<const ExpressionPtr>> &bindings,
+                                                    bool is_root) {
+	auto &root = bindings.back().get()->Cast<BoundFunctionExpression>();
 	const auto expression_count = bindings.size() - 1;
 
 	// Put all constant expressions in front.
-	vector<reference<Expression>> ordered_bindings;
-	vector<reference<Expression>> remain_bindings;
+	vector<reference<const ExpressionPtr>> ordered_bindings;
+	vector<reference<const ExpressionPtr>> remain_bindings;
 	idx_t last_constant_position = 0;
 	for (idx_t i = 0; i < bindings.size() - 1; ++i) {
-		if (bindings[i].get().IsFoldable()) {
+		if (bindings[i].get()->IsFoldable()) {
 			ordered_bindings.push_back(bindings[i]);
 			last_constant_position = i;
 		} else {
@@ -121,12 +121,12 @@ unique_ptr<Expression> ConstantOrderNormalizationRule::Apply(LogicalOperator &op
 
 	// Reconstruct the expression.
 	FunctionBinder binder(rewriter.context);
-	unique_ptr<Expression> new_root = ordered_bindings[0].get().Copy();
-	vector<unique_ptr<Expression>> children;
+	ExpressionPtr new_root = ordered_bindings[0].get();
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(new_root));
 	for (idx_t i = 1; i < ordered_bindings.size(); ++i) {
 		// Right child.
-		children.push_back(ordered_bindings[i].get().Copy());
+		children.push_back(ordered_bindings[i].get());
 		new_root = binder.BindScalarFunction(Identifier::DefaultSchema(), root.Function().GetName(),
 		                                     std::move(children), root.IsOperator());
 		children.clear();

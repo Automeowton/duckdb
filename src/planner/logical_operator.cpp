@@ -23,7 +23,7 @@ LogicalOperator::LogicalOperator(LogicalOperatorType type)
     : type(type), estimated_cardinality(0), has_estimated_cardinality(false) {
 }
 
-LogicalOperator::LogicalOperator(LogicalOperatorType type, vector<unique_ptr<Expression>> expressions)
+LogicalOperator::LogicalOperator(LogicalOperatorType type, vector<ExpressionPtr> expressions)
     : type(type), expressions(std::move(expressions)), estimated_cardinality(0), has_estimated_cardinality(false) {
 }
 
@@ -153,7 +153,7 @@ bool LogicalOperator::CTEContainsDML() const {
 
 bool LogicalOperator::HasVolatileExpressions() const {
 	bool is_volatile = false;
-	LogicalOperatorVisitor::EnumerateExpressions(*this, [&](const unique_ptr<Expression> *expression) {
+	LogicalOperatorVisitor::EnumerateExpressions(*this, [&](const ExpressionPtr *expression) {
 		if ((*expression)->IsVolatile()) {
 			is_volatile = true;
 		}
@@ -262,7 +262,7 @@ void LogicalOperator::Verify(ClientContext &context) {
 	for (idx_t expr_idx = 0; expr_idx < expressions.size(); expr_idx++) {
 		auto str = expressions[expr_idx]->ToString();
 		// verify that we can (correctly) copy this expression
-		auto copy = expressions[expr_idx]->Copy();
+		ExpressionPtr copy = expressions[expr_idx];
 		auto original_hash = expressions[expr_idx]->Hash();
 		auto copy_hash = copy->Hash();
 		// copy should be identical to original

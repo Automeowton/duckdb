@@ -50,13 +50,13 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalUnne
 			PropagateExpression(expr);
 			continue;
 		}
-		auto &unnest_expr = expr->Cast<BoundUnnestExpression>();
+		auto &unnest_expr = expr.write().Cast<BoundUnnestExpression>();
 		const bool is_volatile = unnest_expr.Child()->IsVolatile();
 		auto input_stats = PropagateExpression(unnest_expr.ChildMutable());
 		if (is_volatile) {
 			width.ZipWith({0, {}});
 		} else {
-			auto &child = *unnest_expr.ChildMutable();
+			auto &child = unnest_expr.ChildMutable().write();
 			auto input_width = RelationStatisticsHelper::GetUnnestWidth(child.GetReturnType(), input_stats.get());
 			if (!input_width.maximum.IsValid()) {
 				auto derived = RelationStatisticsHelper::DeriveArrayToListStats(child, nullptr, context);

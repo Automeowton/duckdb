@@ -481,8 +481,7 @@ struct OrdinalityEcho {
 	}
 
 	static void PushdownComplexFilter(ClientContext &context, LogicalGet &get,
-	                                  optional_ptr<const FunctionData> bind_data,
-	                                  vector<unique_ptr<Expression>> &filters) {
+	                                  optional_ptr<const FunctionData> bind_data, vector<ExpressionPtr> &filters) {
 		filters.clear();
 	}
 

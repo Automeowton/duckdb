@@ -17,7 +17,7 @@ BoundConstantExpression::BoundConstantExpression(Value value_p, Identifier alias
 	query_location = location;
 }
 
-unique_ptr<Expression> BoundConstantExpression::WithValue(Value new_value) const {
+ExpressionPtr BoundConstantExpression::WithValue(Value new_value) const {
 	return make_uniq<BoundConstantExpression>(std::move(new_value), alias, query_location);
 }
 

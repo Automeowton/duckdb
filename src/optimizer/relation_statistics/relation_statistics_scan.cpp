@@ -756,22 +756,22 @@ optional<RelationStats> RelationStatisticsHelper::ExtractFilterStats(LogicalFilt
 	return ExtractFilterStats(filter, child_stats, filter.expressions);
 }
 
-optional<RelationStats>
-RelationStatisticsHelper::ExtractFilterStats(LogicalFilter &filter, const RelationStats &child_stats,
-                                             const vector<unique_ptr<Expression>> &expressions) {
+optional<RelationStats> RelationStatisticsHelper::ExtractFilterStats(LogicalFilter &filter,
+                                                                     const RelationStats &child_stats,
+                                                                     const vector<ExpressionPtr> &expressions) {
 	return ExtractFilterStats(child_stats, expressions, filter.children[0]->GetColumnBindings(),
 	                          filter.GetColumnBindings());
 }
 
 optional<RelationStats> RelationStatisticsHelper::ExtractFilterStats(const RelationStats &child_stats,
-                                                                     const vector<unique_ptr<Expression>> &expressions,
+                                                                     const vector<ExpressionPtr> &expressions,
                                                                      const vector<ColumnBinding> &input_bindings,
                                                                      const vector<ColumnBinding> &output_bindings) {
 	auto conditioned = ConditionFilterStats(child_stats, expressions, input_bindings);
 	return ProjectOutputStats(conditioned, output_bindings);
 }
 
-static const Expression &GetFilterExpression(const unique_ptr<Expression> &expression) {
+static const Expression &GetFilterExpression(const ExpressionPtr &expression) {
 	return *expression;
 }
 
@@ -797,7 +797,7 @@ static RelationStats ConditionFilterStatsInternal(const RelationStats &child_sta
 }
 
 RelationStats RelationStatisticsHelper::ConditionFilterStats(const RelationStats &child_stats,
-                                                             const vector<unique_ptr<Expression>> &expressions,
+                                                             const vector<ExpressionPtr> &expressions,
                                                              const vector<ColumnBinding> &bindings) {
 	return ConditionFilterStatsInternal(child_stats, expressions, bindings);
 }

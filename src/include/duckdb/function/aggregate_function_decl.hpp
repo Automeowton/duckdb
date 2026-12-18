@@ -105,7 +105,7 @@ typedef unique_ptr<FunctionData> (*aggregate_deserialize_t)(Deserializer &deseri
 typedef AggregateStateLayout (*aggregate_get_state_type_t)(AggregateLayoutInput &input);
 
 //! Replaces an aggregate with another expression in the same aggregate operator.
-typedef unique_ptr<Expression> (*aggregate_direct_rewrite_t)(AggregateRewriteInput &input);
+typedef ExpressionPtr (*aggregate_direct_rewrite_t)(AggregateRewriteInput &input);
 //! Creates an owned logical plan rewrite for a bound aggregate.
 typedef unique_ptr<AggregateRewritePlan> (*aggregate_rewrite_t)(AggregateRewriteInput &input);
 //! Decides whether a cost-based logical rewrite should be applied.
@@ -622,7 +622,7 @@ public:
 		return !(*this == rhs);
 	}
 
-	unique_ptr<BoundAggregateExpression> Bind(ClientContext &context, vector<unique_ptr<Expression>> arguments) const;
+	unique_ptr<BoundAggregateExpression> Bind(ClientContext &context, vector<ExpressionPtr> arguments) const;
 
 	//! Statistics callback for aggregates whose result always lies within the range of their first
 	//! argument (e.g. min, max, first, median): the output inherits the input column statistics

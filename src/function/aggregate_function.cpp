@@ -260,7 +260,7 @@ AggregateFunctionInfo::~AggregateFunctionInfo() {
 }
 
 unique_ptr<BoundAggregateExpression> AggregateFunction::Bind(ClientContext &context,
-                                                             vector<unique_ptr<Expression>> arguments) const {
+                                                             vector<ExpressionPtr> arguments) const {
 	FunctionBinder func_binder(context);
 	return func_binder.BindAggregateFunction(*this, std::move(arguments));
 }
@@ -332,7 +332,7 @@ void BoundAggregateFunction::ReplaceImplementation(const AggregateFunction &func
 
 BindAggregateFunctionInput::BindAggregateFunctionInput(ClientContext &context_p,
                                                        BoundAggregateFunction &bound_function_p,
-                                                       vector<unique_ptr<Expression>> &arguments_p,
+                                                       vector<ExpressionPtr> &arguments_p,
                                                        optional_ptr<Binder> binder_p,
                                                        optional_ptr<const DecimalWidthLimit> decimal_width_limit_p,
                                                        bool arguments_collated_p)
@@ -341,7 +341,7 @@ BindAggregateFunctionInput::BindAggregateFunctionInput(ClientContext &context_p,
       bound_function(bound_function_p), arguments_collated(arguments_collated_p) {
 }
 
-bool BindAggregateFunctionInput::PushKeyCollation(unique_ptr<Expression> &key, idx_t argument_index) {
+bool BindAggregateFunctionInput::PushKeyCollation(ExpressionPtr &key, idx_t argument_index) {
 	auto collated_type =
 	    CollationBinding::GetCollatedType(GetClientContext(), key->GetReturnType(), GetCollationType());
 	// a rebound key has its string collations applied, the comparators of other types still convert it
@@ -352,7 +352,7 @@ bool BindAggregateFunctionInput::PushKeyCollation(unique_ptr<Expression> &key, i
 	}
 	if (arguments_collated) {
 		// the push rebuilt the key from the type without its string collations
-		key->SetReturnType(CollationBinding::AddCollations(key->GetReturnType(), key_type));
+		key.write().SetReturnType(CollationBinding::AddCollations(key->GetReturnType(), key_type));
 	}
 	bound_function.SetKeyCollation(argument_index,
 	                               CollationBinding::AddCollations(key->GetReturnType(), collated_type));

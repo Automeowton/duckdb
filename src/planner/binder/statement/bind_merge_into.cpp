@@ -36,10 +36,11 @@ vector<unique_ptr<ParsedExpression>> GenerateColumnReferences(Binder &binder, co
 	return result;
 }
 
-unique_ptr<BoundMergeIntoAction>
-Binder::BindMergeAction(LogicalMergeInto &merge_into, TableCatalogEntry &table, LogicalGet &get, TableIndex proj_index,
-                        vector<unique_ptr<Expression>> &expressions, MergeIntoAction &action,
-                        const vector<BindingAlias> &source_aliases, const vector<Identifier> &source_names) {
+unique_ptr<BoundMergeIntoAction> Binder::BindMergeAction(LogicalMergeInto &merge_into, TableCatalogEntry &table,
+                                                         LogicalGet &get, TableIndex proj_index,
+                                                         vector<ExpressionPtr> &expressions, MergeIntoAction &action,
+                                                         const vector<BindingAlias> &source_aliases,
+                                                         const vector<Identifier> &source_names) {
 	auto result = make_uniq<BoundMergeIntoAction>();
 	result->action_type = action.action_type;
 	if (action.condition) {
@@ -146,7 +147,7 @@ Binder::BindMergeAction(LogicalMergeInto &merge_into, TableCatalogEntry &table, 
 			auto storage_idx = col.StorageOid();
 			auto mapped_index = column_index_map.empty() ? storage_idx : column_index_map[col.Physical()];
 			if (mapped_index == DConstants::INVALID_INDEX) {
-				result->expressions.push_back(merge_into.bound_defaults[storage_idx]->Copy());
+				result->expressions.push_back(merge_into.bound_defaults[storage_idx]);
 			} else {
 				result->expressions.push_back(table.GetDefaultExpressionForColumn(
 				    context, insert_types[mapped_index], col.Type(), insert_bindings[mapped_index],
@@ -290,7 +291,7 @@ BoundStatement Binder::BindNode(MergeQueryNode &node) {
 	merge_into->return_chunk = !node.returning_list.empty();
 	merge_into->table_index = GenerateTableIndex();
 	auto proj_index = GenerateTableIndex();
-	vector<unique_ptr<Expression>> projection_expressions;
+	vector<ExpressionPtr> projection_expressions;
 
 	// bind table constraints/default values in case these are referenced
 	auto &catalog_name = table.ParentCatalog().GetName();

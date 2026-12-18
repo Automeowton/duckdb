@@ -20,7 +20,7 @@ DynamicFilterData::DynamicFilterData(ExpressionType comparison_type_p, Value con
     : comparison_type(comparison_type_p), constant(std::move(constant_p)) {
 }
 
-unique_ptr<Expression> DynamicFilterData::ToExpression(const Expression &column) const {
+ExpressionPtr DynamicFilterData::ToExpression(const Expression &column) const {
 	annotated_shared_lock<annotated_shared_mutex> guard(lock);
 	return BoundComparisonExpression::Create(comparison_type, column.Copy(),
 	                                         make_uniq<BoundConstantExpression>(constant));

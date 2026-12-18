@@ -63,13 +63,13 @@ struct CScalarFunctionBindData : public FunctionData {
 
 struct CScalarFunctionInternalBindInfo {
 	CScalarFunctionInternalBindInfo(ClientContext &context, BoundScalarFunction &bound_function,
-	                                vector<unique_ptr<Expression>> &arguments, CScalarFunctionBindData &bind_data)
+	                                vector<ExpressionPtr> &arguments, CScalarFunctionBindData &bind_data)
 	    : context(context), bound_function(bound_function), arguments(arguments), bind_data(bind_data) {
 	}
 
 	ClientContext &context;
 	BoundScalarFunction &bound_function;
-	vector<unique_ptr<Expression>> &arguments;
+	vector<ExpressionPtr> &arguments;
 	CScalarFunctionBindData &bind_data;
 
 	bool success = true;
@@ -363,7 +363,7 @@ duckdb_expression duckdb_scalar_function_bind_get_argument(duckdb_bind_info info
 	auto &bind_info = GetCScalarFunctionBindInfo(info);
 	try {
 		auto wrapper = duckdb::make_uniq<ExpressionWrapper>();
-		wrapper->expr = bind_info.arguments[index]->Copy();
+		wrapper->expr = bind_info.arguments[index];
 		return reinterpret_cast<duckdb_expression>(wrapper.release());
 	} catch (std::exception &e) {
 		duckdb_scalar_function_bind_set_error(info, e.what());

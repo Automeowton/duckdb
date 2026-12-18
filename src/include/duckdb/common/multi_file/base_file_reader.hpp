@@ -31,12 +31,12 @@ class ReadAheadOpenFile;
 
 struct BaseFileReaderExpression {
 public:
-	BaseFileReaderExpression(unique_ptr<Expression> expr, vector<ColumnIndex> indexes)
+	BaseFileReaderExpression(ExpressionPtr expr, vector<ColumnIndex> indexes)
 	    : expression(std::move(expr)), column_indexes(std::move(indexes)) {
 	}
 
 public:
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	//! The column index(es) referenced by the expression
 	vector<ColumnIndex> column_indexes;
 };

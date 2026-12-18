@@ -20,9 +20,8 @@ class RecursiveCTEKeyJoinLayout {
 public:
 	RecursiveCTEKeyJoinLayout(PhysicalRecursiveCTEStateScan &state_scan, PhysicalOperator &probe, bool state_on_left,
 	                          vector<idx_t> state_key_indices, vector<idx_t> probe_key_indices,
-	                          vector<ExpressionType> key_comparisons,
-	                          vector<unique_ptr<Expression>> probe_key_normalizers, vector<idx_t> left_projection_map,
-	                          vector<idx_t> right_projection_map);
+	                          vector<ExpressionType> key_comparisons, vector<ExpressionPtr> probe_key_normalizers,
+	                          vector<idx_t> left_projection_map, vector<idx_t> right_projection_map);
 
 	PhysicalRecursiveCTEStateScan &StateScan() const {
 		return state_scan;
@@ -64,7 +63,7 @@ public:
 	const vector<LogicalType> &RawProbeKeyTypes() const {
 		return raw_probe_key_types;
 	}
-	const vector<unique_ptr<Expression>> &ProbeKeyNormalizers() const {
+	const vector<ExpressionPtr> &ProbeKeyNormalizers() const {
 		return probe_key_normalizers;
 	}
 	const vector<LogicalType> &PayloadTypes() const {
@@ -80,7 +79,7 @@ private:
 	bool has_null_safe_comparisons = false;
 	vector<idx_t> left_projection_map;
 	vector<idx_t> right_projection_map;
-	vector<unique_ptr<Expression>> probe_key_normalizers;
+	vector<ExpressionPtr> probe_key_normalizers;
 	vector<idx_t> state_key_map;
 	vector<idx_t> state_payload_map;
 	vector<LogicalType> key_types;
@@ -97,9 +96,9 @@ public:
 	PhysicalRecursiveCTEKeyJoin(PhysicalPlan &physical_plan, LogicalComparisonJoin &op, PhysicalOperator &probe,
 	                            PhysicalRecursiveCTEStateScan &state_scan, bool state_on_left,
 	                            vector<idx_t> state_key_indices, vector<idx_t> probe_key_indices,
-	                            vector<ExpressionType> key_comparisons,
-	                            vector<unique_ptr<Expression>> probe_key_normalizers, vector<idx_t> left_projection_map,
-	                            vector<idx_t> right_projection_map, idx_t estimated_cardinality);
+	                            vector<ExpressionType> key_comparisons, vector<ExpressionPtr> probe_key_normalizers,
+	                            vector<idx_t> left_projection_map, vector<idx_t> right_projection_map,
+	                            idx_t estimated_cardinality);
 
 	PhysicalRecursiveCTEStateScan &StateScan() const {
 		return layout.StateScan();

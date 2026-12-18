@@ -16,14 +16,14 @@ namespace duckdb {
 namespace {
 
 template <bool LAST, bool SKIP_NULLS>
-unique_ptr<Expression> RewriteOrderedFirst(AggregateRewriteInput &input) {
+ExpressionPtr RewriteOrderedFirst(AggregateRewriteInput &input) {
 	if (!input.aggregate.GetOrderBys()) {
 		return nullptr;
 	}
 	auto aggregate = unique_ptr_cast<Expression, BoundAggregateExpression>(input.aggregate.Copy());
 
 	FunctionBinder binder(input.context);
-	vector<unique_ptr<Expression>> sort_children;
+	vector<ExpressionPtr> sort_children;
 	for (auto &order : aggregate->GetOrderBys()->orders) {
 		sort_children.emplace_back(std::move(order.expression));
 		sort_children.emplace_back(make_uniq<BoundConstantExpression>(Value(order.GetOrderModifier())));

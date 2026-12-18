@@ -23,10 +23,10 @@ struct WindowSharedExpressions {
 	};
 
 	//! Register a shared expression in a shared set
-	static column_t RegisterExpr(const unique_ptr<Expression> &expr, Shared &shared);
+	static column_t RegisterExpr(const ExpressionPtr &expr, Shared &shared);
 
 	//! Register a shared collection expression
-	column_t RegisterCollection(const unique_ptr<Expression> &expr, bool build_validity) {
+	column_t RegisterCollection(const ExpressionPtr &expr, bool build_validity) {
 		auto result = RegisterExpr(expr, coll_shared);
 		if (build_validity) {
 			coll_validity.insert(result);
@@ -34,11 +34,11 @@ struct WindowSharedExpressions {
 		return result;
 	}
 	//! Register a shared collection expression
-	inline column_t RegisterSink(const unique_ptr<Expression> &expr) {
+	inline column_t RegisterSink(const ExpressionPtr &expr) {
 		return RegisterExpr(expr, sink_shared);
 	}
 	//! Register a shared evaluation expression
-	inline column_t RegisterEvaluate(const unique_ptr<Expression> &expr) {
+	inline column_t RegisterEvaluate(const ExpressionPtr &expr) {
 		return RegisterExpr(expr, eval_shared);
 	}
 

@@ -216,7 +216,7 @@ void ColumnLifetimeAnalyzer::AddVerificationProjection(unique_ptr<LogicalOperato
 	for (auto &entry : projection_map) {
 		entry = ProjectionIndex(projection_column_count - 2 - entry.GetIndex() * 2);
 	}
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.reserve(projection_column_count);
 
 	// First fill with all NULLs
@@ -254,14 +254,11 @@ void ColumnLifetimeAnalyzer::AddVerificationProjection(unique_ptr<LogicalOperato
 	}
 }
 
-unique_ptr<Expression> ColumnLifetimeAnalyzer::VisitReplace(BoundColumnRefExpression &expr,
-                                                            unique_ptr<Expression> *expr_ptr) {
+void ColumnLifetimeAnalyzer::VisitExpression(const BoundColumnRefExpression &expr) {
 	column_references.insert(expr.Binding());
-	return nullptr;
 }
 
-unique_ptr<Expression> ColumnLifetimeAnalyzer::VisitReplace(BoundReferenceExpression &expr,
-                                                            unique_ptr<Expression> *expr_ptr) {
+void ColumnLifetimeAnalyzer::VisitExpression(const BoundReferenceExpression &expr) {
 	// BoundReferenceExpression should not be used here yet, they only belong in the physical plan
 	throw InternalException("BoundReferenceExpression should not be used here yet!");
 }

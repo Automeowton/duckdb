@@ -18,8 +18,8 @@ class Optimizer;
 struct AggregateRewriteHelper {
 	static optional_idx GetDirectReferenceIndex(const Expression &expression, LogicalOperator &input);
 	static vector<Identifier> GenerateColumnNames(const string &prefix, idx_t column_count);
-	static unique_ptr<Expression> CopyAndRebind(const Expression &expr,
-	                                            const column_binding_map_t<ColumnBinding> &replacement_map);
+	static ExpressionPtr CopyAndRebind(const Expression &expr,
+	                                   const column_binding_map_t<ColumnBinding> &replacement_map);
 	static void StageVolatileAggregateInputs(Optimizer &optimizer, LogicalAggregate &aggr,
 	                                         unique_ptr<LogicalOperator> &child);
 	static unique_ptr<LogicalOperator> CreateCTERef(Optimizer &optimizer, TableIndex cte_index,

@@ -17,10 +17,10 @@ public:
 	static constexpr const ExpressionClass TYPE = ExpressionClass::LEGACY_BOUND_COMPARISON;
 
 public:
-	LegacyBoundComparisonExpression(ExpressionType type, unique_ptr<Expression> left, unique_ptr<Expression> right);
+	LegacyBoundComparisonExpression(ExpressionType type, ExpressionPtr left, ExpressionPtr right);
 
-	unique_ptr<Expression> left;
-	unique_ptr<Expression> right;
+	ExpressionPtr left;
+	ExpressionPtr right;
 
 public:
 	string ToString() const override;
@@ -29,9 +29,8 @@ public:
 	unique_ptr<Expression> Copy() const override;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);
+	static ExpressionPtr Deserialize(Deserializer &deserializer);
 
-	static unique_ptr<Expression> DeserializeLegacyExpression(ExpressionType type, unique_ptr<Expression> left,
-	                                                          unique_ptr<Expression> right);
+	static ExpressionPtr DeserializeLegacyExpression(ExpressionType type, ExpressionPtr left, ExpressionPtr right);
 };
 } // namespace duckdb

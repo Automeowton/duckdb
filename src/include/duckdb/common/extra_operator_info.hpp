@@ -37,7 +37,7 @@ public:
 	//! Filters that have been pushed down into the main file list
 	string file_filters;
 	//! Consumed file predicates with bindings in the unprojected source column space.
-	optional<vector<unique_ptr<Expression>>> file_filter_expressions;
+	optional<vector<ExpressionPtr>> file_filter_expressions;
 	//! Total size of file list
 	optional_idx total_files;
 	//! Size of file list after applying filters

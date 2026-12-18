@@ -91,7 +91,7 @@ struct ExtensionFunctionInfo : public ScalarFunctionInfo {
 	string extension;
 };
 
-static unique_ptr<Expression> BindExtensionFunction(FunctionBindExpressionInput &input) {
+static ExpressionPtr BindExtensionFunction(FunctionBindExpressionInput &input) {
 	auto &context = input.context;
 	auto &arguments = input.children;
 	auto &bound_function = input.bound_function;

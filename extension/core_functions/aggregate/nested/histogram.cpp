@@ -22,8 +22,8 @@ namespace duckdb {
 
 namespace {
 static unique_ptr<BoundAggregateExpression> BindAggregate(ClientContext &context, const char *name,
-                                                          vector<unique_ptr<Expression>> children,
-                                                          unique_ptr<Expression> filter = nullptr) {
+                                                          vector<ExpressionPtr> children,
+                                                          ExpressionPtr filter = nullptr) {
 	auto &catalog = Catalog::GetSystemCatalog(context);
 	auto &entry = catalog.GetEntry<AggregateFunctionCatalogEntry>(
 	    context, QualifiedName(catalog.GetName(), Identifier::DefaultSchema(), name));
@@ -36,8 +36,7 @@ static unique_ptr<BoundAggregateExpression> BindAggregate(ClientContext &context
 	return function_binder.BindAggregateFunction(function, std::move(children), std::move(filter));
 }
 
-static unique_ptr<Expression> BindScalar(ClientContext &context, const char *name,
-                                         vector<unique_ptr<Expression>> children) {
+static ExpressionPtr BindScalar(ClientContext &context, const char *name, vector<ExpressionPtr> children) {
 	FunctionBinder function_binder(context);
 	return function_binder.BindScalarFunction(Identifier::DefaultSchema(), name, std::move(children));
 }
@@ -243,12 +242,12 @@ AggregateFunction GetHistogramFunction(const LogicalType &type) {
 static FrequencyAggregateFinalizeResult FinalizeHistogramRewrite(FrequencyAggregateFinalizeInput &input) {
 	auto &context = input.rewrite_input.context;
 	auto frequency = BoundCastExpression::AddCastToType(context, std::move(input.frequency), LogicalType::UBIGINT);
-	vector<unique_ptr<Expression>> entry_children;
+	vector<ExpressionPtr> entry_children;
 	entry_children.push_back(std::move(input.value));
 	entry_children.push_back(std::move(frequency));
 	auto entry = BindScalar(context, "row", std::move(entry_children));
 
-	vector<unique_ptr<Expression>> list_children;
+	vector<ExpressionPtr> list_children;
 	list_children.push_back(std::move(entry));
 	auto list = BindAggregate(context, "list", std::move(list_children), std::move(input.filter));
 	auto list_type = list->GetReturnType();
@@ -257,10 +256,10 @@ static FrequencyAggregateFinalizeResult FinalizeHistogramRewrite(FrequencyAggreg
 	result.aggregates.push_back(std::move(list));
 	auto list_ref = make_uniq<BoundColumnRefExpression>(
 	    list_type, ColumnBinding(input.aggregate_index, ProjectionIndex(result.aggregates.size() - 1)));
-	vector<unique_ptr<Expression>> sort_children;
+	vector<ExpressionPtr> sort_children;
 	sort_children.push_back(std::move(list_ref));
 	auto sorted_entries = BindScalar(context, "list_sort", std::move(sort_children));
-	vector<unique_ptr<Expression>> map_children;
+	vector<ExpressionPtr> map_children;
 	map_children.push_back(std::move(sorted_entries));
 	result.result = BindScalar(context, "map_from_entries", std::move(map_children));
 	D_ASSERT(result.result->GetReturnType() == input.rewrite_input.aggregate.GetReturnType());

@@ -40,11 +40,11 @@ MultiFileFilterProjection::MultiFileFilterProjection(ClientContext &context, con
 		output_columns.push_back(add_column(id));
 	}
 	filter = ExpressionIterator::PreorderReplace<BoundReferenceExpression>(
-	    reader_data.filter_after_mapping->Copy(), [&](const BoundReferenceExpression &ref) {
+	    reader_data.filter_after_mapping, [&](const BoundReferenceExpression &ref) {
 		    const auto id = ref.Index();
 		    return ref.WithIndex(positions[id].IsValid() ? positions[id].GetIndex() : add_column(id));
 	    });
-	ExpressionFilter::CopyVerificationStats(*reader_data.filter_after_mapping, *filter);
+	ExpressionFilter::CopyVerificationStats(*reader_data.filter_after_mapping, filter);
 	chunk.Initialize(context, types);
 }
 

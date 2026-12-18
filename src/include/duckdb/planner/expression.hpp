@@ -8,8 +8,10 @@
 
 #pragma once
 
+#include "duckdb/common/atomic.hpp"
 #include "duckdb/parser/base_expression.hpp"
 #include "duckdb/common/types.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 class BaseStatistics;
@@ -29,6 +31,10 @@ protected:
 	//! Expression statistics (if any) - ONLY USED FOR VERIFICATION
 	unique_ptr<BaseStatistics> verification_stats;
 
+private:
+	//! The number of expressions that hold verification statistics: without any, a copy shares all its children
+	static atomic<idx_t> verification_stats_count;
+
 public:
 	const LogicalType &GetReturnType() const {
 		return return_type;
@@ -38,12 +44,16 @@ public:
 	}
 
 	//! Preserve the SQL result type when replacing an expression with an equivalent value.
-	static unique_ptr<Expression> PreserveReturnType(const LogicalType &type, unique_ptr<Expression> replacement);
+	static ExpressionPtr PreserveReturnType(const LogicalType &type, ExpressionPtr replacement);
 
 	const unique_ptr<BaseStatistics> &GetVerificationStats() const {
 		return verification_stats;
 	}
 	void SetVerificationStats(unique_ptr<BaseStatistics> stats);
+	//! Returns the expression as a child of a copy: it is shared, unless it holds verification statistics, which only
+	//! hold where they were set and are not kept by a copy
+	static ExpressionPtr CopyShared(const ExpressionPtr &expr);
+	static vector<ExpressionPtr> CopyShared(const vector<ExpressionPtr> &expressions);
 
 	bool IsAggregate() const override;
 	bool IsWindow() const override;
@@ -72,24 +82,19 @@ public:
 	static bool Equals(const Expression &left, const Expression &right) {
 		return left.Equals(right);
 	}
-	static bool Equals(const unique_ptr<Expression> &left, const unique_ptr<Expression> &right);
-	static bool ListEquals(const vector<unique_ptr<Expression>> &left, const vector<unique_ptr<Expression>> &right);
-	//! Create a copy of this expression
+	static bool Equals(const ExpressionPtr &left, const ExpressionPtr &right);
+	static bool ListEquals(const vector<ExpressionPtr> &left, const vector<ExpressionPtr> &right);
+	//! Create a copy of this expression node - the copy shares the child expressions and holds no verification
+	//! statistics
 	virtual unique_ptr<Expression> Copy() const = 0;
 
 	virtual void Serialize(Serializer &serializer) const;
-	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);
+	static ExpressionPtr Deserialize(Deserializer &deserializer);
 
 protected:
 	//! Copy base Expression properties from another expression to this one,
 	//! used in Copy method
-	void CopyProperties(const Expression &other) {
-		type = other.type;
-		expression_class = other.expression_class;
-		alias = other.alias;
-		SetReturnType(other.return_type);
-		query_location = other.query_location;
-	}
+	void CopyProperties(const Expression &other);
 };
 
 } // namespace duckdb

@@ -103,7 +103,7 @@ public:
 	//! not_distinct_from: the NOT DISTINCT FROM comparison of every key with its boundary value (created at plan time),
 	//! over the input [keys..., boundary values...]
 	TopNBoundarySelector(ClientContext &context, Allocator &allocator, const vector<BoundOrderByNode> &orders,
-	                     const vector<unique_ptr<Expression>> &not_distinct_from);
+	                     const vector<ExpressionPtr> &not_distinct_from);
 
 	//! Refreshes the local copy of the shared boundary. Returns whether there is a boundary.
 	bool Refresh(TopNBoundaryValue &global_boundary);
@@ -152,13 +152,13 @@ public:
 	static bool CanOptimize(idx_t limit, idx_t cardinality);
 
 	TopNHeap(ClientContext &context, const vector<LogicalType> &payload_types, const vector<BoundOrderByNode> &orders,
-	         const vector<unique_ptr<Expression>> &not_distinct_from, idx_t limit, idx_t offset);
+	         const vector<ExpressionPtr> &not_distinct_from, idx_t limit, idx_t offset);
 	TopNHeap(ExecutionContext &context, const vector<LogicalType> &payload_types,
-	         const vector<BoundOrderByNode> &orders, const vector<unique_ptr<Expression>> &not_distinct_from,
-	         idx_t limit, idx_t offset);
+	         const vector<BoundOrderByNode> &orders, const vector<ExpressionPtr> &not_distinct_from, idx_t limit,
+	         idx_t offset);
 	TopNHeap(ClientContext &context, Allocator &allocator, const vector<LogicalType> &payload_types,
-	         const vector<BoundOrderByNode> &orders, const vector<unique_ptr<Expression>> &not_distinct_from,
-	         idx_t limit, idx_t offset);
+	         const vector<BoundOrderByNode> &orders, const vector<ExpressionPtr> &not_distinct_from, idx_t limit,
+	         idx_t offset);
 
 	Allocator &allocator;
 	BufferManager &buffer_manager;

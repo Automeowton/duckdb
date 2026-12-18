@@ -14,11 +14,11 @@
 #include "duckdb/optimizer/relation_statistics/relation_statistics.hpp"
 #include "duckdb/planner/filter/expression_filter.hpp"
 #include "duckdb/planner/logical_operator.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 
 class ClientContext;
-class Expression;
 class LogicalAggregate;
 class LogicalColumnDataGet;
 class LogicalComparisonJoin;
@@ -90,15 +90,14 @@ public:
 	static optional<RelationStats> ExtractWindowStats(LogicalWindow &window, const RelationStats &child_stats);
 	static optional<RelationStats> ExtractFilterStats(LogicalFilter &filter, const RelationStats &child_stats);
 	static optional<RelationStats> ExtractFilterStats(LogicalFilter &filter, const RelationStats &child_stats,
-	                                                  const vector<unique_ptr<Expression>> &expressions);
+	                                                  const vector<ExpressionPtr> &expressions);
 	//! Resolve positional predicates against the input and project the conditioned columns to the output.
 	static optional<RelationStats> ExtractFilterStats(const RelationStats &child_stats,
-	                                                  const vector<unique_ptr<Expression>> &expressions,
+	                                                  const vector<ExpressionPtr> &expressions,
 	                                                  const vector<ColumnBinding> &input_bindings,
 	                                                  const vector<ColumnBinding> &output_bindings);
 	//! Condition an input snapshot without requiring an attached logical operator or changing its layout.
-	static RelationStats ConditionFilterStats(const RelationStats &input,
-	                                          const vector<unique_ptr<Expression>> &expressions,
+	static RelationStats ConditionFilterStats(const RelationStats &input, const vector<ExpressionPtr> &expressions,
 	                                          const vector<ColumnBinding> &bindings);
 	static RelationStats ConditionFilterStats(const RelationStats &input,
 	                                          const vector<reference<const Expression>> &expressions,

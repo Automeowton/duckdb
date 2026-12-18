@@ -12,8 +12,8 @@
 namespace duckdb {
 
 PhysicalStreamingWindow::PhysicalStreamingWindow(PhysicalPlan &physical_plan, vector<LogicalType> types,
-                                                 vector<unique_ptr<Expression>> select_list,
-                                                 idx_t estimated_cardinality, optional_idx partition_limit)
+                                                 vector<ExpressionPtr> select_list, idx_t estimated_cardinality,
+                                                 optional_idx partition_limit)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::STREAMING_WINDOW, std::move(types), estimated_cardinality),
       select_list(std::move(select_list)), partition_limit(partition_limit) {
 }
@@ -33,7 +33,7 @@ public:
 
 	class AggregateState : public WindowExecutorStreamingState {
 	public:
-		AggregateState(ClientContext &client, BoundWindowExpression &wexpr, Allocator &allocator)
+		AggregateState(ClientContext &client, const BoundWindowExpression &wexpr, Allocator &allocator)
 		    : wexpr(wexpr), arena_allocator(BufferAllocator::Get((client))), executor(client), filter_executor(client),
 		      statev(LogicalType::POINTER, data_ptr_cast(&state_ptr), 1ULL), addresses(LogicalType::POINTER) {
 			D_ASSERT(wexpr.GetExpressionType() == ExpressionType::WINDOW_AGGREGATE);
@@ -74,7 +74,7 @@ public:
 		void Execute(ExecutionContext &context, DataChunk &input, Vector &result);
 
 		//! The aggregate expression
-		BoundWindowExpression &wexpr;
+		const BoundWindowExpression &wexpr;
 		//! The allocator to use for aggregate data structures
 		ArenaAllocator arena_allocator;
 		//! Reusable executor for the children
@@ -118,7 +118,7 @@ public:
 	~StreamingWindowState() override {
 	}
 
-	void Initialize(ClientContext &client, DataChunk &input, const vector<unique_ptr<Expression>> &expressions) {
+	void Initialize(ClientContext &client, DataChunk &input, const vector<ExpressionPtr> &expressions) {
 		states.resize(expressions.size());
 
 		for (idx_t expr_idx = 0; expr_idx < expressions.size(); expr_idx++) {

@@ -22,13 +22,13 @@ static bool CanInlineGroupBindings(LogicalAggregate &aggr, const Expression &exp
 	return can_inline;
 }
 
-static unique_ptr<Expression> ReplaceGroupBindings(LogicalAggregate &aggr, unique_ptr<Expression> root_expr) {
-	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    root_expr, [&](BoundColumnRefExpression &colref, unique_ptr<Expression> &expr) {
-		    D_ASSERT(colref.Depth() == 0);
-		    // replace the binding with a copy to the expression at the referenced index
-		    expr = aggr.GetExpression(colref.Binding()).Copy();
-	    });
+static ExpressionPtr ReplaceGroupBindings(LogicalAggregate &aggr, ExpressionPtr root_expr) {
+	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(root_expr, [&](ExpressionPtr &expr) {
+		auto &colref = expr->Cast<BoundColumnRefExpression>();
+		D_ASSERT(colref.Depth() == 0);
+		// replace the binding with a copy to the expression at the referenced index
+		expr = aggr.GetExpression(colref.Binding()).Copy();
+	});
 	return root_expr;
 }
 

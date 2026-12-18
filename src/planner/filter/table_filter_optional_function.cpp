@@ -13,12 +13,12 @@
 
 namespace duckdb {
 
-OptionalFilterFunctionData::OptionalFilterFunctionData(unique_ptr<Expression> child_filter_expr_p)
+OptionalFilterFunctionData::OptionalFilterFunctionData(ExpressionPtr child_filter_expr_p)
     : child_filter_expr(std::move(child_filter_expr_p)) {
 }
 
 unique_ptr<FunctionData> OptionalFilterFunctionData::Copy() const {
-	return make_uniq<OptionalFilterFunctionData>(child_filter_expr ? child_filter_expr->Copy() : nullptr);
+	return make_uniq<OptionalFilterFunctionData>(child_filter_expr);
 }
 
 bool OptionalFilterFunctionData::Equals(const FunctionData &other_p) const {
@@ -38,11 +38,11 @@ static void OptionalFilterSerialize(Serializer &serializer, const optional_ptr<c
 		return;
 	}
 	auto &data = bind_data->Cast<OptionalFilterFunctionData>();
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(200, "child_filter_expr", data.child_filter_expr);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(200, "child_filter_expr", data.child_filter_expr);
 }
 
 static unique_ptr<FunctionData> OptionalFilterDeserialize(Deserializer &deserializer, BoundScalarFunction &function) {
-	auto child_filter_expr = deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(200, "child_filter_expr");
+	auto child_filter_expr = deserializer.ReadPropertyWithDefault<ExpressionPtr>(200, "child_filter_expr");
 	return make_uniq<OptionalFilterFunctionData>(std::move(child_filter_expr));
 }
 

@@ -21,8 +21,7 @@
 
 namespace duckdb {
 
-static unique_ptr<Expression> CastWindowExpression(ClientContext &context, unique_ptr<Expression> bound,
-                                                   const LogicalType &type) {
+static ExpressionPtr CastWindowExpression(ClientContext &context, ExpressionPtr bound, const LogicalType &type) {
 	if (!bound) {
 		return nullptr;
 	}
@@ -53,13 +52,13 @@ static bool IsRangeType(const LogicalType &type) {
 	}
 }
 
-static LogicalType BindRangeExpression(ClientContext &context, const string &name, unique_ptr<Expression> &bound,
-                                       unique_ptr<Expression> &bound_order,
+static LogicalType BindRangeExpression(ClientContext &context, const string &name, ExpressionPtr &bound,
+                                       ExpressionPtr &bound_order,
                                        optional_ptr<unique_ptr<WindowRangeBoundary>> origin = nullptr) {
-	auto children = vector<unique_ptr<Expression>>::WithCapacity(2);
+	auto children = vector<ExpressionPtr>::WithCapacity(2);
 
 	D_ASSERT(bound_order);
-	children.emplace_back(bound_order->Copy());
+	children.emplace_back(bound_order);
 
 	D_ASSERT(bound);
 	QueryErrorContext error_context(bound->GetQueryLocation());
@@ -68,7 +67,7 @@ static LogicalType BindRangeExpression(ClientContext &context, const string &nam
 	}
 	// the function binder casts the operands and folds a constant offset to its value. The origin recognizes a
 	// constant offset in the bound call by value, so keep a copy of it - any other offset stays in place
-	unique_ptr<Expression> offset_copy = origin && bound->IsFoldable() ? bound->Copy() : nullptr;
+	ExpressionPtr offset_copy = origin && bound->IsFoldable() ? bound : nullptr;
 	optional_ptr<const Expression> offset = offset_copy ? offset_copy.get() : bound.get();
 	children.emplace_back(std::move(bound));
 
@@ -139,7 +138,7 @@ BindResult BaseSelectBinder::BindWindowExpression(const WindowExpression &window
 		                                           window.Distinct());
 		return BindMacro(*macro, entry->Cast<ScalarMacroCatalogEntry>(), depth, window);
 	}
-	unique_ptr<Expression> presence;
+	ExpressionPtr presence;
 	auto count_star = TryRewriteQualifiedCountStar(window, presence);
 	if (count_star) {
 		return BindWindowExpression(count_star->Cast<WindowExpression>(), depth);
@@ -186,7 +185,7 @@ BindResult BaseSelectBinder::BindWindowExpression(const WindowExpression &window
 	const auto save_transport_try_errors = transport_try_errors;
 	transport_try_errors = false;
 	ErrorData error;
-	auto bound_args = vector<unique_ptr<Expression>>::WithCapacity(window.GetArguments().size());
+	auto bound_args = vector<ExpressionPtr>::WithCapacity(window.GetArguments().size());
 	if (presence) {
 		D_ASSERT(window.GetArguments().size() == 1);
 		const auto &star = window.GetArguments()[0].GetExpression().Cast<StarExpression>();
@@ -201,11 +200,11 @@ BindResult BaseSelectBinder::BindWindowExpression(const WindowExpression &window
 			bound_args.push_back(BindChild(child.GetExpression(), depth, error, child.GetName()));
 		}
 	}
-	auto bound_partitions = vector<unique_ptr<Expression>>::WithCapacity(window.Partitions().size());
+	auto bound_partitions = vector<ExpressionPtr>::WithCapacity(window.Partitions().size());
 	for (auto &child : window.Partitions()) {
 		bound_partitions.push_back(BindChild(*child, depth, error));
 	}
-	auto bound_orders = vector<unique_ptr<Expression>>::WithCapacity(window.OrderBy().size());
+	auto bound_orders = vector<ExpressionPtr>::WithCapacity(window.OrderBy().size());
 	for (auto &order : window.OrderBy()) {
 		auto bound_order = BindChild(*order.expression, depth, error);
 
@@ -228,7 +227,7 @@ BindResult BaseSelectBinder::BindWindowExpression(const WindowExpression &window
 	auto bound_start = BindChild(window.StartExpr().get(), depth, error);
 	auto bound_end = BindChild(window.EndExpr().get(), depth, error);
 
-	auto bound_arg_orders = vector<unique_ptr<Expression>>::WithCapacity(window.ArgOrders().size());
+	auto bound_arg_orders = vector<ExpressionPtr>::WithCapacity(window.ArgOrders().size());
 	for (auto &order : window.ArgOrders()) {
 		bound_arg_orders.push_back(BindChild(*order.expression, depth, error));
 	}
@@ -251,7 +250,7 @@ BindResult BaseSelectBinder::BindWindowExpression(const WindowExpression &window
 		ExpressionBinder::PushCollation(context, bound_order, bound_order->GetReturnType());
 	}
 
-	auto arguments = vector<pair<Identifier, unique_ptr<Expression>>>::WithCapacity(window.GetArguments().size());
+	auto arguments = vector<pair<Identifier, ExpressionPtr>>::WithCapacity(window.GetArguments().size());
 	for (idx_t arg_idx = 0; arg_idx < window.GetArguments().size(); arg_idx++) {
 		auto &arg = window.GetArguments()[arg_idx];
 		auto bound_arg = std::move(bound_args[arg_idx]);
@@ -268,7 +267,7 @@ BindResult BaseSelectBinder::BindWindowExpression(const WindowExpression &window
 	unique_ptr<BoundAggregateFunction> aggregate;
 	unique_ptr<BoundWindowFunction> window_func;
 	cow_ptr<FunctionData> bind_info;
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 
 	if (entry->type == CatalogType::AGGREGATE_FUNCTION_ENTRY) {
 		auto &func = entry->Cast<AggregateFunctionCatalogEntry>();

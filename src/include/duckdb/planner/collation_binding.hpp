@@ -77,7 +77,7 @@ public:
 	DUCKDB_API static CollationBinding &Get(DatabaseInstance &db);
 
 	DUCKDB_API void RegisterCollation(CollationCallback callback);
-	DUCKDB_API bool PushCollation(ClientContext &context, unique_ptr<Expression> &source, const LogicalType &sql_type,
+	DUCKDB_API bool PushCollation(ClientContext &context, ExpressionPtr &source, const LogicalType &sql_type,
 	                              CollationType type) const;
 	//! The expression that PushCollation with the given type turned into "collated", or nullptr
 	DUCKDB_API optional_ptr<const Expression> GetCollationSource(ClientContext &context, const Expression &collated,

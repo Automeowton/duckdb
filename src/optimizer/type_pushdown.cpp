@@ -194,30 +194,29 @@ void CastCollect::VisitOperator(LogicalOperator &op) {
 	LogicalOperatorVisitor::VisitOperator(op);
 }
 
-unique_ptr<Expression> CastCollect::VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *ptr) {
+void CastCollect::VisitExpression(const BoundColumnRefExpression &expr) {
 	if (const auto binding = Resolve(expr.Binding(), analyses, projections)) {
 		// Column is used without cast applied to it, register a conflict.
 		// Not emplace() as we need to update the value if it was present
 		binding->analysis.col_to_expr[binding->column_index] = nullptr;
 	}
-	return std::move(*ptr);
 }
 
-unique_ptr<Expression> CastCollect::VisitReplace(BoundFunctionExpression &expr, unique_ptr<Expression> *ptr) {
+bool CastCollect::CollectFunction(const BoundFunctionExpression &expr) {
 	if (!BoundCastExpression::IsCast(expr)) {
 		// Descend into non-cast function children so e.g. fn(col, other) still sees "col"
-		return nullptr;
+		return false;
 	}
 	auto &cast_child = BoundCastExpression::Child(expr);
 	if (cast_child.GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 		// Descend into children so e.g. fn(col, other) still sees "col" and
 		// registers a conflict
-		return nullptr;
+		return false;
 	}
 	const auto &bound_col = cast_child.Cast<BoundColumnRefExpression>();
 	const auto binding = Resolve(bound_col.Binding(), analyses, projections);
 	if (!binding) {
-		return nullptr;
+		return false;
 	}
 	auto &col_to_cast = binding->analysis.col_to_expr;
 
@@ -235,13 +234,23 @@ unique_ptr<Expression> CastCollect::VisitReplace(BoundFunctionExpression &expr, 
 		it->second = nullptr;
 	}
 
-	return std::move(*ptr);
+	return true;
 }
 
-unique_ptr<Expression> CastReplace::VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *ptr) {
+void CastCollect::VisitExpression(ExpressionPtr *expression) {
+	auto &expr = **expression;
+	if (expr.GetExpressionClass() == ExpressionClass::BOUND_FUNCTION &&
+	    CollectFunction(expr.Cast<BoundFunctionExpression>())) {
+		// the column below the cast is not a use of the column on its own
+		return;
+	}
+	LogicalOperatorVisitor::VisitExpression(expression);
+}
+
+ExpressionPtr CastReplace::VisitReplace(const BoundColumnRefExpression &expr) {
 	const auto binding = Resolve(expr.Binding(), analyses, projections);
 	if (!binding) {
-		return std::move(*ptr);
+		return nullptr;
 	}
 
 	const auto &[analysis, column_index, projection, projection_column_index] = *binding;
@@ -257,18 +266,17 @@ unique_ptr<Expression> CastReplace::VisitReplace(BoundColumnRefExpression &expr,
 		return retyped;
 	}
 
-	return std::move(*ptr);
+	return nullptr;
 }
 
-unique_ptr<Expression> CastReplace::VisitReplace(BoundFunctionExpression &expr, unique_ptr<Expression> *ptr) {
+ExpressionPtr CastReplace::VisitReplace(const BoundFunctionExpression &expr) {
 	if (!BoundCastExpression::IsCast(expr)) {
 		return nullptr;
 	}
 	if (BoundCastExpression::Child(expr).GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 		return nullptr; // Same as in ScalarFnCollect::VisitReplace
 	}
-	auto &bound_col_base = BoundCastExpression::ChildMutable(expr);
-	const auto &bound_col = bound_col_base->Cast<BoundColumnRefExpression>();
+	const auto &bound_col = BoundCastExpression::Child(expr).Cast<BoundColumnRefExpression>();
 	const auto binding = Resolve(bound_col.Binding(), analyses, projections);
 	if (!binding) {
 		return nullptr;
@@ -276,16 +284,15 @@ unique_ptr<Expression> CastReplace::VisitReplace(BoundFunctionExpression &expr, 
 
 	const auto &[analysis, column_index, projection, projection_column_index] = *binding;
 	if (!CanPushdownColumn(analysis, column_index)) {
-		return std::move(*ptr);
+		return nullptr;
 	}
 
 	const LogicalType return_type = analysis.get.returned_types[analysis.StorageIndex(column_index)];
-	bound_col_base = bound_col.WithReturnType(return_type);
 	// Same as in CastReplace::VisitReplace(BoundColumnRefExpression)
 	if (projection != nullptr && !projection->types.empty()) {
 		projection->types[projection_column_index] = return_type;
 	}
-	return std::move(bound_col_base);
+	return bound_col.WithReturnType(return_type);
 }
 
 CastCollect::CastCollect(Analyses &analyses, const Projections &projections)

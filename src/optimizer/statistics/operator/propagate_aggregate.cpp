@@ -486,7 +486,7 @@ void StatisticsPropagator::TryExecuteAggregates(LogicalAggregate &aggr, unique_p
 	}
 
 	vector<LogicalType> types;
-	vector<unique_ptr<Expression>> agg_results;
+	vector<ExpressionPtr> agg_results;
 	if (!PruneAggregatePartitions(get, context, partition_stats)) {
 		return;
 	}
@@ -544,10 +544,10 @@ void StatisticsPropagator::TryExecuteAggregates(LogicalAggregate &aggr, unique_p
 
 	// Set column names
 	for (idx_t expr_idx = 0; expr_idx < agg_results.size(); expr_idx++) {
-		agg_results[expr_idx]->SetAlias(aggr.expressions[expr_idx]->GetAlias());
+		agg_results[expr_idx].write().SetAlias(aggr.expressions[expr_idx]->GetAlias());
 	}
 
-	vector<vector<unique_ptr<Expression>>> expressions;
+	vector<vector<ExpressionPtr>> expressions;
 	expressions.push_back(std::move(agg_results));
 	auto expression_get =
 	    make_uniq<LogicalExpressionGet>(aggr.aggregate_index, std::move(types), std::move(expressions));

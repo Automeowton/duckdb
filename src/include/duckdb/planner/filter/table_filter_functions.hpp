@@ -18,11 +18,11 @@
 #include "duckdb/function/scalar/tablefilter_functions.hpp"
 #include "duckdb/function/scalar_function.hpp"
 #include "duckdb/planner/table_filter_state.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 
 class BaseStatistics;
-class Expression;
 class PrefixRangeFilter;
 struct DynamicFilterData;
 struct ExecuteFunctionState;
@@ -68,20 +68,17 @@ enum class SelectivityOptionalFilterType : uint8_t { MIN_MAX = 0, BF = 1, PRF = 
 void GetThresholdAndVectorsToCheck(SelectivityOptionalFilterType type, float &selectivity_threshold,
                                    idx_t &n_vectors_to_check);
 
-unique_ptr<Expression> CreateOptionalFilterExpression(unique_ptr<Expression> child_expr,
-                                                      const LogicalType &target_type);
+ExpressionPtr CreateOptionalFilterExpression(ExpressionPtr child_expr, const LogicalType &target_type);
 //! Substitute an optional predicate's argument-local references with its actual input expressions.
-unique_ptr<Expression> ExpandOptionalFilterExpression(const BoundFunctionExpression &expression);
-unique_ptr<Expression> CreateSelectivityOptionalFilterExpression(unique_ptr<Expression> child_expr,
-                                                                 const LogicalType &target_type,
-                                                                 float selectivity_threshold, idx_t n_vectors_to_check);
-unique_ptr<Expression> CreateDynamicFilterExpression(shared_ptr<DynamicFilterData> filter_data,
-                                                     const LogicalType &target_type);
+ExpressionPtr ExpandOptionalFilterExpression(const BoundFunctionExpression &expression);
+ExpressionPtr CreateSelectivityOptionalFilterExpression(ExpressionPtr child_expr, const LogicalType &target_type,
+                                                        float selectivity_threshold, idx_t n_vectors_to_check);
+ExpressionPtr CreateDynamicFilterExpression(shared_ptr<DynamicFilterData> filter_data, const LogicalType &target_type);
 //! Variant that evaluates the dynamic filter on top of a custom input expression (e.g. a cast chain over
 //! the raw scan column). The input must return `target_type`. When `input` is nullptr, a
 //! BoundReferenceExpression(0) placeholder in `target_type` is used instead.
-unique_ptr<Expression> CreateDynamicFilterExpression(shared_ptr<DynamicFilterData> filter_data,
-                                                     const LogicalType &target_type, unique_ptr<Expression> input);
+ExpressionPtr CreateDynamicFilterExpression(shared_ptr<DynamicFilterData> filter_data, const LogicalType &target_type,
+                                            ExpressionPtr input);
 
 //! Bind function that prevents user access to internal tablefilter functions
 struct TableFilterFunctions {
@@ -325,7 +322,7 @@ public:
 	Value constant DUCKDB_GUARDED_BY(lock);
 	atomic<bool> initialized = {false};
 
-	unique_ptr<Expression> ToExpression(const Expression &column) const;
+	ExpressionPtr ToExpression(const Expression &column) const;
 
 	void SetValue(Value val);
 	void Reset();
@@ -347,9 +344,9 @@ struct DynamicFilterFunctionData : public FunctionData {
 //! FunctionData for optional filter internal function (always returns TRUE, used for statistics only)
 struct OptionalFilterFunctionData : public FunctionData {
 	//! The child filter expression, used for CheckStatistics via FilterPruneCallback
-	unique_ptr<Expression> child_filter_expr;
+	ExpressionPtr child_filter_expr;
 
-	explicit OptionalFilterFunctionData(unique_ptr<Expression> child_filter_expr_p);
+	explicit OptionalFilterFunctionData(ExpressionPtr child_filter_expr_p);
 
 	unique_ptr<FunctionData> Copy() const override;
 	bool Equals(const FunctionData &other) const override;
@@ -358,11 +355,11 @@ struct OptionalFilterFunctionData : public FunctionData {
 //! FunctionData for selectivity-optional filter internal function
 struct SelectivityOptionalFilterFunctionData : public FunctionData {
 	//! The child filter expression, executed only while it remains selective enough
-	unique_ptr<Expression> child_filter_expr;
+	ExpressionPtr child_filter_expr;
 	float selectivity_threshold;
 	idx_t n_vectors_to_check;
 
-	SelectivityOptionalFilterFunctionData(unique_ptr<Expression> child_filter_expr_p, float selectivity_threshold_p,
+	SelectivityOptionalFilterFunctionData(ExpressionPtr child_filter_expr_p, float selectivity_threshold_p,
 	                                      idx_t n_vectors_to_check_p);
 
 	unique_ptr<FunctionData> Copy() const override;

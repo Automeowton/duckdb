@@ -144,7 +144,7 @@ optional_idx WindowFusion::CanOptimize(LogicalOperator &op) const {
 		return cant_optimize;
 	}
 
-	const auto &filter = op.Cast<LogicalFilter>();
+	auto &filter = op.Cast<LogicalFilter>();
 	if (filter.expressions.size() != 1) {
 		return cant_optimize;
 	}
@@ -164,7 +164,7 @@ optional_idx WindowFusion::CanOptimize(LogicalOperator &op) const {
 		return cant_optimize;
 	}
 
-	auto &filter_comparison = filter.expressions[0]->Cast<BoundFunctionExpression>();
+	auto &filter_comparison = filter.expressions[0].write().Cast<BoundFunctionExpression>();
 	auto &right = *filter_comparison.GetChildren()[right_idx];
 
 	if (right.GetExpressionType() != ExpressionType::VALUE_CONSTANT) {

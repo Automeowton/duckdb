@@ -85,7 +85,7 @@ TEST_CASE("Aggregate SQL clauses retain logical result annotations",
 	REQUIRE(expression);
 	for (bool binary : {false, true}) {
 		auto copy = binary ? BinaryRoundTrip(*connection.context, *expression) : expression->Copy();
-		auto &aggregate = copy->Cast<BoundAggregateExpression>();
+		auto &aggregate = copy.write().Cast<BoundAggregateExpression>();
 		auto &column = aggregate.GetChildren()[0]->Cast<BoundColumnRefExpression>();
 		auto context = ResolveBinding(column.Binding(), {Identifier("v")}, column.GetReturnType());
 		auto call = BoundExpressionSQLExporter::ExportAggregateCallAtPath(aggregate, context, path);
@@ -113,19 +113,19 @@ TEST_CASE("Aggregate SQL clauses retain logical result annotations",
 		auto &entry = Catalog::GetEntry<AggregateFunctionCatalogEntry>(*connection.context,
 		                                                               QualifiedName("system", "main", "last"));
 		auto definition = entry.functions.GetFunctionByArguments(*connection.context, {type});
-		vector<unique_ptr<Expression>> arguments;
+		vector<ExpressionPtr> arguments;
 		arguments.push_back(make_uniq<BoundColumnRefExpression>(type, binding));
 		FunctionBinder binder(*connection.context);
-		auto aggregate = binder.BindAggregateFunction(definition, std::move(arguments));
+		ExpressionPtr aggregate = binder.BindAggregateFunction(definition, std::move(arguments));
 		auto context = ResolveBinding(binding, {Identifier("v")}, type);
 		for (idx_t generation = 0; generation < 3; generation++) {
-			auto call = BoundExpressionSQLExporter::ExportAggregateCallAtPath(*aggregate, context, path);
+			auto &bound = aggregate->Cast<BoundAggregateExpression>();
+			auto call = BoundExpressionSQLExporter::ExportAggregateCallAtPath(bound, context, path);
 			REQUIRE(call.IsSuccess());
 			REQUIRE(call.GetValue()->GetExpressionClass() == ExpressionClass::FUNCTION);
-			REQUIRE(aggregate->GetReturnType().EqualsIncludingCollation(type));
-			REQUIRE(aggregate->Function().GetLogicalReturnType().EqualsIncludingCollation(type));
-			aggregate =
-			    unique_ptr_cast<Expression, BoundAggregateExpression>(BinaryRoundTrip(*connection.context, *aggregate));
+			REQUIRE(bound.GetReturnType().EqualsIncludingCollation(type));
+			REQUIRE(bound.Function().GetLogicalReturnType().EqualsIncludingCollation(type));
+			aggregate = BinaryRoundTrip(*connection.context, bound);
 		}
 	}
 	connection.Rollback();

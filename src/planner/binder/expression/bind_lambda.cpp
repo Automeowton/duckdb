@@ -96,8 +96,7 @@ BindResult ExpressionBinder::BindExpression(const LambdaExpression &expr, idx_t 
 	return BindResult(std::move(bound_lambda));
 }
 
-void ExpressionBinder::TransformCapturedLambdaColumn(unique_ptr<Expression> &original,
-                                                     unique_ptr<Expression> &replacement,
+void ExpressionBinder::TransformCapturedLambdaColumn(ExpressionPtr &original, ExpressionPtr &replacement,
                                                      BoundLambdaExpression &bound_lambda_expr,
                                                      const optional_ptr<bind_lambda_function_t> bind_lambda_function,
                                                      const optional_ptr<BindLambdaContext> bind_lambda_context,
@@ -132,7 +131,7 @@ void ExpressionBinder::TransformCapturedLambdaColumn(unique_ptr<Expression> &ori
 	}
 }
 
-void ExpressionBinder::CaptureLambdaColumns(BoundLambdaExpression &bound_lambda_expr, unique_ptr<Expression> &expr,
+void ExpressionBinder::CaptureLambdaColumns(BoundLambdaExpression &bound_lambda_expr, ExpressionPtr &expr,
                                             const optional_ptr<bind_lambda_function_t> bind_lambda_function,
                                             const optional_ptr<BindLambdaContext> bind_lambda_context,
                                             const vector<LogicalType> &function_child_types) {
@@ -143,7 +142,7 @@ void ExpressionBinder::CaptureLambdaColumns(BoundLambdaExpression &bound_lambda_
 	// lambdas are bound depth-first, so an inner lambda has already had its own columns captured by the
 	// time we get here - its body refers to its own input chunk, but its captures are evaluated in ours
 	if (expr->GetExpressionClass() == ExpressionClass::BOUND_LAMBDA) {
-		for (auto &capture : expr->Cast<BoundLambdaExpression>().CapturesMutable()) {
+		for (auto &capture : expr.write().Cast<BoundLambdaExpression>().CapturesMutable()) {
 			CaptureLambdaColumns(bound_lambda_expr, capture, bind_lambda_function, bind_lambda_context,
 			                     function_child_types);
 		}
@@ -168,7 +167,7 @@ void ExpressionBinder::CaptureLambdaColumns(BoundLambdaExpression &bound_lambda_
 
 		// move the expr because we are going to replace it
 		auto original = std::move(expr);
-		unique_ptr<Expression> replacement;
+		ExpressionPtr replacement;
 
 		TransformCapturedLambdaColumn(original, replacement, bound_lambda_expr, bind_lambda_function,
 		                              bind_lambda_context, function_child_types);
@@ -178,7 +177,7 @@ void ExpressionBinder::CaptureLambdaColumns(BoundLambdaExpression &bound_lambda_
 
 	} else {
 		// recursively enumerate the children of the expression
-		ExpressionIterator::EnumerateChildren(*expr, [&](unique_ptr<Expression> &child) {
+		ExpressionIterator::EnumerateChildren(expr.write(), [&](ExpressionPtr &child) {
 			CaptureLambdaColumns(bound_lambda_expr, child, bind_lambda_function, bind_lambda_context,
 			                     function_child_types);
 		});

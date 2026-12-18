@@ -17,9 +17,9 @@ ContainsToInClauseRule::ContainsToInClauseRule(ExpressionRewriter &rewriter) : R
 	root = std::move(func);
 }
 
-unique_ptr<Expression> ContainsToInClauseRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                     bool &changes_made, bool is_root) {
-	auto &expr = bindings[0].get().Cast<BoundFunctionExpression>();
+ExpressionPtr ContainsToInClauseRule::Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+                                            bool is_root) {
+	auto &expr = bindings[0].get()->Cast<BoundFunctionExpression>();
 	auto &list_arg = expr.GetChildren()[0];
 	auto &probe_arg = expr.GetChildren()[1];
 
@@ -30,7 +30,6 @@ unique_ptr<Expression> ContainsToInClauseRule::Apply(LogicalOperator &op, vector
 
 	// Null list: result is always NULL regardless of the probe value.
 	if (list_val.IsNull()) {
-		changes_made = true;
 		return make_uniq<BoundConstantExpression>(Value(LogicalType::BOOLEAN));
 	}
 
@@ -55,11 +54,9 @@ unique_ptr<Expression> ContainsToInClauseRule::Apply(LogicalOperator &op, vector
 			if (probe_arg->IsVolatile() || probe_arg->CanThrow()) {
 				return nullptr;
 			}
-			changes_made = true;
 			return make_uniq<BoundConstantExpression>(Value::BOOLEAN(false));
 		}
-		changes_made = true;
-		return ExpressionRewriter::ConstantOrNull(GetContext(), probe_arg->Copy(), Value::BOOLEAN(false));
+		return ExpressionRewriter::ConstantOrNull(GetContext(), probe_arg, Value::BOOLEAN(false));
 	}
 
 	// Fully constant probe: let constant folding handle it.
@@ -67,12 +64,10 @@ unique_ptr<Expression> ContainsToInClauseRule::Apply(LogicalOperator &op, vector
 		return nullptr;
 	}
 
-	auto in_expr =
-	    make_uniq<BoundOperatorExpression>(ExpressionType::COMPARE_IN, LogicalType::BOOLEAN, probe_arg->Copy());
+	auto in_expr = make_uniq<BoundOperatorExpression>(ExpressionType::COMPARE_IN, LogicalType::BOOLEAN, probe_arg);
 	for (auto &v : non_null_elements) {
 		in_expr->GetChildrenMutable().push_back(make_uniq<BoundConstantExpression>(std::move(v)));
 	}
-	changes_made = true;
 	return std::move(in_expr);
 }
 

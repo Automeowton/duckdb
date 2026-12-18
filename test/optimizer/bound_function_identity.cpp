@@ -70,7 +70,7 @@ void CollectIdentityFunctions(const Expression &expr, vector<BoundFunctionInfo> 
 
 void CollectIdentityFunctions(const LogicalOperator &op, vector<BoundFunctionInfo> &result) {
 	LogicalOperatorVisitor::EnumerateExpressions(
-	    op, [&](const unique_ptr<Expression> *expr) { CollectIdentityFunctions(**expr, result); });
+	    op, [&](const ExpressionPtr *expr) { CollectIdentityFunctions(**expr, result); });
 	for (auto &child : op.children) {
 		CollectIdentityFunctions(*child, result);
 	}

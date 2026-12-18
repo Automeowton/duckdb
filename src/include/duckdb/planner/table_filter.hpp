@@ -12,10 +12,10 @@
 #include "duckdb/common/enums/filter_propagate_result.hpp"
 #include "duckdb/planner/column_binding.hpp"
 #include "duckdb/common/column_index.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 class BaseStatistics;
-class Expression;
 class ExpressionFilter;
 class PhysicalOperator;
 class PhysicalTableScan;
@@ -52,7 +52,7 @@ public:
 	const vector<ProjectionIndex> &GetColumnIndexes() const {
 		return column_indexes;
 	}
-	virtual unique_ptr<Expression> ToExpression(const Expression &column) const = 0;
+	virtual ExpressionPtr ToExpression(const Expression &column) const = 0;
 	virtual void Serialize(Serializer &serializer) const;
 	static unique_ptr<TableFilter> Deserialize(Deserializer &deserializer);
 

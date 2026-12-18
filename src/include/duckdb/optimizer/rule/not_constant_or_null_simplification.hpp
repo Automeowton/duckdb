@@ -18,8 +18,8 @@ class NotConstantOrNullSimplificationRule : public Rule {
 public:
 	explicit NotConstantOrNullSimplificationRule(ExpressionRewriter &rewriter);
 
-	unique_ptr<Expression> Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
-	                             bool is_root) override;
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+	                    bool is_root) override;
 };
 
 } // namespace duckdb

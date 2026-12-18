@@ -24,8 +24,7 @@ BoundCaseExpression::BoundCaseExpression(LogicalType type)
     : Expression(ExpressionType::CASE_EXPR, ExpressionClass::BOUND_CASE, std::move(type)) {
 }
 
-BoundCaseExpression::BoundCaseExpression(unique_ptr<Expression> when_expr, unique_ptr<Expression> then_expr,
-                                         unique_ptr<Expression> else_expr_p)
+BoundCaseExpression::BoundCaseExpression(ExpressionPtr when_expr, ExpressionPtr then_expr, ExpressionPtr else_expr_p)
     : Expression(ExpressionType::CASE_EXPR, ExpressionClass::BOUND_CASE, then_expr->GetReturnType()),
       else_expr(std::move(else_expr_p)) {
 	BoundCaseCheck check;
@@ -72,12 +71,12 @@ unique_ptr<Expression> BoundCaseExpression::Copy() const {
 	auto new_case = make_uniq<BoundCaseExpression>(return_type);
 	for (auto &check : case_checks) {
 		BoundCaseCheck new_check;
-		new_check.when_expr = check.when_expr->Copy();
-		new_check.then_expr = check.then_expr->Copy();
+		new_check.when_expr = CopyShared(check.when_expr);
+		new_check.then_expr = CopyShared(check.then_expr);
 		new_case->case_checks.push_back(std::move(new_check));
 	}
-	new_case->operand = operand ? operand->Copy() : nullptr;
-	new_case->else_expr = else_expr->Copy();
+	new_case->operand = CopyShared(operand);
+	new_case->else_expr = CopyShared(else_expr);
 
 	new_case->CopyProperties(*this);
 	return std::move(new_case);

@@ -429,7 +429,7 @@ static unique_ptr<SelectNode> PivotFinalOperator(PivotBindState &bind_state, Piv
 	return final_pivot_operator;
 }
 
-void ExtractPivotAggregates(BoundStatement &node, vector<unique_ptr<Expression>> &aggregates) {
+void ExtractPivotAggregates(BoundStatement &node, vector<ExpressionPtr> &aggregates) {
 	reference<LogicalOperator> op(*node.plan);
 	bool found_first_aggregate = false;
 	while (true) {
@@ -449,7 +449,7 @@ void ExtractPivotAggregates(BoundStatement &node, vector<unique_ptr<Expression>>
 		if (aggr->GetAlias() == "__collated_group") {
 			continue;
 		}
-		aggregates.push_back(aggr->Copy());
+		aggregates.push_back(aggr);
 	}
 }
 
@@ -496,10 +496,10 @@ BoundStatement Binder::BindBoundPivot(PivotRef &ref) {
 			name_to_position[Identifier(unique_names[i])] = i;
 		}
 
-		auto expanded_aggs = vector<unique_ptr<Expression>>::WithCapacity(ref.bound_aggregate_names.size());
+		auto expanded_aggs = vector<ExpressionPtr>::WithCapacity(ref.bound_aggregate_names.size());
 		for (auto &expected_name : ref.bound_aggregate_names) {
 			idx_t position = name_to_position[expected_name];
-			expanded_aggs.push_back(aggregates[position]->Copy());
+			expanded_aggs.push_back(aggregates[position]);
 		}
 
 		result.bound_pivot.aggregates = std::move(expanded_aggs);

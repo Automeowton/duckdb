@@ -41,7 +41,7 @@
 
 namespace duckdb {
 
-unique_ptr<Expression> Binder::BindOrderExpression(OrderBinder &order_binder, unique_ptr<ParsedExpression> expr) {
+ExpressionPtr Binder::BindOrderExpression(OrderBinder &order_binder, unique_ptr<ParsedExpression> expr) {
 	// we treat the distinct list as an ORDER BY
 	auto bound_expr = order_binder.Bind(std::move(expr));
 	if (!bound_expr) {
@@ -126,10 +126,9 @@ duckdb::unique_ptr<BoundResultModifier> Binder::BindLimit(OrderBinder &order_bin
 	return std::move(result);
 }
 
-vector<unique_ptr<Expression>> Binder::BindOrderTargets(OrderBinder &order_binder,
-                                                        vector<unique_ptr<ParsedExpression>> &targets,
-                                                        const string &query_component) {
-	vector<unique_ptr<Expression>> result;
+vector<ExpressionPtr> Binder::BindOrderTargets(OrderBinder &order_binder, vector<unique_ptr<ParsedExpression>> &targets,
+                                               const string &query_component) {
+	vector<ExpressionPtr> result;
 	order_binder.SetQueryComponent(query_component);
 	auto &order_binders = order_binder.GetBinders();
 	for (auto &target_expr : targets) {
@@ -302,9 +301,9 @@ void Binder::PrepareModifiers(OrderBinder &order_binder, QueryNode &statement, B
 	}
 }
 
-static unique_ptr<Expression> CreateOrderExpression(unique_ptr<Expression> expr, const vector<Identifier> &names,
-                                                    const vector<LogicalType> &sql_types, TableIndex table_index,
-                                                    ProjectionIndex index, idx_t column_count) {
+static ExpressionPtr CreateOrderExpression(ExpressionPtr expr, const vector<Identifier> &names,
+                                           const vector<LogicalType> &sql_types, TableIndex table_index,
+                                           ProjectionIndex index, idx_t column_count) {
 	if (index >= column_count) {
 		throw BinderException(*expr, "ORDER term out of range - should be between 1 and %lld", column_count);
 	}
@@ -319,10 +318,9 @@ static unique_ptr<Expression> CreateOrderExpression(unique_ptr<Expression> expr,
 	return std::move(result);
 }
 
-static unique_ptr<Expression> FinalizeBindOrderExpression(unique_ptr<Expression> expr, TableIndex table_index,
-                                                          const vector<Identifier> &names,
-                                                          const vector<LogicalType> &sql_types,
-                                                          const SelectBindState &bind_state) {
+static ExpressionPtr FinalizeBindOrderExpression(ExpressionPtr expr, TableIndex table_index,
+                                                 const vector<Identifier> &names, const vector<LogicalType> &sql_types,
+                                                 const SelectBindState &bind_state) {
 	auto &constant = expr->Cast<BoundConstantExpression>();
 	switch (constant.GetValue().type().id()) {
 	case LogicalTypeId::UBIGINT: {
@@ -360,7 +358,7 @@ static unique_ptr<Expression> FinalizeBindOrderExpression(unique_ptr<Expression>
 				// a COLLATE expression (bind_collate_expression) rejects the JSON alias of VARCHAR the same way
 				throw BinderException(*result, "COLLATE can only be applied to varchar columns");
 			}
-			result->SetReturnType(LogicalType::VARCHAR_COLLATION(std::move(collation)));
+			result.write().SetReturnType(LogicalType::VARCHAR_COLLATION(std::move(collation)));
 		}
 		return result;
 	}
@@ -369,7 +367,7 @@ static unique_ptr<Expression> FinalizeBindOrderExpression(unique_ptr<Expression>
 	}
 }
 
-static void AssignReturnType(unique_ptr<Expression> &expr, TableIndex table_index, const vector<Identifier> &names,
+static void AssignReturnType(ExpressionPtr &expr, TableIndex table_index, const vector<Identifier> &names,
                              const vector<LogicalType> &sql_types, const SelectBindState &bind_state) {
 	if (!expr) {
 		return;
@@ -385,9 +383,9 @@ static void AssignReturnType(unique_ptr<Expression> &expr, TableIndex table_inde
 }
 
 //! Resolves the targets of a DISTINCT ON or a LIMIT BY to the columns of the result
-static void FinalizeBindOrderTargets(ClientContext &context, vector<unique_ptr<Expression>> &targets,
-                                     TableIndex table_index, const vector<Identifier> &names,
-                                     const vector<LogicalType> &sql_types, const SelectBindState &bind_state) {
+static void FinalizeBindOrderTargets(ClientContext &context, vector<ExpressionPtr> &targets, TableIndex table_index,
+                                     const vector<Identifier> &names, const vector<LogicalType> &sql_types,
+                                     const SelectBindState &bind_state) {
 	for (auto &expr : targets) {
 		if (expr->GetExpressionType() == ExpressionType::BOUND_COLUMN_REF) {
 			continue;
@@ -479,9 +477,9 @@ void Binder::BindModifiers(BoundQueryNode &result, TableIndex table_index, const
 }
 
 //! Returns a first(x) aggregate that selects the uncollated value x of a collated group
-static unique_ptr<Expression> BindUncollatedFirst(Binder &binder, unique_ptr<Expression> uncollated_expr) {
+static ExpressionPtr BindUncollatedFirst(Binder &binder, ExpressionPtr uncollated_expr) {
 	auto first_fun = GetBuiltinAggregateFunction(binder.context, FirstFun::Name, {uncollated_expr->GetReturnType()});
-	vector<unique_ptr<Expression>> first_children;
+	vector<ExpressionPtr> first_children;
 	first_children.push_back(std::move(uncollated_expr));
 	FunctionBinder function_binder(binder);
 	auto function = function_binder.BindAggregateFunction(first_fun, std::move(first_children));
@@ -727,7 +725,7 @@ BoundStatement Binder::BindSelectNode(SelectNode &statement, BoundStatement from
 			// the group and the first(x) aggregate below are separate expression trees, so we need our own
 			// copy - it must be made before pushing the collation, which can replace the expression
 			bool contains_subquery = bound_expr->HasSubquery();
-			unique_ptr<Expression> uncollated_expr = contains_subquery ? nullptr : bound_expr->Copy();
+			ExpressionPtr uncollated_expr = contains_subquery ? nullptr : bound_expr;
 
 			// push a potential collation, if necessary
 			bool requires_collation = ExpressionBinder::PushCollation(context, bound_expr, group_type);
@@ -782,7 +780,7 @@ BoundStatement Binder::BindSelectNode(SelectNode &statement, BoundStatement from
 		// where the flag would have no consumer, so such items bind as plain subqueries
 		select_binder.SetTransportTryErrors(i == 0 && IsBindingTrySubquery() &&
 		                                    statement.aggregate_handling != AggregateHandling::FORCE_AGGREGATES);
-		unique_ptr<Expression> expr;
+		ExpressionPtr expr;
 		auto group_entry = bind_state.used_group_aliases.find(i);
 		if (group_entry != bind_state.used_group_aliases.end()) {
 			// a GROUP BY term took over this entry, so it refers to that group by position and not by a name
@@ -804,7 +802,7 @@ BoundStatement Binder::BindSelectNode(SelectNode &statement, BoundStatement from
 				throw BinderException("UNNEST of struct cannot be combined with GROUP BY ALL");
 			}
 
-			auto &expanded = expr->Cast<BoundExpandedExpression>();
+			auto &expanded = expr.write().Cast<BoundExpandedExpression>();
 			auto &struct_expressions = expanded.GetChildrenMutable();
 			if (struct_expressions.empty()) {
 				throw BinderException("UNNEST of an empty struct is not supported");
@@ -862,12 +860,12 @@ BoundStatement Binder::BindSelectNode(SelectNode &statement, BoundStatement from
 		auto &expr = result.select_list[group_by_all_index];
 		auto return_type = expr->GetReturnType();
 		// group by the collated expression, and select the uncollated value through a first(x) aggregate
-		unique_ptr<Expression> uncollated_first;
+		ExpressionPtr uncollated_first;
 		// avoid evaluating volatile groups twice
 		if (!expr->IsVolatile()) {
 			// copy before pushing the collation, which can replace the expression
 			bool contains_subquery = expr->HasSubquery();
-			auto uncollated_expr = contains_subquery ? nullptr : expr->Copy();
+			ExpressionPtr uncollated_expr = contains_subquery ? nullptr : expr;
 			if (ExpressionBinder::PushCollation(context, expr, return_type)) {
 				if (contains_subquery) {
 					// bound subqueries cannot be copied, so bind the select-list expression again

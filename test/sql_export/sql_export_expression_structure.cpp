@@ -67,7 +67,7 @@ static BoundCastInfo CountCastBinding(BindCastInput &, const LogicalType &, cons
 }
 
 //! Binds a cast using only the built-in SQL casts, regardless of the casts registered in the database
-static unique_ptr<Expression> DefaultCast(unique_ptr<Expression> expr, const LogicalType &target_type) {
+static ExpressionPtr DefaultCast(ExpressionPtr expr, const LogicalType &target_type) {
 	CastFunctionSet default_casts;
 	auto get_input = GetCastFunctionInput::Default();
 	auto bound_cast = default_casts.GetCastFunction(expr->GetReturnType(), target_type, get_input);
@@ -366,7 +366,7 @@ TEST_CASE("Bound expression SQL export rejects deferred expression kinds",
 	BoundExpressionSQLExportContext context;
 	LogicalPlanVerificationPath path;
 	path.root = LogicalPlanVerificationPathRoot::STANDALONE_EXPRESSION;
-	vector<unique_ptr<Expression>> deferred;
+	vector<ExpressionPtr> deferred;
 	deferred.push_back(make_uniq<BoundDefaultExpression>(LogicalType::INTEGER));
 	deferred.push_back(make_uniq<BoundParameterExpression>(Identifier("1")));
 	deferred.push_back(make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, storage_t(0)));
@@ -387,7 +387,7 @@ TEST_CASE("Bound expression SQL export rejects deferred expression kinds",
 		             LogicalPlanVerificationIssueCode::UNSUPPORTED_EXPRESSION, path);
 	}
 
-	vector<unique_ptr<Expression>> expanded_children;
+	vector<ExpressionPtr> expanded_children;
 	expanded_children.push_back(Constant(Value::INTEGER(1)));
 	BoundExpandedExpression expanded(std::move(expanded_children));
 	RequireIssue(BoundExpressionSQLExporter::Export(expanded, context),

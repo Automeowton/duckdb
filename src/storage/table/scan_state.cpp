@@ -99,7 +99,7 @@ ScanFilter::ScanFilter(ClientContext &context, ProjectionIndex index, const vect
 	filter_state = TableFilterState::Initialize(context, filter);
 }
 
-static unique_ptr<Expression> PreparePruningExpression(const Expression &expression) {
+static ExpressionPtr PreparePruningExpression(const Expression &expression) {
 	if (!ExpressionFilter::IsPruningOnlyExpression(expression)) {
 		return expression.Copy();
 	}
@@ -107,7 +107,7 @@ static unique_ptr<Expression> PreparePruningExpression(const Expression &express
 		return ExpandOptionalFilterExpression(expression.Cast<BoundFunctionExpression>());
 	}
 	auto &conjunction = expression.Cast<BoundConjunctionExpression>();
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	for (const auto &child : conjunction.GetChildren()) {
 		children.push_back(PreparePruningExpression(*child));
 	}

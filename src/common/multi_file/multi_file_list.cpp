@@ -25,7 +25,7 @@ MultiFilePushdownInfo::MultiFilePushdownInfo(TableIndex table_index, const vecto
 
 // Helper method to do Filter Pushdown into a MultiFileList
 bool PushdownInternal(ClientContext &context, const MultiFileOptions &options, MultiFilePushdownInfo &info,
-                      vector<unique_ptr<Expression>> &filters, vector<OpenFileInfo> &expanded_files) {
+                      vector<ExpressionPtr> &filters, vector<OpenFileInfo> &expanded_files) {
 	HivePartitioningFilterInfo filter_info;
 	for (idx_t i = 0; i < info.column_ids.size(); i++) {
 		if (IsVirtualColumn(info.column_ids[i])) {
@@ -57,7 +57,7 @@ bool PushdownInternal(ClientContext &context, const MultiFileOptions &options, c
 	MultiFilePushdownInfo info(table_index, names, column_indexes, extra_info);
 
 	// construct the set of expressions from the table filters
-	vector<unique_ptr<Expression>> filter_expressions;
+	vector<ExpressionPtr> filter_expressions;
 	for (auto &entry : filters.ColumnFilters()) {
 		auto filter_idx = entry.GetIndex();
 		auto &column_idx = column_indexes[filter_idx];
@@ -190,7 +190,7 @@ bool MultiFileList::Scan(MultiFileListScanData &iterator, OpenFileInfo &result_f
 
 unique_ptr<MultiFileList> MultiFileList::ComplexFilterPushdown(ClientContext &context, const MultiFileOptions &options,
                                                                MultiFilePushdownInfo &info,
-                                                               vector<unique_ptr<Expression>> &filters) const {
+                                                               vector<ExpressionPtr> &filters) const {
 	if (!options.hive_partitioning && !options.filename) {
 		return nullptr;
 	}

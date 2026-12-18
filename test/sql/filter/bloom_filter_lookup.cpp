@@ -33,7 +33,7 @@ TEST_CASE("Tuple Bloom pruning requires complete bounds and hashes keys in build
 	auto fourth = BaseStatistics::FromConstant(Value::HUGEINT(-4));
 	vector<optional_ptr<const BaseStatistics>> bounds {first, second, third, fourth};
 
-	vector<unique_ptr<Expression>> refs;
+	vector<ExpressionPtr> refs;
 	for (idx_t i = 0; i < types.size(); i++) {
 		refs.push_back(make_uniq<BoundReferenceExpression>(types[i], i));
 	}
@@ -291,7 +291,7 @@ TEST_CASE("Bloom filter selection preserves NULL policy and mapped rows", "[filt
 		REQUIRE_FALSE(filter->LookupOne(Hash(int64_t(22))));
 
 		for (bool filters_null_values : {false, true}) {
-			vector<unique_ptr<Expression>> children;
+			vector<ExpressionPtr> children;
 			children.push_back(make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 0ULL));
 			BoundFunctionExpression expr(
 			    BoundScalarFunction(BloomFilterScalarFun::GetFunction(LogicalType::BIGINT)), std::move(children),
@@ -368,7 +368,7 @@ TEST_CASE("Tuple Bloom disjunction preserves selections when an arm pauses or ke
 		filter->InsertHashes(hashes, build_sel, 1);
 		filter->Seal(*con.context);
 		REQUIRE_FALSE(filter->LookupOne(hashes.GetValue(1).GetValue<hash_t>()));
-		vector<unique_ptr<Expression>> keys;
+		vector<ExpressionPtr> keys;
 		for (idx_t i = 0; i < types.size(); i++) {
 			keys.push_back(make_uniq<BoundReferenceExpression>(types[i], i));
 		}

@@ -23,7 +23,7 @@ LegacyInFilter::LegacyInFilter(vector<Value> values_p)
 	}
 }
 
-unique_ptr<Expression> LegacyInFilter::ToExpression(const Expression &column) const {
+ExpressionPtr LegacyInFilter::ToExpression(const Expression &column) const {
 	const auto &column_type = column.GetReturnType();
 	const auto &value_type = values[0].type();
 	if (column_type != value_type) {

@@ -197,11 +197,11 @@ bool Deliminator::RemoveJoinWithDelimGet(LogicalComparisonJoin &delim_join, cons
 
 	// Get the filter (if any)
 	optional_ptr<LogicalFilter> filter;
-	vector<unique_ptr<Expression>> filter_expressions;
+	vector<ExpressionPtr> filter_expressions;
 	if (join->children[delim_idx]->type == LogicalOperatorType::LOGICAL_FILTER) {
 		filter = &join->children[delim_idx]->Cast<LogicalFilter>();
 		for (auto &expr : filter->expressions) {
-			filter_expressions.emplace_back(expr->Copy());
+			filter_expressions.emplace_back(expr);
 		}
 	}
 
@@ -263,7 +263,7 @@ static bool InequalityDelimJoinCanBeEliminated(JoinType &join_type) {
 	       join_type == JoinType::SINGLE;
 }
 
-bool FindAndReplaceBindings(vector<ColumnBinding> &traced_bindings, const vector<unique_ptr<Expression>> &expressions,
+bool FindAndReplaceBindings(vector<ColumnBinding> &traced_bindings, const vector<ExpressionPtr> &expressions,
                             const vector<ColumnBinding> &current_bindings) {
 	for (auto &binding : traced_bindings) {
 		idx_t current_idx;
@@ -387,8 +387,8 @@ bool Deliminator::RemoveInequalityJoinWithDelimGet(LogicalComparisonJoin &delim_
 						break;
 					}
 				}
-				auto left_copy = delim_condition.LeftReference()->Copy();
-				auto right_copy = delim_condition.RightReference()->Copy();
+				auto left_copy = delim_condition.LeftReference();
+				auto right_copy = delim_condition.RightReference();
 
 				rewritten_conditions[cond_idx] = JoinCondition(std::move(left_copy), std::move(right_copy),
 				                                               FlipComparisonExpression(join_comparison));
@@ -406,8 +406,8 @@ bool Deliminator::RemoveInequalityJoinWithDelimGet(LogicalComparisonJoin &delim_
 						final_comparison = ExpressionType::COMPARE_EQUAL;
 					}
 					rewritten_conditions[cond_idx] =
-					    JoinCondition(rewritten_conditions[cond_idx].LeftReference()->Copy(),
-					                  rewritten_conditions[cond_idx].RightReference()->Copy(), final_comparison);
+					    JoinCondition(rewritten_conditions[cond_idx].LeftReference(),
+					                  rewritten_conditions[cond_idx].RightReference(), final_comparison);
 				}
 				found = true;
 				break;

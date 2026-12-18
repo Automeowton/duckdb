@@ -29,9 +29,8 @@ public:
 public:
 	PhysicalCreateIndex(PhysicalPlan &physical_plan, LogicalOperator &op, TableCatalogEntry &table,
 	                    const vector<column_t> &column_ids, unique_ptr<CreateIndexInfo> info,
-	                    vector<unique_ptr<Expression>> unbound_expressions, idx_t estimated_cardinality,
-	                    IndexType index_type, unique_ptr<IndexBuildBindData> bind_data,
-	                    unique_ptr<AlterTableInfo> alter_table_info);
+	                    vector<ExpressionPtr> unbound_expressions, idx_t estimated_cardinality, IndexType index_type,
+	                    unique_ptr<IndexBuildBindData> bind_data, unique_ptr<AlterTableInfo> alter_table_info);
 
 	//! The table to create the index for.
 	DuckTableEntry &table;
@@ -40,7 +39,7 @@ public:
 	//! Index creation information.
 	unique_ptr<CreateIndexInfo> info;
 	//! Unbound expressions of the indexed columns.
-	vector<unique_ptr<Expression>> unbound_expressions;
+	vector<ExpressionPtr> unbound_expressions;
 	//! The index type to create.
 	IndexType index_type;
 	//! The bind data for index creation.

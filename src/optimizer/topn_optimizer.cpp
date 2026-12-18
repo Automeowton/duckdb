@@ -111,7 +111,7 @@ shared_ptr<DynamicFilterData> TopN::PushDynamicFilterIntoScans(ClientContext &co
 		D_ASSERT(!preserves_cast_errors);
 
 		// create the actual dynamic filter
-		auto pushed_expr = CreateDynamicFilterExpression(filter_data, type, filter_input->Copy());
+		auto pushed_expr = CreateDynamicFilterExpression(filter_data, type, filter_input);
 		if (nulls_first) {
 			// rows whose sort key evaluates to NULL must not be dropped by the filter: with
 			// NULLS FIRST they can be part of the top-N

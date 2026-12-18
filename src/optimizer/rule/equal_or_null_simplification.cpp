@@ -51,7 +51,7 @@ EqualOrNullSimplification::EqualOrNullSimplification(ExpressionRewriter &rewrite
 }
 
 // a=b OR (a IS NULL AND b IS NULL) to a IS NOT DISTINCT FROM b
-static unique_ptr<Expression> TryRewriteEqualOrIsNull(Expression &equal_expr, Expression &and_expr) {
+static ExpressionPtr TryRewriteEqualOrIsNull(const Expression &equal_expr, const Expression &and_expr) {
 	if (equal_expr.GetExpressionType() != ExpressionType::COMPARE_EQUAL ||
 	    and_expr.GetExpressionType() != ExpressionType::CONJUNCTION_AND) {
 		return nullptr;
@@ -94,26 +94,25 @@ static unique_ptr<Expression> TryRewriteEqualOrIsNull(Expression &equal_expr, Ex
 		}
 	}
 	if (a_is_null_found && b_is_null_found) {
-		return BoundComparisonExpression::Create(ExpressionType::COMPARE_NOT_DISTINCT_FROM,
-		                                         std::move(BoundComparisonExpression::LeftMutable(equal_cast)),
-		                                         std::move(BoundComparisonExpression::RightMutable(equal_cast)));
+		return BoundComparisonExpression::Create(ExpressionType::COMPARE_NOT_DISTINCT_FROM, equal_cast.GetChildren()[0],
+		                                         equal_cast.GetChildren()[1]);
 	}
 	return nullptr;
 }
 
-unique_ptr<Expression> EqualOrNullSimplification::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                        bool &changes_made, bool is_root) {
+ExpressionPtr EqualOrNullSimplification::Apply(LogicalOperator &op,
+                                               const vector<reference<const ExpressionPtr>> &bindings, bool is_root) {
 	if (!IsPredicateRoot(op, is_root)) {
 		return nullptr;
 	}
 
-	const Expression &or_exp = bindings[0].get();
+	auto &or_exp = *bindings[0].get();
 
 	if (or_exp.GetExpressionType() != ExpressionType::CONJUNCTION_OR) {
 		return nullptr;
 	}
 
-	const auto &or_exp_cast = or_exp.Cast<BoundConjunctionExpression>();
+	auto &or_exp_cast = or_exp.Cast<BoundConjunctionExpression>();
 
 	if (or_exp_cast.GetChildren().size() != 2) {
 		return nullptr;

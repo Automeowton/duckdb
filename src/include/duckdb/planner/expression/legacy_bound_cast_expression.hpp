@@ -20,10 +20,10 @@ public:
 	static constexpr const ExpressionClass TYPE = ExpressionClass::LEGACY_BOUND_CAST;
 
 public:
-	LegacyBoundCastExpression(unique_ptr<Expression> child, LogicalType target_type, bool try_cast);
+	LegacyBoundCastExpression(ExpressionPtr child, LogicalType target_type, bool try_cast);
 
 	//! The child expression that is being cast
-	unique_ptr<Expression> child;
+	ExpressionPtr child;
 	//! Whether or not this is a try_cast
 	bool try_cast;
 
@@ -34,9 +34,9 @@ public:
 	unique_ptr<Expression> Copy() const override;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);
+	static ExpressionPtr Deserialize(Deserializer &deserializer);
 
-	static unique_ptr<Expression> DeserializeLegacyExpression(ClientContext &context, unique_ptr<Expression> child,
-	                                                          const LogicalType &target_type, bool try_cast);
+	static ExpressionPtr DeserializeLegacyExpression(ClientContext &context, ExpressionPtr child,
+	                                                 const LogicalType &target_type, bool try_cast);
 };
 } // namespace duckdb

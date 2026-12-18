@@ -36,7 +36,7 @@ unique_ptr<FunctionData> GetVariableBind(BindScalarFunctionInput &input) {
 	return make_uniq<GetVariableBindData>(std::move(value));
 }
 
-unique_ptr<Expression> BindGetVariableExpression(FunctionBindExpressionInput &input) {
+ExpressionPtr BindGetVariableExpression(FunctionBindExpressionInput &input) {
 	if (!input.bind_data) {
 		// unknown type
 		throw InternalException("input.bind_data should be set");

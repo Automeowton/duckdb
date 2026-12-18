@@ -388,7 +388,7 @@ unique_ptr<FunctionData> BindMinMax(BindAggregateFunctionInput &input) {
 
 	const auto collation_type = input.GetCollationType();
 	const auto collation = MinMaxUsesCollation(context, input_type, collation_type);
-	auto collated_arg = collation ? arguments[0]->Copy() : nullptr;
+	ExpressionPtr collated_arg = collation ? arguments[0] : nullptr;
 	if (collation && input.PushKeyCollation(collated_arg, 1)) {
 		// If aggr function is min/max and uses collations, replace bound_function with arg_min/arg_max
 		// to make sure the result's correctness.
@@ -635,13 +635,13 @@ unique_ptr<FunctionData> MinMaxNBind(BindAggregateFunctionInput &input) {
 	}
 	const auto collation_type = input.GetCollationType();
 	if (MinMaxUsesCollation(context, arguments[0]->GetReturnType(), collation_type)) {
-		auto collated_arg = arguments[0]->Copy();
+		ExpressionPtr collated_arg = arguments[0];
 		if (input.PushKeyCollation(collated_arg, 1)) {
 			vector<LogicalType> types {arguments[0]->GetReturnType(), collated_arg->GetReturnType(),
 			                           arguments[1]->GetReturnType()};
 			auto collated_function = GetCollatedMinMaxFunction(context, function.GetName(), types);
 
-			vector<unique_ptr<Expression>> collated_arguments;
+			vector<ExpressionPtr> collated_arguments;
 			collated_arguments.reserve(3);
 			collated_arguments.push_back(std::move(arguments[0]));
 			collated_arguments.push_back(std::move(collated_arg));

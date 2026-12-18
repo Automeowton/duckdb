@@ -101,7 +101,7 @@ TEST_CASE("Binding replacement graph validates output boundaries", "[optimizer][
 }
 
 static unique_ptr<LogicalOperator> CreateBoundaryTestPlan(TableIndex child_index, ColumnBinding filter_binding) {
-	vector<unique_ptr<Expression>> child_expressions;
+	vector<ExpressionPtr> child_expressions;
 	child_expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(10)));
 	child_expressions.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(20)));
 	auto child = make_uniq<LogicalProjection>(child_index, std::move(child_expressions));
@@ -118,7 +118,7 @@ TEST_CASE("Output binding replacement preserves repeated identities", "[optimize
 	auto b = ColumnBinding(TableIndex(0), ProjectionIndex(1));
 	auto x = ColumnBinding(TableIndex(1), ProjectionIndex(0));
 	auto y = ColumnBinding(TableIndex(1), ProjectionIndex(1));
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(10)));
 	expressions.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(20)));
 	expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(10)));
@@ -370,9 +370,9 @@ public:
 	vector<ColumnBinding> visited;
 
 protected:
-	unique_ptr<Expression> VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *expr_ptr) override {
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override {
 		visited.push_back(expr.Binding());
-		return ColumnBindingReplacer::VisitReplace(expr, expr_ptr);
+		return ColumnBindingReplacer::VisitReplace(expr);
 	}
 };
 
@@ -381,7 +381,7 @@ TEST_CASE("Column binding replacement traverses deep expressions in order", "[op
 	auto new_binding = ColumnBinding(TableIndex(1), ProjectionIndex(0));
 	auto later_binding = ColumnBinding(TableIndex(2), ProjectionIndex(0));
 	vector<ColumnBinding> expected;
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	for (idx_t i = 0; i < 3; i++) {
 		expected.emplace_back(TableIndex(0), ProjectionIndex(i));
 		children.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::BOOLEAN, expected.back()));
@@ -390,8 +390,8 @@ TEST_CASE("Column binding replacement traverses deep expressions in order", "[op
 		children[0] = make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_IS_NOT_NULL, LogicalType::BOOLEAN,
 		                                                 std::move(children[0]));
 	}
-	unique_ptr<Expression> expression = make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_COALESCE,
-	                                                                       LogicalType::BOOLEAN, std::move(children));
+	ExpressionPtr expression = make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_COALESCE,
+	                                                              LogicalType::BOOLEAN, std::move(children));
 	RecordingColumnBindingReplacer replacer;
 	// A replacement expression must not be visited again.
 	replacer.replacement_bindings.emplace_back(new_binding, later_binding);
@@ -399,10 +399,10 @@ TEST_CASE("Column binding replacement traverses deep expressions in order", "[op
 	replacer.VisitExpression(&expression);
 
 	// Tear down the chain iteratively too, before assertions can unwind it.
-	auto &first = expression->Cast<BoundOperatorExpression>().GetChildrenMutable()[0];
+	auto &first = expression.write().Cast<BoundOperatorExpression>().GetChildrenMutable()[0];
 	while (first->GetExpressionClass() == ExpressionClass::BOUND_OPERATOR) {
 		auto parent = std::move(first);
-		first = std::move(parent->Cast<BoundOperatorExpression>().GetChildrenMutable()[0]);
+		first = std::move(parent.write().Cast<BoundOperatorExpression>().GetChildrenMutable()[0]);
 	}
 	REQUIRE(replacer.visited == expected);
 	REQUIRE(first->Cast<BoundColumnRefExpression>().Binding() == new_binding);

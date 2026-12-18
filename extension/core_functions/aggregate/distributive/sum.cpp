@@ -431,11 +431,11 @@ struct DecimalSumOperation : public OP {
 
 //! Binds the regular sum that sum_no_overflow is a specialized implementation of
 pair<BoundAggregateFunction, unique_ptr<FunctionData>> BindLogicalSum(FunctionBinder &binder,
-                                                                      vector<unique_ptr<Expression>> &arguments) {
+                                                                      vector<ExpressionPtr> &arguments) {
 	auto &context = binder.context;
 	auto &entry = Catalog::GetEntry<AggregateFunctionCatalogEntry>(
 	    context, QualifiedName(Identifier::SystemCatalog(), Identifier::DefaultSchema(), Identifier("sum")));
-	vector<pair<Identifier, unique_ptr<Expression>>> keyword_args;
+	vector<pair<Identifier, ExpressionPtr>> keyword_args;
 	auto selection = FunctionBinder::SelectFunction(context, entry.functions, {arguments, keyword_args}, false,
 	                                                binder.FixedDecimalWidthLimit());
 	if (!selection.IsSuccess()) {
@@ -459,7 +459,7 @@ unique_ptr<FunctionData> SumNoOverflowDeserialize(Deserializer &deserializer, Bo
 	auto &context = deserializer.Get<ClientContext &>();
 	auto &return_type = deserializer.Get<const LogicalType &>();
 	auto &children = deserializer.Get<const const_expression_list_t &>();
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	for (auto &child : children) {
 		arguments.push_back(child.get().Copy());
 	}

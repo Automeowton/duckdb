@@ -22,7 +22,7 @@ struct AggregateStateSerializer;
 struct SortedAggregateStateOrder;
 
 struct ConstantOrNull {
-	static bool IsConstantOrNull(BoundFunctionExpression &expr, const Value &val);
+	static bool IsConstantOrNull(const BoundFunctionExpression &expr, const Value &val);
 };
 
 struct ExportAggregateFunctionBindData : public FunctionData {

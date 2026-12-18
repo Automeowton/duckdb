@@ -143,7 +143,7 @@ struct DuckDBReadGlobalState : GlobalTableFunctionState {};
 struct DuckDBConvertedColumn {
 	//! The position of the scan column the conversion produces
 	idx_t position;
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	unique_ptr<ExpressionExecutor> executor;
 	//! The columns of the file the expression reads - the scan columns starting at position
 	unique_ptr<DataChunk> input;
@@ -378,7 +378,7 @@ void DuckDBReader::InitializeConvertedColumns(ClientContext &context, DuckDBRead
 	for (auto &entry : expression_map) {
 		DuckDBConvertedColumn converted;
 		converted.position = entry.first.GetIndex();
-		converted.expression = entry.second.expression->Copy();
+		converted.expression = entry.second.expression;
 		converted.executor = make_uniq<ExpressionExecutor>(context, *converted.expression);
 		// the expression refers to the scan columns starting at its position, which the table scan produces as stored
 		vector<LogicalType> input_types(entry.second.column_indexes.size());

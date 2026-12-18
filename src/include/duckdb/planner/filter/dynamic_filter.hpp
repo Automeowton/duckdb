@@ -14,9 +14,9 @@
 #include "duckdb/common/enums/expression_type.hpp"
 #include "duckdb/common/atomic.hpp"
 #include "duckdb/common/mutex.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
-class Expression;
 struct DynamicFilterData;
 
 //! DEPRECATED - only preserved for backwards-compatible deserialization and expression conversion
@@ -32,7 +32,7 @@ public:
 	shared_ptr<DynamicFilterData> filter_data;
 
 public:
-	unique_ptr<Expression> ToExpression(const Expression &column) const override;
+	ExpressionPtr ToExpression(const Expression &column) const override;
 	void Serialize(Serializer &serializer) const override;
 	static unique_ptr<TableFilter> Deserialize(Deserializer &deserializer);
 };

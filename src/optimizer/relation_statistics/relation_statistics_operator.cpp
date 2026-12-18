@@ -345,7 +345,7 @@ static optional<RelationStats> ExtractUnnestStats(LogicalOperator &op, const Rel
 		if (expr->GetExpressionClass() != ExpressionClass::BOUND_UNNEST) {
 			continue;
 		}
-		auto &unnest_child = *expr->Cast<BoundUnnestExpression>().Child();
+		auto &unnest_child = expr.write().Cast<BoundUnnestExpression>().ChildMutable().write();
 		auto list_stats = RelationStatisticsHelper::DeriveListStats(unnest_child, child_columns, context);
 		optional_ptr<const BaseStatistics> width_stats = list_stats.get();
 		if (!width_stats && unnest_child.GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {

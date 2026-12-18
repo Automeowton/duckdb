@@ -1791,7 +1791,7 @@ public:
 			con.BeginTransaction();
 		}
 		const auto type = LogicalType::LIST(LogicalType::BIGINT);
-		vector<unique_ptr<Expression>> children;
+		vector<ExpressionPtr> children;
 		children.push_back(make_uniq<BoundReferenceExpression>(type, 0U));
 		children.push_back(make_uniq<BoundReferenceExpression>(type, 1U));
 		expression = FunctionBinder(context).BindScalarFunction(DEFAULT_SCHEMA, "list_concat", std::move(children));
@@ -1817,7 +1817,7 @@ public:
 
 private:
 	ClientContext &context;
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	unique_ptr<ExpressionExecutor> executor;
 };
 

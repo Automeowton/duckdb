@@ -130,15 +130,16 @@ bool MarkJoinSimplifier::TrySimplifyConstantInput(unique_ptr<LogicalOperator> &o
 		}
 	}
 
-	auto comparison_right = condition.GetRHS().Copy();
+	ExpressionPtr comparison_right = condition.GetRHS().Copy();
 	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    comparison_right, [&right_binding, &constant](auto &ref, auto &slot) {
+	    comparison_right, [&right_binding, &constant](ExpressionPtr &slot) {
+		    auto &ref = slot->Cast<BoundColumnRefExpression>();
 		    if (ref.Binding() == right_binding) {
 			    slot = make_uniq<BoundConstantExpression>(constant);
 		    }
 	    });
 
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.reserve(old_bindings.size());
 	for (idx_t i = 0; i + 1 < old_bindings.size(); ++i) {
 		expressions.push_back(make_uniq<BoundColumnRefExpression>(old_types[i], old_bindings[i]));
@@ -242,11 +243,9 @@ static MarkerPredicate AnalyzeMarkerPredicate(ClientContext &context, const Expr
 		return result;
 	}
 	auto evaluate = [&](const Value &marker_value, bool &accepted) {
-		auto copy = expr.Copy();
+		ExpressionPtr copy = expr.Copy();
 		ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-		    copy, [&](BoundColumnRefExpression &, unique_ptr<Expression> &ref) {
-			    ref = make_uniq<BoundConstantExpression>(marker_value);
-		    });
+		    copy, [&](ExpressionPtr &ref) { ref = make_uniq<BoundConstantExpression>(marker_value); });
 		Value evaluated;
 		if (!ExpressionExecutor::TryEvaluateScalar(context, *copy, evaluated)) {
 			return false;
@@ -285,7 +284,7 @@ static void ApplyMarkJoinConversion(Optimizer &optimizer, unique_ptr<LogicalOper
 	auto &filter = op->Cast<LogicalFilter>();
 	auto &original = *filter.children[0];
 	const auto old_bindings = original.GetColumnBindings();
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	for (idx_t i = 0; i < old_bindings.size(); i++) {
 		auto marker = marker_values.find(old_bindings[i]);
 		if (marker != marker_values.end()) {
@@ -408,7 +407,7 @@ static bool CanDiscardMarkers(const Expression &expr, const column_binding_set_t
 static bool CanDiscardMarkers(const LogicalOperator &op, const column_binding_set_t &markers) {
 	bool result = true;
 	LogicalOperatorVisitor::EnumerateExpressions(
-	    op, [&](const unique_ptr<Expression> *expr) { result = result && CanDiscardMarkers(**expr, markers); });
+	    op, [&](const ExpressionPtr *expr) { result = result && CanDiscardMarkers(**expr, markers); });
 	return result;
 }
 
@@ -553,7 +552,7 @@ bool MarkJoinSimplifier::TrySimplifyDisjunction(unique_ptr<LogicalOperator> &op,
 			    vector<unique_ptr<LogicalOperator>> builds;
 			    for (auto &join_ref : joins) {
 				    auto &join = join_ref.get();
-				    vector<unique_ptr<Expression>> keys;
+				    vector<ExpressionPtr> keys;
 				    for (auto &condition : join.conditions) {
 					    keys.push_back(condition.GetRHS().Copy());
 				    }

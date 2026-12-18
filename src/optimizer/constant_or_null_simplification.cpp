@@ -26,7 +26,7 @@ static optional<bool> GetBooleanConstant(const Expression &expr) {
 	return BooleanValue::Get(constant);
 }
 
-static optional<bool> GetConstantOrNullBoolean(Expression &expr) {
+static optional<bool> GetConstantOrNullBoolean(const Expression &expr) {
 	if (expr.GetExpressionClass() != ExpressionClass::BOUND_FUNCTION ||
 	    expr.GetReturnType().id() != LogicalTypeId::BOOLEAN) {
 		return optional<bool>();
@@ -45,7 +45,7 @@ static optional<bool> GetConstantOrNullBoolean(Expression &expr) {
 }
 
 //! Whether every input that can still turn the result into NULL is provably NOT NULL.
-static bool ConstantOrNullInputsAreNotNull(LogicalOperator &input, BoundFunctionExpression &func,
+static bool ConstantOrNullInputsAreNotNull(LogicalOperator &input, const BoundFunctionExpression &func,
                                            NotNullExpressionAnalyzer &analyzer) {
 	auto &children = func.GetChildren();
 	D_ASSERT(children.size() >= 2);
@@ -60,7 +60,7 @@ static bool ConstantOrNullInputsAreNotNull(LogicalOperator &input, BoundFunction
 	return true;
 }
 
-static bool ConstantOrNullInputsAreVolatile(BoundFunctionExpression &func) {
+static bool ConstantOrNullInputsAreVolatile(const BoundFunctionExpression &func) {
 	auto &children = func.GetChildren();
 	for (idx_t child_idx = 1; child_idx < children.size(); ++child_idx) {
 		if (children[child_idx]->IsVolatile()) {
@@ -70,11 +70,10 @@ static bool ConstantOrNullInputsAreVolatile(BoundFunctionExpression &func) {
 	return false;
 }
 
-unique_ptr<Expression> ConstantOrNullSimplification::SimplifyExpression(LogicalOperator &input,
-                                                                        unique_ptr<Expression> expr,
-                                                                        NotNullExpressionAnalyzer &analyzer,
-                                                                        bool allow_folding) {
-	ExpressionIterator::EnumerateChildren(*expr, [&](unique_ptr<Expression> &child) {
+ExpressionPtr ConstantOrNullSimplification::SimplifyExpression(LogicalOperator &input, ExpressionPtr expr,
+                                                               NotNullExpressionAnalyzer &analyzer,
+                                                               bool allow_folding) {
+	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) {
 		child = SimplifyExpression(input, std::move(child), analyzer, allow_folding);
 	});
 
@@ -109,7 +108,7 @@ void ConstantOrNullSimplification::OptimizeFilter(unique_ptr<LogicalOperator> &o
 	// Same-statement DML can add NULLs after statistics-based nullability analysis.
 	const bool allow_folding = !plan_has_side_effects;
 
-	vector<unique_ptr<Expression>> remaining_expressions;
+	vector<ExpressionPtr> remaining_expressions;
 	remaining_expressions.reserve(filter.expressions.size());
 	bool volatile_seen = false;
 	for (auto &expr : filter.expressions) {

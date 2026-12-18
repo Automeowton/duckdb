@@ -112,7 +112,7 @@ public:
 public:
 	virtual unique_ptr<MultiFileList> ComplexFilterPushdown(ClientContext &context, const MultiFileOptions &options,
 	                                                        MultiFilePushdownInfo &info,
-	                                                        vector<unique_ptr<Expression>> &filters) const;
+	                                                        vector<ExpressionPtr> &filters) const;
 	virtual unique_ptr<MultiFileList> DynamicFilterPushdown(MultiFileDynamicPushdownInfo &dynamic_pushdown_info) const;
 
 	virtual vector<OpenFileInfo> GetAllFiles() const;

@@ -31,7 +31,7 @@ struct UnnestGlobalState : public GlobalTableFunctionState {
 	UnnestGlobalState() {
 	}
 
-	vector<unique_ptr<Expression>> select_list;
+	vector<ExpressionPtr> select_list;
 
 	idx_t MaxThreads() const override {
 		return GlobalTableFunctionState::MAX_THREADS;
@@ -96,7 +96,7 @@ static unique_ptr<GlobalTableFunctionState> UnnestInit(ClientContext &context, T
 	auto &bind_data = input.bind_data->Cast<UnnestBindData>();
 	auto result = make_uniq<UnnestGlobalState>();
 
-	unique_ptr<Expression> child = make_uniq<BoundReferenceExpression>(bind_data.input_type, 0U);
+	ExpressionPtr child = make_uniq<BoundReferenceExpression>(bind_data.input_type, 0U);
 	if (child->GetReturnType().id() == LogicalTypeId::ARRAY) {
 		child = BoundCastExpression::AddArrayCastToList(context, std::move(child));
 	}

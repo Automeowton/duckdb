@@ -4,7 +4,7 @@
 namespace duckdb {
 
 unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(BoundCaseExpression &bound_case,
-                                                                     unique_ptr<Expression> &expr_ptr) {
+                                                                     ExpressionPtr &expr_ptr) {
 	// propagate in all the children
 	if (bound_case.Operand()) {
 		PropagateExpression(bound_case.OperandMutable());

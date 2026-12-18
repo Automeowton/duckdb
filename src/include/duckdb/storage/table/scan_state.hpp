@@ -95,7 +95,7 @@ public:
 	//! The executor to execute the expression
 	ExpressionExecutor executor;
 	//! The pushed down expression to execute
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	//! The target chunk to store the result of the execution
 	DataChunk target;
 	DataChunk input;
@@ -199,14 +199,14 @@ struct ScanFilter {
 struct ScanFilterPruningState {
 	ScanFilterPruningState(const ExpressionFilter &filter, const vector<StorageIndex> &scan_columns);
 
-	unique_ptr<const Expression> expression;
+	ExpressionPtr expression;
 	vector<StorageIndex> column_ids;
 };
 
 //! Immutable mapped filter programs shared by the readers of one scan execution.
 struct PreparedScanFilters {
 	vector<ScanFilterPruningState> pruning_filters;
-	unique_ptr<const Expression> row_expression;
+	ExpressionPtr row_expression;
 	//! Referenced scan columns, in projection order.
 	vector<ProjectionIndex> row_inputs;
 	//! Scan columns whose filters must run first. An empty mask keeps the row predicate last.

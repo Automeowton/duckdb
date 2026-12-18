@@ -39,12 +39,12 @@ public:
 		return std::move(result);
 	}
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);
+	static ExpressionPtr Deserialize(Deserializer &deserializer);
 };
 
 struct BoundCaseCheck {
-	unique_ptr<Expression> when_expr;
-	unique_ptr<Expression> then_expr;
+	ExpressionPtr when_expr;
+	ExpressionPtr then_expr;
 
 	void Serialize(Serializer &serializer) const;
 	static BoundCaseCheck Deserialize(Deserializer &deserializer);
@@ -56,18 +56,17 @@ public:
 
 public:
 	explicit BoundCaseExpression(LogicalType type);
-	BoundCaseExpression(unique_ptr<Expression> when_expr, unique_ptr<Expression> then_expr,
-	                    unique_ptr<Expression> else_expr);
+	BoundCaseExpression(ExpressionPtr when_expr, ExpressionPtr then_expr, ExpressionPtr else_expr);
 
 public:
 	bool UseLegacySerialization() const {
 		return operand != nullptr;
 	}
 	void LegacySerialize(Serializer &serializer) const;
-	const unique_ptr<Expression> &Operand() const {
+	const ExpressionPtr &Operand() const {
 		return operand;
 	}
-	unique_ptr<Expression> &OperandMutable() {
+	ExpressionPtr &OperandMutable() {
 		return operand;
 	}
 	const vector<BoundCaseCheck> &CaseChecks() const {
@@ -79,10 +78,10 @@ public:
 	const Expression &Else() const {
 		return *else_expr;
 	}
-	const unique_ptr<Expression> &ElseExpression() const {
+	const ExpressionPtr &ElseExpression() const {
 		return else_expr;
 	}
-	unique_ptr<Expression> &ElseMutable() {
+	ExpressionPtr &ElseMutable() {
 		return else_expr;
 	}
 
@@ -94,11 +93,11 @@ public:
 	unique_ptr<Expression> Copy() const override;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);
+	static ExpressionPtr Deserialize(Deserializer &deserializer);
 
 private:
-	unique_ptr<Expression> operand;
+	ExpressionPtr operand;
 	vector<BoundCaseCheck> case_checks;
-	unique_ptr<Expression> else_expr;
+	ExpressionPtr else_expr;
 };
 } // namespace duckdb

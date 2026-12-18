@@ -21,10 +21,10 @@ public:
 
 public:
 	PhysicalBlockwiseNLJoin(PhysicalPlan &physical_plan, LogicalOperator &op, PhysicalOperator &left,
-	                        PhysicalOperator &right, unique_ptr<Expression> condition, JoinType join_type,
+	                        PhysicalOperator &right, ExpressionPtr condition, JoinType join_type,
 	                        idx_t estimated_cardinality);
 
-	unique_ptr<Expression> condition;
+	ExpressionPtr condition;
 
 public:
 	// Operator Interface

@@ -31,7 +31,7 @@ ExpressionExecutor::ExpressionExecutor(Context &context, const Expression &expre
 	AddExpression(expression);
 }
 
-ExpressionExecutor::ExpressionExecutor(Context &context, const vector<unique_ptr<Expression>> &exprs)
+ExpressionExecutor::ExpressionExecutor(Context &context, const vector<ExpressionPtr> &exprs)
     : ExpressionExecutor(context) {
 	D_ASSERT(exprs.size() > 0);
 	for (auto &expr : exprs) {
@@ -50,7 +50,7 @@ ExpressionExecutor::ExpressionExecutor(ClientContext &context, const Expression 
     : ExpressionExecutor(context.GetContext(), expression) {
 }
 
-ExpressionExecutor::ExpressionExecutor(ClientContext &context, const vector<unique_ptr<Expression>> &exprs)
+ExpressionExecutor::ExpressionExecutor(ClientContext &context, const vector<ExpressionPtr> &exprs)
     : ExpressionExecutor(context.GetContext(), exprs) {
 }
 
@@ -61,7 +61,7 @@ ExpressionExecutor::ExpressionExecutor(DatabaseInstance &db, const Expression &e
 	AddExpression(expression);
 }
 
-ExpressionExecutor::ExpressionExecutor(DatabaseInstance &db, const vector<unique_ptr<Expression>> &exprs)
+ExpressionExecutor::ExpressionExecutor(DatabaseInstance &db, const vector<ExpressionPtr> &exprs)
     : ExpressionExecutor(db) {
 	D_ASSERT(exprs.size() > 0);
 	for (auto &expr : exprs) {

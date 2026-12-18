@@ -1009,10 +1009,10 @@ static bool IsExtensionGeometryType(const LogicalType &type, ClientContext &cont
 	return GeoParquetFileMetadata::IsGeoParquetConversionEnabled(context.GetContext());
 }
 
-static vector<unique_ptr<Expression>> ParquetWriteSelect(CopyToSelectInput &input) {
+static vector<ExpressionPtr> ParquetWriteSelect(CopyToSelectInput &input) {
 	auto &context = input.context;
 
-	vector<unique_ptr<Expression>> result;
+	vector<ExpressionPtr> result;
 
 	bool any_change = false;
 
@@ -1026,7 +1026,7 @@ static vector<unique_ptr<Expression>> ParquetWriteSelect(CopyToSelectInput &inpu
 			// Cast the column to GEOMETRY
 			auto cast_expr =
 			    BoundCastExpression::AddCastToType(context, std::move(expr), LogicalType::GEOMETRY(), false);
-			cast_expr->SetAlias(name);
+			cast_expr.write().SetAlias(name);
 			result.push_back(std::move(cast_expr));
 			any_change = true;
 		}
@@ -1039,7 +1039,7 @@ static vector<unique_ptr<Expression>> ParquetWriteSelect(CopyToSelectInput &inpu
 
 			// Cast the column to the new type
 			auto cast_expr = BoundCastExpression::AddCastToType(context, std::move(expr), new_type, false);
-			cast_expr->SetAlias(name);
+			cast_expr.write().SetAlias(name);
 			result.push_back(std::move(cast_expr));
 			any_change = true;
 		}
@@ -1052,7 +1052,7 @@ static vector<unique_ptr<Expression>> ParquetWriteSelect(CopyToSelectInput &inpu
 			});
 
 			auto cast_expr = BoundCastExpression::AddCastToType(context, std::move(expr), new_type, false);
-			cast_expr->SetAlias(name);
+			cast_expr.write().SetAlias(name);
 			result.push_back(std::move(cast_expr));
 			any_change = true;
 		}

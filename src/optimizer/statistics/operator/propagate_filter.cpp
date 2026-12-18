@@ -49,7 +49,7 @@ void StatisticsPropagator::SetNumericMax(BaseStatistics &stats, const Value &val
 	}
 }
 
-bool StatisticsPropagator::ExpressionIsConstant(Expression &expr, const Value &val) {
+bool StatisticsPropagator::ExpressionIsConstant(const Expression &expr, const Value &val) {
 	Value expr_value;
 	if (expr.GetExpressionClass() == ExpressionClass::BOUND_CONSTANT) {
 		expr_value = expr.Cast<BoundConstantExpression>().GetValue();
@@ -64,7 +64,7 @@ bool StatisticsPropagator::ExpressionIsConstant(Expression &expr, const Value &v
 	return Value::NotDistinctFrom(expr_value, val);
 }
 
-bool StatisticsPropagator::ExpressionIsConstantOrNull(Expression &expr, const Value &val) {
+bool StatisticsPropagator::ExpressionIsConstantOrNull(const Expression &expr, const Value &val) {
 	if (expr.GetExpressionClass() != ExpressionClass::BOUND_FUNCTION) {
 		return false;
 	}
@@ -260,7 +260,7 @@ void StatisticsPropagator::UpdateFilterStatistics(const Expression &condition) {
 	}
 }
 
-FilterPropagateResult StatisticsPropagator::ClassifyFilter(Expression &condition) {
+FilterPropagateResult StatisticsPropagator::ClassifyFilter(const Expression &condition) {
 	if (ExpressionIsConstant(condition, Value::BOOLEAN(true))) {
 		return FilterPropagateResult::FILTER_ALWAYS_TRUE;
 	}
@@ -291,11 +291,11 @@ static unordered_set<TableIndex> GetFilterBindings(const Expression &condition) 
 	return bindings;
 }
 
-bool StatisticsPropagator::SimplifyFilter(unique_ptr<Expression> &condition) {
+bool StatisticsPropagator::SimplifyFilter(ExpressionPtr &condition) {
 	if (condition->GetExpressionClass() != ExpressionClass::BOUND_CONJUNCTION) {
 		return false;
 	}
-	auto &conjunction = condition->Cast<BoundConjunctionExpression>();
+	auto &conjunction = condition.write().Cast<BoundConjunctionExpression>();
 	auto &children = conjunction.GetChildrenMutable();
 	const auto is_and = conjunction.GetExpressionType() == ExpressionType::CONJUNCTION_AND;
 	bool changed = false;
@@ -328,7 +328,7 @@ bool StatisticsPropagator::SimplifyFilter(unique_ptr<Expression> &condition) {
 	return changed;
 }
 
-FilterPropagateResult StatisticsPropagator::HandleFilter(unique_ptr<Expression> &condition) {
+FilterPropagateResult StatisticsPropagator::HandleFilter(ExpressionPtr &condition) {
 	unordered_set<TableIndex> original_bindings;
 	if (mode == StatisticsPropagationMode::FILTER_SIMPLIFICATION) {
 		original_bindings = GetFilterBindings(*condition);

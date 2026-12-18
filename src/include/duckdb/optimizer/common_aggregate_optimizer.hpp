@@ -19,7 +19,7 @@ public:
 
 private:
 	void StandardVisitOperator(LogicalOperator &op);
-	unique_ptr<Expression> VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *expr_ptr) override;
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override;
 	void ExtractCommonAggregates(LogicalAggregate &aggr);
 
 private:

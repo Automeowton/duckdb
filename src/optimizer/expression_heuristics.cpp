@@ -29,15 +29,33 @@ void ExpressionHeuristics::VisitOperator(LogicalOperator &op) {
 	VisitOperatorExpressions(op);
 }
 
-unique_ptr<Expression> ExpressionHeuristics::VisitReplace(BoundConjunctionExpression &expr,
-                                                          unique_ptr<Expression> *expr_ptr) {
-	ReorderExpressions(expr.GetChildrenMutable());
-	return nullptr;
+void ExpressionHeuristics::VisitExpression(ExpressionPtr *expression) {
+	if ((*expression)->GetExpressionClass() == ExpressionClass::BOUND_CONJUNCTION) {
+		ReorderConjunction(*expression);
+	}
+	LogicalOperatorVisitor::VisitExpression(expression);
 }
 
-void ExpressionHeuristics::ReorderExpressions(vector<unique_ptr<Expression>> &expressions) {
+void ExpressionHeuristics::ReorderConjunction(ExpressionPtr &expression) {
+	if (!expression.is_shared()) {
+		ReorderExpressions(expression.write().Cast<BoundConjunctionExpression>().GetChildrenMutable());
+		return;
+	}
+	// a shared conjunction is only copied when the order of its children changes
+	auto &conjunction = expression->Cast<BoundConjunctionExpression>();
+	auto children = conjunction.GetChildren();
+	ReorderExpressions(children);
+	for (idx_t i = 0; i < children.size(); i++) {
+		if (!children[i].shares_with(conjunction.GetChildren()[i])) {
+			expression.write().Cast<BoundConjunctionExpression>().GetChildrenMutable() = std::move(children);
+			break;
+		}
+	}
+}
+
+void ExpressionHeuristics::ReorderExpressions(vector<ExpressionPtr> &expressions) {
 	struct ExpressionCosts {
-		unique_ptr<Expression> expr;
+		ExpressionPtr expr;
 		idx_t cost;
 
 		bool operator==(const ExpressionCosts &p) const {

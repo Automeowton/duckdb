@@ -12,8 +12,8 @@ namespace duckdb {
 
 PhysicalPerfectHashAggregate::PhysicalPerfectHashAggregate(PhysicalPlan &physical_plan, ClientContext &context,
                                                            vector<LogicalType> types_p,
-                                                           vector<unique_ptr<Expression>> aggregates_p,
-                                                           vector<unique_ptr<Expression>> groups_p,
+                                                           vector<ExpressionPtr> aggregates_p,
+                                                           vector<ExpressionPtr> groups_p,
                                                            const vector<unique_ptr<BaseStatistics>> &group_stats,
                                                            vector<idx_t> required_bits_p, idx_t estimated_cardinality)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::PERFECT_HASH_GROUP_BY, std::move(types_p),
@@ -31,7 +31,7 @@ PhysicalPerfectHashAggregate::PhysicalPerfectHashAggregate(PhysicalPlan &physica
 		group_types.push_back(expr->GetReturnType());
 	}
 
-	vector<BoundAggregateExpression *> bindings;
+	vector<const BoundAggregateExpression *> bindings;
 	for (auto &expr : aggregates) {
 		D_ASSERT(expr->GetExpressionClass() == ExpressionClass::BOUND_AGGREGATE);
 		D_ASSERT(expr->IsAggregate());

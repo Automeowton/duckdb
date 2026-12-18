@@ -17,11 +17,10 @@ class TimeStampComparison : public Rule {
 public:
 	explicit TimeStampComparison(ExpressionRewriter &rewriter);
 
-	unique_ptr<Expression> Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
-	                             bool is_root) override;
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+	                    bool is_root) override;
 
-	unique_ptr<Expression> ApplyRule(BoundFunctionExpression *expr, ScalarFunction function, string pattern,
-	                                 bool is_not_like);
+	ExpressionPtr ApplyRule(BoundFunctionExpression *expr, ScalarFunction function, string pattern, bool is_not_like);
 
 private:
 	ClientContext &context;

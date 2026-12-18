@@ -41,7 +41,7 @@ BoundStatement Binder::BindNode(RecursiveCTENode &statement) {
 	// the result types of the CTE are the types of the LHS
 	result.types = left.types;
 	vector<LogicalType> internal_types = left.types;
-	vector<unique_ptr<Expression>> key_targets, payload_aggregates;
+	vector<ExpressionPtr> key_targets, payload_aggregates;
 
 	// names are picked from the LHS, unless aliases are explicitly specified
 	result.names = left.names;
@@ -61,7 +61,7 @@ BoundStatement Binder::BindNode(RecursiveCTENode &statement) {
 
 	// Set contains column indices that are already bound
 	unordered_set<ProjectionIndex> key_references;
-	unordered_map<ProjectionIndex, unique_ptr<Expression>> payload_references;
+	unordered_map<ProjectionIndex, ExpressionPtr> payload_references;
 	// Temporary copy of return types that we can modify without having a conflict with binding the aggregates
 	vector<LogicalType> return_types = result.types;
 
@@ -126,7 +126,7 @@ BoundStatement Binder::BindNode(RecursiveCTENode &statement) {
 			}
 			auto &func = entry->Cast<AggregateFunctionCatalogEntry>();
 
-			auto bound_children = vector<unique_ptr<Expression>>::WithCapacity(func_expr.GetArguments().size());
+			auto bound_children = vector<ExpressionPtr>::WithCapacity(func_expr.GetArguments().size());
 
 			// Bind the children of the aggregate function
 			for (auto &child : func_expr.GetArgumentsMutable()) {
@@ -214,7 +214,7 @@ BoundStatement Binder::BindNode(RecursiveCTENode &statement) {
 				auto payload_entry = payload_references.find(ProjectionIndex(i));
 				if (payload_entry == payload_references.end()) {
 					// Create a new bound column reference for the missing columns
-					vector<unique_ptr<Expression>> first_children;
+					vector<ExpressionPtr> first_children;
 					auto bound = make_uniq<BoundColumnRefExpression>(result.types[i],
 					                                                 ColumnBinding(setop_index, ProjectionIndex(i)));
 					first_children.push_back(std::move(bound));
@@ -295,9 +295,9 @@ BoundStatement Binder::BindNode(RecursiveCTENode &statement) {
 			auto &group = key_targets[group_idx]->Cast<BoundColumnRefExpression>();
 			const auto column_index = group.Binding().column_index;
 			const auto group_type = group.GetReturnType();
-			auto uncollated_group = key_targets[group_idx]->Copy();
+			auto uncollated_group = key_targets[group_idx];
 			if (ExpressionBinder::PushCollation(context, key_targets[group_idx], group_type)) {
-				vector<unique_ptr<Expression>> first_children;
+				vector<ExpressionPtr> first_children;
 				first_children.push_back(std::move(uncollated_group));
 				FunctionBinder function_binder(*this);
 				auto first_fun = GetBuiltinAggregateFunction(context, FirstFun::Name, {group_type});
@@ -313,7 +313,7 @@ BoundStatement Binder::BindNode(RecursiveCTENode &statement) {
 		aggregate->groups = std::move(key_targets);
 		aggregate->AddChild(std::move(root));
 
-		vector<unique_ptr<Expression>> projections;
+		vector<ExpressionPtr> projections;
 		projections.reserve(result.types.size());
 		idx_t payload_idx = 0;
 		for (idx_t column_idx = 0; column_idx < result.types.size(); column_idx++) {

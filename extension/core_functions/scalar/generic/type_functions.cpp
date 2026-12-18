@@ -18,7 +18,7 @@ static void TypeOfFunction(DataChunk &args, ExpressionState &state, Vector &resu
 	result.Reference(v, count_t(args.size()));
 }
 
-static unique_ptr<Expression> BindTypeOfFunctionExpression(FunctionBindExpressionInput &input) {
+static ExpressionPtr BindTypeOfFunctionExpression(FunctionBindExpressionInput &input) {
 	auto &return_type = input.children[0]->GetReturnType();
 	if (return_type.id() == LogicalTypeId::UNKNOWN || return_type.id() == LogicalTypeId::SQLNULL) {
 		// parameter - unknown return type
@@ -56,7 +56,7 @@ static unique_ptr<FunctionData> BindGetTypeFunction(BindScalarFunctionInput &inp
 	return nullptr;
 }
 
-static unique_ptr<Expression> BindGetTypeFunctionExpression(FunctionBindExpressionInput &input) {
+static ExpressionPtr BindGetTypeFunctionExpression(FunctionBindExpressionInput &input) {
 	auto &return_type = input.children[0]->GetReturnType();
 	if (return_type.id() == LogicalTypeId::UNKNOWN || return_type.id() == LogicalTypeId::SQLNULL) {
 		// parameter - unknown return type
@@ -81,7 +81,7 @@ static void MakeTypeFunction(DataChunk &args, ExpressionState &state, Vector &re
 	throw InvalidInputException("make_type function can only be used in constant expressions");
 }
 
-static unique_ptr<Expression> BindMakeTypeFunctionExpression(FunctionBindExpressionInput &input) {
+static ExpressionPtr BindMakeTypeFunctionExpression(FunctionBindExpressionInput &input) {
 	vector<pair<Identifier, Value>> args;
 
 	// Evaluate all arguments to constant values

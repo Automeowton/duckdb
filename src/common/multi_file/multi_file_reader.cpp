@@ -666,7 +666,7 @@ bool MultiFileReader::ParseOption(const Identifier &key, const Value &val, Multi
 unique_ptr<MultiFileList> MultiFileReader::ComplexFilterPushdown(ClientContext &context, MultiFileList &files,
                                                                  const MultiFileOptions &options,
                                                                  MultiFilePushdownInfo &info,
-                                                                 vector<unique_ptr<Expression>> &filters) {
+                                                                 vector<ExpressionPtr> &filters) {
 	return files.ComplexFilterPushdown(context, options, info, filters);
 }
 
@@ -1087,8 +1087,8 @@ TableFunctionSet MultiFileReader::CreateFunctionSet(TableFunction table_function
 	return function_set;
 }
 
-unique_ptr<Expression> MultiFileReader::GetConstantVirtualColumn(MultiFileReaderData &reader_data, idx_t column_id,
-                                                                 const LogicalType &type) {
+ExpressionPtr MultiFileReader::GetConstantVirtualColumn(MultiFileReaderData &reader_data, idx_t column_id,
+                                                        const LogicalType &type) {
 	if (column_id == COLUMN_IDENTIFIER_EMPTY || column_id == COLUMN_IDENTIFIER_FILENAME) {
 		return make_uniq<BoundConstantExpression>(Value(type));
 	}

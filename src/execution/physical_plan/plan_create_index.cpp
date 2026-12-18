@@ -71,7 +71,7 @@ static PhysicalOperator &AddFilter(PhysicalPlanGenerator &plan, LogicalCreateInd
 	auto cardinality = op.estimated_cardinality;
 
 	auto filter_types = vector<LogicalType>();
-	auto filter_exprs = vector<unique_ptr<Expression>>();
+	auto filter_exprs = vector<ExpressionPtr>();
 
 	for (idx_t i = 0; i < prev.types.size() - 1; i++) {
 		filter_types.push_back(prev.types[i]);
@@ -97,7 +97,7 @@ static PhysicalOperator &AddProjection(PhysicalPlanGenerator &plan, LogicalCreat
 
 	// Create a project on on the indexed columns + rowid
 	auto select_types = vector<LogicalType>();
-	auto select_exprs = vector<unique_ptr<Expression>>();
+	auto select_exprs = vector<ExpressionPtr>();
 
 	for (auto &expression : op.expressions) {
 		select_types.push_back(expression->GetReturnType());

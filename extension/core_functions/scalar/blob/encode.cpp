@@ -111,11 +111,11 @@ void BinaryDecodeFunction(DataChunk &args, ExpressionState &state, Vector &resul
 	StringVector::AddHeapReference(result, args.data[0]);
 }
 
-unique_ptr<Expression> BindEncodeExpression(FunctionBindExpressionInput &input) {
+ExpressionPtr BindEncodeExpression(FunctionBindExpressionInput &input) {
 	return EncodingFunction::BindCall(input.context, input.children, true);
 }
 
-unique_ptr<Expression> BindDecodeExpression(FunctionBindExpressionInput &input) {
+ExpressionPtr BindDecodeExpression(FunctionBindExpressionInput &input) {
 	return EncodingFunction::BindCall(input.context, input.children, false);
 }
 

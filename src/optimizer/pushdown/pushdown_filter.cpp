@@ -7,7 +7,7 @@ namespace duckdb {
 using Filter = FilterPushdown::Filter;
 
 //! Whether a constant stands behind a volatile predicate, whose evaluation stripping the tree would drop
-static bool HasConstantBehindVolatile(const vector<unique_ptr<Expression>> &expressions) {
+static bool HasConstantBehindVolatile(const vector<ExpressionPtr> &expressions) {
 	bool volatile_seen = false;
 	for (auto &expr : expressions) {
 		if (expr->IsVolatile()) {
@@ -26,7 +26,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownFilter(unique_ptr<LogicalOpe
 		if (!filter.expressions.empty()) {
 			return FinishPushdown(std::move(op));
 		}
-		vector<unique_ptr<Expression>> remain_expressions;
+		vector<ExpressionPtr> remain_expressions;
 		for (idx_t i = 0; i < filters.size(); i++) {
 			if (!filters[i]->filter->CanThrow() && !filters[i]->filter->IsVolatile()) {
 				continue;

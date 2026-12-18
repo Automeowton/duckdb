@@ -201,7 +201,7 @@ ExpressionType StatisticsPropagator::SimplifyDistinctComparison(ExpressionType c
 }
 
 unique_ptr<BaseStatistics> StatisticsPropagator::PropagateComparison(BoundFunctionExpression &expr,
-                                                                     unique_ptr<Expression> &expr_ptr) {
+                                                                     ExpressionPtr &expr_ptr) {
 	auto &left = BoundComparisonExpression::LeftMutable(expr);
 	auto &right = BoundComparisonExpression::RightMutable(expr);
 	auto left_stats = PropagateExpression(left);
@@ -233,14 +233,14 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateComparison(BoundFuncti
 		expr_ptr = make_uniq<BoundConstantExpression>(Value::BOOLEAN(false));
 		return PropagateExpression(expr_ptr);
 	case FilterPropagateResult::FILTER_TRUE_OR_NULL: {
-		vector<unique_ptr<Expression>> children;
+		vector<ExpressionPtr> children;
 		children.push_back(std::move(left));
 		children.push_back(std::move(right));
 		expr_ptr = ExpressionRewriter::ConstantOrNull(context, std::move(children), Value::BOOLEAN(true));
 		return nullptr;
 	}
 	case FilterPropagateResult::FILTER_FALSE_OR_NULL: {
-		vector<unique_ptr<Expression>> children;
+		vector<ExpressionPtr> children;
 		children.push_back(std::move(left));
 		children.push_back(std::move(right));
 		expr_ptr = ExpressionRewriter::ConstantOrNull(context, std::move(children), Value::BOOLEAN(false));

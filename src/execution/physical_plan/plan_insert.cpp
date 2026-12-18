@@ -80,7 +80,7 @@ PhysicalOperator &PhysicalPlanGenerator::ResolveDefaultsProjection(LogicalInsert
 	}
 	// columns specified by the user, push a projection
 	vector<LogicalType> types;
-	vector<unique_ptr<Expression>> select_list;
+	vector<ExpressionPtr> select_list;
 	for (auto &col : op.table.GetColumns().Physical()) {
 		auto storage_idx = col.StorageOid();
 		auto mapped_index = op.column_index_map[col.Physical()];

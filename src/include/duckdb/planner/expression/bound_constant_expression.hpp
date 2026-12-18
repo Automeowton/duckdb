@@ -26,7 +26,7 @@ public:
 		return value;
 	}
 	//! Create a constant with a different value (and the type of that value)
-	unique_ptr<Expression> WithValue(Value new_value) const;
+	ExpressionPtr WithValue(Value new_value) const;
 	void SetReturnType(LogicalType type) override;
 	string ToString() const override;
 
@@ -36,7 +36,7 @@ public:
 	unique_ptr<Expression> Copy() const override;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);
+	static ExpressionPtr Deserialize(Deserializer &deserializer);
 
 private:
 	Value value;

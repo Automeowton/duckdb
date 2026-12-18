@@ -33,8 +33,13 @@ public:
 	//! skips error-capture interiors (TRY, has_error) and guarded conjunction/CASE/COALESCE children:
 	//! the rewrite would move the probe's evaluation (and its errors) below the operator, outside the
 	//! capture or the guard
-	void VisitExpression(unique_ptr<Expression> *expression) override;
-	unique_ptr<Expression> VisitReplace(BoundOperatorExpression &expr, unique_ptr<Expression> *expr_ptr) override;
+	void VisitExpression(ExpressionPtr *expression) override;
+
+private:
+	//! Visits the children of an IN clause and replaces it by its rewrite
+	void VisitInClause(ExpressionPtr *expression);
+	//! Returns the rewrite of an IN clause, or nullptr if it stays as it is
+	ExpressionPtr RewriteInClause(const BoundOperatorExpression &in_expr, bool rewrite_to_join);
 };
 
 } // namespace duckdb

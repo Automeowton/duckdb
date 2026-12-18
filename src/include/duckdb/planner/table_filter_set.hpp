@@ -269,7 +269,7 @@ public:
 
 private:
 	TableFilterSet &GetOrCreateFilters(const PhysicalOperator &op);
-	unique_ptr<Expression> CopyFilterOnColumns(const vector<ProjectionIndex> &columns) const;
+	ExpressionPtr CopyFilterOnColumns(const vector<ProjectionIndex> &columns) const;
 
 	struct FilterDisjunction {
 		vector<ProjectionIndex> columns;

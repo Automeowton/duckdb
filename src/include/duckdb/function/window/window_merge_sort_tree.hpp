@@ -79,7 +79,7 @@ public:
 	//! The sort key columns
 	vector<idx_t> key_cols;
 	//! DISTINCT FROM comparison of the sort keys
-	unique_ptr<Expression> key_distinct_from;
+	ExpressionPtr key_distinct_from;
 	//! The sort specification
 	unique_ptr<Sort> sort;
 	//! The sorted data

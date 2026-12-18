@@ -168,12 +168,9 @@ TRY_GET_DESERIALIZE_PARAMETER_FORMAT = "deserializer.TryGet<{property_type}>()"
 
 SWITCH_HEADER_FORMAT = "\tcase {enum_type}::{enum_value}:\n"
 
-SWITCH_STATEMENT_FORMAT = (
-    SWITCH_HEADER_FORMAT
-    + """\t\tresult = {class_deserialize}::Deserialize(deserializer);
+SWITCH_STATEMENT_FORMAT = SWITCH_HEADER_FORMAT + """\t\tresult = {class_deserialize}::Deserialize(deserializer);
 \t\tbreak;
 """
-)
 
 DESERIALIZE_ELEMENT_FORMAT = '\tauto {property_name} = deserializer.ReadProperty<{property_type}>({property_id}, "{property_key}"{property_default});\n'
 DESERIALIZE_ELEMENT_BASE_FORMAT = '\tauto {property_name} = deserializer.ReadProperty<unique_ptr<{base_property}>>({property_id}, "{property_key}"{property_default});\n'
@@ -199,7 +196,7 @@ def is_container(type):
 
 
 def is_pointer(type):
-    return type.endswith("*") or type.startswith("shared_ptr<")
+    return type.endswith("*") or type.startswith("shared_ptr<") or type == "ExpressionPtr"
 
 
 def is_zeroable(type):
@@ -226,7 +223,9 @@ def requires_move(type):
 
 
 def replace_pointer(type):
-    return re.sub("([a-zA-Z0-9]+)[*]", "unique_ptr<\\1>", type)
+    type = re.sub("([a-zA-Z0-9]+)[*]", "unique_ptr<\\1>", type)
+    # bound expressions are owned by a copy-on-write pointer
+    return type.replace("unique_ptr<Expression>", "ExpressionPtr")
 
 
 def get_default_argument(default_value):
@@ -314,7 +313,12 @@ def get_deserialize_method_calls(class_entry, members, pointer_type):
 def get_return_value(pointer_type, class_name):
     if pointer_type == "none":
         return class_name
-    return POINTER_RETURN_FORMAT.format(pointer=pointer_type, class_name=class_name)
+    return replace_pointer(POINTER_RETURN_FORMAT.format(pointer=pointer_type, class_name=class_name))
+
+
+def is_cow_pointer(pointer_type, class_name):
+    # bound expressions are owned by a copy-on-write pointer: writes go through write()
+    return get_return_value(pointer_type, class_name) == "ExpressionPtr"
 
 
 def generate_return(class_entry):
@@ -731,7 +735,7 @@ def generate_base_class_code(base_class: SerializableClass):
             property_type=entry.type, property_name=entry.name
         )
 
-    base_class_deserialize += f"\t{base_class.pointer_type}<{base_class.name}> result;\n"
+    base_class_deserialize += f"\t{get_return_value(base_class.pointer_type, base_class.name)} result;\n"
     switch_cases = ""
     for expr in expressions:
         enum_value = expr[0]
@@ -777,6 +781,7 @@ def generate_base_class_code(base_class: SerializableClass):
     for entry in base_class.set_parameters:
         base_class_deserialize += UNSET_DESERIALIZE_PARAMETER_FORMAT.format(property_type=entry.type)
 
+    result_access = ".write()." if is_cow_pointer(base_class.pointer_type, base_class.name) else "->"
     for entry in assign_entries:
         if entry.status != MemberVariableStatus.EXISTING:
             continue
@@ -791,9 +796,9 @@ def generate_base_class_code(base_class: SerializableClass):
         if entry.type in MOVE_LIST or is_container(entry.type) or is_pointer(entry.type):
             move = True
         if move:
-            base_class_deserialize += f"\tresult->{entry.deserialize_property} = std::move({local});\n"
+            base_class_deserialize += f"\tresult{result_access}{entry.deserialize_property} = std::move({local});\n"
         else:
-            base_class_deserialize += f"\tresult->{entry.deserialize_property} = {local};\n"
+            base_class_deserialize += f"\tresult{result_access}{entry.deserialize_property} = {local};\n"
     base_class_deserialize += get_deserialize_method_calls(base_class, base_class.members, base_class.pointer_type)
     if base_class.finalize_deserialization is not None:
         for line in base_class.finalize_deserialization:

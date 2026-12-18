@@ -264,6 +264,20 @@ private:
 		return optionally_owned_ptr<ELEMENT_TYPE>(Read<unique_ptr<ELEMENT_TYPE>>());
 	}
 
+	// Deserialize a cow_ptr
+	template <class T, typename ELEMENT_TYPE = typename is_cow_ptr<T>::ELEMENT_TYPE>
+	inline typename std::enable_if<is_cow_ptr<T>::value, T>::type Read() {
+		T ptr;
+		auto is_present = OnNullableBegin();
+		if (is_present) {
+			OnObjectBegin();
+			ptr = ELEMENT_TYPE::Deserialize(*this);
+			OnObjectEnd();
+		}
+		OnNullableEnd();
+		return ptr;
+	}
+
 	// Deserialize unique_ptr if the element type has a Deserialize method
 	template <class T, typename ELEMENT_TYPE = typename is_unique_ptr<T>::ELEMENT_TYPE>
 	inline typename std::enable_if<is_unique_ptr<T>::value && has_deserialize<ELEMENT_TYPE>::value, T>::type Read() {

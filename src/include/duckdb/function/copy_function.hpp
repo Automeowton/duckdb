@@ -133,7 +133,7 @@ Value CopyOptionToParameterValue(ClientContext &context, const Identifier &optio
 struct CopyToSelectInput {
 	ClientContext &context;
 	identifier_map_t<vector<Value>> &options;
-	vector<unique_ptr<Expression>> select_list;
+	vector<ExpressionPtr> select_list;
 	CopyToType copy_to_type;
 };
 
@@ -202,7 +202,7 @@ typedef optional_idx (*copy_desired_batch_size_t)(ClientContext &context, const 
 typedef void (*copy_to_get_written_statistics_t)(ClientContext &context, const FunctionData &bind_data,
                                                  GlobalFunctionData &gstate, CopyFunctionFileStatistics &statistics);
 
-typedef vector<unique_ptr<Expression>> (*copy_to_select_t)(CopyToSelectInput &input);
+typedef vector<ExpressionPtr> (*copy_to_select_t)(CopyToSelectInput &input);
 
 typedef void (*copy_to_initialize_operator_t)(GlobalFunctionData &gstate, const PhysicalOperator &op);
 

@@ -11,7 +11,7 @@ namespace duckdb {
 LateralBinder::LateralBinder(Binder &binder, ClientContext &context) : ExpressionBinder(binder, context) {
 }
 
-void LateralBinder::ExtractCorrelatedColumns(Expression &expr) {
+void LateralBinder::ExtractCorrelatedColumns(const Expression &expr) {
 	if (expr.GetExpressionType() == ExpressionType::BOUND_COLUMN_REF) {
 		auto &bound_colref = expr.Cast<BoundColumnRefExpression>();
 		if (bound_colref.Depth() > 0) {
@@ -22,7 +22,7 @@ void LateralBinder::ExtractCorrelatedColumns(Expression &expr) {
 			}
 		}
 	}
-	ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) { ExtractCorrelatedColumns(child); });
+	ExpressionIterator::EnumerateChildren(expr, [&](const Expression &child) { ExtractCorrelatedColumns(child); });
 }
 
 BindResult LateralBinder::BindColumnRef(const ParsedExpression &expr, idx_t depth, bool root_expression) {
@@ -55,8 +55,8 @@ string LateralBinder::UnsupportedAggregateMessage() {
 }
 
 //! Returns the column reference with a reduced depth, or nullptr if the depth does not need to be reduced
-static unique_ptr<Expression> ReduceColumnRefDepth(const BoundColumnRefExpression &expr,
-                                                   const CorrelatedColumns &correlated_columns) {
+static ExpressionPtr ReduceColumnRefDepth(const BoundColumnRefExpression &expr,
+                                          const CorrelatedColumns &correlated_columns) {
 	if (expr.Depth() == 0) {
 		return nullptr;
 	}
@@ -85,7 +85,7 @@ public:
 	explicit ExpressionDepthReducerRecursive(const CorrelatedColumns &correlated) : correlated_columns(correlated) {
 	}
 
-	void VisitExpression(unique_ptr<Expression> *expression) override {
+	void VisitExpression(ExpressionPtr *expression) override {
 		auto &expr = **expression;
 		if (expr.GetExpressionType() == ExpressionType::BOUND_COLUMN_REF) {
 			auto reduced = ReduceColumnRefDepth(expr.Cast<BoundColumnRefExpression>(), correlated_columns);
@@ -108,7 +108,8 @@ public:
 		LogicalOperatorVisitor::VisitOperator(op);
 	}
 
-	static void ReduceExpressionSubquery(BoundSubqueryExpression &expr, const CorrelatedColumns &correlated_columns) {
+	static void ReduceExpressionSubquery(const BoundSubqueryExpression &expr,
+	                                     const CorrelatedColumns &correlated_columns) {
 		ReduceColumnDepth(expr.GetBinder()->correlated_columns, correlated_columns);
 		if (expr.Subquery().plan) {
 			ExpressionDepthReducerRecursive recursive(correlated_columns);
@@ -126,13 +127,12 @@ public:
 	}
 
 protected:
-	unique_ptr<Expression> VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *expr_ptr) override {
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override {
 		return ReduceColumnRefDepth(expr, correlated_columns);
 	}
 
-	unique_ptr<Expression> VisitReplace(BoundSubqueryExpression &expr, unique_ptr<Expression> *expr_ptr) override {
+	void VisitExpression(const BoundSubqueryExpression &expr) override {
 		ExpressionDepthReducerRecursive::ReduceExpressionSubquery(expr, correlated_columns);
-		return nullptr;
 	}
 
 	const CorrelatedColumns &correlated_columns;
@@ -177,16 +177,16 @@ protected:
 		LogicalOperatorVisitor::VisitOperator(op);
 	}
 
-	unique_ptr<Expression> VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *expr_ptr) override {
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override {
 		if (!NeedsRebase(expr.Binding(), expr.Depth(), scope_depth)) {
 			return nullptr;
 		}
 		auto rebased = expr.WithDepth(expr.Depth() + 1);
-		AddCorrelation(correlated_columns, CorrelatedColumnInfo(rebased->Cast<BoundColumnRefExpression>()));
+		AddCorrelation(correlated_columns, CorrelatedColumnInfo(rebased.write().Cast<BoundColumnRefExpression>()));
 		return rebased;
 	}
 
-	unique_ptr<Expression> VisitReplace(BoundSubqueryExpression &expr, unique_ptr<Expression> *expr_ptr) override {
+	void VisitExpression(const BoundSubqueryExpression &expr) override {
 		AdjustCorrelatedColumns(expr.GetBinder()->correlated_columns, scope_depth + 1);
 		if (expr.Subquery().plan) {
 			CollectLocalBindings(*expr.Subquery().plan);
@@ -194,7 +194,6 @@ protected:
 			VisitOperator(*expr.Subquery().plan);
 			scope_depth--;
 		}
-		return nullptr;
 	}
 
 private:

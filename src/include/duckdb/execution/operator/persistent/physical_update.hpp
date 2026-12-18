@@ -23,16 +23,16 @@ public:
 
 public:
 	PhysicalUpdate(PhysicalPlan &physical_plan, vector<LogicalType> types, DuckTableEntry &tableref, DataTable &table,
-	               vector<PhysicalIndex> columns, vector<unique_ptr<Expression>> expressions,
-	               vector<unique_ptr<Expression>> bound_defaults, vector<unique_ptr<BoundConstraint>> bound_constraints,
+	               vector<PhysicalIndex> columns, vector<ExpressionPtr> expressions,
+	               vector<ExpressionPtr> bound_defaults, vector<unique_ptr<BoundConstraint>> bound_constraints,
 	               idx_t estimated_cardinality, bool return_chunk, bool capture_old_rows,
 	               vector<idx_t> old_row_columns);
 
 	DuckTableEntry &tableref;
 	DataTable &table;
 	vector<PhysicalIndex> columns;
-	vector<unique_ptr<Expression>> expressions;
-	vector<unique_ptr<Expression>> bound_defaults;
+	vector<ExpressionPtr> expressions;
+	vector<ExpressionPtr> bound_defaults;
 	vector<unique_ptr<BoundConstraint>> bound_constraints;
 	bool update_is_del_and_insert;
 	//! If the returning statement is present, or transition tables are captured, return the whole chunk

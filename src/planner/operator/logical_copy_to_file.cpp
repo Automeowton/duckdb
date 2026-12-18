@@ -76,8 +76,7 @@ void LogicalCopyToFile::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault(223, "batches_per_file", batches_per_file, optional_idx());
 	serializer.WritePropertyWithDefault(224, "order_columns", order_columns);
 	serializer.WritePropertyWithDefault(225, "table_index", table_index, TableIndex(0));
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(226, "partition_path_expression",
-	                                                            partition_path_expression);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(226, "partition_path_expression", partition_path_expression);
 	serializer.WritePropertyWithDefault(227, "query_names", query_names);
 	serializer.WritePropertyWithDefault(228, "query_types", query_types);
 }
@@ -134,9 +133,8 @@ unique_ptr<LogicalOperator> LogicalCopyToFile::Deserialize(Deserializer &deseria
 	auto batches_per_file = deserializer.ReadPropertyWithExplicitDefault(223, "batches_per_file", optional_idx());
 	auto order_columns = deserializer.ReadPropertyWithExplicitDefault(224, "order_columns", vector<BoundOrderByNode>());
 	auto table_index = deserializer.ReadPropertyWithExplicitDefault(225, "table_index", TableIndex(0));
-	unique_ptr<Expression> partition_path_expression;
-	deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(226, "partition_path_expression",
-	                                                             partition_path_expression);
+	ExpressionPtr partition_path_expression;
+	deserializer.ReadPropertyWithDefault<ExpressionPtr>(226, "partition_path_expression", partition_path_expression);
 	auto query_names = deserializer.ReadPropertyWithDefault<vector<Identifier>>(227, "query_names");
 	auto query_types = deserializer.ReadPropertyWithDefault<vector<LogicalType>>(228, "query_types");
 

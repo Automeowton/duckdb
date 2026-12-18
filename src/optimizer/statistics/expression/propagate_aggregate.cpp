@@ -5,7 +5,7 @@
 namespace duckdb {
 
 unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(BoundAggregateExpression &aggr,
-                                                                     unique_ptr<Expression> &expr_ptr) {
+                                                                     ExpressionPtr &expr_ptr) {
 	if (aggr.GetFilter()) {
 		// a filter that is true for every row is no filter
 		auto &filter = aggr.GetFilterMutable();

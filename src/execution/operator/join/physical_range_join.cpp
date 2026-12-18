@@ -528,14 +528,13 @@ void PhysicalRangeJoin::SliceSortedPayload(DataChunk &chunk, GlobalSortedTable &
 	}
 }
 
-unique_ptr<Expression> PhysicalRangeJoin::CreateTailPredicate(ClientContext &context,
-                                                              const vector<JoinCondition> &conditions,
-                                                              idx_t tail_begin) {
+ExpressionPtr PhysicalRangeJoin::CreateTailPredicate(ClientContext &context, const vector<JoinCondition> &conditions,
+                                                     idx_t tail_begin) {
 	if (tail_begin >= conditions.size()) {
 		return nullptr;
 	}
 	const auto tail_count = conditions.size() - tail_begin;
-	vector<unique_ptr<Expression>> comparisons;
+	vector<ExpressionPtr> comparisons;
 	for (idx_t tail_idx = 0; tail_idx < tail_count; tail_idx++) {
 		auto &condition = conditions[tail_begin + tail_idx];
 		comparisons.push_back(BoundComparisonExpression::CreateOnColumns(

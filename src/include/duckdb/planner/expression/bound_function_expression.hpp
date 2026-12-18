@@ -20,7 +20,7 @@ public:
 	static constexpr const ExpressionClass TYPE = ExpressionClass::BOUND_FUNCTION;
 
 public:
-	BoundFunctionExpression(BoundScalarFunction bound_function, vector<unique_ptr<Expression>> arguments,
+	BoundFunctionExpression(BoundScalarFunction bound_function, vector<ExpressionPtr> arguments,
 	                        cow_ptr<FunctionData> bind_info, bool is_operator = false, Identifier alias = Identifier(),
 	                        QueryLocation location = QueryLocation());
 
@@ -31,10 +31,10 @@ public:
 	BoundScalarFunction &FunctionMutable() {
 		return function;
 	}
-	const vector<unique_ptr<Expression>> &GetChildren() const {
+	const vector<ExpressionPtr> &GetChildren() const {
 		return children;
 	}
-	vector<unique_ptr<Expression>> &GetChildrenMutable() {
+	vector<ExpressionPtr> &GetChildrenMutable() {
 		return children;
 	}
 	const cow_ptr<FunctionData> &BindInfo() const {
@@ -65,18 +65,18 @@ public:
 	void Verify() const override;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);
+	static ExpressionPtr Deserialize(Deserializer &deserializer);
 
 private:
 	static ExpressionType GetFunctionExpressionType(const BoundScalarFunction &bound_function,
-	                                                const vector<unique_ptr<Expression>> &arguments,
+	                                                const vector<ExpressionPtr> &arguments,
 	                                                optional_ptr<const FunctionData> bind_info);
 
 private:
 	//! The bound function expression
 	BoundScalarFunction function;
 	//! List of child-expressions of the function
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	//! The bound function data (if any)
 	cow_ptr<FunctionData> bind_info;
 	//! Whether or not the function is an operator, only used for rendering

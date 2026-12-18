@@ -256,7 +256,7 @@ TEST_CASE("MARK boundaries preserve the left population and publish their marker
 
 static unique_ptr<LogicalOperator> CreateProjectedDummy(TableIndex input_index, TableIndex projection_index) {
 	auto dummy = make_uniq<LogicalDummyScan>(input_index);
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(
 	    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, ColumnBinding(input_index, ProjectionIndex(0))));
 	auto projection = make_uniq<LogicalProjection>(projection_index, std::move(expressions));
@@ -292,7 +292,7 @@ TEST_CASE("An internal single-input filter survives join reconstruction",
 	auto input = TableIndex(21);
 	auto cte_reference =
 	    make_uniq<LogicalCTERef>(input, cte, vector<LogicalType> {LogicalType::INTEGER}, vector<Identifier> {"k"});
-	unique_ptr<Expression> predicate_input;
+	ExpressionPtr predicate_input;
 	SECTION("Column binding") {
 		predicate_input =
 		    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, ColumnBinding(input, ProjectionIndex(0)));
@@ -575,10 +575,10 @@ TEST_CASE("Join region filters have one statistics owner", "[optimizer][relation
 							expected = 0;
 						} else {
 							const bool cross = wrapper == 4 || wrapper == 5;
-							unique_ptr<Expression> rhs =
-							    cross ? unique_ptr<Expression>(make_uniq<BoundColumnRefExpression>(
+							ExpressionPtr rhs =
+							    cross ? ExpressionPtr(make_uniq<BoundColumnRefExpression>(
 							                LogicalType::INTEGER, ColumnBinding(TableIndex(31), ProjectionIndex(0))))
-							          : unique_ptr<Expression>(
+							          : ExpressionPtr(
 							                make_uniq<BoundConstantExpression>(Value::INTEGER(wrapper == 6 ? 0 : 50)));
 							root_filter->expressions.push_back(BoundComparisonExpression::Create(
 							    wrapper == 6 ? ExpressionType::COMPARE_GREATERTHAN : ExpressionType::COMPARE_LESSTHAN,
@@ -994,7 +994,7 @@ TEST_CASE("Empty multi-relation preserved SEMI remains exact", "[optimizer][rela
 	REQUIRE(estimator.EstimateCardinality(preserved_set).IsZero());
 }
 
-static unique_ptr<Expression> CreateJoinComparison(ColumnBinding left, ColumnBinding right, ExpressionType type) {
+static ExpressionPtr CreateJoinComparison(ColumnBinding left, ColumnBinding right, ExpressionType type) {
 	return BoundComparisonExpression::Create(type, make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, left),
 	                                         make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, right));
 }
@@ -2004,7 +2004,7 @@ TEST_CASE("Stage filters restore complete input evidence without changing canoni
 		auto binding = ColumnBinding(TableIndex(0), ProjectionIndex(0));
 		auto expression =
 		    empty
-		        ? unique_ptr<Expression>(make_uniq<BoundConstantExpression>(Value::BOOLEAN(false)))
+		        ? ExpressionPtr(make_uniq<BoundConstantExpression>(Value::BOOLEAN(false)))
 		        : BoundComparisonExpression::Create(ExpressionType::COMPARE_EQUAL,
 		                                            make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, binding),
 		                                            make_uniq<BoundConstantExpression>(Value::INTEGER(42)));
@@ -2156,7 +2156,7 @@ TEST_CASE("Owned INNER residuals wait for their complete operator", "[optimizer]
 		auto x = ColumnBinding(TableIndex(0), ProjectionIndex(0));
 		auto y = ColumnBinding(TableIndex(1), ProjectionIndex(0));
 		auto z = ColumnBinding(TableIndex(2), ProjectionIndex(0));
-		unique_ptr<Expression> expression;
+		ExpressionPtr expression;
 		if (has_bindings) {
 			expression = make_uniq<BoundConjunctionExpression>(
 			    ExpressionType::CONJUNCTION_OR, CreateJoinComparison(x, z, ExpressionType::COMPARE_EQUAL),
@@ -2237,7 +2237,7 @@ TEST_CASE("Projection domains avoid copying expressions with unsupported result 
 	for (auto &type : types) {
 		CAPTURE(type.ToString());
 		idx_t copies = 0;
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.push_back(BoundCastExpression::AddCastToType(
 		    *connection.context, make_uniq<DomainCopyCountingColumn>(LogicalType::INTEGER, input, copies), type));
 		copies = 0;
@@ -2266,7 +2266,7 @@ TEST_CASE("Projection domains still derive boolean, integer and narrow decimal r
 	for (auto &type : types) {
 		CAPTURE(type.ToString());
 		auto column = make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, input);
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		idx_t expected;
 		if (type.id() == LogicalTypeId::BOOLEAN) {
 			auto condition = BoundComparisonExpression::Create(ExpressionType::COMPARE_EQUAL, std::move(column),
@@ -2294,7 +2294,7 @@ TEST_CASE("Grouping sets discard inherited SEMI domain evidence", "[optimizer][r
 	auto child_stats = CreateStats({input}, {1}, 1);
 	child_stats.columns[0].semi_anti_join_domain_evidence.MarkUnique();
 	child_stats.columns[0].semi_anti_join_domain_evidence.TightenDomainBound(1);
-	LogicalAggregate aggregate(TableIndex(20), TableIndex(30), vector<unique_ptr<Expression>>());
+	LogicalAggregate aggregate(TableIndex(20), TableIndex(30), vector<ExpressionPtr>());
 	aggregate.groups.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, input));
 	aggregate.grouping_sets.emplace_back();
 	aggregate.grouping_sets[0].insert(ProjectionIndex(0));
@@ -2330,7 +2330,7 @@ TEST_CASE("Projection and aggregate statistics do not render a nested VARIANT co
 	// rendering a VARIANT as SQL fails beyond 127 nested arrays, so naming a column after this value would fail
 	auto deep = DeepVariantValue(connection, 1000);
 	auto child_stats = CreateStats({}, {}, 3);
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(make_uniq<BoundConstantExpression>(deep));
 	LogicalProjection projection(TableIndex(20), std::move(expressions));
 	auto projected = RelationStatisticsHelper::ExtractProjectionStats(projection, child_stats, *connection.context);
@@ -2339,9 +2339,9 @@ TEST_CASE("Projection and aggregate statistics do not render a nested VARIANT co
 	REQUIRE(projected->columns[0].total_domain.distinct_count == 1);
 
 	FunctionBinder function_binder(*connection.context);
-	vector<unique_ptr<Expression>> first_children;
+	vector<ExpressionPtr> first_children;
 	first_children.push_back(make_uniq<BoundConstantExpression>(deep));
-	vector<unique_ptr<Expression>> aggregates;
+	vector<ExpressionPtr> aggregates;
 	aggregates.push_back(function_binder.BindAggregateFunction(FirstFunctionGetter::GetFunction(deep.type()),
 	                                                           std::move(first_children), nullptr,
 	                                                           AggregateType::NON_DISTINCT));
@@ -2470,10 +2470,10 @@ TEST_CASE("Materialized CTE extraction restores nested lookup scopes", "[optimiz
 	auto outer_index = TableIndex(30);
 	auto inner_index = TableIndex(40);
 	auto definition = make_uniq<LogicalExpressionGet>(TableIndex(10), vector<LogicalType> {LogicalType::INTEGER},
-	                                                  vector<vector<unique_ptr<Expression>>> {});
+	                                                  vector<vector<ExpressionPtr>> {});
 	definition->children.push_back(make_uniq<LogicalDummyScan>(TableIndex(11)));
 	for (int32_t value = 1; value <= 2; value++) {
-		vector<unique_ptr<Expression>> row;
+		vector<ExpressionPtr> row;
 		row.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(value)));
 		definition->expressions.push_back(std::move(row));
 	}
@@ -2664,7 +2664,7 @@ TEST_CASE("Implicit full grouping sets preserve complete group statistics", "[op
 	auto key = ColumnBinding(TableIndex(10), ProjectionIndex(0));
 	auto extra = ColumnBinding(TableIndex(10), ProjectionIndex(1));
 	auto child_stats = CreateStats({key, extra}, {5, 5000}, 5000);
-	LogicalAggregate aggregate(TableIndex(20), TableIndex(30), vector<unique_ptr<Expression>>());
+	LogicalAggregate aggregate(TableIndex(20), TableIndex(30), vector<ExpressionPtr>());
 	aggregate.groups.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, key));
 	auto key_only = RelationStatisticsHelper::ExtractAggregationStats(aggregate, child_stats, *connection.context);
 	REQUIRE(key_only);
@@ -2832,7 +2832,7 @@ TEST_CASE("Equality filter estimates retain their ceiling at scan and filter bou
 		auto scan = CreateDomainProvider(TableIndex(10), rows, DistinctCount(105, DistinctCountSource::HLL));
 		auto child = RelationStatisticsHelper::ExtractGetStats(*scan, *connection.context, rows);
 		auto binding = scan->GetColumnBindings()[0];
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.push_back(BoundComparisonExpression::Create(
 		    ExpressionType::COMPARE_EQUAL, make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, binding),
 		    make_uniq<BoundConstantExpression>(Value::INTEGER(42))));
@@ -2868,7 +2868,7 @@ TEST_CASE("Mapped row filters estimate the rows retained by unary scan filters",
 	                                          make_uniq<BoundConstantExpression>(Value::INTEGER(3)))),
 	    vector<ProjectionIndex> {ProjectionIndex(1), ProjectionIndex(0)});
 	auto bindings = scan->GetColumnBindings();
-	vector<unique_ptr<Expression>> residual;
+	vector<ExpressionPtr> residual;
 	residual.push_back(
 	    filter->ToExpression(*scan, {filter->GetColumnIndexes().data(), filter->GetColumnIndexes().size()}));
 	auto expected = RelationStatisticsHelper::ConditionFilterStats(unary, residual, bindings);
@@ -2895,7 +2895,7 @@ TEST_CASE("Equality filter compatibility preserves fractional and scaled arithme
 		child.cardinality = rows;
 		child.columns.emplace_back(binding, DistinctCount(ndv, source), DistinctCount(MinValue(rows, ndv), source),
 		                           Identifier("key"));
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.push_back(
 		    BoundComparisonExpression::Create(type, make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, binding),
 		                                      make_uniq<BoundConstantExpression>(Value::INTEGER(42))));
@@ -2922,7 +2922,7 @@ TEST_CASE("Grouped membership statistics reach enumeration and parent cost befor
 	Connection connection(db);
 	auto left = CreateDomainProvider(TableIndex(10), 64, DistinctCount(59, DistinctCountSource::HLL));
 	auto keys = CreateDomainProvider(TableIndex(20), 128, DistinctCount(59, DistinctCountSource::HLL));
-	auto group = make_uniq<LogicalAggregate>(TableIndex(30), TableIndex(31), vector<unique_ptr<Expression>>());
+	auto group = make_uniq<LogicalAggregate>(TableIndex(30), TableIndex(31), vector<ExpressionPtr>());
 	group->groups.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, keys->GetColumnBindings()[0]));
 	group->children.push_back(std::move(keys));
 	auto semi = make_uniq<LogicalComparisonJoin>(JoinType::SEMI);
@@ -3093,13 +3093,13 @@ TEST_CASE("Underflowing positive statistics survive grouping materialization and
 	}
 	REQUIRE_FALSE(expected.IsZero());
 	REQUIRE(expected.GetDouble() == 0);
-	auto group = make_uniq<LogicalAggregate>(TableIndex(1000), TableIndex(1001), vector<unique_ptr<Expression>>());
+	auto group = make_uniq<LogicalAggregate>(TableIndex(1000), TableIndex(1001), vector<ExpressionPtr>());
 	group->groups.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, key));
 	group->children.push_back(std::move(input));
 	auto ref = make_uniq<LogicalCTERef>(TableIndex(2001), TableIndex(2000), vector<LogicalType> {LogicalType::INTEGER},
 	                                    vector<Identifier> {"k"});
 	auto right = CreateDomainProvider(TableIndex(3000), 1, DistinctCount(domain, DistinctCountSource::HLL));
-	auto rhs_group = make_uniq<LogicalAggregate>(TableIndex(3001), TableIndex(3002), vector<unique_ptr<Expression>>());
+	auto rhs_group = make_uniq<LogicalAggregate>(TableIndex(3001), TableIndex(3002), vector<ExpressionPtr>());
 	rhs_group->groups.push_back(
 	    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, right->GetColumnBindings()[0]));
 	rhs_group->children.push_back(std::move(right));
@@ -3228,7 +3228,7 @@ static unique_ptr<LogicalOperator> CreateContributorJoin(bool projected, idx_t s
 	inner->children.push_back(std::move(second));
 	unique_ptr<LogicalOperator> left = std::move(inner);
 	if (projected) {
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, first_binding));
 		expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(1)));
 		auto projection = make_uniq<LogicalProjection>(TableIndex(30), std::move(expressions));
@@ -3285,7 +3285,7 @@ TEST_CASE("Aliases created before joins retain hidden contributors", "[optimizer
 	auto &outer_projection = plan->children[0]->Cast<LogicalProjection>();
 	auto &inner = outer_projection.children[0]->Cast<LogicalComparisonJoin>();
 	auto original_binding = inner.children[0]->GetColumnBindings()[0];
-	vector<unique_ptr<Expression>> aliases;
+	vector<ExpressionPtr> aliases;
 	aliases.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, original_binding));
 	aliases.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, original_binding));
 	auto alias_projection = make_uniq<LogicalProjection>(TableIndex(15), std::move(aliases));
@@ -3429,7 +3429,7 @@ TEST_CASE("Join source snapshots precede child optimization and reuse provider s
 		return result.ToUnique();
 	};
 	scan->SetEstimatedCardinality(7);
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(
 	    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, ColumnBinding(TableIndex(10), ProjectionIndex(0))));
 	auto projection = make_uniq<LogicalProjection>(TableIndex(20), std::move(expressions));
@@ -3502,7 +3502,7 @@ TEST_CASE("Join source provenance respects secure views and scan samples", "[opt
 
 class SourceCountingProjection : public LogicalProjection {
 public:
-	SourceCountingProjection(TableIndex index, vector<unique_ptr<Expression>> expressions)
+	SourceCountingProjection(TableIndex index, vector<ExpressionPtr> expressions)
 	    : LogicalProjection(index, std::move(expressions)) {
 	}
 
@@ -3524,7 +3524,7 @@ TEST_CASE("Join source collection resolves each nested projection once", "[optim
 		unique_ptr<LogicalOperator> plan = std::move(scan);
 		vector<reference<SourceCountingProjection>> projections;
 		for (idx_t i = 0; i < 8; i++) {
-			vector<unique_ptr<Expression>> expressions;
+			vector<ExpressionPtr> expressions;
 			if (computed && i == 0) {
 				expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(1)));
 			} else {
@@ -3612,7 +3612,7 @@ TEST_CASE("Nested read-only join regions share source provider calls", "[optimiz
 		                              ExpressionType::COMPARE_EQUAL);
 		join->children.push_back(std::move(plan));
 		join->children.push_back(std::move(scan));
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, binding));
 		auto projection = make_uniq<LogicalProjection>(TableIndex(40 + i), std::move(expressions));
 		projection->children.push_back(std::move(join));
@@ -3652,7 +3652,7 @@ TEST_CASE("Join-order UNION grouping reuses the original source snapshot", "[opt
 	}
 	auto input = make_uniq<LogicalSetOperation>(TableIndex(30), 1, std::move(left), std::move(right),
 	                                            LogicalOperatorType::LOGICAL_UNION, true);
-	auto aggregate = make_uniq<LogicalAggregate>(TableIndex(40), TableIndex(50), vector<unique_ptr<Expression>> {});
+	auto aggregate = make_uniq<LogicalAggregate>(TableIndex(40), TableIndex(50), vector<ExpressionPtr> {});
 	aggregate->groups.push_back(
 	    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, ColumnBinding(TableIndex(30), ProjectionIndex(0))));
 	aggregate->grouping_sets.push_back({ProjectionIndex(0)});
@@ -3703,15 +3703,15 @@ TEST_CASE("UNION grouping estimates ignore operator arm cardinalities", "[optimi
 TEST_CASE("UNION grouping refinement shares the CTE extraction snapshot", "[optimizer][relation_statistics]") {
 	DuckDB db;
 	Connection connection(db);
-	vector<vector<unique_ptr<Expression>>> rows;
+	vector<vector<ExpressionPtr>> rows;
 	for (idx_t row = 0; row < 3; row++) {
-		vector<unique_ptr<Expression>> values;
+		vector<ExpressionPtr> values;
 		values.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(1)));
 		rows.push_back(std::move(values));
 	}
 	auto input =
 	    make_uniq<LogicalExpressionGet>(TableIndex(10), vector<LogicalType> {LogicalType::INTEGER}, std::move(rows));
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(10)));
 	expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(20)));
 	auto definition = make_uniq<LogicalProjection>(TableIndex(20), std::move(expressions));
@@ -3774,7 +3774,7 @@ TEST_CASE("UNION group refinement memoizes shared CTE expansion", "[optimizer][r
 	Connection connection(db);
 	idx_t table_index = 100;
 	auto constant_arm = [&]() {
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(10)));
 		expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(20)));
 		auto result = make_uniq<LogicalProjection>(TableIndex(table_index++), std::move(expressions));
@@ -3836,13 +3836,13 @@ TEST_CASE("UNION group refinement bounds distinct key sets through shared CTEs",
 	vector<Identifier> names(width, "k");
 	vector<unique_ptr<LogicalOperator>> definitions;
 	definitions.push_back(
-	    make_uniq<LogicalExpressionGet>(TableIndex(table_index++), types, vector<vector<unique_ptr<Expression>>> {}));
+	    make_uniq<LogicalExpressionGet>(TableIndex(table_index++), types, vector<vector<ExpressionPtr>> {}));
 	auto leaf_stats = CreateStats(definitions[0]->GetColumnBindings(), vector<idx_t>(width, 1), 1);
 	for (idx_t level = 0; level < depth; level++) {
 		auto arm = [&](bool swap) {
 			auto ref_index = TableIndex(table_index++);
 			auto ref = make_uniq<LogicalCTERef>(ref_index, TableIndex(level), types, names);
-			vector<unique_ptr<Expression>> expressions;
+			vector<ExpressionPtr> expressions;
 			for (idx_t column = 0; column < width; column++) {
 				auto source = swap && column / 2 == level ? column ^ 1 : column;
 				expressions.push_back(make_uniq<BoundColumnRefExpression>(
@@ -3899,7 +3899,7 @@ TEST_CASE("UNION group refinement memoizes projection and CTE reference chains",
 		auto ref_index = TableIndex(100 + 2 * i);
 		auto ref = make_uniq<LogicalCTERef>(ref_index, TableIndex(i - 1), vector<LogicalType> {LogicalType::INTEGER},
 		                                    vector<Identifier> {"k"});
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.push_back(
 		    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, ColumnBinding(ref_index, ProjectionIndex(0))));
 		auto projection = make_uniq<LogicalProjection>(TableIndex(101 + 2 * i), std::move(expressions));
@@ -3936,7 +3936,7 @@ TEST_CASE("UNION group refinement shares layouts across materialized output chai
 	leaf_stats.emplace(*right, CreateStats(right->GetColumnBindings(), {1}, 1));
 	auto input = make_uniq<LogicalSetOperation>(TableIndex(20), 1, std::move(left), std::move(right),
 	                                            LogicalOperatorType::LOGICAL_UNION, true);
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(
 	    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, ColumnBinding(TableIndex(20), ProjectionIndex(0))));
 	auto projection = make_uniq<SourceCountingProjection>(TableIndex(30), std::move(expressions));
@@ -4068,15 +4068,15 @@ TEST_CASE("UNION group refinement rejects unresolved and cyclic CTE layouts", "[
 TEST_CASE("Shared CTE grouping estimates distinguish requested output positions", "[optimizer][relation_statistics]") {
 	DuckDB db;
 	Connection connection(db);
-	vector<vector<unique_ptr<Expression>>> rows;
+	vector<vector<ExpressionPtr>> rows;
 	for (idx_t i = 1; i <= 3; i++) {
-		vector<unique_ptr<Expression>> row;
+		vector<ExpressionPtr> row;
 		row.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(i)));
 		rows.push_back(std::move(row));
 	}
 	auto values =
 	    make_uniq<LogicalExpressionGet>(TableIndex(10), vector<LogicalType> {LogicalType::INTEGER}, std::move(rows));
-	vector<unique_ptr<Expression>> columns;
+	vector<ExpressionPtr> columns;
 	columns.push_back(
 	    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, ColumnBinding(TableIndex(10), ProjectionIndex(0))));
 	columns.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(0)));
@@ -4087,7 +4087,7 @@ TEST_CASE("Shared CTE grouping estimates distinguish requested output positions"
 		auto ref = make_uniq<LogicalCTERef>(ref_index, TableIndex(30),
 		                                    vector<LogicalType> {LogicalType::INTEGER, LogicalType::INTEGER},
 		                                    vector<Identifier> {"varying", "constant"});
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER,
 		                                                          ColumnBinding(ref_index, ProjectionIndex(column))));
 		auto projection = make_uniq<LogicalProjection>(TableIndex(50 + column), std::move(expressions));
@@ -4112,14 +4112,14 @@ TEST_CASE("UNION grouping cache refreshes changed projection layouts and duplica
 	auto arm = [&](idx_t index) {
 		auto result = make_uniq<LogicalExpressionGet>(TableIndex(index),
 		                                              vector<LogicalType> {LogicalType::INTEGER, LogicalType::INTEGER},
-		                                              vector<vector<unique_ptr<Expression>>> {});
+		                                              vector<vector<ExpressionPtr>> {});
 		leaf_stats.emplace(*result, CreateStats(result->GetColumnBindings(), {2, 5}, 100));
 		return result;
 	};
 	auto input =
 	    make_uniq<LogicalSetOperation>(TableIndex(20), 2, arm(10), arm(11), LogicalOperatorType::LOGICAL_UNION, true);
 	auto columns = [](idx_t table, const vector<idx_t> &indices) {
-		vector<unique_ptr<Expression>> result;
+		vector<ExpressionPtr> result;
 		for (auto index : indices) {
 			result.push_back(make_uniq<BoundColumnRefExpression>(
 			    LogicalType::INTEGER, ColumnBinding(TableIndex(table), ProjectionIndex(index))));
@@ -4468,9 +4468,8 @@ TEST_CASE("Projected join columns use the first child that holds their binding",
 		LogicalComparisonJoin join(join_type);
 		// Both children expose binding (10, 0). Only the right child exposes the list at (10, 1).
 		join.children.push_back(make_uniq<LogicalDummyScan>(TableIndex(10)));
-		join.children.push_back(make_uniq<LogicalExpressionGet>(TableIndex(10),
-		                                                        vector<LogicalType> {LogicalType::INTEGER, list_type},
-		                                                        vector<vector<unique_ptr<Expression>>> {}));
+		join.children.push_back(make_uniq<LogicalExpressionGet>(
+		    TableIndex(10), vector<LogicalType> {LogicalType::INTEGER, list_type}, vector<vector<ExpressionPtr>> {}));
 		auto left = CreateStats(join.children[0]->GetColumnBindings(), {7}, 10);
 		auto right = CreateStats(join.children[1]->GetColumnBindings(), {1, 2}, 2);
 		right.columns[1].base_stats = list_stats;
@@ -4636,7 +4635,7 @@ TEST_CASE("CTE uniqueness lookup is opt-in and scoped", "[optimizer][relation_st
 	REQUIRE(supplied.GetUniqueSets(recurring).empty());
 	REQUIRE(supplied.GetUniqueSets(mismatched).empty());
 	auto requested_keys = [](LogicalCTERef &ref) {
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		auto bindings = ref.GetColumnBindings();
 		for (idx_t i = 0; i < bindings.size(); i++) {
 			expressions.push_back(make_uniq<BoundColumnRefExpression>(ref.chunk_types[i], bindings[i]));
@@ -4720,7 +4719,7 @@ TEST_CASE("Grouping aliases preserve ordered domain reductions", "[optimizer][re
 
 TEST_CASE("Grouping aliases respect local and captured CTE definitions", "[optimizer][relation_statistics]") {
 	auto definition = [](TableIndex index, bool duplicate) {
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		for (idx_t i = 0; i < 2; i++) {
 			expressions.push_back(make_uniq<BoundColumnRefExpression>(
 			    LogicalType::INTEGER, ColumnBinding(TableIndex(duplicate ? 10 : 10 + i), ProjectionIndex(0))));
@@ -4851,12 +4850,12 @@ TEST_CASE("Standalone joins retain projected and repeated output bindings", "[op
 }
 
 static unique_ptr<BoundAggregateExpression> BindDomainAggregate(ClientContext &context, const char *name,
-                                                                unique_ptr<Expression> argument) {
+                                                                ExpressionPtr argument) {
 	auto &catalog = Catalog::GetSystemCatalog(context);
 	auto &entry = catalog.GetEntry<AggregateFunctionCatalogEntry>(
 	    context, QualifiedName(catalog.GetName(), Identifier::DefaultSchema(), name));
 	auto function = entry.functions.GetFunctionByArguments(context, {argument->GetReturnType()});
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(argument));
 	return FunctionBinder(context).BindAggregateFunction(function, std::move(children));
 }
@@ -4878,7 +4877,7 @@ TEST_CASE("Singleton groups preserve the input current domain for first",
 	auto filtered = first->Copy();
 	filtered->Cast<BoundAggregateExpression>().GetFilterMutable() =
 	    make_uniq<BoundConstantExpression>(Value::BOOLEAN(false));
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(std::move(first));
 	expressions.push_back(std::move(filtered));
 	LogicalAggregate aggregate(TableIndex(20), TableIndex(30), std::move(expressions));
@@ -4916,7 +4915,7 @@ TEST_CASE("Selected aggregates preserve source domains without structural eviden
 			stream.Rewind();
 			bound_parameter_map_t parameters;
 			auto restored = BinaryDeserializer::Deserialize<Expression>(stream, *connection.context, parameters);
-			vector<unique_ptr<Expression>> expressions;
+			vector<ExpressionPtr> expressions;
 			expressions.push_back(std::move(copy));
 			expressions.push_back(std::move(restored));
 			LogicalAggregate aggregate(TableIndex(20), TableIndex(30), std::move(expressions));
@@ -4951,7 +4950,7 @@ TEST_CASE("Selected aggregate domain propagation falls back without a proven sou
 	                         "type_mismatch", "collation_mismatch"}) {
 		INFO(mode);
 		auto type = string(mode) == "collation_mismatch" ? LogicalType::VARCHAR : LogicalType::INTEGER;
-		unique_ptr<Expression> argument = make_uniq<BoundColumnRefExpression>(type, value);
+		ExpressionPtr argument = make_uniq<BoundColumnRefExpression>(type, value);
 		if (string(mode) == "constant") {
 			argument = make_uniq<BoundConstantExpression>(Value::INTEGER(3));
 		} else if (string(mode) == "cast") {
@@ -4977,7 +4976,7 @@ TEST_CASE("Selected aggregate domain propagation falls back without a proven sou
 		} else if (string(mode) == "filter") {
 			expression->GetFilterMutable() = make_uniq<BoundConstantExpression>(Value::BOOLEAN(false));
 		}
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.push_back(std::move(expression));
 		LogicalAggregate aggregate(TableIndex(20), TableIndex(30), std::move(expressions));
 		auto child = string(mode) == "missing" ? CreateStats({}, {}, 100) : CreateStats({value}, {40}, 100);
@@ -5203,7 +5202,7 @@ TEST_CASE("Domain binding lookup preserves the first occurrence", "[optimizer][r
 	layouts.Invalidate(filter);
 	REQUIRE(layouts.Get(filter)->bindings.size() == 1);
 	REQUIRE(layouts.GetColumnCount(filter) == 1);
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(direct.Copy());
 	expressions.push_back(direct.Copy());
 	LogicalProjection projection(TableIndex(30), std::move(expressions));
@@ -5312,12 +5311,12 @@ TEST_CASE("Domain scan discovery shares source estimates for converging keys", "
 		for (idx_t depth = 0; depth < width; depth++) {
 			auto join = make_uniq<LogicalComparisonJoin>(JoinType::INNER);
 			join->children.push_back(std::move(chain));
-			auto empty = make_uniq<LogicalProjection>(TableIndex(2000 + depth), vector<unique_ptr<Expression>> {});
+			auto empty = make_uniq<LogicalProjection>(TableIndex(2000 + depth), vector<ExpressionPtr> {});
 			empty->children.push_back(make_uniq<LogicalDummyScan>(TableIndex(100 + depth)));
 			join->children.push_back(std::move(empty));
 			chain = std::move(join);
 		}
-		vector<unique_ptr<Expression>> keys;
+		vector<ExpressionPtr> keys;
 		for (idx_t index = 0; index < width; index++) {
 			keys.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(0)));
 		}
@@ -5369,7 +5368,7 @@ TEST_CASE("Moved domain expressions require named local references", "[optimizer
 	REQUIRE_FALSE(DomainExpression::IsSafe(*predicate, named));
 
 	auto ordered = BoundComparisonExpression::Create(ExpressionType::COMPARE_EQUAL, constant.Copy(), constant.Copy());
-	ordered->Cast<BoundFunctionExpression>().FunctionMutable().SetRequiresOrderedExecution(true);
+	ordered.write().Cast<BoundFunctionExpression>().FunctionMutable().SetRequiresOrderedExecution(true);
 	auto nested = BoundComparisonExpression::Create(ExpressionType::COMPARE_EQUAL, std::move(ordered),
 	                                                make_uniq<BoundConstantExpression>(Value::BOOLEAN(true)));
 	REQUIRE_FALSE(DomainExpression::IsSafe(*nested));
@@ -5669,8 +5668,7 @@ TEST_CASE("Expression equality accounting recognizes only available identical op
 	auto a = stats[0].columns[0].binding;
 	auto c = stats[1].columns[0].binding;
 	auto p = stats[2].columns[0].binding;
-	auto add = [&](ColumnBinding left, ColumnBinding right, unique_ptr<Expression> comparison,
-	               ColumnBinding right_equality) {
+	auto add = [&](ColumnBinding left, ColumnBinding right, ExpressionPtr comparison, ColumnBinding right_equality) {
 		auto &lhs = sets.GetJoinRelation(RelationIndex(left.table_index.index));
 		auto &rhs = sets.GetJoinRelation(RelationIndex(right.table_index.index));
 		auto filter = make_uniq<FilterInfo>(std::move(comparison), sets.Union(lhs, rhs), filters.size());
@@ -5682,7 +5680,7 @@ TEST_CASE("Expression equality accounting recognizes only available identical op
 		filters.push_back(std::move(filter));
 	};
 	auto shifted = [&](ColumnBinding left, int32_t offset) {
-		vector<unique_ptr<Expression>> arguments;
+		vector<ExpressionPtr> arguments;
 		arguments.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, p));
 		arguments.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(offset)));
 		auto expression =

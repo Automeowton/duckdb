@@ -57,7 +57,7 @@ static optional<ColumnBinding> GetInjectiveColumnBinding(const Expression &expre
 	return GetInjectiveColumnBinding(BoundCastExpression::Child(cast), context);
 }
 
-bool RelationProperties::IsDistinctOn(LogicalOperator &op, const vector<unique_ptr<Expression>> &keys) {
+bool RelationProperties::IsDistinctOn(LogicalOperator &op, const vector<ExpressionPtr> &keys) {
 	column_binding_set_t bindings;
 	for (auto &key : keys) {
 		auto binding = GetInjectiveColumnBinding(*key, context);

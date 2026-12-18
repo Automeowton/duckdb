@@ -402,7 +402,7 @@ unique_ptr<ColumnReader> GeometryColumnReader::Create(const ParquetReader &reade
 	auto string_reader = make_uniq<StringColumnReader>(reader, schema.children[0]);
 
 	// Wrap the string reader in a geometry reader
-	auto args = vector<unique_ptr<Expression>>();
+	auto args = vector<ExpressionPtr>();
 	auto ref = make_uniq_base<Expression, BoundReferenceExpression>(LogicalTypeId::BLOB, 0);
 	args.push_back(std::move(ref));
 

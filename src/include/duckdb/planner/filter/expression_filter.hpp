@@ -29,11 +29,11 @@ public:
 	static constexpr const TableFilterType TYPE = TableFilterType::EXPRESSION_FILTER;
 
 public:
-	explicit ExpressionFilter(unique_ptr<Expression> expr);
-	ExpressionFilter(unique_ptr<Expression> expr, vector<ProjectionIndex> column_indexes);
+	explicit ExpressionFilter(ExpressionPtr expr);
+	ExpressionFilter(ExpressionPtr expr, vector<ProjectionIndex> column_indexes);
 
 	//! The expression to evaluate
-	unique_ptr<Expression> expr;
+	ExpressionPtr expr;
 
 public:
 	bool EvaluateWithConstant(ClientContext &context, const Value &val) const;
@@ -46,16 +46,15 @@ public:
 	static const ExpressionFilter &GetExpressionFilter(const TableFilter &filter, const char *context);
 	static ExpressionFilter &GetExpressionFilter(TableFilter &filter, const char *context);
 	//! Build a COMPARE_IN expression over a single-column filter subject.
-	static unique_ptr<Expression> CreateInExpression(unique_ptr<Expression> column, vector<Value> values);
+	static ExpressionPtr CreateInExpression(ExpressionPtr column, vector<Value> values);
 	//! Build an IS NULL/IS NOT NULL expression over a single-column filter subject.
-	static unique_ptr<Expression> CreateNullCheckExpression(unique_ptr<Expression> column,
-	                                                        ExpressionType expression_type);
+	static ExpressionPtr CreateNullCheckExpression(ExpressionPtr column, ExpressionType expression_type);
 	//! Build a single-column filter comparing against a constant.
 	static unique_ptr<ExpressionFilter> CreateComparisonFilter(ExpressionType comparison_type, Value constant);
 	//! Build an optional mapped filter, keeping its inputs together with their scan-column dependencies.
-	static unique_ptr<ExpressionFilter> CreateOptionalFilter(unique_ptr<Expression> predicate,
+	static unique_ptr<ExpressionFilter> CreateOptionalFilter(ExpressionPtr predicate,
 	                                                         vector<ProjectionIndex> column_indexes);
-	static unique_ptr<ExpressionFilter> CreateSelectivityOptionalFilter(unique_ptr<Expression> child_expr,
+	static unique_ptr<ExpressionFilter> CreateSelectivityOptionalFilter(ExpressionPtr child_expr,
 	                                                                    const LogicalType &column_type,
 	                                                                    SelectivityOptionalFilterType type);
 	//! Whether evaluation may move across other reorderable scan filters.
@@ -64,7 +63,7 @@ public:
 	static bool IsSimpleFilterColumnRef(const Expression &expr);
 	//! Copy input-domain verification to the same ordered expression tree. Only value-preserving input reindexing
 	//! may differ; callers must preserve child order, even where expression equality ignores it.
-	static void CopyVerificationStats(const Expression &source, Expression &target);
+	static void CopyVerificationStats(const Expression &source, ExpressionPtr &target);
 	//! Whether a literal IN can use the native single-column scan executor.
 	static bool IsNativeInFilter(const Expression &expr);
 	//! Whether a native IN is small enough to evaluate using the shared IN-list cutoff.
@@ -138,21 +137,21 @@ public:
 	//! Copy for the same input domain, retaining verification on unchanged expression occurrences.
 	unique_ptr<ExpressionFilter> CopyWithVerificationStats() const;
 	//! Map declared inputs to this scan's positions, retaining input-domain verification.
-	unique_ptr<Expression> CopyForScanInput(idx_t input_count) const;
-	unique_ptr<Expression> ToExpression(const Expression &column) const override;
+	ExpressionPtr CopyForScanInput(idx_t input_count) const;
+	ExpressionPtr ToExpression(const Expression &column) const override;
 	//! Convert visible scan-input references to logical bindings using the declared scan projections.
-	unique_ptr<Expression> ToExpression(const LogicalGet &get, array_ptr<const ProjectionIndex> columns) const;
+	ExpressionPtr ToExpression(const LogicalGet &get, array_ptr<const ProjectionIndex> columns) const;
 	//! Normalize a unary filter and its optional predicates to the scan column.
 	//! Typed callers must first validate and convert visible logical inputs to scan references.
-	static void BindToColumn(unique_ptr<Expression> &expression, optional_ptr<const LogicalType> column_type);
+	static void BindToColumn(ExpressionPtr &expression, optional_ptr<const LogicalType> column_type);
 	//! Bind a rewritten logical predicate to the declared scan inputs, using the first slot for repeated columns.
 	//! Callers requiring exact slot preservation must retain the original input layout.
 	//! This converts representation; it does not ask the reader to accept the predicate.
-	static unique_ptr<Expression> ToScanExpression(unique_ptr<Expression> expression, const LogicalGet &get,
-	                                               array_ptr<const ProjectionIndex> columns);
+	static ExpressionPtr ToScanExpression(ExpressionPtr expression, const LogicalGet &get,
+	                                      array_ptr<const ProjectionIndex> columns);
 	void Serialize(Serializer &serializer) const override;
 	static unique_ptr<TableFilter> Deserialize(Deserializer &deserializer);
-	static void ReplaceExpressionRecursive(unique_ptr<Expression> &expr, const Expression &column,
+	static void ReplaceExpressionRecursive(ExpressionPtr &expr, const Expression &column,
 	                                       ExpressionType replace_type = ExpressionType::BOUND_REF);
 
 private:

@@ -10,7 +10,7 @@ namespace duckdb {
 
 ScanFilterExpression ScanFilterExpression::Bind(const TableFilterSet &filters, idx_t column_count) {
 	ScanFilterExpression result;
-	vector<unique_ptr<Expression>> predicates;
+	vector<ExpressionPtr> predicates;
 	for (auto entry : filters.GetMultiColumnFilters()) {
 		const auto &filter = ExpressionFilter::GetExpressionFilter(*entry, "ScanFilterExpression");
 		if (!ExpressionFilter::IsPruningOnlyExpression(*filter.expr)) {

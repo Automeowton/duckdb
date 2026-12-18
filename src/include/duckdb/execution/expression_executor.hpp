@@ -29,15 +29,15 @@ public:
 	DUCKDB_API explicit ExpressionExecutor(Context &context);
 	DUCKDB_API ExpressionExecutor(Context &context, const Expression *expression);
 	DUCKDB_API ExpressionExecutor(Context &context, const Expression &expression);
-	DUCKDB_API ExpressionExecutor(Context &context, const vector<unique_ptr<Expression>> &expressions);
+	DUCKDB_API ExpressionExecutor(Context &context, const vector<ExpressionPtr> &expressions);
 	DUCKDB_API explicit ExpressionExecutor(ClientContext &context);
 	DUCKDB_API ExpressionExecutor(ClientContext &context, const Expression *expression);
 	DUCKDB_API ExpressionExecutor(ClientContext &context, const Expression &expression);
-	DUCKDB_API ExpressionExecutor(ClientContext &context, const vector<unique_ptr<Expression>> &expressions);
+	DUCKDB_API ExpressionExecutor(ClientContext &context, const vector<ExpressionPtr> &expressions);
 	//! Creates an executor with database-wide services only (no client context)
 	DUCKDB_API explicit ExpressionExecutor(DatabaseInstance &db);
 	DUCKDB_API ExpressionExecutor(DatabaseInstance &db, const Expression &expression);
-	DUCKDB_API ExpressionExecutor(DatabaseInstance &db, const vector<unique_ptr<Expression>> &expressions);
+	DUCKDB_API ExpressionExecutor(DatabaseInstance &db, const vector<ExpressionPtr> &expressions);
 	ExpressionExecutor(ExpressionExecutor &&) = delete;
 
 	//! The expressions of the executor

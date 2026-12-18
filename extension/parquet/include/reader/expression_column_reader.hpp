@@ -43,15 +43,15 @@ public:
 	static constexpr const PhysicalType TYPE = PhysicalType::INVALID;
 
 public:
-	ExpressionColumnReader(ClientContext &context_p, vector<unique_ptr<ColumnReader>> child_readers,
-	                       unique_ptr<Expression> expr, const ParquetColumnSchema &schema);
-	ExpressionColumnReader(ClientContext &context_p, vector<unique_ptr<ColumnReader>> child_readers,
-	                       unique_ptr<Expression> expr, unique_ptr<ParquetColumnSchema> owned_schema);
+	ExpressionColumnReader(ClientContext &context_p, vector<unique_ptr<ColumnReader>> child_readers, ExpressionPtr expr,
+	                       const ParquetColumnSchema &schema);
+	ExpressionColumnReader(ClientContext &context_p, vector<unique_ptr<ColumnReader>> child_readers, ExpressionPtr expr,
+	                       unique_ptr<ParquetColumnSchema> owned_schema);
 
 	//! Reader(s) to produce the input(s) for the expression
 	vector<unique_ptr<ColumnReader>> child_readers;
 	DataChunk intermediate_chunk;
-	unique_ptr<Expression> expr;
+	ExpressionPtr expr;
 	ExpressionExecutor executor;
 
 	// If this reader was created on top of a child reader, after-the-fact, the schema needs to live somewhere

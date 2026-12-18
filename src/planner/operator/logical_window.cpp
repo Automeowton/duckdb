@@ -9,8 +9,7 @@
 namespace duckdb {
 
 unique_ptr<LogicalWindow> LogicalWindow::CreateRowNumberWindow(Binder &binder, unique_ptr<LogicalOperator> child,
-                                                               TableIndex table_index,
-                                                               vector<unique_ptr<Expression>> partitions,
+                                                               TableIndex table_index, vector<ExpressionPtr> partitions,
                                                                vector<BoundOrderByNode> orders) {
 	auto window = make_uniq<LogicalWindow>(table_index, optional_idx());
 

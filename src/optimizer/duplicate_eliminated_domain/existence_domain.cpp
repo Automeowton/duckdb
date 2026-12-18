@@ -48,7 +48,7 @@ public:
 
 	//! Conditions on the probe and filters retained on the base input.
 	vector<JoinCondition> conditions;
-	vector<unique_ptr<Expression>> filters;
+	vector<ExpressionPtr> filters;
 
 	//! Matched domain/base positions and the expression work used in costing.
 	vector<pair<idx_t, idx_t>> key_columns;
@@ -188,7 +188,7 @@ bool ExistenceDomainUse::MatchRecovery(LogicalComparisonJoin &join, ExistenceMat
 	return true;
 }
 
-static unique_ptr<Expression> CopyProbeKey(const Expression &expression, ExpressionType comparison) {
+static ExpressionPtr CopyProbeKey(const Expression &expression, ExpressionType comparison) {
 	if (DomainExpression::DirectColumn(expression)) {
 		return expression.Copy();
 	}
@@ -228,8 +228,8 @@ static unique_ptr<Expression> CopyProbeKey(const Expression &expression, Express
 	                                   true);
 }
 
-static vector<unique_ptr<Expression>> CollectRestrictionPredicates(const ExistenceMatch &match) {
-	vector<unique_ptr<Expression>> predicates;
+static vector<ExpressionPtr> CollectRestrictionPredicates(const ExistenceMatch &match) {
+	vector<ExpressionPtr> predicates;
 	for (auto &expression : match.predicates) {
 		predicates.push_back(expression.get().Copy());
 	}
@@ -306,7 +306,7 @@ bool ExistenceDomainUse::TransferKeyCondition(const Expression &predicate, const
 	}
 	// The transferred key is a single column, optionally wrapped in the validated cast.
 	auto &column = BoundCastExpression::IsCast(*key)
-	                   ? BoundCastExpression::ChildMutable(key->Cast<BoundFunctionExpression>())
+	                   ? BoundCastExpression::ChildMutable(key.write().Cast<BoundFunctionExpression>())
 	                   : key;
 	column = column->Cast<BoundColumnRefExpression>().WithBinding(match.probe_keys.Resolve(domain_binding));
 	JoinCondition condition(std::move(key), base_column->Copy(), type);

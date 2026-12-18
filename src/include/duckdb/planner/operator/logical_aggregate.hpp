@@ -26,7 +26,7 @@ public:
 	static constexpr const LogicalOperatorType TYPE = LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY;
 
 public:
-	LogicalAggregate(TableIndex group_index, TableIndex aggregate_index, vector<unique_ptr<Expression>> select_list);
+	LogicalAggregate(TableIndex group_index, TableIndex aggregate_index, vector<ExpressionPtr> select_list);
 
 	//! The table index for the groups of the LogicalAggregate
 	TableIndex group_index;
@@ -35,7 +35,7 @@ public:
 	//! The table index for the GROUPING function calls of the LogicalAggregate
 	TableIndex groupings_index;
 	//! The set of groups (optional).
-	vector<unique_ptr<Expression>> groups;
+	vector<ExpressionPtr> groups;
 	//! The set of grouping sets (optional).
 	vector<GroupingSet> grouping_sets;
 	//! The list of grouping function calls (optional)

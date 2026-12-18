@@ -19,14 +19,13 @@ public:
 	static constexpr const PhysicalOperatorType TYPE = PhysicalOperatorType::LIMITED_DISTINCT;
 
 public:
-	PhysicalLimitedDistinct(PhysicalPlan &physical_plan, vector<LogicalType> types,
-	                        vector<unique_ptr<Expression>> groups, vector<unique_ptr<Expression>> aggregates,
-	                        idx_t limit, idx_t estimated_cardinality);
+	PhysicalLimitedDistinct(PhysicalPlan &physical_plan, vector<LogicalType> types, vector<ExpressionPtr> groups,
+	                        vector<ExpressionPtr> aggregates, idx_t limit, idx_t estimated_cardinality);
 
 	//! The group-by columns
-	vector<unique_ptr<Expression>> groups;
+	vector<ExpressionPtr> groups;
 	//! The aggregate expressions (FIRST() for DISTINCT ON non-group cols; empty for plain DISTINCT)
-	vector<unique_ptr<Expression>> aggregates;
+	vector<ExpressionPtr> aggregates;
 	//! The types of the group columns
 	vector<LogicalType> group_types;
 	//! The maximum number of distinct groups to collect (includes offset, enforced by LIMIT on top)

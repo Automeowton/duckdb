@@ -12,10 +12,10 @@
 #include "duckdb/parser/expression_map.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/planner/expression/bound_columnref_expression.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 class Binder;
-class Expression;
 class SelectNode;
 struct SelectBindState;
 
@@ -26,7 +26,7 @@ public:
 	OrderBinder(vector<reference<Binder>> binders, SelectNode &node, SelectBindState &bind_state);
 
 public:
-	unique_ptr<Expression> Bind(unique_ptr<ParsedExpression> expr);
+	ExpressionPtr Bind(unique_ptr<ParsedExpression> expr);
 
 	bool HasExtraList() const {
 		return extra_list;
@@ -35,7 +35,7 @@ public:
 		return binders;
 	}
 
-	unique_ptr<Expression> CreateExtraReference(unique_ptr<ParsedExpression> expr);
+	ExpressionPtr CreateExtraReference(unique_ptr<ParsedExpression> expr);
 	//! The index of the projection that an expression refers to by alias or is equal to, if there is one
 	optional_idx TryGetProjection(const ParsedExpression &expr);
 
@@ -43,8 +43,8 @@ public:
 	void SetQueryComponent(string component = string());
 
 private:
-	unique_ptr<Expression> CreateProjectionReference(const ParsedExpression &expr, const idx_t index);
-	unique_ptr<Expression> BindConstant(const ParsedExpression &expr);
+	ExpressionPtr CreateProjectionReference(const ParsedExpression &expr, const idx_t index);
+	ExpressionPtr BindConstant(const ParsedExpression &expr);
 	optional_idx TryGetProjectionReference(const ParsedExpression &expr) const;
 	//! Qualifies the column names of an expression and looks it up among the projected expressions
 	optional_idx FindProjection(unique_ptr<ParsedExpression> &expr);

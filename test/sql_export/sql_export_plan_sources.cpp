@@ -497,7 +497,7 @@ TEST_CASE("Table SQL export distinguishes pruning hints from row filters",
 		    ExpressionType::COMPARE_GREATERTHAN, make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 0ULL),
 		    make_uniq<BoundConstantExpression>(Value::BIGINT(25)));
 		auto adaptive = CreateSelectivityOptionalFilterExpression(std::move(predicate), LogicalType::BIGINT, 0.9f, 6);
-		adaptive->Cast<BoundFunctionExpression>().GetChildrenMutable()[0] =
+		adaptive.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0] =
 		    make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_COALESCE, LogicalType::BIGINT,
 		                                       make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 0ULL),
 		                                       make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 1ULL));

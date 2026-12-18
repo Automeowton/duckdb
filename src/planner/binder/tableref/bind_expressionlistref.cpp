@@ -66,7 +66,7 @@ BoundStatement Binder::Bind(ExpressionListRef &expr) {
 	result.types = expr.expected_types;
 	result.names = expr.expected_names;
 
-	auto values = vector<vector<unique_ptr<Expression>>>::WithCapacity(expr.values.size());
+	auto values = vector<vector<ExpressionPtr>>::WithCapacity(expr.values.size());
 	auto prev_can_contain_nulls = CanContainNulls();
 	// bind value list
 	InsertBinder binder(*this, context);
@@ -82,7 +82,7 @@ BoundStatement Binder::Bind(ExpressionListRef &expr) {
 		}
 
 		SetCanContainNulls(true);
-		auto list = vector<unique_ptr<Expression>>::WithCapacity(expression_list.size());
+		auto list = vector<ExpressionPtr>::WithCapacity(expression_list.size());
 		for (idx_t val_idx = 0; val_idx < expression_list.size(); val_idx++) {
 			if (!result.types.empty()) {
 				D_ASSERT(result.types.size() == expression_list.size());
@@ -91,7 +91,7 @@ BoundStatement Binder::Bind(ExpressionListRef &expr) {
 				binder.target_type = LogicalType(LogicalTypeId::INVALID);
 			}
 			auto &value_expr = expression_list[val_idx];
-			unique_ptr<Expression> bound_expr;
+			ExpressionPtr bound_expr;
 			// A known target type fixes the type of this VALUES slot.
 			if (binder.target_type.IsValid() && value_expr->GetExpressionClass() == ExpressionClass::CONSTANT) {
 				auto bound_result = binder.Bind(*value_expr, idx_t(0), true);

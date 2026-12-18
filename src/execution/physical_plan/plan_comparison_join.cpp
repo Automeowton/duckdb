@@ -19,7 +19,7 @@
 #include "duckdb/planner/joinside.hpp"
 
 namespace duckdb {
-static void RewriteJoinCondition(unique_ptr<Expression> &root_expr, idx_t offset) {
+static void RewriteJoinCondition(ExpressionPtr &root_expr, idx_t offset) {
 	root_expr = ExpressionIterator::PreorderReplace<BoundReferenceExpression>(
 	    std::move(root_expr), [&](const BoundReferenceExpression &ref) { return ref.WithIndex(ref.Index() + offset); });
 }
@@ -40,10 +40,9 @@ FindDirectRecursiveStateScan(PhysicalOperator &op,
 	return nullptr;
 }
 
-static unique_ptr<Expression> CreateRecursiveKeyNormalizer(ClientContext &context, const LogicalType &type,
-                                                           idx_t reference_idx,
-                                                           optional_ptr<bool> normalized = nullptr) {
-	unique_ptr<Expression> result = make_uniq<BoundReferenceExpression>(type, reference_idx);
+static ExpressionPtr CreateRecursiveKeyNormalizer(ClientContext &context, const LogicalType &type, idx_t reference_idx,
+                                                  optional_ptr<bool> normalized = nullptr) {
+	ExpressionPtr result = make_uniq<BoundReferenceExpression>(type, reference_idx);
 	const auto normalization_applied = ExpressionBinder::PushCollation(context, result, type);
 	if (normalized) {
 		*normalized = normalization_applied;
@@ -150,10 +149,10 @@ static bool TryGetRecursiveKeyProbe(ClientContext &context, LogicalComparisonJoi
 	return true;
 }
 
-static vector<unique_ptr<Expression>>
-CreateRecursiveKeyProbeNormalizers(ClientContext &context, const PhysicalRecursiveCTEStateScan &state_scan,
-                                   const vector<idx_t> &state_key_indices) {
-	vector<unique_ptr<Expression>> normalizers;
+static vector<ExpressionPtr> CreateRecursiveKeyProbeNormalizers(ClientContext &context,
+                                                                const PhysicalRecursiveCTEStateScan &state_scan,
+                                                                const vector<idx_t> &state_key_indices) {
+	vector<ExpressionPtr> normalizers;
 	bool requires_normalization = false;
 	for (idx_t join_key_idx = 0; join_key_idx < state_key_indices.size(); join_key_idx++) {
 		const auto state_key_idx = state_key_indices[join_key_idx];
@@ -385,7 +384,7 @@ PhysicalOperator &PhysicalPlanGenerator::RestorePrunedJoinProjection(LogicalJoin
 	const bool emits_left = op.join_type != JoinType::RIGHT_SEMI && op.join_type != JoinType::RIGHT_ANTI;
 	const bool emits_right =
 	    op.join_type != JoinType::SEMI && op.join_type != JoinType::ANTI && op.join_type != JoinType::MARK;
-	vector<unique_ptr<Expression>> select_list;
+	vector<ExpressionPtr> select_list;
 	select_list.reserve(info.original_types.size());
 	idx_t emitted_pos = 0;
 	if (emits_left) {

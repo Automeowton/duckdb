@@ -25,14 +25,14 @@ public:
 
 public:
 	LogicalRecursiveCTE(Identifier ctename_p, TableIndex table_index, idx_t column_count, bool union_all,
-	                    vector<unique_ptr<Expression>> key_targets, unique_ptr<LogicalOperator> top,
+	                    vector<ExpressionPtr> key_targets, unique_ptr<LogicalOperator> top,
 	                    unique_ptr<LogicalOperator> bottom);
 
 	bool union_all;
 	// Flag if recurring table is referenced, if not we do not copy ht into ColumnDataCollection
 	bool ref_recurring;
-	vector<unique_ptr<Expression>> key_targets;
-	vector<unique_ptr<Expression>> payload_aggregates;
+	vector<ExpressionPtr> key_targets;
+	vector<ExpressionPtr> payload_aggregates;
 	vector<LogicalType> internal_types;
 
 public:

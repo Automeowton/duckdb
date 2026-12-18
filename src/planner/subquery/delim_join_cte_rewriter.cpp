@@ -97,7 +97,7 @@ static optional_idx FindBindingIndex(const vector<ColumnBinding> &bindings, cons
 	return NumericCast<idx_t>(entry - bindings.begin());
 }
 
-static void AddFilterToOperator(unique_ptr<LogicalOperator> &child, unique_ptr<Expression> filter) {
+static void AddFilterToOperator(unique_ptr<LogicalOperator> &child, ExpressionPtr filter) {
 	if (child->type == LogicalOperatorType::LOGICAL_FILTER && !child->HasProjectionMap()) {
 		child->Cast<LogicalFilter>().expressions.push_back(std::move(filter));
 		return;
@@ -109,7 +109,7 @@ static void AddFilterToOperator(unique_ptr<LogicalOperator> &child, unique_ptr<E
 	child = std::move(new_filter);
 }
 
-static bool GetExpressionColumnBindings(Expression &expr, column_binding_set_t &bindings) {
+static bool GetExpressionColumnBindings(const Expression &expr, column_binding_set_t &bindings) {
 	bool depth_zero = true;
 	ExpressionIterator::VisitExpression<BoundColumnRefExpression>(expr, [&](const BoundColumnRefExpression &colref) {
 		if (colref.Depth() == 0) {
@@ -134,7 +134,7 @@ static bool ChildContainsBindings(LogicalOperator &child, const column_binding_s
 	return true;
 }
 
-static bool FilterReferencesDelimInput(LogicalComparisonJoin &delim_join, Expression &filter) {
+static bool FilterReferencesDelimInput(LogicalComparisonJoin &delim_join, const Expression &filter) {
 	D_ASSERT(delim_join.type == LogicalOperatorType::LOGICAL_DELIM_JOIN);
 	column_binding_set_t filter_bindings;
 	if (!GetExpressionColumnBindings(filter, filter_bindings)) {
@@ -146,7 +146,7 @@ static bool FilterReferencesDelimInput(LogicalComparisonJoin &delim_join, Expres
 	return ChildContainsBindings(*delim_join.children[0], filter_bindings);
 }
 
-static bool ExpressionReferencesChild(Expression &expr, LogicalOperator &child) {
+static bool ExpressionReferencesChild(const Expression &expr, LogicalOperator &child) {
 	column_binding_set_t expr_bindings;
 	if (!GetExpressionColumnBindings(expr, expr_bindings)) {
 		return false;
@@ -182,7 +182,7 @@ static bool ExpressionNullRejectsDelimJoinRHS(Expression &expr, LogicalCompariso
 			return column.Depth() == 0 && rhs_bindings.find(column.Binding()) != rhs_bindings.end();
 		};
 		bool null_propagating_child = false;
-		ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) {
+		ExpressionIterator::EnumerateChildren(expr, [&](const Expression &child) {
 			null_propagating_child |= ExpressionBecomesNull(child, column_becomes_null);
 		});
 		return null_propagating_child;
@@ -195,7 +195,7 @@ static bool FilterNullRejectsDelimJoinRHS(LogicalFilter &filter, LogicalComparis
 		return false;
 	}
 	for (auto &expr : filter.expressions) {
-		if (ExpressionNullRejectsDelimJoinRHS(*expr, delim_join)) {
+		if (ExpressionNullRejectsDelimJoinRHS(expr.write(), delim_join)) {
 			return true;
 		}
 	}
@@ -218,8 +218,9 @@ static bool FilterNegatesDelimJoinMarker(LogicalFilter &filter, LogicalCompariso
 		if (expr->GetExpressionType() != ExpressionType::OPERATOR_NOT) {
 			continue;
 		}
-		auto &op = expr->Cast<BoundOperatorExpression>();
-		if (!op.GetChildren().empty() && ExpressionIsMarkerRef(*op.GetChildren()[0], delim_join.mark_index)) {
+		auto &op = expr.write().Cast<BoundOperatorExpression>();
+		if (!op.GetChildren().empty() &&
+		    ExpressionIsMarkerRef(op.GetChildrenMutable()[0].write(), delim_join.mark_index)) {
 			return true;
 		}
 	}
@@ -245,7 +246,7 @@ struct MarkerBindingInfo {
 
 using marker_binding_map_t = column_binding_map_t<MarkerBindingInfo>;
 
-static void CollectExpressionMarkerReferences(Expression &expr, const set<TableIndex> &marker_indexes,
+static void CollectExpressionMarkerReferences(const Expression &expr, const set<TableIndex> &marker_indexes,
                                               set<TableIndex> &referenced_markers) {
 	ExpressionIterator::VisitExpression<BoundColumnRefExpression>(expr, [&](const BoundColumnRefExpression &colref) {
 		if (colref.Depth() == 0 && marker_indexes.find(colref.Binding().table_index) != marker_indexes.end()) {
@@ -265,7 +266,7 @@ static marker_binding_map_t CreateMarkerBindingMap(const set<TableIndex> &marker
 	return result;
 }
 
-static void CollectExpressionMarkerReferences(Expression &expr, const marker_binding_map_t &marker_bindings,
+static void CollectExpressionMarkerReferences(const Expression &expr, const marker_binding_map_t &marker_bindings,
                                               set<TableIndex> &referenced_markers) {
 	ExpressionIterator::VisitExpression<BoundColumnRefExpression>(expr, [&](const BoundColumnRefExpression &colref) {
 		if (colref.Depth() != 0) {
@@ -279,7 +280,7 @@ static void CollectExpressionMarkerReferences(Expression &expr, const marker_bin
 	});
 }
 
-static bool ExpressionIsSimpleMarkerBinding(Expression &expr, const marker_binding_map_t &marker_bindings) {
+static bool ExpressionIsSimpleMarkerBinding(const Expression &expr, const marker_binding_map_t &marker_bindings) {
 	if (expr.GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 		return false;
 	}
@@ -291,7 +292,7 @@ static bool ExpressionIsSimpleMarkerBinding(Expression &expr, const marker_bindi
 	return entry != marker_bindings.end() && entry->second.simple;
 }
 
-static bool ExpressionIsSimpleMarkerReference(Expression &expr, const marker_binding_map_t &marker_bindings) {
+static bool ExpressionIsSimpleMarkerReference(const Expression &expr, const marker_binding_map_t &marker_bindings) {
 	if (ExpressionIsSimpleMarkerBinding(expr, marker_bindings)) {
 		return true;
 	}
@@ -303,7 +304,7 @@ static bool ExpressionIsSimpleMarkerReference(Expression &expr, const marker_bin
 	       ExpressionIsSimpleMarkerBinding(*not_expr.GetChildren()[0], marker_bindings);
 }
 
-static MarkerBindingInfo GetMarkerBindingInfo(Expression &expr, const marker_binding_map_t &marker_bindings) {
+static MarkerBindingInfo GetMarkerBindingInfo(const Expression &expr, const marker_binding_map_t &marker_bindings) {
 	MarkerBindingInfo result;
 	CollectExpressionMarkerReferences(expr, marker_bindings, result.marker_indexes);
 	result.simple = !result.marker_indexes.empty() && ExpressionIsSimpleMarkerReference(expr, marker_bindings);
@@ -327,9 +328,8 @@ static void CollectMarkerReferences(LogicalOperator &op, marker_binding_map_t &m
 	for (auto &child : op.children) {
 		CollectMarkerReferences(*child, marker_bindings, preserve_marker_indexes, simple_marker_indexes);
 	}
-	vector<reference<Expression>> expressions;
-	LogicalOperatorVisitor::EnumerateExpressions(
-	    op, [&](unique_ptr<Expression> *expr) { expressions.emplace_back(**expr); });
+	vector<reference<const Expression>> expressions;
+	LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expr) { expressions.emplace_back(**expr); });
 	set<TableIndex> simple_filter_markers;
 	bool has_complex_marker_reference = false;
 	for (auto &expr : expressions) {
@@ -354,12 +354,12 @@ static void CollectMarkerReferences(LogicalOperator &op, marker_binding_map_t &m
 	}
 }
 
-static bool RewriteFilterThroughProjections(unique_ptr<Expression> &expr,
+static bool RewriteFilterThroughProjections(ExpressionPtr &expr,
                                             const vector<reference<LogicalProjection>> &projections) {
 	for (auto &projection : projections) {
 		bool can_push = true;
 		expr = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
-		    std::move(expr), [&](const BoundColumnRefExpression &colref) -> unique_ptr<Expression> {
+		    std::move(expr), [&](const BoundColumnRefExpression &colref) -> ExpressionPtr {
 			    if (colref.Depth() != 0) {
 				    can_push = false;
 				    return nullptr;
@@ -411,13 +411,13 @@ static bool PushEligibleFilterExpressionsIntoDelimJoinInputs(unique_ptr<LogicalO
 			}
 		}
 	}
-	vector<unique_ptr<Expression>> remaining_expressions;
+	vector<ExpressionPtr> remaining_expressions;
 	auto expressions = std::move(filter.expressions);
 	LogicalFilter::SplitPredicates(expressions);
 	for (auto &expr : expressions) {
 		if (!projections.empty()) {
 			if (!ExpressionBarrier::Required(*expr) && !ExpressionBarrier::Contains(*expr)) {
-				auto rewritten = expr->Copy();
+				ExpressionPtr rewritten = expr;
 				if (RewriteFilterThroughProjections(rewritten, projections) &&
 				    FilterReferencesDelimInput(delim_join, *rewritten)) {
 					AddFilterToOperator(delim_join.children[0], std::move(rewritten));
@@ -455,7 +455,7 @@ static bool PushEligibleFiltersIntoDelimJoinInputs(unique_ptr<LogicalOperator> &
 	return changed;
 }
 
-static bool IsColumnEqualityPredicate(Expression &expr) {
+static bool IsColumnEqualityPredicate(const Expression &expr) {
 	if (!BoundComparisonExpression::IsComparison(expr)) {
 		return false;
 	}
@@ -476,11 +476,11 @@ static bool IsColumnEqualityPredicate(Expression &expr) {
 	return lhs.Cast<BoundColumnRefExpression>().Depth() == 0 && rhs.Cast<BoundColumnRefExpression>().Depth() == 0;
 }
 
-static bool IsNonSelectiveJoinPredicate(Expression &expr) {
+static bool IsNonSelectiveJoinPredicate(const Expression &expr) {
 	if (expr.GetExpressionType() == ExpressionType::CONJUNCTION_AND) {
 		bool all_children_non_selective = true;
 		ExpressionIterator::EnumerateChildren(
-		    expr, [&](Expression &child) { all_children_non_selective &= IsNonSelectiveJoinPredicate(child); });
+		    expr, [&](const Expression &child) { all_children_non_selective &= IsNonSelectiveJoinPredicate(child); });
 		return all_children_non_selective;
 	}
 	return IsColumnEqualityPredicate(expr);
@@ -504,16 +504,15 @@ static bool IsSubqueryEvidenceSide(const LogicalOperator &op, idx_t child_idx) {
 	}
 }
 
-static void ReplaceExpressionBindings(unique_ptr<Expression> &expr, const vector<ColumnBinding> &bindings,
-                                      const vector<unique_ptr<Expression>> &expressions);
+static void ReplaceExpressionBindings(ExpressionPtr &expr, const vector<ColumnBinding> &bindings,
+                                      const vector<ExpressionPtr> &expressions);
 
-static vector<unique_ptr<Expression>>
-TraceCorrelatedColumnsIntoChild(const LogicalOperator &op, idx_t child_idx,
-                                const vector<unique_ptr<Expression>> &correlated_columns) {
-	vector<unique_ptr<Expression>> result;
+static vector<ExpressionPtr> TraceCorrelatedColumnsIntoChild(const LogicalOperator &op, idx_t child_idx,
+                                                             const vector<ExpressionPtr> &correlated_columns) {
+	vector<ExpressionPtr> result;
 	result.reserve(correlated_columns.size());
 	for (auto &column : correlated_columns) {
-		result.push_back(column->Copy());
+		result.push_back(column);
 	}
 	if (op.type == LogicalOperatorType::LOGICAL_PROJECTION && child_idx == 0) {
 		auto &projection = op.Cast<LogicalProjection>();
@@ -532,7 +531,7 @@ TraceCorrelatedColumnsIntoChild(const LogicalOperator &op, idx_t child_idx,
 	return result;
 }
 
-static bool CorrelatedColumnsReferenceOnlyChild(const vector<unique_ptr<Expression>> &correlated_columns,
+static bool CorrelatedColumnsReferenceOnlyChild(const vector<ExpressionPtr> &correlated_columns,
                                                 LogicalOperator &child) {
 	if (correlated_columns.empty()) {
 		return false;
@@ -548,7 +547,7 @@ static bool CorrelatedColumnsReferenceOnlyChild(const vector<unique_ptr<Expressi
 }
 
 static bool IsUnrelatedNullableJoinSide(const LogicalOperator &op, idx_t child_idx,
-                                        const vector<unique_ptr<Expression>> &correlated_columns) {
+                                        const vector<ExpressionPtr> &correlated_columns) {
 	if (op.type != LogicalOperatorType::LOGICAL_COMPARISON_JOIN && op.type != LogicalOperatorType::LOGICAL_DELIM_JOIN) {
 		return false;
 	}
@@ -602,8 +601,7 @@ static bool HasSelection(const LogicalOperator &op) {
 }
 
 static bool HasDelimiterDomainSelection(const LogicalOperator &op, const set<TableIndex> &marker_indexes,
-                                        bool ignore_marker_filters,
-                                        const vector<unique_ptr<Expression>> &correlated_columns) {
+                                        bool ignore_marker_filters, const vector<ExpressionPtr> &correlated_columns) {
 	switch (op.type) {
 	case LogicalOperatorType::LOGICAL_GET: {
 		if (HasScanSelection(op.Cast<LogicalGet>())) {
@@ -694,7 +692,7 @@ static bool ContainsSubqueryJoin(LogicalOperator &op) {
 }
 
 static bool NestedDelimJoinUsesAdditionalCorrelation(const LogicalOperator &op,
-                                                     const vector<unique_ptr<Expression>> &correlated_columns) {
+                                                     const vector<ExpressionPtr> &correlated_columns) {
 	if (op.type == LogicalOperatorType::LOGICAL_DELIM_JOIN) {
 		auto &join = op.Cast<LogicalComparisonJoin>();
 		for (auto &nested_column : join.duplicate_eliminated_columns) {
@@ -726,8 +724,8 @@ struct GeneratedDomainRef {
 	optional_ptr<LogicalCTERef> cte_ref;
 	vector<ColumnBinding> source_bindings;
 	vector<ColumnBinding> output_bindings;
-	vector<unique_ptr<Expression>> output_expressions;
-	vector<unique_ptr<Expression>> filters;
+	vector<ExpressionPtr> output_expressions;
+	vector<ExpressionPtr> filters;
 	bool has_projection = false;
 	bool has_selection = false;
 };
@@ -787,8 +785,7 @@ static bool IsTautologicalNotDistinctComparison(const Expression &expr) {
 	return lhs_colref.Depth() == rhs_colref.Depth() && lhs_colref.Binding() == rhs_colref.Binding();
 }
 
-static bool FindAndReplaceBindings(vector<ColumnBinding> &traced_bindings,
-                                   const vector<unique_ptr<Expression>> &expressions,
+static bool FindAndReplaceBindings(vector<ColumnBinding> &traced_bindings, const vector<ExpressionPtr> &expressions,
                                    const vector<ColumnBinding> &current_bindings) {
 	for (auto &binding : traced_bindings) {
 		idx_t current_idx;
@@ -811,12 +808,12 @@ static bool FindAndReplaceBindings(vector<ColumnBinding> &traced_bindings,
 
 class ExpressionBindingReplacer : public LogicalOperatorVisitor {
 public:
-	ExpressionBindingReplacer(const vector<ColumnBinding> &bindings, const vector<unique_ptr<Expression>> &expressions)
+	ExpressionBindingReplacer(const vector<ColumnBinding> &bindings, const vector<ExpressionPtr> &expressions)
 	    : bindings(bindings), expressions(expressions) {
 		D_ASSERT(bindings.size() == expressions.size());
 	}
 
-	ExpressionBindingReplacer(const vector<ColumnBinding> &bindings, const vector<unique_ptr<Expression>> &expressions,
+	ExpressionBindingReplacer(const vector<ColumnBinding> &bindings, const vector<ExpressionPtr> &expressions,
 	                          optional_ptr<LogicalOperator> stop_operator)
 	    : bindings(bindings), expressions(expressions), stop_operator(stop_operator) {
 		D_ASSERT(bindings.size() == expressions.size());
@@ -830,13 +827,13 @@ public:
 		VisitOperatorExpressions(op);
 	}
 
-	unique_ptr<Expression> VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *expr_ptr) override {
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override {
 		if (expr.Depth() != 0) {
 			return nullptr;
 		}
 		for (idx_t idx = 0; idx < bindings.size(); idx++) {
 			if (expr.Binding() == bindings[idx]) {
-				return expressions[idx]->Copy();
+				return expressions[idx];
 			}
 		}
 		return nullptr;
@@ -844,12 +841,12 @@ public:
 
 private:
 	const vector<ColumnBinding> &bindings;
-	const vector<unique_ptr<Expression>> &expressions;
+	const vector<ExpressionPtr> &expressions;
 	optional_ptr<LogicalOperator> stop_operator;
 };
 
-static void ReplaceExpressionBindings(unique_ptr<Expression> &expr, const vector<ColumnBinding> &bindings,
-                                      const vector<unique_ptr<Expression>> &expressions) {
+static void ReplaceExpressionBindings(ExpressionPtr &expr, const vector<ColumnBinding> &bindings,
+                                      const vector<ExpressionPtr> &expressions) {
 	if (bindings.empty()) {
 		return;
 	}
@@ -871,7 +868,7 @@ static bool GetBoundColumnRefBinding(const Expression &expr, ColumnBinding &bind
 
 static void MergeBindingExpressionReplacements(BindingReplacementGraph &replacements,
                                                const vector<ColumnBinding> &bindings,
-                                               const vector<unique_ptr<Expression>> &expressions) {
+                                               const vector<ExpressionPtr> &expressions) {
 	D_ASSERT(bindings.size() == expressions.size());
 	for (idx_t i = 0; i < bindings.size(); i++) {
 		ColumnBinding target;
@@ -910,8 +907,8 @@ static bool CoversAllBindings(const vector<ColumnBinding> &all_bindings,
 	return true;
 }
 
-static bool AddExpressionReplacement(vector<ColumnBinding> &bindings, vector<unique_ptr<Expression>> &expressions,
-                                     ColumnBinding binding, unique_ptr<Expression> expression) {
+static bool AddExpressionReplacement(vector<ColumnBinding> &bindings, vector<ExpressionPtr> &expressions,
+                                     ColumnBinding binding, ExpressionPtr expression) {
 	for (idx_t binding_idx = 0; binding_idx < bindings.size(); binding_idx++) {
 		if (bindings[binding_idx] != binding) {
 			continue;
@@ -924,7 +921,7 @@ static bool AddExpressionReplacement(vector<ColumnBinding> &bindings, vector<uni
 }
 
 static void ReplaceOperatorBindings(LogicalOperator &op, const vector<ColumnBinding> &bindings,
-                                    const vector<unique_ptr<Expression>> &expressions,
+                                    const vector<ExpressionPtr> &expressions,
                                     optional_ptr<LogicalOperator> stop_operator) {
 	if (bindings.empty()) {
 		return;
@@ -1107,7 +1104,7 @@ static bool CanEvaluateUnmatchedRows(const LogicalOperator &op, bool allow_aggre
 		return false;
 	}
 	bool safe = true;
-	LogicalOperatorVisitor::EnumerateExpressions(op, [&](optional_ptr<const unique_ptr<Expression>> expression) {
+	LogicalOperatorVisitor::EnumerateExpressions(op, [&](optional_ptr<const ExpressionPtr> expression) {
 		safe &= !ExpressionBarrier::Required(**expression) && !ExpressionBarrier::Contains(**expression);
 		ExpressionIterator::VisitExpression<BoundFunctionExpression>(
 		    **expression,
@@ -1126,17 +1123,17 @@ static bool CanEvaluateUnmatchedRows(const LogicalOperator &op, bool allow_aggre
 
 struct GeneratedDomainReplacement {
 	BindingReplacementGraph bindings;
-	vector<unique_ptr<Expression>> outputs;
-	vector<unique_ptr<Expression>> filters;
+	vector<ExpressionPtr> outputs;
+	vector<ExpressionPtr> filters;
 	bool all_equality = true;
 
 	// Each candidate is analyzed once; successful analysis consumes its copied filters.
 	bool Analyze(const vector<JoinCondition> &conditions, GeneratedDomainRef &domain, GeneratedDomainAction action,
 	             bool floating_keys_unobserved = false) {
 		vector<ColumnBinding> source_bindings;
-		vector<unique_ptr<Expression>> source_expressions;
+		vector<ExpressionPtr> source_expressions;
 		vector<ColumnBinding> covered_bindings;
-		vector<unique_ptr<Expression>> comparisons;
+		vector<ExpressionPtr> comparisons;
 		for (auto &condition : conditions) {
 			if (!condition.IsComparison()) {
 				return false;
@@ -1174,9 +1171,9 @@ struct GeneratedDomainReplacement {
 			return false;
 		}
 		for (auto &expression : domain.output_expressions) {
-			auto output = expression->Copy();
+			ExpressionPtr output = expression;
 			ReplaceExpressionBindings(output, source_bindings, source_expressions);
-			if (ReferencesDomain(*output, domain) || output->IsVolatile()) {
+			if (ReferencesDomain(output.write(), domain) || output->IsVolatile()) {
 				return false;
 			}
 			outputs.push_back(std::move(output));
@@ -1184,7 +1181,7 @@ struct GeneratedDomainReplacement {
 		for (auto &filter : domain.filters) {
 			ReplaceExpressionBindings(filter, source_bindings, source_expressions);
 			// Removing the domain evaluates its predicates on previously unrelated base rows.
-			if (ReferencesDomain(*filter, domain) ||
+			if (ReferencesDomain(filter.write(), domain) ||
 			    (action == GeneratedDomainAction::REMOVE && (filter->CanThrow() || filter->IsVolatile()))) {
 				return false;
 			}
@@ -1207,7 +1204,7 @@ struct GeneratedDomainReplacement {
 		for (auto &comparison : comparisons) {
 			ReplaceExpressionBindings(comparison, domain.output_bindings, outputs);
 			ReplaceExpressionBindings(comparison, source_bindings, source_expressions);
-			if (ReferencesDomain(*comparison, domain) ||
+			if (ReferencesDomain(comparison.write(), domain) ||
 			    (action == GeneratedDomainAction::REMOVE && (comparison->CanThrow() || comparison->IsVolatile()))) {
 				return false;
 			}
@@ -1354,7 +1351,7 @@ ReadGeneratedDomainRef(LogicalOperator &op,
 		}
 		if (collect_filters) {
 			for (auto &expr : filter.expressions) {
-				auto filter_expr = expr->Copy();
+				ExpressionPtr filter_expr = expr;
 				ReplaceExpressionBindings(filter_expr, result->output_bindings, result->output_expressions);
 				result->filters.push_back(std::move(filter_expr));
 			}
@@ -1377,7 +1374,7 @@ ReadGeneratedDomainRef(LogicalOperator &op,
 		result->output_expressions.clear();
 		result->output_expressions.reserve(projection.expressions.size());
 		for (auto &expr : projection.expressions) {
-			auto rewritten_expr = expr->Copy();
+			ExpressionPtr rewritten_expr = expr;
 			ReplaceExpressionBindings(rewritten_expr, child_bindings, child_expressions);
 			result->output_expressions.push_back(std::move(rewritten_expr));
 		}
@@ -1573,8 +1570,8 @@ bool GeneratedDedupRefEliminator::RemoveInequalityJoinConditions(LogicalOperator
 						break;
 					}
 				}
-				auto left_copy = delim_condition.LeftReference()->Copy();
-				auto right_copy = delim_condition.RightReference()->Copy();
+				auto left_copy = delim_condition.LeftReference();
+				auto right_copy = delim_condition.RightReference();
 
 				rewritten_conditions[cond_idx] = JoinCondition(std::move(left_copy), std::move(right_copy),
 				                                               FlipComparisonExpression(join_comparison));
@@ -1588,8 +1585,8 @@ bool GeneratedDedupRefEliminator::RemoveInequalityJoinConditions(LogicalOperator
 						final_comparison = ExpressionType::COMPARE_EQUAL;
 					}
 					rewritten_conditions[cond_idx] =
-					    JoinCondition(rewritten_conditions[cond_idx].LeftReference()->Copy(),
-					                  rewritten_conditions[cond_idx].RightReference()->Copy(), final_comparison);
+					    JoinCondition(rewritten_conditions[cond_idx].LeftReference(),
+					                  rewritten_conditions[cond_idx].RightReference(), final_comparison);
 				}
 				found = true;
 				break;
@@ -1671,7 +1668,7 @@ bool GeneratedDedupRefEliminator::RewriteJoin(unique_ptr<LogicalOperator> &op, B
 		filter->SplitPredicates();
 		consumed.resize(filter->expressions.size(), false);
 		for (idx_t index = 0; index < filter->expressions.size(); index++) {
-			auto &expression = *filter->expressions[index];
+			auto &expression = filter->expressions[index].write();
 			column_binding_set_t bindings;
 			if (GetExpressionColumnBindings(expression, bindings) && !bindings.empty() &&
 			    ChildContainsBindings(*join_op->children[domain_side], bindings)) {
@@ -1700,7 +1697,7 @@ bool GeneratedDedupRefEliminator::RewriteJoin(unique_ptr<LogicalOperator> &op, B
 			consumed[index] = true;
 		}
 		for (idx_t index = 0; index < consumed.size(); index++) {
-			if (!consumed[index] && ReferencesDomain(*filter->expressions[index], *domain)) {
+			if (!consumed[index] && ReferencesDomain(filter->expressions[index].write(), *domain)) {
 				return false;
 			}
 		}
@@ -1743,7 +1740,7 @@ bool GeneratedDedupRefEliminator::RewriteJoin(unique_ptr<LogicalOperator> &op, B
 				AddFilterToOperator(join->children[domain_side], std::move(filter->expressions[index]));
 			}
 		}
-		vector<unique_ptr<Expression>> remaining;
+		vector<ExpressionPtr> remaining;
 		for (idx_t index = 0; index < consumed.size(); index++) {
 			if (!consumed[index]) {
 				remaining.push_back(std::move(filter->expressions[index]));
@@ -2183,7 +2180,7 @@ static bool CanRestrictCorrelationDomain(LogicalOperator &op, unordered_set<Tabl
 		return false;
 	}
 	bool repeatable = true;
-	LogicalOperatorVisitor::EnumerateExpressions(op, [&](unique_ptr<Expression> *expr) {
+	LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expr) {
 		repeatable &= !(*expr)->IsVolatile() && !ExpressionBarrier::Contains(**expr);
 		ExpressionIterator::VisitExpression<BoundFunctionExpression>(**expr, [&](const BoundFunctionExpression &func) {
 			repeatable &= !func.Function().RequiresOrderedExecution();
@@ -2292,7 +2289,7 @@ DelimJoinCTERewriter::MaterializeDelimJoinAsCTE(unique_ptr<LogicalOperator> &pla
 	vector<idx_t> dedup_column_indices;
 	vector<LogicalType> dedup_types;
 	vector<Identifier> dedup_names;
-	vector<unique_ptr<Expression>> extra_left_expressions;
+	vector<ExpressionPtr> extra_left_expressions;
 	dedup_column_indices.reserve(join.duplicate_eliminated_columns.size());
 	dedup_types.reserve(join.duplicate_eliminated_columns.size());
 	dedup_names.reserve(join.duplicate_eliminated_columns.size());
@@ -2306,7 +2303,7 @@ DelimJoinCTERewriter::MaterializeDelimJoinAsCTE(unique_ptr<LogicalOperator> &pla
 			dedup_column_indices.push_back(binding_index.GetIndex());
 		} else {
 			dedup_column_indices.push_back(left_bindings.size() + extra_left_expressions.size());
-			extra_left_expressions.push_back(expr->Copy());
+			extra_left_expressions.push_back(expr);
 		}
 		dedup_types.push_back(expr->GetReturnType());
 		dedup_names.push_back(expr->GetName());
@@ -2365,7 +2362,7 @@ DelimJoinCTERewriter::MaterializeDelimJoinAsCTE(unique_ptr<LogicalOperator> &pla
 
 	auto dedup_group_index = binder.GenerateTableIndex();
 	auto dedup_aggregate_index = binder.GenerateTableIndex();
-	vector<unique_ptr<Expression>> dedup_aggrs;
+	vector<ExpressionPtr> dedup_aggrs;
 	auto dedup = make_uniq<LogicalAggregate>(dedup_group_index, dedup_aggregate_index, std::move(dedup_aggrs));
 	auto dedup_child_index = binder.GenerateTableIndex();
 	auto dedup_child = make_uniq<LogicalCTERef>(dedup_child_index, cte_index, left_types,

@@ -32,13 +32,13 @@ public:
 //! The bind data of a call replaced by another call: the bound replacement, which bind_expression emits instead
 class CV2ReplacementData final : public FunctionData {
 public:
-	explicit CV2ReplacementData(unique_ptr<Expression> expression_p) : expression(std::move(expression_p)) {
+	explicit CV2ReplacementData(ExpressionPtr expression_p) : expression(std::move(expression_p)) {
 	}
 
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 
 	auto Copy() const -> unique_ptr<FunctionData> override {
-		return make_uniq<CV2ReplacementData>(expression->Copy());
+		return make_uniq<CV2ReplacementData>(expression);
 	}
 
 	auto Equals(const FunctionData &other) const -> bool override {
@@ -227,8 +227,8 @@ static auto CV2ScalarResolveTypes(ResolveScalarFunctionTypesInput &input) -> voi
 }
 
 //! Emits the bound replacement of a replaced call
-static auto CV2ScalarEmitReplacement(FunctionBindExpressionInput &input) -> unique_ptr<Expression> {
-	return input.bind_data->Cast<CV2ReplacementData>().expression->Copy();
+static auto CV2ScalarEmitReplacement(FunctionBindExpressionInput &input) -> ExpressionPtr {
+	return input.bind_data->Cast<CV2ReplacementData>().expression;
 }
 
 //! How much a stability restricts reuse of the result: VOLATILE restricts most
@@ -246,7 +246,7 @@ static auto StabilityRank(FunctionStability stability) -> idx_t {
 }
 
 //! Makes bind_expression emit the bound replacement in place of the call being bound
-static auto CV2ScalarUseReplacement(BindScalarFunctionInput &input, unique_ptr<Expression> expression,
+static auto CV2ScalarUseReplacement(BindScalarFunctionInput &input, ExpressionPtr expression,
                                     const optional<FunctionStability> &bind_stability) -> unique_ptr<FunctionData> {
 	// the call is as stable as the expression it is replaced with, which binding it already accounted for
 	auto stability = FunctionStability::CONSISTENT;
@@ -261,7 +261,7 @@ static auto CV2ScalarUseReplacement(BindScalarFunctionInput &input, unique_ptr<E
 		stability = *bind_stability;
 		// the emitted replacement carries the declaration, as folding and index validation read it from there
 		if (expression->GetExpressionClass() == ExpressionClass::BOUND_FUNCTION) {
-			expression->Cast<BoundFunctionExpression>().FunctionMutable().SetStability(stability);
+			expression.write().Cast<BoundFunctionExpression>().FunctionMutable().SetStability(stability);
 		} else if (stability == FunctionStability::VOLATILE) {
 			throw BinderException("A scalar function call declared volatile at bind time cannot be replaced with an "
 			                      "expression that is not a function call");
@@ -287,12 +287,12 @@ static auto CV2ScalarReplaceCall(BindScalarFunctionInput &input, const Identifie
     -> unique_ptr<FunctionData> {
 	auto &context = input.GetClientContext();
 	auto &arguments = input.GetArguments();
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	for (auto index : arg_indices) {
 		if (index >= arguments.size()) {
 			throw InvalidInputException("Argument index %llu of the replacement call is out of range", index);
 		}
-		children.push_back(arguments[index]->Copy());
+		children.push_back(arguments[index]);
 	}
 	CV2ReplacementDepthGuard depth_guard;
 	auto &catalog = Catalog::GetSystemCatalog(context);

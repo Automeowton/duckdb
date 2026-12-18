@@ -163,15 +163,9 @@ bool WindowConstantAggregator::CanAggregate(const BoundWindowExpression &wexpr) 
 	return true;
 }
 
-BoundWindowExpression &WindowConstantAggregator::RebindAggregate(ClientContext &context, BoundWindowExpression &wexpr) {
-	FunctionBinder::BindSortedAggregate(context, wexpr);
-
-	return wexpr;
-}
-
-WindowConstantAggregator::WindowConstantAggregator(BoundWindowExpression &wexpr, WindowSharedExpressions &shared,
+WindowConstantAggregator::WindowConstantAggregator(const BoundWindowExpression &wexpr, WindowSharedExpressions &shared,
                                                    ClientContext &context)
-    : WindowAggregator(RebindAggregate(context, wexpr)) {
+    : WindowAggregator(wexpr) {
 	// We only need these values for Sink
 	for (auto &child : wexpr.GetChildren()) {
 		child_idx.emplace_back(shared.RegisterSink(child));

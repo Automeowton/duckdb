@@ -29,7 +29,7 @@ void Binder::BindVacuumTable(LogicalVacuum &vacuum, unique_ptr<LogicalOperator> 
 	auto &table = *table_ptr;
 	vacuum.SetTable(table);
 
-	vector<unique_ptr<Expression>> select_list;
+	vector<ExpressionPtr> select_list;
 	auto &columns = info.columns;
 	if (columns.empty()) {
 		// Empty means ALL columns should be vacuumed/analyzed

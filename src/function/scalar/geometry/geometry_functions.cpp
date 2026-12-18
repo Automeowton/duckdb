@@ -276,7 +276,7 @@ static bool IsGeoType(LogicalTypeId id) {
 	return id == LogicalTypeId::GEOMETRY || id == LogicalTypeId::GEOGRAPHY;
 }
 
-static unique_ptr<Expression> BindCRSFunctionExpression(FunctionBindExpressionInput &input) {
+static ExpressionPtr BindCRSFunctionExpression(FunctionBindExpressionInput &input) {
 	const auto &return_type = input.children[0]->GetReturnType();
 	if (!IsGeoType(return_type.id())) {
 		// parameter - unknown return type

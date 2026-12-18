@@ -50,16 +50,16 @@ void RequirePlanExportIssue(const PlanExportResult &result, LogicalPlanVerificat
 	RequireLogicalPlanExportIssue(result, code, LogicalPlanVerificationPhase::PLAN_EXPORT, path);
 }
 
-unique_ptr<Expression> PlanIntegerConstant(int32_t value) {
+ExpressionPtr PlanIntegerConstant(int32_t value) {
 	return make_uniq<BoundConstantExpression>(Value::INTEGER(value));
 }
 
 unique_ptr<LogicalExpressionGet> IntegerValues(TableIndex table_index,
                                                std::initializer_list<std::initializer_list<int32_t>> input_rows) {
-	vector<vector<unique_ptr<Expression>>> rows;
+	vector<vector<ExpressionPtr>> rows;
 	idx_t column_count = 0;
 	for (auto &input_row : input_rows) {
-		vector<unique_ptr<Expression>> row;
+		vector<ExpressionPtr> row;
 		for (auto value : input_row) {
 			row.push_back(PlanIntegerConstant(value));
 		}
@@ -73,7 +73,7 @@ unique_ptr<LogicalExpressionGet> IntegerValues(TableIndex table_index,
 }
 
 unique_ptr<LogicalProjection> PlanProjection(TableIndex table_index, unique_ptr<LogicalOperator> child,
-                                             vector<unique_ptr<Expression>> expressions) {
+                                             vector<ExpressionPtr> expressions) {
 	auto result = make_uniq<LogicalProjection>(table_index, std::move(expressions));
 	result->children.push_back(std::move(child));
 	return result;

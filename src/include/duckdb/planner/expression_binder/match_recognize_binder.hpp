@@ -57,7 +57,7 @@ struct MatchRecognizeAggregate {
 	//! Where the operand sits in the projection below the matcher, unset for COUNT(*)
 	optional_idx column;
 	//! The aggregate itself, bound over one reference of the operand's type
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	//! Which of the fields the matcher supplies holds the value
 	idx_t slot;
 };
@@ -79,8 +79,8 @@ struct MatchRecognizeConditionInputs {
 	idx_t supplied = 1;
 
 	//! Compute this below the matcher and read it back as a column of its own
-	unique_ptr<Expression> Project(unique_ptr<Expression> value, const string &base);
-	unique_ptr<Expression> ProjectAs(unique_ptr<Expression> value, const string &name);
+	ExpressionPtr Project(ExpressionPtr value, const string &base);
+	ExpressionPtr ProjectAs(ExpressionPtr value, const string &name);
 };
 
 //! Where the value being bound is evaluated, which is what decides whether it may read the state the
@@ -106,7 +106,7 @@ public:
 	MatchRecognizeDefineBinder(Binder &binder, ClientContext &context, BoundSelectNode &node,
 	                           MatchRecognizeConditionInputs &inputs, const WindowExpression &window_template,
 	                           const case_insensitive_set_t &symbols, const case_insensitive_map_t<string> &universal,
-	                           const unique_ptr<Expression> &match_number);
+	                           const ExpressionPtr &match_number);
 
 	//! Bind the condition of this variable, which is decided on the row the matcher is testing
 	void BeginDefine(const string &name) {
@@ -144,7 +144,7 @@ private:
 	//! The hoisted references that read the whole match, by the name each was written with
 	const case_insensitive_map_t<string> &universal;
 	//! What the matcher's own match number reads as until the plan is built
-	const unique_ptr<Expression> &match_number;
+	const ExpressionPtr &match_number;
 	//! The variable whose condition is being bound
 	string define_name;
 	MatchRecognizeScope scope = MatchRecognizeScope::CANDIDATE_ROW;

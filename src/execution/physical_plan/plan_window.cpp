@@ -22,7 +22,7 @@ using ucc_set_t = vector<column_binding_set_t>;
 using bindings_t = vector<ColumnBinding>;
 
 // §4.2: Ranking functions require UCC partitions
-bool IsRankingFunction(BoundWindowExpression &wexpr) {
+bool IsRankingFunction(const BoundWindowExpression &wexpr) {
 	//	Aggregates are not ranking
 	if (wexpr.AggregateFunction()) {
 		return false;
@@ -31,7 +31,7 @@ bool IsRankingFunction(BoundWindowExpression &wexpr) {
 	return wexpr.WindowFunction()->IsRanking();
 }
 
-bool HasDegenerateFrameCase1(ClientContext &client, BoundWindowExpression &wexpr) {
+bool HasDegenerateFrameCase1(ClientContext &client, const BoundWindowExpression &wexpr) {
 	if (IsRankingFunction(wexpr)) {
 		return false;
 	}
@@ -67,7 +67,7 @@ bool HasDegenerateFrameCase1(ClientContext &client, BoundWindowExpression &wexpr
 	return true;
 }
 
-bool HasDegenerateFrameCase2(BoundWindowExpression &wexpr) {
+bool HasDegenerateFrameCase2(const BoundWindowExpression &wexpr) {
 	if (IsRankingFunction(wexpr)) {
 		return false;
 	}
@@ -109,7 +109,7 @@ ColumnBinding GetColumnBinding(const Expression &expr, const bindings_t &binding
 	return ColumnBinding();
 }
 
-bool HasDegenerateFrameCase3(BoundWindowExpression &wexpr, const ucc_set_t &uccs, const bindings_t &bindings) {
+bool HasDegenerateFrameCase3(const BoundWindowExpression &wexpr, const ucc_set_t &uccs, const bindings_t &bindings) {
 	if (IsRankingFunction(wexpr)) {
 		return false;
 	}
@@ -147,7 +147,7 @@ bool HasDegenerateFrameCase3(BoundWindowExpression &wexpr, const ucc_set_t &uccs
 	return false;
 }
 
-bool HasDegenerateFrameCase4(BoundWindowExpression &wexpr, const ucc_set_t &uccs, const bindings_t &bindings) {
+bool HasDegenerateFrameCase4(const BoundWindowExpression &wexpr, const ucc_set_t &uccs, const bindings_t &bindings) {
 	auto &partition_bys = wexpr.Partitions();
 	if (partition_bys.empty()) {
 		return false;
@@ -166,7 +166,7 @@ bool HasDegenerateFrameCase4(BoundWindowExpression &wexpr, const ucc_set_t &uccs
 	return false;
 }
 
-bool HasDegenerateFrame(ClientContext &client, BoundWindowExpression &wexpr, const ucc_set_t &uccs,
+bool HasDegenerateFrame(ClientContext &client, const BoundWindowExpression &wexpr, const ucc_set_t &uccs,
                         const bindings_t &bindings) {
 	//	From https://www.vldb.org/pvldb/vol19/p3525-lindner.pdf §4 Frame Analysis
 	const bool case_iv = HasDegenerateFrameCase4(wexpr, uccs, bindings);
@@ -200,7 +200,7 @@ bool HasDegenerateFrame(ClientContext &client, BoundWindowExpression &wexpr, con
 	return case_i_iv;
 }
 
-bool HoistVolatileKey(unique_ptr<Expression> &key, const idx_t input_width, vector<unique_ptr<Expression>> &hoisted) {
+bool HoistVolatileKey(ExpressionPtr &key, const idx_t input_width, vector<ExpressionPtr> &hoisted) {
 	if (!key->IsVolatile()) {
 		return false;
 	}
@@ -210,20 +210,19 @@ bool HoistVolatileKey(unique_ptr<Expression> &key, const idx_t input_width, vect
 	return true;
 }
 
-bool ReplaceKey(unique_ptr<Expression> &expr, const Expression &key, const Expression &ref) {
+bool ReplaceKey(ExpressionPtr &expr, const Expression &key, const Expression &ref) {
 	if (expr->Equals(key)) {
 		expr = ref.Copy();
 		return true;
 	}
 	bool replaced = false;
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](unique_ptr<Expression> &child) { replaced = ReplaceKey(child, key, ref) || replaced; });
+	    expr, [&](ExpressionPtr &child) { replaced = ReplaceKey(child, key, ref) || replaced; });
 	return replaced;
 }
 
 //	RANGE boundaries are bound as offsets from a copy of the ordering key
-void ReplaceRangeKey(const WindowBoundary boundary, unique_ptr<Expression> &expr, const Expression &key,
-                     const Expression &ref) {
+void ReplaceRangeKey(const WindowBoundary boundary, ExpressionPtr &expr, const Expression &key, const Expression &ref) {
 	switch (boundary) {
 	case WindowBoundary::EXPR_PRECEDING_RANGE:
 	case WindowBoundary::EXPR_FOLLOWING_RANGE:
@@ -262,9 +261,9 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalWindow &op) {
 	types.resize(input_width);
 
 	//	Evaluate volatile keys exactly once per row by projecting them below the window operators
-	vector<unique_ptr<Expression>> hoisted;
+	vector<ExpressionPtr> hoisted;
 	for (auto &expr : op.expressions) {
-		auto &wexpr = expr->Cast<BoundWindowExpression>();
+		auto &wexpr = expr.write().Cast<BoundWindowExpression>();
 		for (auto &partition : wexpr.PartitionsMutable()) {
 			HoistVolatileKey(partition, input_width, hoisted);
 		}
@@ -281,7 +280,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalWindow &op) {
 		}
 	}
 	if (!hoisted.empty()) {
-		vector<unique_ptr<Expression>> select_list;
+		vector<ExpressionPtr> select_list;
 		for (idx_t i = 0; i < input_width; ++i) {
 			select_list.emplace_back(make_uniq<BoundReferenceExpression>(types[i], i));
 		}
@@ -305,7 +304,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalWindow &op) {
 	vector<idx_t> degenerate_frames;
 	vector<Columns> partitioned_columns;
 	for (idx_t expr_idx = 0; expr_idx < op.expressions.size(); expr_idx++) {
-		auto &wexpr = op.expressions[expr_idx]->Cast<BoundWindowExpression>();
+		auto &wexpr = op.expressions[expr_idx].write().Cast<BoundWindowExpression>();
 		vector<column_t> partition_vec;
 		Columns partition_columns;
 		if (HasDegenerateFrame(context, wexpr, uccs, bindings)) {
@@ -429,7 +428,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalWindow &op) {
 	for (idx_t i = 0; i < window_expressions.size(); ++i) {
 		// Extract the matching expressions
 		const auto &matching = window_expressions[i];
-		vector<unique_ptr<Expression>> select_list;
+		vector<ExpressionPtr> select_list;
 		for (const auto &expr_idx : matching) {
 			select_list.emplace_back(std::move(op.expressions[expr_idx]));
 			types.emplace_back(op.types[input_width + expr_idx]);
@@ -463,7 +462,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalWindow &op) {
 	}
 
 	// Put everything back into place if it moved
-	vector<unique_ptr<Expression>> select_list(op.types.size());
+	vector<ExpressionPtr> select_list(op.types.size());
 	// The inputs don't move
 	for (idx_t i = 0; i < input_width; ++i) {
 		select_list[i] = make_uniq<BoundReferenceExpression>(op.types[i], i);

@@ -196,7 +196,7 @@ TEST_CASE("Prefix range filter prune handles all-NULL and missing statistics", "
 	REQUIRE(filter->IsInitialized());
 
 	auto make_expr = [](optional_ptr<PrefixRangeFilter> prf, PrefixRangeFilterMode mode) {
-		vector<unique_ptr<Expression>> children;
+		vector<ExpressionPtr> children;
 		children.push_back(make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 0ULL));
 		return make_uniq<BoundFunctionExpression>(
 		    BoundScalarFunction(PrefixRangeScalarFun::GetFunction(LogicalType::BIGINT)), std::move(children),
@@ -516,7 +516,7 @@ TEST_CASE("Dense numeric prefix filters prune only contained non-NULL ranges", "
 	REQUIRE(filter->LookupRange(after, after) == FilterPropagateResult::FILTER_ALWAYS_FALSE);
 
 	for (bool anti : {false, true}) {
-		vector<unique_ptr<Expression>> children;
+		vector<ExpressionPtr> children;
 		children.push_back(make_uniq<BoundReferenceExpression>(type, idx_t(0)));
 		auto mode = anti ? PrefixRangeFilterMode::EXACT_MISSES : PrefixRangeFilterMode::MATCHES;
 		auto expression = make_uniq<BoundFunctionExpression>(

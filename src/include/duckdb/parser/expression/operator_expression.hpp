@@ -96,8 +96,8 @@ public:
 			string result = "(";
 			result += ExpressionTypeToString(entry.GetExpressionType());
 			result += " ";
-			result += StringUtil::Join(children, children.size(), ", ",
-			                           [](const unique_ptr<BASE> &child) { return child->ToString(); });
+			result +=
+			    StringUtil::Join(children, children.size(), ", ", [](const auto &child) { return child->ToString(); });
 			result += ")";
 			return result;
 		}
@@ -105,8 +105,8 @@ public:
 		case ExpressionType::OPERATOR_COALESCE: {
 			string result = ExpressionTypeToString(entry.GetExpressionType());
 			result += "(";
-			result += StringUtil::Join(children, children.size(), ", ",
-			                           [](const unique_ptr<BASE> &child) { return child->ToString(); });
+			result +=
+			    StringUtil::Join(children, children.size(), ", ", [](const auto &child) { return child->ToString(); });
 			result += ")";
 			return result;
 		}
@@ -148,8 +148,8 @@ public:
 		}
 		case ExpressionType::ARRAY_CONSTRUCTOR: {
 			string result = "(ARRAY[";
-			result += StringUtil::Join(children, children.size(), ", ",
-			                           [](const unique_ptr<BASE> &child) { return child->ToString(); });
+			result +=
+			    StringUtil::Join(children, children.size(), ", ", [](const auto &child) { return child->ToString(); });
 			result += "])";
 			return result;
 		}

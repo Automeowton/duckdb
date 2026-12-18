@@ -48,16 +48,15 @@ static optional_ptr<const BoundColumnRefExpression> GetSingleColumnRef(const Exp
 	return count == 1 ? result : nullptr;
 }
 
-static void ReplaceCTEJoinKeyColumnRef(unique_ptr<Expression> &expr, unique_ptr<Expression> replacement) {
-	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    expr, [&](BoundColumnRefExpression &, unique_ptr<Expression> &slot) {
-		    D_ASSERT(replacement);
-		    slot = std::move(replacement);
-	    });
+static void ReplaceCTEJoinKeyColumnRef(ExpressionPtr &expr, ExpressionPtr replacement) {
+	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(expr, [&](ExpressionPtr &slot) {
+		D_ASSERT(replacement);
+		slot = std::move(replacement);
+	});
 }
 
 CTEJoinFilterKey CTEJoinFilterKey::Copy() const {
-	return CTEJoinFilterKey {expression->Copy(), column};
+	return CTEJoinFilterKey {expression, column};
 }
 
 hash_t CTEJoinFilterKey::Hash() const {
@@ -90,8 +89,8 @@ bool CTEJoinFilter::operator==(const CTEJoinFilter &other) const {
 	       source_keys == other.source_keys && target_keys == other.target_keys;
 }
 
-unique_ptr<Expression> CTEJoinFilterKey::BindExpression(const LogicalType &type, ColumnBinding binding) const {
-	auto result = expression->Copy();
+ExpressionPtr CTEJoinFilterKey::BindExpression(const LogicalType &type, ColumnBinding binding) const {
+	ExpressionPtr result = expression;
 	ReplaceCTEJoinKeyColumnRef(result, make_uniq<BoundColumnRefExpression>(type, binding));
 	return result;
 }
@@ -99,7 +98,7 @@ unique_ptr<Expression> CTEJoinFilterKey::BindExpression(const LogicalType &type,
 static bool CanPassCTEJoinFilter(LogicalOperator &op) {
 	bool safe = true;
 	LogicalOperatorVisitor::EnumerateExpressions(
-	    op, [&](unique_ptr<Expression> *expr) { safe &= CTEJoinKeyExpressionIsSafe(**expr); });
+	    op, [&](ExpressionPtr *expr) { safe &= CTEJoinKeyExpressionIsSafe(**expr); });
 	return safe;
 }
 
@@ -216,7 +215,7 @@ CopyCTEJoinKeys(const vector<CTEJoinFilterCollector::CTEJoinKey> &keys) {
 	vector<CTEJoinFilterCollector::CTEJoinKey> result;
 	result.reserve(keys.size());
 	for (auto &key : keys) {
-		result.push_back(CTEJoinFilterCollector::CTEJoinKey {key.expression->Copy(), key.binding});
+		result.push_back(CTEJoinFilterCollector::CTEJoinKey {key.expression, key.binding});
 	}
 	return result;
 }
@@ -431,7 +430,7 @@ void CTEJoinFilterCollector::AddFilter(const CTEJoinSource &source, const Logica
 		D_ASSERT(!source.ref || source_keys[i].binding.table_index == source.ref->table_index);
 		D_ASSERT(target_keys[i].binding.table_index == target.table_index);
 		filter.source_keys.push_back(
-		    CTEJoinFilterKey {source_keys[i].expression->Copy(), ProjectionIndex(source_keys[i].binding.column_index)});
+		    CTEJoinFilterKey {source_keys[i].expression, ProjectionIndex(source_keys[i].binding.column_index)});
 		filter.target_keys.push_back(CTEJoinFilterKey {std::move(target_keys[i].expression),
 		                                               ProjectionIndex(target_keys[i].binding.column_index)});
 	}

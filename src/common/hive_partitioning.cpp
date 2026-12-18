@@ -68,8 +68,8 @@ static bool TryGetPartitionString(const string &str_val, const LogicalType &type
 }
 
 // Replaces references to columns of the given table using the replacement callback (nullptr = keep)
-static void ReplaceTableColumns(unique_ptr<Expression> &expr, TableIndex table_index,
-                                const std::function<unique_ptr<Expression>(BoundColumnRefExpression &)> &replace) {
+static void ReplaceTableColumns(ExpressionPtr &expr, TableIndex table_index,
+                                const std::function<ExpressionPtr(const BoundColumnRefExpression &)> &replace) {
 	if (expr->GetExpressionType() == ExpressionType::BOUND_COLUMN_REF) {
 		auto &bound_colref = expr->Cast<BoundColumnRefExpression>();
 		if (bound_colref.Depth() != 0 || bound_colref.Binding().table_index != table_index) {
@@ -82,14 +82,14 @@ static void ReplaceTableColumns(unique_ptr<Expression> &expr, TableIndex table_i
 		return;
 	}
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](unique_ptr<Expression> &child) { ReplaceTableColumns(child, table_index, replace); });
+	    expr, [&](ExpressionPtr &child) { ReplaceTableColumns(child, table_index, replace); });
 }
 
 enum class PartitionFilterResult : uint8_t { NOT_EVALUATED, KEEP_FILE, PRUNE_FILE };
 
 //! A filter rewritten to read the partition columns it references from an input chunk
 struct PartitionFilter {
-	unique_ptr<Expression> expr;
+	ExpressionPtr expr;
 	vector<ProjectionIndex> columns;
 	vector<LogicalType> types;
 };
@@ -105,8 +105,8 @@ static unique_ptr<PartitionFilter> PreparePartitionFilter(ClientContext &context
 	}
 
 	// the filter can only be evaluated if it becomes foldable once the partition columns are known
-	auto check = filter.Copy();
-	ReplaceTableColumns(check, table_index, [&](BoundColumnRefExpression &colref) -> unique_ptr<Expression> {
+	ExpressionPtr check = filter.Copy();
+	ReplaceTableColumns(check, table_index, [&](const BoundColumnRefExpression &colref) -> ExpressionPtr {
 		if (partition_columns.find(colref.Binding().column_index) == partition_columns.end()) {
 			return nullptr;
 		}
@@ -118,7 +118,7 @@ static unique_ptr<PartitionFilter> PreparePartitionFilter(ClientContext &context
 
 	auto result = make_uniq<PartitionFilter>();
 	result->expr = filter.Copy();
-	ReplaceTableColumns(result->expr, table_index, [&](BoundColumnRefExpression &colref) {
+	ReplaceTableColumns(result->expr, table_index, [&](const BoundColumnRefExpression &colref) {
 		auto column_index = colref.Binding().column_index;
 		idx_t slot;
 		for (slot = 0; slot < result->columns.size(); slot++) {
@@ -315,12 +315,12 @@ Value HivePartitioning::GetValue(ClientContext &context, const string &key, cons
 // TODO: this can still be improved by removing the parts of filter expressions that are true for all remaining files.
 //		 currently, only expressions that cannot be evaluated during pushdown are removed.
 void HivePartitioning::ApplyFiltersToFileList(ClientContext &context, vector<OpenFileInfo> &files,
-                                              vector<unique_ptr<Expression>> &filters,
+                                              vector<ExpressionPtr> &filters,
                                               const HivePartitioningFilterInfo &filter_info,
                                               MultiFilePushdownInfo &info) {
 	vector<OpenFileInfo> pruned_files;
 	vector<bool> have_preserved_filter(filters.size(), false);
-	vector<unique_ptr<Expression>> pruned_filters;
+	vector<ExpressionPtr> pruned_filters;
 	unordered_set<idx_t> filters_applied_to_files;
 	auto table_index = info.table_index;
 
@@ -329,7 +329,7 @@ void HivePartitioning::ApplyFiltersToFileList(ClientContext &context, vector<Ope
 	}
 
 	if (!info.extra_info.total_files.IsValid()) {
-		info.extra_info.file_filter_expressions = vector<unique_ptr<Expression>>();
+		info.extra_info.file_filter_expressions = vector<ExpressionPtr>();
 	}
 
 	vector<unordered_map<ProjectionIndex, PartitioningColumnValue>> known_values;
@@ -355,7 +355,7 @@ void HivePartitioning::ApplyFiltersToFileList(ClientContext &context, vector<Ope
 			case PartitionFilterResult::NOT_EVALUATED:
 				// can not be evaluated only with the filename/hive columns added, we can not prune this filter
 				if (!have_preserved_filter[j]) {
-					pruned_filters.emplace_back(filter->Copy());
+					pruned_filters.emplace_back(filter);
 					have_preserved_filter[j] = true;
 				}
 				break;
@@ -382,10 +382,10 @@ void HivePartitioning::ApplyFiltersToFileList(ClientContext &context, vector<Ope
 		if (have_preserved_filter[i]) {
 			continue;
 		}
-		auto retained = filters[i]->Copy();
+		ExpressionPtr retained = filters[i];
 		bool representable = true;
 		retained = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
-		    std::move(retained), [&](const BoundColumnRefExpression &column) -> unique_ptr<Expression> {
+		    std::move(retained), [&](const BoundColumnRefExpression &column) -> ExpressionPtr {
 			    auto binding = column.Binding();
 			    if (column.Depth() != 0 || binding.table_index != table_index ||
 			        binding.column_index.GetIndex() >= info.column_indexes.size()) {

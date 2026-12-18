@@ -239,8 +239,7 @@ void ColumnBindingResolver::VisitOperator(LogicalOperator &op) {
 	types = op.types;
 }
 
-unique_ptr<Expression> ColumnBindingResolver::VisitReplace(BoundColumnRefExpression &expr,
-                                                           unique_ptr<Expression> *expr_ptr) {
+ExpressionPtr ColumnBindingResolver::VisitReplace(const BoundColumnRefExpression &expr) {
 	D_ASSERT(expr.Depth() == 0);
 	// check the current set of column bindings to see which index corresponds to the column reference
 	for (idx_t i = 0; i < bindings.size(); i++) {

@@ -92,17 +92,14 @@ TEST_CASE("Small runtime filter builds bound input work", "[runtime_filter_sched
 	auto &small_input = plan.Make<PhysicalDummyScan>(vector<LogicalType> {}, DEFAULT_ROW_GROUP_SIZE);
 	auto &large_input = plan.Make<PhysicalDummyScan>(vector<LogicalType> {}, DEFAULT_ROW_GROUP_SIZE + 1);
 	auto &unknown_input = plan.Make<PhysicalDummyScan>(vector<LogicalType> {}, 0);
-	auto &small_projection =
-	    plan.Make<PhysicalProjection>(vector<LogicalType> {}, vector<unique_ptr<Expression>> {}, 1);
+	auto &small_projection = plan.Make<PhysicalProjection>(vector<LogicalType> {}, vector<ExpressionPtr> {}, 1);
 	small_projection.children.push_back(small_input);
-	auto &large_projection =
-	    plan.Make<PhysicalProjection>(vector<LogicalType> {}, vector<unique_ptr<Expression>> {}, 1);
+	auto &large_projection = plan.Make<PhysicalProjection>(vector<LogicalType> {}, vector<ExpressionPtr> {}, 1);
 	large_projection.children.push_back(large_input);
-	auto &aggregate = plan.Make<PhysicalUngroupedAggregate>(vector<LogicalType> {}, vector<unique_ptr<Expression>> {},
-	                                                        1, TupleDataValidityType::CAN_HAVE_NULL_VALUES);
+	auto &aggregate = plan.Make<PhysicalUngroupedAggregate>(vector<LogicalType> {}, vector<ExpressionPtr> {}, 1,
+	                                                        TupleDataValidityType::CAN_HAVE_NULL_VALUES);
 	aggregate.children.push_back(unknown_input);
-	auto &aggregate_projection =
-	    plan.Make<PhysicalProjection>(vector<LogicalType> {}, vector<unique_ptr<Expression>> {}, 1);
+	auto &aggregate_projection = plan.Make<PhysicalProjection>(vector<LogicalType> {}, vector<ExpressionPtr> {}, 1);
 	aggregate_projection.children.push_back(aggregate);
 	LogicalComparisonJoin logical_mark(JoinType::MARK);
 	auto &small_mark = plan.Make<PhysicalHashJoin>(logical_mark, small_input, small_input, vector<JoinCondition> {},

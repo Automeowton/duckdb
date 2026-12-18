@@ -48,13 +48,13 @@ public:
 	static constexpr const ResultModifierType TYPE = ResultModifierType::ORDER_MODIFIER;
 
 public:
-	BoundOrderByNode(OrderType type, OrderByNullType null_order, unique_ptr<Expression> expression);
-	BoundOrderByNode(OrderType type, OrderByNullType null_order, unique_ptr<Expression> expression,
+	BoundOrderByNode(OrderType type, OrderByNullType null_order, ExpressionPtr expression);
+	BoundOrderByNode(OrderType type, OrderByNullType null_order, ExpressionPtr expression,
 	                 unique_ptr<BaseStatistics> stats);
 
 	OrderType type;
 	OrderByNullType null_order;
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	unique_ptr<BaseStatistics> stats;
 
 public:
@@ -78,14 +78,13 @@ enum class LimitNodeType : uint8_t {
 struct BoundLimitNode {
 public:
 	BoundLimitNode();
-	BoundLimitNode(LimitNodeType type, idx_t constant_integer, double constant_percentage,
-	               unique_ptr<Expression> expression);
+	BoundLimitNode(LimitNodeType type, idx_t constant_integer, double constant_percentage, ExpressionPtr expression);
 
 public:
 	static BoundLimitNode ConstantValue(int64_t value);
 	static BoundLimitNode ConstantPercentage(double percentage);
-	static BoundLimitNode ExpressionValue(unique_ptr<Expression> expression);
-	static BoundLimitNode ExpressionPercentage(unique_ptr<Expression> expression);
+	static BoundLimitNode ExpressionValue(ExpressionPtr expression);
+	static BoundLimitNode ExpressionPercentage(ExpressionPtr expression);
 
 	LimitNodeType Type() const {
 		return type;
@@ -102,10 +101,10 @@ public:
 
 	//! Returns a pointer to the expression - should only be used for limit-agnostic optimizations.
 	//! Prefer using the methods above in other scenarios.
-	unique_ptr<Expression> &GetExpression() {
+	ExpressionPtr &GetExpression() {
 		return expression;
 	}
-	const unique_ptr<Expression> &GetExpression() const {
+	const ExpressionPtr &GetExpression() const {
 		return expression;
 	}
 
@@ -119,12 +118,12 @@ private:
 	//! Percentage value, if value is a constant percentage
 	double constant_percentage = -1;
 	//! Expression in case node is not constant
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 
 private:
 	explicit BoundLimitNode(int64_t constant_value);
 	explicit BoundLimitNode(double percentage_value);
-	explicit BoundLimitNode(unique_ptr<Expression> expression, bool is_percentage);
+	explicit BoundLimitNode(ExpressionPtr expression, bool is_percentage);
 };
 
 class BoundLimitModifier : public BoundResultModifier {
@@ -152,7 +151,7 @@ public:
 	//! OFFSET
 	BoundLimitNode offset_val;
 	//! The expressions that follow BY
-	vector<unique_ptr<Expression>> targets;
+	vector<ExpressionPtr> targets;
 };
 
 class BoundOrderModifier : public BoundResultModifier {
@@ -174,9 +173,9 @@ public:
 
 	//! Remove unneeded/duplicate order elements.
 	//! Returns true of orders is not empty.
-	static bool Simplify(vector<BoundOrderByNode> &orders, const vector<unique_ptr<Expression>> &groups,
+	static bool Simplify(vector<BoundOrderByNode> &orders, const vector<ExpressionPtr> &groups,
 	                     optional_ptr<vector<GroupingSet>> grouping_sets);
-	bool Simplify(const vector<unique_ptr<Expression>> &groups, optional_ptr<vector<GroupingSet>> grouping_sets);
+	bool Simplify(const vector<ExpressionPtr> &groups, optional_ptr<vector<GroupingSet>> grouping_sets);
 };
 
 enum class DistinctType : uint8_t { DISTINCT = 0, DISTINCT_ON = 1 };
@@ -191,7 +190,7 @@ public:
 	//! Whether or not this is a DISTINCT or DISTINCT ON
 	DistinctType distinct_type;
 	//! list of distinct on targets
-	vector<unique_ptr<Expression>> target_distincts;
+	vector<ExpressionPtr> target_distincts;
 };
 
 } // namespace duckdb

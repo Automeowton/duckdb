@@ -628,9 +628,9 @@ idx_t FileCompressionFunction::GetFrameSize(const ScalarFunction &compress) {
 
 namespace {
 
-unique_ptr<Expression> BindCodecFunction(ClientContext &context, const ScalarFunction &function,
-                                         const vector<LogicalType> &arguments, const LogicalType &result_type) {
-	vector<unique_ptr<Expression>> children;
+ExpressionPtr BindCodecFunction(ClientContext &context, const ScalarFunction &function,
+                                const vector<LogicalType> &arguments, const LogicalType &result_type) {
+	vector<ExpressionPtr> children;
 	for (idx_t i = 0; i < arguments.size(); i++) {
 		children.push_back(make_uniq<BoundReferenceExpression>(arguments[i], i));
 	}
@@ -639,7 +639,7 @@ unique_ptr<Expression> BindCodecFunction(ClientContext &context, const ScalarFun
 		throw InvalidInputException("Compression function %s must return %s", function.GetName(),
 		                            result_type.ToString());
 	}
-	return std::move(expression);
+	return expression;
 }
 
 } // namespace

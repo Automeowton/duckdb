@@ -511,7 +511,7 @@ BoundStatement Binder::ExpandTriggers(QueryNode &node, TableCatalogEntry &table,
 	BoundStatement result;
 	result.names.reserve(expanded_returning.size());
 	result.types.reserve(expanded_returning.size());
-	auto proj_exprs = vector<unique_ptr<Expression>>::WithCapacity(expanded_returning.size());
+	auto proj_exprs = vector<ExpressionPtr>::WithCapacity(expanded_returning.size());
 	for (auto &returning_expr : expanded_returning) {
 		VerifyNotExcluded(*returning_expr);
 		LogicalType result_type;
@@ -530,7 +530,7 @@ BoundStatement Binder::ExpandTriggers(QueryNode &node, TableCatalogEntry &table,
 		}
 		for (auto &expr : proj_exprs) {
 			expr = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
-			    std::move(expr), [&](const BoundColumnRefExpression &colref) -> unique_ptr<Expression> {
+			    std::move(expr), [&](const BoundColumnRefExpression &colref) -> ExpressionPtr {
 				    auto &binding = colref.Binding();
 				    if (binding.table_index != base_index) {
 					    return nullptr;
@@ -674,7 +674,7 @@ BoundStatement Binder::ExpandRowTriggers(QueryNode &node, vector<unique_ptr<Pars
 	cte_ref->ResolveOperatorTypes();
 
 	auto proj_idx = GenerateTableIndex(); // the table_index for NEW/OLD bindings
-	auto proj_exprs = vector<unique_ptr<Expression>>::WithCapacity(col_types.size());
+	auto proj_exprs = vector<ExpressionPtr>::WithCapacity(col_types.size());
 	for (idx_t i = 0; i < col_types.size(); i++) {
 		proj_exprs.push_back(make_uniq<BoundColumnRefExpression>(col_names[i], col_types[i],
 		                                                         ColumnBinding(cte_ref_idx, ProjectionIndex(i))));

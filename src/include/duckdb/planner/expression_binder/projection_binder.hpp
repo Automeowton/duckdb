@@ -18,7 +18,7 @@ class ColumnAliasBinder;
 class ProjectionBinder : public ExpressionBinder {
 public:
 	ProjectionBinder(Binder &binder, ClientContext &context, TableIndex proj_index,
-	                 vector<unique_ptr<Expression>> &proj_expressions, string clause);
+	                 vector<ExpressionPtr> &proj_expressions, string clause);
 
 protected:
 	BindResult BindExpression(const ParsedExpression &expr, idx_t depth, bool root_expression = false) override;
@@ -29,7 +29,7 @@ protected:
 
 private:
 	TableIndex proj_index;
-	vector<unique_ptr<Expression>> &proj_expressions;
+	vector<ExpressionPtr> &proj_expressions;
 	string clause;
 	bool in_child_projection = false;
 };

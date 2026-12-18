@@ -71,12 +71,12 @@ public:
 	// Merge action type
 	MergeActionType action_type;
 	//! Condition - or NULL if this should always be performed for the given action
-	unique_ptr<Expression> condition;
+	ExpressionPtr condition;
 	//! The operator to push data into for this action (if any)
 	optional_ptr<PhysicalOperator> op;
 	//! Expressions to execute (if any) prior to sinking - these are turned into a projection by the merge into for
 	//! actions that have an operator, and are only executed directly for the MERGE_ERROR action
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	//! The source that feeds `op` - set up by the PhysicalMergeInto
 	optional_ptr<PhysicalMergeActionSource> source;
 	//! Projection that emits the RETURNING data of this action - set up by the PhysicalMergeInto

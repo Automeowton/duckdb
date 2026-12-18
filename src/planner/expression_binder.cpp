@@ -177,16 +177,15 @@ BindResult ExpressionBinder::BindInEnclosingScope(const ColumnRefExpression &col
 	return BindResult(std::move(bind_error));
 }
 
-unique_ptr<Expression> ExpressionBinder::BindChild(optional_ptr<const ParsedExpression> expr, idx_t depth,
-                                                   ErrorData &error) {
+ExpressionPtr ExpressionBinder::BindChild(optional_ptr<const ParsedExpression> expr, idx_t depth, ErrorData &error) {
 	if (!expr) {
 		return nullptr;
 	}
 	return BindChild(*expr, depth, error);
 }
 
-unique_ptr<Expression> ExpressionBinder::BindChild(const ParsedExpression &expr, idx_t depth, ErrorData &error,
-                                                   const Identifier &alias) {
+ExpressionPtr ExpressionBinder::BindChild(const ParsedExpression &expr, idx_t depth, ErrorData &error,
+                                          const Identifier &alias) {
 	auto result = Bind(expr, depth, false, alias);
 	if (result.HasError()) {
 		if (!error.HasError()) {
@@ -197,15 +196,15 @@ unique_ptr<Expression> ExpressionBinder::BindChild(const ParsedExpression &expr,
 	return std::move(result.expression);
 }
 
-void ExpressionBinder::ExtractCorrelatedExpressions(Binder &binder, Expression &expr) {
+void ExpressionBinder::ExtractCorrelatedExpressions(Binder &binder, const Expression &expr) {
 	if (expr.GetExpressionType() == ExpressionType::BOUND_COLUMN_REF) {
 		auto &bound_colref = expr.Cast<BoundColumnRefExpression>();
 		if (bound_colref.Depth() > 0) {
 			binder.AddCorrelatedColumn(CorrelatedColumnInfo(bound_colref));
 		}
 	}
-	ExpressionIterator::EnumerateChildren(expr,
-	                                      [&](Expression &child) { ExtractCorrelatedExpressions(binder, child); });
+	ExpressionIterator::EnumerateChildren(
+	    expr, [&](const Expression &child) { ExtractCorrelatedExpressions(binder, child); });
 }
 
 bool ExpressionBinder::ContainsType(const LogicalType &type, LogicalTypeId target) {
@@ -284,14 +283,14 @@ LogicalType ExpressionBinder::ExchangeNullType(const LogicalType &type) {
 	return ExchangeType(type, LogicalTypeId::SQLNULL, LogicalType::INTEGER);
 }
 
-unique_ptr<Expression> ExpressionBinder::Bind(const ParsedExpression &expr, optional_ptr<LogicalType> result_type,
-                                              bool root_expression) {
+ExpressionPtr ExpressionBinder::Bind(const ParsedExpression &expr, optional_ptr<LogicalType> result_type,
+                                     bool root_expression) {
 	// bind the main expression - a name that reaches out of this scope is resolved where it occurs
 	auto bind_result = Bind(expr, 0, root_expression);
 	if (bind_result.HasError()) {
 		bind_result.error.Throw();
 	}
-	unique_ptr<Expression> result = std::move(bind_result.expression);
+	ExpressionPtr result = std::move(bind_result.expression);
 	if (target_type.id() != LogicalTypeId::INVALID) {
 		// the binder has a specific target type: add a cast to that type
 		result = BoundCastExpression::AddCastToType(context, std::move(result), target_type);
@@ -323,9 +322,9 @@ BindResult ExpressionBinder::Bind(const ParsedExpression &expr, idx_t depth, boo
 		return result;
 	}
 	// carry the location and alias of the parsed node over to the bound expression
-	result.expression->SetQueryLocation(query_location);
+	result.expression.write().SetQueryLocation(query_location);
 	if (alias.IsSet()) {
-		result.expression->SetAlias(alias);
+		result.expression.write().SetAlias(alias);
 	}
 	return result;
 }

@@ -9,7 +9,7 @@ namespace duckdb {
 //===--------------------------------------------------------------------===//
 // WindowExecutor
 //===--------------------------------------------------------------------===//
-WindowExecutor::WindowExecutor(BoundWindowExpression &wexpr, WindowSharedExpressions &shared)
+WindowExecutor::WindowExecutor(const BoundWindowExpression &wexpr, WindowSharedExpressions &shared)
     : wexpr(wexpr),
       range_expr((WindowBoundariesState::HasPrecedingRange(wexpr) || WindowBoundariesState::HasFollowingRange(wexpr))
                      ? wexpr.OrderBy()[0].expression.get()

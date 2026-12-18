@@ -47,8 +47,7 @@ static bool CanUsePartitionedAggregate(ClientContext &context, LogicalAggregate 
 	return PhysicalPlanGenerator::HasSingleValuePartitions(context, op.groups, child, partition_columns);
 }
 
-bool PhysicalPlanGenerator::HasSingleValuePartitions(ClientContext &context,
-                                                     const vector<unique_ptr<Expression>> &partitions,
+bool PhysicalPlanGenerator::HasSingleValuePartitions(ClientContext &context, const vector<ExpressionPtr> &partitions,
                                                      PhysicalOperator &child, vector<column_t> &partition_columns) {
 	// check if the source is partitioned by the aggregate columns
 	// figure out the columns we are grouping by
@@ -330,16 +329,16 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalAggregate &op) {
 }
 
 PhysicalOperator &PhysicalPlanGenerator::ExtractAggregateExpressions(PhysicalOperator &child,
-                                                                     vector<unique_ptr<Expression>> &aggregates,
-                                                                     vector<unique_ptr<Expression>> &groups,
+                                                                     vector<ExpressionPtr> &aggregates,
+                                                                     vector<ExpressionPtr> &groups,
                                                                      optional_ptr<vector<GroupingSet>> grouping_sets,
                                                                      bool extract_filters) {
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	vector<LogicalType> types;
 
 	// bind sorted aggregates
 	for (auto &aggr : aggregates) {
-		auto &bound_aggr = aggr->Cast<BoundAggregateExpression>();
+		auto &bound_aggr = aggr.write().Cast<BoundAggregateExpression>();
 		if (bound_aggr.GetOrderBys()) {
 			// sorted aggregate!
 			FunctionBinder::BindSortedAggregate(context, bound_aggr, groups, grouping_sets);
@@ -354,7 +353,7 @@ PhysicalOperator &PhysicalPlanGenerator::ExtractAggregateExpressions(PhysicalOpe
 	// children and filters that several aggregates share are projected (and later evaluated) once
 	// distinct aggregates keep their own columns: their distinct hash tables are keyed on them
 	expression_map_t<idx_t> shared_columns;
-	auto extract = [&](unique_ptr<Expression> &expr, bool share) {
+	auto extract = [&](ExpressionPtr &expr, bool share) {
 		auto type = expr->GetReturnType();
 		share = share && !expr->IsVolatile();
 		auto entry = share ? shared_columns.find(*expr) : shared_columns.end();
@@ -372,7 +371,7 @@ PhysicalOperator &PhysicalPlanGenerator::ExtractAggregateExpressions(PhysicalOpe
 		expr = make_uniq<BoundReferenceExpression>(type, index);
 	};
 	for (auto &aggr : aggregates) {
-		auto &bound_aggr = aggr->Cast<BoundAggregateExpression>();
+		auto &bound_aggr = aggr.write().Cast<BoundAggregateExpression>();
 		for (auto &child_expr : bound_aggr.GetChildrenMutable()) {
 			extract(child_expr, !bound_aggr.IsDistinct());
 		}
@@ -384,7 +383,7 @@ PhysicalOperator &PhysicalPlanGenerator::ExtractAggregateExpressions(PhysicalOpe
 			} else {
 				// the filter stays with the aggregate: only the columns it reads are projected
 				ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-				    filter, [&](BoundReferenceExpression &, unique_ptr<Expression> &ref) { extract(ref, true); });
+				    filter, [&](ExpressionPtr &ref) { extract(ref, true); });
 			}
 		}
 	}

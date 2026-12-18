@@ -39,7 +39,8 @@ TEST_CASE("Filter pushdown rewrites BoundColumnRef alias to the scan column name
 	tf.pushdown_complex_filter = [](auto &, auto &get, auto, auto &filters) {
 		auto &data = get.bind_data.write().template Cast<BindData>();
 		for (auto &expr : filters) {
-			ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(expr, [&](auto &ref, auto &) {
+			ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(expr, [&](ExpressionPtr &slot) {
+				auto &ref = slot->Cast<BoundColumnRefExpression>();
 				if (ref.Binding().table_index == get.table_index && data.alias.empty()) {
 					data.alias = ref.GetAlias().GetIdentifierName();
 				}

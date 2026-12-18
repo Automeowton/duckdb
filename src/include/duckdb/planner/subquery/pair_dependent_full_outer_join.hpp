@@ -22,9 +22,8 @@ struct PairDependentJoinPlan {
 //! Plans the match-domain rewrite for pair-dependent FULL OUTER JOIN predicates.
 class PairDependentFullOuterJoinPlanner {
 public:
-	static PairDependentJoinPlan Plan(Binder &binder, unique_ptr<Expression> condition,
-	                                  unique_ptr<LogicalOperator> left, unique_ptr<LogicalOperator> right,
-	                                  const unordered_set<TableIndex> &left_bindings,
+	static PairDependentJoinPlan Plan(Binder &binder, ExpressionPtr condition, unique_ptr<LogicalOperator> left,
+	                                  unique_ptr<LogicalOperator> right, const unordered_set<TableIndex> &left_bindings,
 	                                  const unordered_set<TableIndex> &right_bindings);
 };
 

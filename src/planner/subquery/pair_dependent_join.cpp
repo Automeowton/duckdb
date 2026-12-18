@@ -16,8 +16,8 @@
 namespace duckdb {
 
 unique_ptr<LogicalOperator> RecursiveDependentJoinPlanner::PlanPairDependentLateralJoin(
-    Binder &binder, unique_ptr<LogicalOperator> left, unique_ptr<LogicalOperator> right,
-    unique_ptr<Expression> condition, const unordered_set<TableIndex> &left_bindings, JoinType join_type) {
+    Binder &binder, unique_ptr<LogicalOperator> left, unique_ptr<LogicalOperator> right, ExpressionPtr condition,
+    const unordered_set<TableIndex> &left_bindings, JoinType join_type) {
 	auto filter = make_uniq<LogicalFilter>(std::move(condition));
 	filter->AddChild(std::move(right));
 	right = std::move(filter);
@@ -28,14 +28,14 @@ unique_ptr<LogicalOperator> RecursiveDependentJoinPlanner::PlanPairDependentLate
 	return binder.PlanLateralJoin(std::move(left), std::move(right), correlated_columns, join_type, nullptr);
 }
 
-static bool HasPairDependentSubquery(Expression &expression, const unordered_set<TableIndex> &left_bindings,
+static bool HasPairDependentSubquery(const Expression &expression, const unordered_set<TableIndex> &left_bindings,
                                      const unordered_set<TableIndex> &right_bindings) {
 	if (expression.GetExpressionClass() == ExpressionClass::BOUND_SUBQUERY &&
 	    JoinSide::GetCurrentJoinSide(expression, left_bindings, right_bindings) == JoinSide::BOTH) {
 		return true;
 	}
 	bool result = false;
-	ExpressionIterator::EnumerateChildren(expression, [&](Expression &child) {
+	ExpressionIterator::EnumerateChildren(expression, [&](const Expression &child) {
 		result = result || HasPairDependentSubquery(child, left_bindings, right_bindings);
 	});
 	return result;
@@ -79,7 +79,7 @@ static unique_ptr<LogicalOperator> RestoreJoinOutput(Binder &binder, unique_ptr<
 	if (output.HasSameLayout(expected_bindings)) {
 		return plan;
 	}
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.reserve(expected_bindings.size());
 	for (auto &binding : expected_bindings) {
 		auto position = output.GetPosition(binding);

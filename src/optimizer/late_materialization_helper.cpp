@@ -21,7 +21,7 @@ unique_ptr<LogicalGet> LateMaterializationHelper::CreateLHSGet(const LogicalGet 
 			continue;
 		}
 		auto &col_type = rhs.GetColumnType(column_ids[filter_entry.GetIndex()]);
-		auto optional_expr = CreateOptionalFilterExpression(expr_filter.expr->Copy(), col_type);
+		auto optional_expr = CreateOptionalFilterExpression(expr_filter.expr, col_type);
 		new_get->table_filters.PushFilter(filter_entry.GetIndex(),
 		                                  make_uniq<ExpressionFilter>(std::move(optional_expr)));
 	}

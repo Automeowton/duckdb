@@ -18,6 +18,7 @@
 #include "duckdb/common/string.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/case_insensitive_map.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 
@@ -28,7 +29,6 @@ class DataChunk;
 struct CreateIndexInfo;
 class LogicalCreateIndex;
 enum class IndexConstraintType : uint8_t;
-class Expression;
 class TableIOManager;
 class AttachedDatabase;
 struct IndexStorageInfo;
@@ -58,7 +58,7 @@ struct CreateIndexInput {
 	IndexConstraintType constraint_type;
 	const Identifier &name;
 	const vector<column_t> &column_ids;
-	const vector<unique_ptr<Expression>> &unbound_expressions;
+	const vector<ExpressionPtr> &unbound_expressions;
 	const IndexStorageInfo &storage_info;
 	const case_insensitive_map_t<Value> &options;
 	//! Extra information of the index type, if any
@@ -66,7 +66,7 @@ struct CreateIndexInput {
 
 	CreateIndexInput(ClientContext &context, TableIOManager &table_io_manager, AttachedDatabase &db,
 	                 IndexConstraintType constraint_type, const Identifier &name, const vector<column_t> &column_ids,
-	                 const vector<unique_ptr<Expression>> &unbound_expressions, const IndexStorageInfo &storage_info,
+	                 const vector<ExpressionPtr> &unbound_expressions, const IndexStorageInfo &storage_info,
 	                 const case_insensitive_map_t<Value> &options, shared_ptr<IndexTypeInfo> index_info_p = nullptr)
 	    : context(context), table_io_manager(table_io_manager), db(db), constraint_type(constraint_type), name(name),
 	      column_ids(column_ids), unbound_expressions(unbound_expressions), storage_info(storage_info),
@@ -125,7 +125,7 @@ struct IndexBuildInitLocalStateInput {
 	ClientContext &context;
 	DuckTableEntry &table;
 	CreateIndexInfo &info;
-	const vector<unique_ptr<Expression>> &expressions;
+	const vector<ExpressionPtr> &expressions;
 	const vector<column_t> storage_ids;
 	//! Extra information of the index type, if any
 	optional_ptr<IndexTypeInfo> index_info;
@@ -136,7 +136,7 @@ struct IndexBuildInitGlobalStateInput {
 	ClientContext &context;
 	DuckTableEntry &table;
 	CreateIndexInfo &info;
-	const vector<unique_ptr<Expression>> &expressions;
+	const vector<ExpressionPtr> &expressions;
 	const vector<column_t> storage_ids;
 	//! Extra information of the index type, if any
 	optional_ptr<IndexTypeInfo> index_info;
@@ -146,7 +146,7 @@ struct IndexBuildBindInput {
 	ClientContext &context;
 	DuckTableEntry &table;
 	CreateIndexInfo &info;
-	const vector<unique_ptr<Expression>> &expressions;
+	const vector<ExpressionPtr> &expressions;
 	//! Extra information of the index type, if any
 	optional_ptr<IndexTypeInfo> index_info;
 };

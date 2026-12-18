@@ -21,14 +21,14 @@ public:
 
 public:
 	PhysicalWindow(PhysicalPlan &physical_plan, ClientContext &context, vector<LogicalType> types,
-	               vector<unique_ptr<Expression>> select_list, idx_t estimated_cardinality, vector<column_t> partitions,
+	               vector<ExpressionPtr> select_list, idx_t estimated_cardinality, vector<column_t> partitions,
 	               optional_idx partition_limit = optional_idx());
 	PhysicalWindow(PhysicalPlan &physical_plan, ClientContext &context, vector<LogicalType> types,
-	               vector<unique_ptr<Expression>> select_list, idx_t estimated_cardinality,
+	               vector<ExpressionPtr> select_list, idx_t estimated_cardinality,
 	               optional_idx partition_limit = optional_idx());
 
 	//! The projection list of the WINDOW statement (may contain aggregates)
-	vector<unique_ptr<Expression>> select_list;
+	vector<ExpressionPtr> select_list;
 	//! The window expression with the order clause
 	idx_t order_idx;
 	//! Whether or not the window is order dependent (only true if ANY window function contains neither an order nor a
@@ -39,9 +39,9 @@ public:
 	//! The partition size limit (if any)
 	optional_idx partition_limit;
 	//! DISTINCT FROM comparison of the partition keys
-	unique_ptr<Expression> partition_distinct_from;
+	ExpressionPtr partition_distinct_from;
 	//! DISTINCT FROM comparison of the order keys of every window expression, by the end of its order key prefix
-	unordered_map<idx_t, unique_ptr<Expression>> order_distinct_from;
+	unordered_map<idx_t, ExpressionPtr> order_distinct_from;
 
 public:
 	// Source interface

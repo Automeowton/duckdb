@@ -377,7 +377,7 @@ vector<ColumnAlias> RelationProperties::GetColumnAliases(LogicalOperator &input,
 }
 
 vector<ColumnAlias> RelationProperties::GetDirectColumnAliases(LogicalOperator &input,
-                                                               const vector<unique_ptr<Expression>> &expressions) {
+                                                               const vector<ExpressionPtr> &expressions) {
 	auto layout = layouts.Get(input);
 	vector<idx_t> columns;
 	vector<idx_t> expression_indices;

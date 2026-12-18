@@ -248,7 +248,7 @@ TEST_CASE("Window SQL range origins survive copies and optional serialization fi
 				plan = plan->Copy(*connection.context);
 				op = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_WINDOW);
 			}
-			auto &window = op->expressions[0]->Cast<BoundWindowExpression>();
+			auto &window = op->expressions[0].write().Cast<BoundWindowExpression>();
 			REQUIRE(window.SQLRangeOrderType() == order_types[i]);
 			auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
 			REQUIRE(exported.IsSuccess());
@@ -275,11 +275,11 @@ TEST_CASE("Window SQL export rejects unrelated RANGE endpoints",
 	                "FROM (VALUES (1),(2),(4)) t(x)");
 	auto op = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_WINDOW);
 	REQUIRE(op);
-	auto &window = op->expressions[0]->Cast<BoundWindowExpression>();
+	auto &window = op->expressions[0].write().Cast<BoundWindowExpression>();
 	auto endpoint = window.StartExpr()->Copy();
 	for (bool missing_offset : {false, true}) {
 		window.StartExprMutable() = endpoint->Copy();
-		auto &arithmetic = window.StartExprMutable()->Cast<BoundFunctionExpression>();
+		auto &arithmetic = window.StartExprMutable().write().Cast<BoundFunctionExpression>();
 		if (missing_offset) {
 			// neither the recorded call nor the ordering key, which is the endpoint of a zero offset
 			window.StartExprMutable() = make_uniq<BoundConstantExpression>(Value::INTEGER(100));
@@ -293,7 +293,7 @@ TEST_CASE("Window SQL export rejects unrelated RANGE endpoints",
 	}
 	for (idx_t recovery = 0; recovery < 3; recovery++) {
 		window.StartExprMutable() = endpoint->Copy();
-		auto &function = window.StartExprMutable()->Cast<BoundFunctionExpression>().FunctionMutable();
+		auto &function = window.StartExprMutable().write().Cast<BoundFunctionExpression>().FunctionMutable();
 		auto definition = make_shared_ptr<ScalarFunction>(*function.GetDefinition());
 		if (recovery == 0) {
 			definition->SetUnbindCallback(
@@ -313,7 +313,7 @@ TEST_CASE("Window SQL export rejects unrelated RANGE endpoints",
 	window.WindowStartMutable() = WindowBoundary::EXPR_FOLLOWING_RANGE;
 	REQUIRE(LogicalPlanSQLExporter::Export(*connection.context, *plan).HasError());
 	window.WindowStartMutable() = WindowBoundary::EXPR_PRECEDING_RANGE;
-	window.StartExprMutable()->Cast<BoundFunctionExpression>().GetChildrenMutable()[1] =
+	window.StartExprMutable().write().Cast<BoundFunctionExpression>().GetChildrenMutable()[1] =
 	    make_uniq<BoundConstantExpression>(Value::INTEGER(2));
 	auto changed = LogicalPlanSQLExporter::Export(*connection.context, *plan);
 	REQUIRE(changed.IsSuccess());
@@ -337,12 +337,12 @@ TEST_CASE("Window SQL export rejects a fitted RANGE offset its logical argument 
 	                "FROM (VALUES (1.0),(2.0),(4.0)) t(x)");
 	auto op = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_WINDOW);
 	REQUIRE(op);
-	auto &window = op->expressions[0]->Cast<BoundWindowExpression>();
+	auto &window = op->expressions[0].write().Cast<BoundWindowExpression>();
 	auto &origin = *window.SQLRangeStartBoundary();
 	REQUIRE(origin.result_casts.empty());
 	REQUIRE(origin.LogicalOffsetType() == LogicalType::INTEGER);
 	REQUIRE(origin.offset_type.id() == LogicalTypeId::DECIMAL);
-	auto &offset = window.StartExprMutable()->Cast<BoundFunctionExpression>().GetChildrenMutable()[1];
+	auto &offset = window.StartExprMutable().write().Cast<BoundFunctionExpression>().GetChildrenMutable()[1];
 
 	// another offset the logical argument type holds is exported in that type
 	offset = make_uniq<BoundConstantExpression>(Value::INTEGER(2).DefaultCastAs(origin.offset_type));
@@ -371,10 +371,10 @@ TEST_CASE("Window SQL export rejects a fitted RANGE offset its logical argument 
 	                                      "FROM (VALUES (1.0, 1),(2.0, 1),(4.0, 1)) t(x, y)");
 	op = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_WINDOW);
 	REQUIRE(op);
-	auto &column_window = op->expressions[0]->Cast<BoundWindowExpression>();
+	auto &column_window = op->expressions[0].write().Cast<BoundWindowExpression>();
 	REQUIRE(column_window.SQLRangeStartBoundary()->LogicalOffsetType() == LogicalType::INTEGER);
 	REQUIRE(LogicalPlanSQLExporter::Export(*connection.context, *plan).IsSuccess());
-	auto &call = column_window.StartExprMutable()->Cast<BoundFunctionExpression>();
+	auto &call = column_window.StartExprMutable().write().Cast<BoundFunctionExpression>();
 	call.GetChildrenMutable()[1] = call.GetChildren()[0]->Copy();
 	exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
 	REQUIRE(exported.HasError());
@@ -390,7 +390,7 @@ TEST_CASE("Window SQL export retains logical signatures and context boundaries",
 	auto plan = OptimizeLogicalPlanExportQuery(connection, "SELECT lead(x) OVER (ORDER BY x) FROM (VALUES(1),(2))t(x)");
 	auto op = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_WINDOW);
 	REQUIRE(op);
-	auto &window = op->expressions[0]->Cast<BoundWindowExpression>();
+	auto &window = op->expressions[0].write().Cast<BoundWindowExpression>();
 	auto &function = *window.WindowFunctionMutable();
 	const vector<LogicalType> arguments {LogicalType::INTEGER, LogicalType::BIGINT, LogicalType::INTEGER};
 	REQUIRE(function.GetLogicalArguments() == arguments);

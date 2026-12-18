@@ -130,8 +130,8 @@ public:
 	JSONCopyToJSONFunctionData(StructNames const_struct_names_p, bool has_date_format_p, string date_format_string_p,
 	                           StrfTimeFormat date_format_p, bool has_timestamp_format_p,
 	                           string timestamp_format_string_p, StrfTimeFormat timestamp_format_p,
-	                           unique_ptr<Expression> timestamptz_format_expression_p,
-	                           unique_ptr<Expression> timestamptz_ns_format_expression_p)
+	                           ExpressionPtr timestamptz_format_expression_p,
+	                           ExpressionPtr timestamptz_ns_format_expression_p)
 	    : const_struct_names(std::move(const_struct_names_p)), has_date_format(has_date_format_p),
 	      date_format_string(std::move(date_format_string_p)), date_format(std::move(date_format_p)),
 	      has_timestamp_format(has_timestamp_format_p), timestamp_format_string(std::move(timestamp_format_string_p)),
@@ -143,9 +143,7 @@ public:
 	unique_ptr<FunctionData> Copy() const override {
 		return make_uniq<JSONCopyToJSONFunctionData>(
 		    const_struct_names.Copy(), has_date_format, date_format_string, date_format, has_timestamp_format,
-		    timestamp_format_string, timestamp_format,
-		    timestamptz_format_expression ? timestamptz_format_expression->Copy() : nullptr,
-		    timestamptz_ns_format_expression ? timestamptz_ns_format_expression->Copy() : nullptr);
+		    timestamp_format_string, timestamp_format, timestamptz_format_expression, timestamptz_ns_format_expression);
 	}
 
 	bool Equals(const FunctionData &other_p) const override {
@@ -180,8 +178,8 @@ public:
 	bool has_timestamp_format;
 	string timestamp_format_string;
 	StrfTimeFormat timestamp_format;
-	unique_ptr<Expression> timestamptz_format_expression;
-	unique_ptr<Expression> timestamptz_ns_format_expression;
+	ExpressionPtr timestamptz_format_expression;
+	ExpressionPtr timestamptz_ns_format_expression;
 };
 
 //! Bind data for the GeoJSON Feature writer: which payload child is the geometry, which are properties, plus the
@@ -322,7 +320,7 @@ static bool JSONTextDependsOnSettings(const LogicalType &type) {
 //! Resolves the argument types and the struct names - this is called from both resolve_types and bind, which only
 //! works because the JSON type of a JSON type is the same type
 static unique_ptr<FunctionData> JSONCreateBindParams(BoundScalarFunction &bound_function,
-                                                     const vector<unique_ptr<Expression>> &arguments, bool object) {
+                                                     const vector<ExpressionPtr> &arguments, bool object) {
 	StructNames const_struct_names;
 	auto &bound_arguments = bound_function.GetArguments();
 	bound_arguments.clear();
@@ -415,8 +413,8 @@ static void JSONCreateResolveTypes(ResolveScalarFunctionTypesInput &input) {
 	BIND(input);
 }
 
-static bool BindJSONCopyFormat(ClientContext &context, Expression &argument, const string &name, string &format_string,
-                               StrfTimeFormat &format) {
+static bool BindJSONCopyFormat(ClientContext &context, const Expression &argument, const string &name,
+                               string &format_string, StrfTimeFormat &format) {
 	if (argument.HasParameter()) {
 		throw ParameterNotResolvedException();
 	}
@@ -445,9 +443,9 @@ static void ParseJSONCopyFormatString(const string &format_string, const string 
 	}
 }
 
-static unique_ptr<Expression> BindJSONCopyTimestampTZFormatter(ClientContext &context, const string &format_string,
-                                                               const LogicalType &type) {
-	vector<unique_ptr<Expression>> children;
+static ExpressionPtr BindJSONCopyTimestampTZFormatter(ClientContext &context, const string &format_string,
+                                                      const LogicalType &type) {
+	vector<ExpressionPtr> children;
 	children.push_back(make_uniq<BoundReferenceExpression>(type, 0));
 	children.push_back(make_uniq<BoundConstantExpression>(Value(format_string)));
 
@@ -467,8 +465,8 @@ CreateJSONCopyToJSONFunctionData(ClientContext &context, StructNames const_struc
 		ParseJSONCopyFormatString(timestamp_format_string, "timestamp", timestamp_format);
 	}
 
-	unique_ptr<Expression> timestamptz_format_expression;
-	unique_ptr<Expression> timestamptz_ns_format_expression;
+	ExpressionPtr timestamptz_format_expression;
+	ExpressionPtr timestamptz_ns_format_expression;
 	if (has_timestamp_format) {
 		timestamptz_format_expression =
 		    BindJSONCopyTimestampTZFormatter(context, timestamp_format_string, LogicalType::TIMESTAMP_TZ);
@@ -484,8 +482,8 @@ CreateJSONCopyToJSONFunctionData(ClientContext &context, StructNames const_struc
 
 static unique_ptr<JSONCopyToJSONFunctionData> CreateJSONCopyToJSONFunctionData(ClientContext &context,
                                                                                StructNames const_struct_names,
-                                                                               Expression &date_argument,
-                                                                               Expression &timestamp_argument) {
+                                                                               const Expression &date_argument,
+                                                                               const Expression &timestamp_argument) {
 	StrfTimeFormat date_format;
 	StrfTimeFormat timestamp_format;
 	string date_format_string;
@@ -1516,10 +1514,8 @@ static unique_ptr<FunctionData> JSONCopyToJSONDeserialize(Deserializer &deserial
 	                                        std::move(timestamp_format_string));
 }
 
-unique_ptr<Expression> JSONFunctions::CreateJSONCopyToJSONExpression(ClientContext &context,
-                                                                     unique_ptr<Expression> payload,
-                                                                     unique_ptr<Expression> date_format,
-                                                                     unique_ptr<Expression> timestamp_format) {
+ExpressionPtr JSONFunctions::CreateJSONCopyToJSONExpression(ClientContext &context, ExpressionPtr payload,
+                                                            ExpressionPtr date_format, ExpressionPtr timestamp_format) {
 	StructNames const_struct_names;
 	auto json_type = GetJSONType(const_struct_names, payload->GetReturnType());
 	auto bind_data =
@@ -1527,7 +1523,7 @@ unique_ptr<Expression> JSONFunctions::CreateJSONCopyToJSONExpression(ClientConte
 
 	payload = BoundCastExpression::AddCastToType(context, std::move(payload), json_type);
 
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(payload));
 	children.push_back(std::move(date_format));
 	children.push_back(std::move(timestamp_format));

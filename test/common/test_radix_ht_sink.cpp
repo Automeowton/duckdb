@@ -38,9 +38,9 @@ public:
 		    con.Query("SET threads=" + std::to_string(workers) + "; SET memory_limit='" + memory_limit + "';"));
 		REQUIRE_NO_FAIL(
 		    con.Query("SET temp_directory = " + Value(TestCreatePath("radix_ht_sink_spill")).ToSQLString()));
-		vector<unique_ptr<Expression>> groups;
+		vector<ExpressionPtr> groups;
 		groups.push_back(make_uniq<BoundReferenceExpression>(group_type, 0));
-		vector<unique_ptr<Expression>> aggregates;
+		vector<ExpressionPtr> aggregates;
 		if (aggregate) {
 			auto plan = TestExtractPlan(con, "SELECT i::VARCHAR k, " + aggregate_expression +
 			                                     " FROM range(10) t(i) GROUP BY k");
@@ -50,7 +50,7 @@ public:
 			}
 			aggregates.push_back(aggr->expressions[0]->Copy());
 			if (configure_aggregate) {
-				configure_aggregate(aggregates.back()->Cast<BoundAggregateExpression>());
+				configure_aggregate(aggregates.back().write().Cast<BoundAggregateExpression>());
 			}
 			filter.push_back(0);
 			payload.Initialize(Allocator::Get(*con.context), {LogicalType::VARCHAR});

@@ -114,7 +114,7 @@ public:
 	//! The order preservation type of the given operator decided by recursively looking at its children
 	static OrderPreservationType OrderPreservationRecursive(PhysicalOperator &op);
 	//! Determine whether a child has a single value partitioning for the given expressions.
-	static bool HasSingleValuePartitions(ClientContext &context, const vector<unique_ptr<Expression>> &partitions,
+	static bool HasSingleValuePartitions(ClientContext &context, const vector<ExpressionPtr> &partitions,
 	                                     PhysicalOperator &child, vector<column_t> &partition_columns);
 	//! Make a physical operator in the physical plan.
 	template <class T, class... ARGS>
@@ -203,8 +203,8 @@ protected:
 	                                                 bool expand_right);
 	PhysicalOperator &RestorePrunedJoinProjection(LogicalJoin &op, PhysicalOperator &join, PrunedJoinProjection info);
 	PhysicalOperator &PlanDelimJoin(LogicalComparisonJoin &op);
-	PhysicalOperator &ExtractAggregateExpressions(PhysicalOperator &child, vector<unique_ptr<Expression>> &expressions,
-	                                              vector<unique_ptr<Expression>> &groups,
+	PhysicalOperator &ExtractAggregateExpressions(PhysicalOperator &child, vector<ExpressionPtr> &expressions,
+	                                              vector<ExpressionPtr> &groups,
 	                                              optional_ptr<vector<GroupingSet>> grouping_sets,
 	                                              bool extract_filters = true);
 

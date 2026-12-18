@@ -63,12 +63,12 @@ static bool FitsInHugeint(const Value &value) {
 	return Uhugeint::TryCast(UhugeIntValue::Get(value), result);
 }
 
-unique_ptr<Expression> MoveConstantsRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                bool &changes_made, bool is_root) {
-	auto &comparison = bindings[0].get().Cast<BoundFunctionExpression>();
-	auto &outer_constant = bindings[1].get().Cast<BoundConstantExpression>();
-	auto &arithmetic = bindings[2].get().Cast<BoundFunctionExpression>();
-	auto &inner_constant = bindings[3].get().Cast<BoundConstantExpression>();
+ExpressionPtr MoveConstantsRule::Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+                                       bool is_root) {
+	auto &comparison = bindings[0].get()->Cast<BoundFunctionExpression>();
+	auto &outer_constant = bindings[1].get()->Cast<BoundConstantExpression>();
+	auto &arithmetic = bindings[2].get()->Cast<BoundFunctionExpression>();
+	auto &inner_constant = bindings[3].get()->Cast<BoundConstantExpression>();
 	D_ASSERT(arithmetic.GetReturnType().IsIntegral());
 	D_ASSERT(arithmetic.GetChildren()[0]->GetReturnType().IsIntegral());
 	if (inner_constant.GetValue().IsNull() || outer_constant.GetValue().IsNull()) {
@@ -81,13 +81,15 @@ unique_ptr<Expression> MoveConstantsRule::Apply(LogicalOperator &op, vector<refe
 	if (!FitsInHugeint(inner_constant.GetValue()) || !FitsInHugeint(outer_constant.GetValue())) {
 		return nullptr;
 	}
-	const bool constant_is_left = RefersToSameObject(BoundComparisonExpression::Left(comparison), outer_constant);
+	const bool constant_is_left = &comparison.GetChildren()[0] == &bindings[1].get();
 	Value new_constant;
 	auto &constant_type = outer_constant.GetReturnType();
 	hugeint_t outer_value = IntegralValue::Get(outer_constant.GetValue());
 	hugeint_t inner_value = IntegralValue::Get(inner_constant.GetValue());
 
-	idx_t arithmetic_child_index = arithmetic.GetChildren()[0].get() == &inner_constant ? 1 : 0;
+	idx_t arithmetic_child_index = &arithmetic.GetChildren()[0] == &bindings[3].get() ? 1 : 0;
+	auto &arithmetic_child = arithmetic.GetChildren()[arithmetic_child_index];
+	bool flip_comparison = false;
 	auto &op_type = arithmetic.Function().GetName();
 	if (op_type == "+") {
 		// [x + 1 COMP 10] OR [1 + x COMP 10]
@@ -104,9 +106,7 @@ unique_ptr<Expression> MoveConstantsRule::Apply(LogicalOperator &op, vector<refe
 			// if the cast is not possible then the comparison is not possible
 			// for example, if we have x + 5 = 3, where x is an unsigned number, we will get x = -2
 			// since this is not possible we can remove the entire branch here
-			return ExpressionRewriter::ConstantOrNull(
-			    GetContext(), std::move(arithmetic.GetChildrenMutable()[arithmetic_child_index]),
-			    Value::BOOLEAN(false));
+			return ExpressionRewriter::ConstantOrNull(GetContext(), arithmetic_child, Value::BOOLEAN(false));
 		}
 		new_constant = std::move(*result_value);
 	} else if (op_type == "-") {
@@ -124,9 +124,7 @@ unique_ptr<Expression> MoveConstantsRule::Apply(LogicalOperator &op, vector<refe
 				if (comparison.GetExpressionType() != ExpressionType::COMPARE_EQUAL) {
 					return nullptr;
 				}
-				return ExpressionRewriter::ConstantOrNull(
-				    GetContext(), std::move(arithmetic.GetChildrenMutable()[arithmetic_child_index]),
-				    Value::BOOLEAN(false));
+				return ExpressionRewriter::ConstantOrNull(GetContext(), arithmetic_child, Value::BOOLEAN(false));
 			}
 			new_constant = std::move(*result_value);
 		} else {
@@ -141,14 +139,12 @@ unique_ptr<Expression> MoveConstantsRule::Apply(LogicalOperator &op, vector<refe
 				if (comparison.GetExpressionType() != ExpressionType::COMPARE_EQUAL) {
 					return nullptr;
 				}
-				return ExpressionRewriter::ConstantOrNull(
-				    GetContext(), std::move(arithmetic.GetChildrenMutable()[arithmetic_child_index]),
-				    Value::BOOLEAN(false));
+				return ExpressionRewriter::ConstantOrNull(GetContext(), arithmetic_child, Value::BOOLEAN(false));
 			}
 			new_constant = std::move(*result_value);
 			// in this case, we should also flip the comparison
 			// e.g. if we have [4 - x < 2] then we should have [x > 2]
-			BoundComparisonExpression::FlipType(comparison);
+			flip_comparison = true;
 		}
 	} else {
 		D_ASSERT(op_type == "*");
@@ -171,9 +167,8 @@ unique_ptr<Expression> MoveConstantsRule::Apply(LogicalOperator &op, vector<refe
 				// we know the values are not equal
 				// the result will be either FALSE or NULL (if COMPARE_EQUAL)
 				// or TRUE or NULL (if COMPARE_NOTEQUAL)
-				return ExpressionRewriter::ConstantOrNull(
-				    GetContext(), std::move(arithmetic.GetChildrenMutable()[arithmetic_child_index]),
-				    Value::BOOLEAN(is_inequality));
+				return ExpressionRewriter::ConstantOrNull(GetContext(), arithmetic_child,
+				                                          Value::BOOLEAN(is_inequality));
 			} else {
 				// not cleanly divisible and we are doing > >= < <=, skip the simplification for now
 				return nullptr;
@@ -189,30 +184,30 @@ unique_ptr<Expression> MoveConstantsRule::Apply(LogicalOperator &op, vector<refe
 			if (!TryOutOfRangeComparisonResult(comparison.GetExpressionType(), comparison_result)) {
 				return nullptr;
 			}
-			return ExpressionRewriter::ConstantOrNull(
-			    GetContext(), std::move(arithmetic.GetChildrenMutable()[arithmetic_child_index]),
-			    Value::BOOLEAN(comparison_result));
+			return ExpressionRewriter::ConstantOrNull(GetContext(), arithmetic_child,
+			                                          Value::BOOLEAN(comparison_result));
 		}
 		if (inner_value < 0) {
 			// multiply by negative value, need to flip expression
-			BoundComparisonExpression::FlipType(comparison);
+			flip_comparison = true;
 		}
 		new_constant = std::move(*result_value);
 	}
-	// replace left side with x
-	// first extract x from the arithmetic expression
-	auto arithmetic_child = std::move(arithmetic.GetChildrenMutable()[arithmetic_child_index]);
-	// then place in the comparison, next to the new constant
+	// replace the arithmetic expression with x, next to the new constant
+	auto result = comparison.Copy();
+	auto &new_comparison = result->Cast<BoundFunctionExpression>();
+	if (flip_comparison) {
+		BoundComparisonExpression::FlipType(new_comparison);
+	}
 	auto new_constant_expr = outer_constant.WithValue(std::move(new_constant));
 	if (constant_is_left) {
-		BoundComparisonExpression::LeftMutable(comparison) = std::move(new_constant_expr);
-		BoundComparisonExpression::RightMutable(comparison) = std::move(arithmetic_child);
+		BoundComparisonExpression::LeftMutable(new_comparison) = std::move(new_constant_expr);
+		BoundComparisonExpression::RightMutable(new_comparison) = arithmetic_child;
 	} else {
-		BoundComparisonExpression::RightMutable(comparison) = std::move(new_constant_expr);
-		BoundComparisonExpression::LeftMutable(comparison) = std::move(arithmetic_child);
+		BoundComparisonExpression::RightMutable(new_comparison) = std::move(new_constant_expr);
+		BoundComparisonExpression::LeftMutable(new_comparison) = arithmetic_child;
 	}
-	changes_made = true;
-	return nullptr;
+	return std::move(result);
 }
 
 static bool IsOrderedComparison(ExpressionType comparison_type) {
@@ -232,15 +227,15 @@ static bool CanDuplicateForNaNGuard(const Expression &expr) {
 	       expr.GetExpressionClass() == ExpressionClass::BOUND_REF;
 }
 
-static unique_ptr<Expression> CreateIsNanCall(ClientContext &context, const Expression &expr) {
-	vector<unique_ptr<Expression>> children;
-	children.push_back(expr.Copy());
+static ExpressionPtr CreateIsNanCall(ClientContext &context, const ExpressionPtr &expr) {
+	vector<ExpressionPtr> children;
+	children.push_back(expr);
 
 	FunctionBinder binder(context);
 	return binder.BindScalarFunction(Identifier::DefaultSchema(), "isnan", std::move(children));
 }
 
-static unique_ptr<Expression> CreateNotIsNanGuard(ClientContext &context, const Expression &expr) {
+static ExpressionPtr CreateNotIsNanGuard(ClientContext &context, const ExpressionPtr &expr) {
 	auto not_isnan = make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_NOT, LogicalType::BOOLEAN,
 	                                                    CreateIsNanCall(context, expr));
 	return std::move(not_isnan);
@@ -270,11 +265,12 @@ MoveUnaryMinusRule::MoveUnaryMinusRule(ExpressionRewriter &rewriter) : Rule(rewr
 	root = std::move(op);
 }
 
-unique_ptr<Expression> MoveUnaryMinusRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                 bool &changes_made, bool is_root) {
-	auto &comparison = bindings[0].get().Cast<BoundFunctionExpression>();
-	auto &outer_constant = bindings[1].get().Cast<BoundConstantExpression>();
-	auto &negation = bindings[2].get().Cast<BoundFunctionExpression>();
+ExpressionPtr MoveUnaryMinusRule::Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+                                        bool is_root) {
+	auto &comparison = bindings[0].get()->Cast<BoundFunctionExpression>();
+	auto &outer_constant = bindings[1].get()->Cast<BoundConstantExpression>();
+	auto &negation = bindings[2].get()->Cast<BoundFunctionExpression>();
+	auto &input = negation.GetChildren()[0];
 
 	// Unsigned values cannot be negated
 	if (negation.GetReturnType().IsUnsigned()) {
@@ -290,10 +286,10 @@ unique_ptr<Expression> MoveUnaryMinusRule::Apply(LogicalOperator &op, vector<ref
 		return make_uniq<BoundConstantExpression>(Value(comparison.GetReturnType()));
 	}
 
-	const bool negation_is_left = RefersToSameObject(BoundComparisonExpression::Left(comparison), negation);
+	const bool negation_is_left = &comparison.GetChildren()[0] == &bindings[2].get();
 	Value new_constant;
 	auto &constant_type = outer_constant.GetReturnType();
-	unique_ptr<Expression> nan_guard;
+	ExpressionPtr nan_guard;
 	bool nan_guard_disjunctive = false;
 	if (constant_type.IsFloating()) {
 		if (IsOrderedComparison(comparison.GetExpressionType())) {
@@ -304,14 +300,13 @@ unique_ptr<Expression> MoveUnaryMinusRule::Apply(LogicalOperator &op, vector<ref
 			if (constant_is_nan) {
 				return nullptr;
 			}
-			auto &input = *negation.GetChildren()[0];
-			if (!CanDuplicateForNaNGuard(input)) {
+			if (!CanDuplicateForNaNGuard(*input)) {
 				return nullptr;
 			}
 			// the guard depends on the direction of the comparison AS SEEN BY the negation, so [c > -x]
 			// must be read as [-x < c] first
 			auto negation_type = comparison.GetExpressionType();
-			if (!RefersToSameObject(BoundComparisonExpression::Left(comparison), negation)) {
+			if (!negation_is_left) {
 				negation_type = FlipComparisonExpression(negation_type);
 			}
 			nan_guard_disjunctive = NaNGuardIsDisjunctive(negation_type);
@@ -373,30 +368,28 @@ unique_ptr<Expression> MoveUnaryMinusRule::Apply(LogicalOperator &op, vector<ref
 			if (!TryOutOfRangeComparisonResult(comparison.GetExpressionType(), comparison_result)) {
 				return nullptr;
 			}
-			return ExpressionRewriter::ConstantOrNull(GetContext(), std::move(negation.GetChildrenMutable()[0]),
-			                                          Value::BOOLEAN(comparison_result));
+			return ExpressionRewriter::ConstantOrNull(GetContext(), input, Value::BOOLEAN(comparison_result));
 		}
 		new_constant = std::move(*result_value);
 	}
 	// [-x COMP c] => [x FLIPPED_COMP -c]
-	auto inner_expr = std::move(negation.GetChildrenMutable()[0]);
+	auto result = comparison.Copy();
+	auto &new_comparison = result->Cast<BoundFunctionExpression>();
 	auto new_constant_expr = outer_constant.WithValue(std::move(new_constant));
 	if (negation_is_left) {
-		BoundComparisonExpression::LeftMutable(comparison) = std::move(inner_expr);
-		BoundComparisonExpression::RightMutable(comparison) = std::move(new_constant_expr);
+		BoundComparisonExpression::LeftMutable(new_comparison) = input;
+		BoundComparisonExpression::RightMutable(new_comparison) = std::move(new_constant_expr);
 	} else {
-		BoundComparisonExpression::RightMutable(comparison) = std::move(inner_expr);
-		BoundComparisonExpression::LeftMutable(comparison) = std::move(new_constant_expr);
+		BoundComparisonExpression::RightMutable(new_comparison) = input;
+		BoundComparisonExpression::LeftMutable(new_comparison) = std::move(new_constant_expr);
 	}
-	BoundComparisonExpression::FlipType(comparison);
+	BoundComparisonExpression::FlipType(new_comparison);
 	if (nan_guard) {
 		auto conjunction_type =
 		    nan_guard_disjunctive ? ExpressionType::CONJUNCTION_OR : ExpressionType::CONJUNCTION_AND;
-		auto result = make_uniq<BoundConjunctionExpression>(conjunction_type, comparison.Copy(), std::move(nan_guard));
-		return std::move(result);
+		return make_uniq<BoundConjunctionExpression>(conjunction_type, std::move(result), std::move(nan_guard));
 	}
-	changes_made = true;
-	return nullptr;
+	return std::move(result);
 }
 
 } // namespace duckdb

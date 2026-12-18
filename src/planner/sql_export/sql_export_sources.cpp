@@ -191,7 +191,7 @@ public:
 
 	void Restate(Expression &expr) {
 		RestateColumnReference(expr);
-		ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) { Restate(child); });
+		ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) { Restate(child.write()); });
 		const auto combination = GetOperandCollations(expr);
 		if (combination == OperandCollations::IGNORED) {
 			return;
@@ -201,7 +201,7 @@ public:
 		                                                                        : CollationType::ALL_COLLATIONS;
 		StatedCollations stated;
 		StatedCollations columns;
-		ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) {
+		ExpressionIterator::EnumerateChildren(expr, [&](const Expression &child) {
 			if (Combines(child, propagates)) {
 				stated.Add(child.GetReturnType());
 				if (child.GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
@@ -315,7 +315,7 @@ private:
 			return true;
 		}
 		auto type = collation.empty() ? LogicalType::VARCHAR : LogicalType::VARCHAR_COLLATION(collation);
-		unique_ptr<Expression> operand = make_uniq<BoundConstantExpression>(Value(type));
+		ExpressionPtr operand = make_uniq<BoundConstantExpression>(Value(type));
 		try {
 			return ExpressionBinder::PushCollation(context, operand, type, pushed);
 		} catch (const BinderException &) {
@@ -330,7 +330,8 @@ private:
 		vector<reference<Expression>> operands;
 		vector<LogicalType> types;
 		bool keeps_nested_operand = false;
-		ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) {
+		ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child_ptr) {
+			auto &child = child_ptr.write();
 			if (!Combines(child, propagates)) {
 				return;
 			}
@@ -463,12 +464,12 @@ LogicalPlanSQLExportResult LogicalGet::ExportSQLSource(LogicalPlanSQLExportConte
 	auto binding_context =
 	    LogicalPlanSQLExportHelpers::CreateBindingContext(export_context.GetClientContext(), {source}, {plain});
 	auto select = export_context.ForwardFields(source, fields.GetValue(), plain);
-	vector<unique_ptr<Expression>> predicates;
+	vector<ExpressionPtr> predicates;
 	get.table_filters.VisitFilters([&](const TableFilter &entry, array_ptr<const ProjectionIndex> columns) {
 		const auto &filter = ExpressionFilter::GetExpressionFilter(entry, "LogicalGet::ToSQL");
 		if (!ExpressionFilter::IsOptionalFilter(entry)) {
 			predicates.push_back(filter.ToExpression(get, columns));
-			ScanFilterCollation(export_context.GetClientContext(), binding_context).Restate(*predicates.back());
+			ScanFilterCollation(export_context.GetClientContext(), binding_context).Restate(predicates.back().write());
 		}
 	});
 	auto conjunction = make_uniq<ConjunctionExpression>(ExpressionType::CONJUNCTION_AND);

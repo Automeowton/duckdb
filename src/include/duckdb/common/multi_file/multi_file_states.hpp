@@ -150,9 +150,9 @@ struct MultiFileReaderData {
 	//! The constants that should be applied at the various positions
 	MultiFileConstantMap constant_map;
 	//! The set of expressions that should be evaluated to obtain the final result
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	//! Predicates that need the values produced by FinalizeChunk for this file.
-	unique_ptr<Expression> filter_after_mapping;
+	ExpressionPtr filter_after_mapping;
 	//! Extra columns required by FinalizeChunk for this file, appended after any global extra columns
 	//! Is only allowed to be populated when MultiFileReaderGlobalState::supports_local_extra_columns is set
 	vector<LogicalType> extra_columns;
@@ -278,7 +278,7 @@ struct MultiFileFilterProjection {
 	                                     const MultiFileGlobalState &gstate, ExpressionExecutor &mapping_executor);
 
 	DataChunk chunk;
-	unique_ptr<Expression> filter;
+	ExpressionPtr filter;
 	vector<column_t> output_columns;
 };
 

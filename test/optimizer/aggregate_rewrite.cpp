@@ -26,18 +26,18 @@ static idx_t cost_calls;
 static bool cost_saw_cardinality;
 
 static unique_ptr<BoundAggregateExpression> BindAggregate(ClientContext &context, const char *name,
-                                                          unique_ptr<Expression> child) {
+                                                          ExpressionPtr child) {
 	auto &catalog = Catalog::GetSystemCatalog(context);
 	auto &entry = catalog.GetEntry<AggregateFunctionCatalogEntry>(
 	    context, QualifiedName(catalog.GetName(), Identifier::DefaultSchema(), name));
 	auto function = entry.functions.GetFunctionByArguments(context, {child->GetReturnType()});
 	FunctionBinder function_binder(context);
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(child));
 	return function_binder.BindAggregateFunction(function, std::move(children));
 }
 
-static unique_ptr<Expression> StageGroup(const LogicalAggregate &op, TableIndex group_index, idx_t group_idx) {
+static ExpressionPtr StageGroup(const LogicalAggregate &op, TableIndex group_index, idx_t group_idx) {
 	return make_uniq<BoundColumnRefExpression>(op.groups[group_idx]->GetReturnType(),
 	                                           ColumnBinding(group_index, ProjectionIndex(group_idx)));
 }
@@ -49,7 +49,7 @@ static unique_ptr<AggregateRewritePlan> RewriteDagAggregate(AggregateRewriteInpu
 	const auto group_count = op.groups.size();
 	auto plan = make_uniq<AggregateRewritePlan>();
 
-	vector<unique_ptr<Expression>> distinct_groups;
+	vector<ExpressionPtr> distinct_groups;
 	for (auto &group : op.groups) {
 		distinct_groups.push_back(group->Copy());
 	}
@@ -58,13 +58,13 @@ static unique_ptr<AggregateRewritePlan> RewriteDagAggregate(AggregateRewriteInpu
 	auto distinct_aggregate_index = optimizer.binder.GenerateTableIndex();
 	plan->stages.emplace_back(distinct_group_index, distinct_aggregate_index,
 	                          vector<AggregateRewriteSource> {AggregateRewriteSource::Input()},
-	                          std::move(distinct_groups), vector<unique_ptr<Expression>>());
+	                          std::move(distinct_groups), vector<ExpressionPtr>());
 
-	vector<unique_ptr<Expression>> max_groups;
+	vector<ExpressionPtr> max_groups;
 	for (idx_t group_idx = 0; group_idx < group_count; group_idx++) {
 		max_groups.push_back(StageGroup(op, distinct_group_index, group_idx));
 	}
-	vector<unique_ptr<Expression>> max_aggregates;
+	vector<ExpressionPtr> max_aggregates;
 	max_aggregates.push_back(
 	    BindAggregate(input.context, "max",
 	                  make_uniq<BoundColumnRefExpression>(
@@ -75,11 +75,11 @@ static unique_ptr<AggregateRewritePlan> RewriteDagAggregate(AggregateRewriteInpu
 	                          vector<AggregateRewriteSource> {AggregateRewriteSource::Stage(0)}, std::move(max_groups),
 	                          std::move(max_aggregates));
 
-	vector<unique_ptr<Expression>> min_groups;
+	vector<ExpressionPtr> min_groups;
 	for (idx_t group_idx = 0; group_idx < group_count; group_idx++) {
 		min_groups.push_back(StageGroup(op, distinct_group_index, group_idx));
 	}
-	vector<unique_ptr<Expression>> min_aggregates;
+	vector<ExpressionPtr> min_aggregates;
 	min_aggregates.push_back(
 	    BindAggregate(input.context, "min",
 	                  make_uniq<BoundColumnRefExpression>(
@@ -90,11 +90,11 @@ static unique_ptr<AggregateRewritePlan> RewriteDagAggregate(AggregateRewriteInpu
 	                          vector<AggregateRewriteSource> {AggregateRewriteSource::Stage(0)}, std::move(min_groups),
 	                          std::move(min_aggregates));
 
-	vector<unique_ptr<Expression>> final_groups;
+	vector<ExpressionPtr> final_groups;
 	for (idx_t group_idx = 0; group_idx < group_count; group_idx++) {
 		final_groups.push_back(StageGroup(op, max_group_index, group_idx));
 	}
-	vector<unique_ptr<Expression>> final_aggregates;
+	vector<ExpressionPtr> final_aggregates;
 	final_aggregates.push_back(
 	    BindAggregate(input.context, "max",
 	                  make_uniq<BoundColumnRefExpression>(LogicalType::BIGINT,

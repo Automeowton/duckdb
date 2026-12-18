@@ -20,7 +20,7 @@ void ApplyFunctionalDependencies::VisitOrderBys(vector<BoundOrderByNode> &orders
 	}
 
 	//	Remove orderings that are FD on the prefix
-	vector<reference<Expression>> refs;
+	vector<reference<const Expression>> refs;
 	refs.emplace_back(*orders[0].expression);
 	for (idx_t i = 1; i < orders.size();) {
 		auto &expr = orders[i].expression;
@@ -61,10 +61,10 @@ void ApplyFunctionalDependencies::VisitOrderBys(vector<BoundOrderByNode> &orders
 	}
 }
 
-void ApplyFunctionalDependencies::VisitPartitioning(vector<unique_ptr<Expression>> &partitions) const {
+void ApplyFunctionalDependencies::VisitPartitioning(vector<ExpressionPtr> &partitions) const {
 	//	Remove partitioning keys that are FD on the others
 	for (idx_t i = 0; i < partitions.size();) {
-		vector<reference<Expression>> refs;
+		vector<reference<const Expression>> refs;
 		for (idx_t j = 0; j < partitions.size(); ++j) {
 			if (i != j) {
 				refs.emplace_back(*partitions[j]);
@@ -107,7 +107,7 @@ void ApplyFunctionalDependencies::VisitPartitioning(vector<unique_ptr<Expression
 	if (smallest.IsValid()) {
 		//	Replace the partitioning with the unique bindings
 		auto &unique_set = result.at(smallest.GetIndex());
-		vector<unique_ptr<Expression>> reduced;
+		vector<ExpressionPtr> reduced;
 		for (auto &expr : partitions) {
 			if (expr->GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 				continue;
@@ -152,7 +152,7 @@ void ApplyFunctionalDependencies::VisitWindowExpression(BoundWindowExpression &w
 		return;
 	}
 	if (!partition_bys.empty() && order_bys.size() == 1) {
-		vector<reference<Expression>> refs;
+		vector<reference<const Expression>> refs;
 		for (auto &arg : partition_bys) {
 			refs.emplace_back(*arg);
 		}
@@ -162,10 +162,10 @@ void ApplyFunctionalDependencies::VisitWindowExpression(BoundWindowExpression &w
 	}
 }
 
-void ApplyFunctionalDependencies::VisitExpression(unique_ptr<Expression> *expression) {
+void ApplyFunctionalDependencies::VisitExpression(ExpressionPtr *expression) {
 	switch ((*expression)->GetExpressionClass()) {
 	case ExpressionClass::BOUND_WINDOW:
-		VisitWindowExpression((*expression)->Cast<BoundWindowExpression>());
+		VisitWindowExpression((*expression).write().Cast<BoundWindowExpression>());
 		break;
 	default:
 		break;

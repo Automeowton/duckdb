@@ -21,7 +21,7 @@ public:
 	static constexpr const LogicalOperatorType TYPE = LogicalOperatorType::LOGICAL_PROJECTION;
 
 public:
-	LogicalProjection(TableIndex table_index, vector<unique_ptr<Expression>> select_list);
+	LogicalProjection(TableIndex table_index, vector<ExpressionPtr> select_list);
 
 	TableIndex table_index;
 

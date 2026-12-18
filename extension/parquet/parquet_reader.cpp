@@ -2640,7 +2640,7 @@ void ParquetReader::InitializeRowGroup(ClientContext &context, ParquetReaderScan
 			}
 			auto expr_schema = make_uniq<ParquetColumnSchema>(ParquetColumnSchema::FromParentSchema(
 			    child_readers[0]->Schema(), expression->GetReturnType(), ParquetColumnSchemaType::EXPRESSION));
-			auto expr_reader = make_uniq<ExpressionColumnReader>(context, std::move(child_readers), expression->Copy(),
+			auto expr_reader = make_uniq<ExpressionColumnReader>(context, std::move(child_readers), expression,
 			                                                     std::move(expr_schema));
 			state.column_readers[i] = std::move(expr_reader);
 		} else {

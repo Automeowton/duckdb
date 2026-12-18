@@ -13,14 +13,19 @@ Expression::Expression(ExpressionType type, ExpressionClass expression_class, Lo
     : BaseExpression(type, expression_class), return_type(std::move(return_type)) {
 }
 
-unique_ptr<Expression> Expression::PreserveReturnType(const LogicalType &type, unique_ptr<Expression> replacement) {
+ExpressionPtr Expression::PreserveReturnType(const LogicalType &type, ExpressionPtr replacement) {
 	D_ASSERT(replacement);
 	D_ASSERT(replacement->GetReturnType() == type);
-	replacement->SetReturnType(type);
+	if (!replacement->GetReturnType().EqualsIncludingCollation(type)) {
+		replacement.write().SetReturnType(type);
+	}
 	return replacement;
 }
 
 Expression::~Expression() {
+	if (verification_stats) {
+		verification_stats_count--;
+	}
 }
 
 bool Expression::IsAggregate() const {
@@ -133,7 +138,7 @@ hash_t Expression::Hash() const {
 	return hash;
 }
 
-bool Expression::Equals(const unique_ptr<Expression> &left, const unique_ptr<Expression> &right) {
+bool Expression::Equals(const ExpressionPtr &left, const ExpressionPtr &right) {
 	if (left.get() == right.get()) {
 		return true;
 	}
@@ -143,11 +148,56 @@ bool Expression::Equals(const unique_ptr<Expression> &left, const unique_ptr<Exp
 	return left->Equals(*right);
 }
 
-bool Expression::ListEquals(const vector<unique_ptr<Expression>> &left, const vector<unique_ptr<Expression>> &right) {
+bool Expression::ListEquals(const vector<ExpressionPtr> &left, const vector<ExpressionPtr> &right) {
 	return ExpressionUtil::ListEquals(left, right);
 }
 
+void Expression::CopyProperties(const Expression &other) {
+	type = other.type;
+	expression_class = other.expression_class;
+	alias = other.alias;
+	SetReturnType(other.return_type);
+	query_location = other.query_location;
+}
+
+static bool HasVerificationStats(const Expression &expr) {
+	if (expr.GetVerificationStats()) {
+		return true;
+	}
+	bool found = false;
+	ExpressionIterator::EnumerateChildren(expr, [&](const Expression &child) {
+		if (!found) {
+			found = HasVerificationStats(child);
+		}
+	});
+	return found;
+}
+
+atomic<idx_t> Expression::verification_stats_count(0);
+
+ExpressionPtr Expression::CopyShared(const ExpressionPtr &expr) {
+	if (!expr || verification_stats_count == 0 || !HasVerificationStats(*expr)) {
+		return expr;
+	}
+	return expr->Copy();
+}
+
+vector<ExpressionPtr> Expression::CopyShared(const vector<ExpressionPtr> &expressions) {
+	vector<ExpressionPtr> result;
+	result.reserve(expressions.size());
+	for (auto &expr : expressions) {
+		result.push_back(CopyShared(expr));
+	}
+	return result;
+}
+
 void Expression::SetVerificationStats(unique_ptr<BaseStatistics> stats) {
+	if (verification_stats) {
+		verification_stats_count--;
+	}
+	if (stats) {
+		verification_stats_count++;
+	}
 	verification_stats = std::move(stats);
 }
 

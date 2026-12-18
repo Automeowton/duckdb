@@ -137,7 +137,7 @@ unique_ptr<LogicalOperator> Binder::ResolveInputProjection(LogicalInsert &insert
                                                            const vector<LogicalType> &source_types) {
 	auto &table = insert.table;
 	auto source_bindings = root->GetColumnBindings();
-	auto select_list = vector<unique_ptr<Expression>>::WithCapacity(table.GetColumns().PhysicalColumnCount());
+	auto select_list = vector<ExpressionPtr>::WithCapacity(table.GetColumns().PhysicalColumnCount());
 	for (auto &col : table.GetColumns().Physical()) {
 		auto storage_idx = col.StorageOid();
 		auto mapped_index = column_index_map.empty() ? storage_idx : column_index_map[col.Physical()];
@@ -151,7 +151,7 @@ unique_ptr<LogicalOperator> Binder::ResolveInputProjection(LogicalInsert &insert
 		auto expression = table.GetDefaultExpressionForColumn(context, original_type, col.Type(), source_binding,
 		                                                      *insert.bound_defaults[storage_idx]);
 		if (!expression->HasQueryLocation() && root->type == LogicalOperatorType::LOGICAL_PROJECTION) {
-			expression->SetQueryLocation(root->expressions[mapped_index]->GetQueryLocation());
+			expression.write().SetQueryLocation(root->expressions[mapped_index]->GetQueryLocation());
 		}
 		select_list.push_back(std::move(expression));
 	}
@@ -168,7 +168,7 @@ unique_ptr<LogicalOperator> Binder::ResolveInputProjection(LogicalInsert &insert
 	if (can_inline_projection) {
 		auto &child_projection = root->Cast<LogicalProjection>();
 		for (auto &expression : select_list) {
-			ExpressionIterator::EnumerateExpression(expression, [&](unique_ptr<Expression> &child) {
+			ExpressionIterator::EnumerateExpression(expression, [&](ExpressionPtr &child) {
 				if (child->GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 					return;
 				}
@@ -176,7 +176,7 @@ unique_ptr<LogicalOperator> Binder::ResolveInputProjection(LogicalInsert &insert
 				if (column_ref.Binding().table_index != child_projection.table_index) {
 					return;
 				}
-				child = child_projection.expressions[column_ref.Binding().column_index]->Copy();
+				child = child_projection.expressions[column_ref.Binding().column_index];
 			});
 		}
 		root = std::move(child_projection.children[0]);

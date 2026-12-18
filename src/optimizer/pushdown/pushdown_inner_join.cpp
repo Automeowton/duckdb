@@ -39,7 +39,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownInnerJoin(unique_ptr<Logical
 		return FinishPushdown(std::move(op));
 	}
 	// Preserve the evaluation boundary of computed keys before collecting their input predicates.
-	vector<unique_ptr<Expression>> deferred_filters;
+	vector<ExpressionPtr> deferred_filters;
 	if (HasComputedEqualityKey(*op)) {
 		for (idx_t i = 0; i < filters.size(); i++) {
 			if (filters[i]->filter->CanThrow()) {

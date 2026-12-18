@@ -10,7 +10,7 @@
 
 namespace duckdb {
 
-void StatisticsPropagator::SimplifyConstantOrNull(vector<unique_ptr<Expression>> &expressions) {
+void StatisticsPropagator::SimplifyConstantOrNull(vector<ExpressionPtr> &expressions) {
 	if (expressions.size() < 2) {
 		return;
 	}
@@ -28,7 +28,7 @@ void StatisticsPropagator::SimplifyConstantOrNull(vector<unique_ptr<Expression>>
 		}
 	}
 	for (idx_t expr_idx = 0; expr_idx < expressions.size(); expr_idx++) {
-		auto &expr = *expressions[expr_idx];
+		auto &expr = (*expressions[expr_idx]);
 		if (!ExpressionIsConstantOrNull(expr, Value::BOOLEAN(true))) {
 			continue;
 		}
@@ -65,7 +65,7 @@ void StatisticsPropagator::SimplifyConstantOrNull(vector<unique_ptr<Expression>>
 }
 
 unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(BoundConjunctionExpression &expr,
-                                                                     unique_ptr<Expression> &expr_ptr) {
+                                                                     ExpressionPtr &expr_ptr) {
 	auto is_and = expr.GetExpressionType() == ExpressionType::CONJUNCTION_AND;
 	for (idx_t expr_idx = 0; expr_idx < expr.GetChildren().size(); expr_idx++) {
 		auto &child = expr.GetChildrenMutable()[expr_idx];

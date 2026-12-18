@@ -9,7 +9,6 @@
 #include "duckdb/function/arg_properties.hpp"
 #include "duckdb/optimizer/expression_rewriter.hpp"
 #include "duckdb/optimizer/matcher/expression_matcher.hpp"
-#include "duckdb/planner/expression/bound_columnref_expression.hpp"
 #include "duckdb/planner/expression/bound_comparison_expression.hpp"
 #include "duckdb/planner/expression/bound_conjunction_expression.hpp"
 #include "duckdb/planner/expression/bound_constant_expression.hpp"
@@ -93,8 +92,8 @@ static bool GetFloatRounding(const BoundFunctionExpression &func, const LogicalT
 
 //! `rounding(col) >= k`, or its complement `rounding(col) < k`, as a comparison on col. NaN sorts above every number
 //! and the infinities and NaN round to themselves, so this agrees with comparing the rounding for every value.
-static unique_ptr<Expression> RoundingAtLeast(IntegerRounding rounding, double k, bool complement,
-                                              const BoundColumnRefExpression &col, const LogicalType &col_type) {
+static ExpressionPtr RoundingAtLeast(IntegerRounding rounding, double k, bool complement, const ExpressionPtr &col,
+                                     const LogicalType &col_type) {
 	// floor and positive trunc reach k at k, ceil and non-positive trunc right above k - 1
 	const bool from_k = rounding == IntegerRounding::FLOOR || (rounding == IntegerRounding::TRUNCATE && k > 0);
 	auto type = from_k ? ExpressionType::COMPARE_GREATERTHANOREQUALTO : ExpressionType::COMPARE_GREATERTHAN;
@@ -103,13 +102,12 @@ static unique_ptr<Expression> RoundingAtLeast(IntegerRounding rounding, double k
 		type = NegateComparisonExpression(type);
 	}
 	auto value = col_type.id() == LogicalTypeId::FLOAT ? Value::FLOAT(static_cast<float>(bound)) : Value::DOUBLE(bound);
-	return BoundComparisonExpression::Create(type, col.Copy(), make_uniq<BoundConstantExpression>(std::move(value)));
+	return BoundComparisonExpression::Create(type, col, make_uniq<BoundConstantExpression>(std::move(value)));
 }
 
 //! Preimage of `rounding(col) cmp c` on a FLOAT or DOUBLE column
-static unique_ptr<Expression> FloatRoundingPreimage(ClientContext &context, IntegerRounding rounding,
-                                                    ExpressionType cmp, const Value &c,
-                                                    const BoundColumnRefExpression &col, const LogicalType &col_type) {
+static ExpressionPtr FloatRoundingPreimage(ClientContext &context, IntegerRounding rounding, ExpressionType cmp,
+                                           const Value &c, const ExpressionPtr &col, const LogicalType &col_type) {
 	const auto value = c.GetValue<double>();
 	// the integers next to the constant must be exact, which they are not beyond 2^24 (FLOAT) or 2^53 (DOUBLE)
 	const double exact_limit = col_type.id() == LogicalTypeId::FLOAT ? 16777216.0 : 9007199254740992.0;
@@ -119,7 +117,7 @@ static unique_ptr<Expression> FloatRoundingPreimage(ClientContext &context, Inte
 	// the rounding is an integer (or NaN or an infinity), so it is compared with the integer next to the constant
 	if (cmp == ExpressionType::COMPARE_EQUAL) {
 		if (std::floor(value) != value) {
-			return ExpressionRewriter::ConstantOrNull(context, col.Copy(), Value::BOOLEAN(false));
+			return ExpressionRewriter::ConstantOrNull(context, col, Value::BOOLEAN(false));
 		}
 		auto lower = RoundingAtLeast(rounding, value, false, col, col_type);
 		auto upper = RoundingAtLeast(rounding, value + 1, true, col, col_type);
@@ -217,24 +215,24 @@ static int64_t LastTruePrefix(PRED pred, int64_t lo, int64_t hi, bool &ok) {
 //! Emit `col >= bound` (lower) or `col <= bound` (upper). On types with ±infinity a bound on the edge of the
 //! finite domain is written as a strict comparison against the adjacent sentinel instead (`col > -infinity`,
 //! `col < infinity`), as nothing lies between the two.
-static unique_ptr<Expression> MakeColBound(bool lower, const BoundColumnRefExpression &col, const LogicalType &col_type,
-                                           int64_t bound, int64_t dom_edge, bool has_infinity) {
+static ExpressionPtr MakeColBound(bool lower, const ExpressionPtr &col, const LogicalType &col_type, int64_t bound,
+                                  int64_t dom_edge, bool has_infinity) {
 	if (has_infinity && bound == dom_edge) {
 		auto sentinel = lower ? Value::NegativeInfinity(col_type) : Value::Infinity(col_type);
 		return BoundComparisonExpression::Create(lower ? ExpressionType::COMPARE_GREATERTHAN
 		                                               : ExpressionType::COMPARE_LESSTHAN,
-		                                         col.Copy(), make_uniq<BoundConstantExpression>(std::move(sentinel)));
+		                                         col, make_uniq<BoundConstantExpression>(std::move(sentinel)));
 	}
-	return BoundComparisonExpression::Create(
-	    lower ? ExpressionType::COMPARE_GREATERTHANOREQUALTO : ExpressionType::COMPARE_LESSTHANOREQUALTO, col.Copy(),
-	    make_uniq<BoundConstantExpression>(Value::Numeric(col_type, bound)));
+	return BoundComparisonExpression::Create(lower ? ExpressionType::COMPARE_GREATERTHANOREQUALTO
+	                                               : ExpressionType::COMPARE_LESSTHANOREQUALTO,
+	                                         col, make_uniq<BoundConstantExpression>(Value::Numeric(col_type, bound)));
 }
 
-unique_ptr<Expression> MonotonePreimageRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                   bool &changes_made, bool is_root) {
-	auto &comparison = bindings[0].get().Cast<BoundFunctionExpression>();
-	auto &constant_expr = bindings[1].get();
-	auto &func = bindings[2].get().Cast<BoundFunctionExpression>();
+ExpressionPtr MonotonePreimageRule::Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+                                          bool is_root) {
+	auto &comparison = bindings[0].get()->Cast<BoundFunctionExpression>();
+	auto &constant_expr = *bindings[1].get();
+	auto &func = bindings[2].get()->Cast<BoundFunctionExpression>();
 
 	// the matched function must be a monotone, deterministic unary function of a bare column
 	if (func.GetChildren().size() != 1 || !func.Function().HasArgProperties() ||
@@ -248,8 +246,8 @@ unique_ptr<Expression> MonotonePreimageRule::Apply(LogicalOperator &op, vector<r
 	if (func.GetChildren()[0]->GetExpressionClass() != ExpressionClass::BOUND_COLUMN_REF) {
 		return nullptr;
 	}
-	auto &col = func.GetChildren()[0]->Cast<BoundColumnRefExpression>();
-	auto &col_type = col.GetReturnType();
+	auto &col = func.GetChildren()[0];
+	auto &col_type = col->GetReturnType();
 
 	int64_t dom_lo = 0, dom_hi = 0;
 	bool has_infinity = false;
@@ -277,7 +275,7 @@ unique_ptr<Expression> MonotonePreimageRule::Apply(LogicalOperator &op, vector<r
 	}
 
 	// normalize the comparison so the function is on the left: f(col) OP c
-	const bool func_is_left = RefersToSameObject(*comparison.GetChildren()[0], func);
+	const bool func_is_left = &comparison.GetChildren()[0] == &bindings[2].get();
 	auto cmp = comparison.GetExpressionType();
 	if (!func_is_left) {
 		cmp = FlipComparisonExpression(cmp);
@@ -394,7 +392,7 @@ unique_ptr<Expression> MonotonePreimageRule::Apply(LogicalOperator &op, vector<r
 		if (has_infinity) {
 			return nullptr;
 		}
-		return ExpressionRewriter::ConstantOrNull(GetContext(), col.Copy(), Value::BOOLEAN(false));
+		return ExpressionRewriter::ConstantOrNull(GetContext(), col, Value::BOOLEAN(false));
 	}
 
 	// emit finite-domain bounds. On infinity types both bounds are always kept so ±infinity (whose f is
@@ -419,11 +417,11 @@ unique_ptr<Expression> MonotonePreimageRule::Apply(LogicalOperator &op, vector<r
 		}
 		below_sentinel_matches = BooleanValue::Get(matches);
 	}
-	unique_ptr<Expression> lower;
-	unique_ptr<Expression> upper;
+	ExpressionPtr lower;
+	ExpressionPtr upper;
 	if (need_lower && below_sentinel_matches) {
 		lower =
-		    BoundComparisonExpression::Create(ExpressionType::COMPARE_NOTEQUAL, col.Copy(),
+		    BoundComparisonExpression::Create(ExpressionType::COMPARE_NOTEQUAL, col,
 		                                      make_uniq<BoundConstantExpression>(Value::NegativeInfinity(col_type)));
 	} else if (need_lower) {
 		lower = MakeColBound(true, col, col_type, a, dom_lo, has_infinity);

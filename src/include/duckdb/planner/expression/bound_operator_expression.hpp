@@ -18,16 +18,15 @@ public:
 
 public:
 	BoundOperatorExpression(ExpressionType type, LogicalType return_type);
-	BoundOperatorExpression(ExpressionType type, LogicalType return_type, unique_ptr<Expression> child);
-	BoundOperatorExpression(ExpressionType type, LogicalType return_type, unique_ptr<Expression> left,
-	                        unique_ptr<Expression> right);
-	BoundOperatorExpression(ExpressionType type, LogicalType return_type, vector<unique_ptr<Expression>> children);
+	BoundOperatorExpression(ExpressionType type, LogicalType return_type, ExpressionPtr child);
+	BoundOperatorExpression(ExpressionType type, LogicalType return_type, ExpressionPtr left, ExpressionPtr right);
+	BoundOperatorExpression(ExpressionType type, LogicalType return_type, vector<ExpressionPtr> children);
 
 public:
-	const vector<unique_ptr<Expression>> &GetChildren() const {
+	const vector<ExpressionPtr> &GetChildren() const {
 		return children;
 	}
-	vector<unique_ptr<Expression>> &GetChildrenMutable() {
+	vector<ExpressionPtr> &GetChildrenMutable() {
 		return children;
 	}
 	string ToString() const override;
@@ -37,9 +36,9 @@ public:
 	unique_ptr<Expression> Copy() const override;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);
+	static ExpressionPtr Deserialize(Deserializer &deserializer);
 
 private:
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 };
 } // namespace duckdb

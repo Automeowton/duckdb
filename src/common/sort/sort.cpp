@@ -24,7 +24,7 @@ Sort::Sort(ClientContext &client_context_p, const vector<BoundOrderByNode> &orde
       payload_layout(make_shared_ptr<TupleDataLayout>()), is_index_sort(is_index_sort_p) {
 	// Convert orders to a single "create_sort_key" expression (and corresponding "decode_sort_key")
 	FunctionBinder binder(client_context);
-	vector<unique_ptr<Expression>> create_children;
+	vector<ExpressionPtr> create_children;
 	child_list_t<LogicalType> decode_columns;
 	vector<OrderModifiers> decode_modifiers;
 	for (idx_t col_idx = 0; col_idx < orders.size(); col_idx++) {
@@ -32,7 +32,7 @@ Sort::Sort(ClientContext &client_context_p, const vector<BoundOrderByNode> &orde
 		const auto order_modifier = order.GetOrderModifier();
 
 		// Create: for each column we have two arguments: 1. the column, 2. sort specifier
-		create_children.emplace_back(order.expression->Copy());
+		create_children.emplace_back(order.expression);
 		create_children.emplace_back(make_uniq<BoundConstantExpression>(Value(order_modifier)));
 
 		// Decode: bind field types directly and use the same modifiers as the encoder

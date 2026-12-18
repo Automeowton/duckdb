@@ -25,18 +25,16 @@ struct BoundComparisonExpression {
 	static const Expression &Left(const BoundFunctionExpression &comparison_expr);
 	static const Expression &Right(const BoundFunctionExpression &comparison_expr);
 
-	static unique_ptr<Expression> &LeftMutable(BoundFunctionExpression &between_expr);
-	static unique_ptr<Expression> &RightMutable(BoundFunctionExpression &between_expr);
-	static unique_ptr<Expression> Create(ExpressionType type, unique_ptr<Expression> left,
-	                                     unique_ptr<Expression> right);
+	static ExpressionPtr &LeftMutable(BoundFunctionExpression &between_expr);
+	static ExpressionPtr &RightMutable(BoundFunctionExpression &between_expr);
+	static ExpressionPtr Create(ExpressionType type, ExpressionPtr left, ExpressionPtr right);
 	//! Create the comparison "#left_idx <op> #right_idx" of two input columns, without casts
-	static unique_ptr<Expression> CreateOnColumns(ClientContext &context, ExpressionType type,
-	                                              const LogicalType &left_type, idx_t left_idx,
-	                                              const LogicalType &right_type, idx_t right_idx);
+	static ExpressionPtr CreateOnColumns(ClientContext &context, ExpressionType type, const LogicalType &left_type,
+	                                     idx_t left_idx, const LogicalType &right_type, idx_t right_idx);
 	//! Create a comparison, casting both sides to a common type within the limit of the binder, if any - throws if
 	//! they cannot be compared
-	static unique_ptr<Expression> Bind(ClientContext &context, ExpressionType type, unique_ptr<Expression> left,
-	                                   unique_ptr<Expression> right, optional_ptr<Binder> binder = nullptr);
+	static ExpressionPtr Bind(ClientContext &context, ExpressionType type, ExpressionPtr left, ExpressionPtr right,
+	                          optional_ptr<Binder> binder = nullptr);
 
 	//! Flip the comparison type, updating both the expression type and the bind data.
 	//! Use instead of SetExpressionTypeUnsafe to keep the two in sync.

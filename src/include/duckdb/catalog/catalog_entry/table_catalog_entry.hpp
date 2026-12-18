@@ -148,9 +148,9 @@ public:
 	bool HasPrimaryKey() const;
 
 	virtual LogicalType GetExpectedTypeForInsert(const ColumnDefinition &column) const;
-	virtual unique_ptr<Expression> GetDefaultExpressionForColumn(ClientContext &context, const LogicalType &input_type,
-	                                                             const LogicalType &result_type, ColumnBinding binding,
-	                                                             const Expression &constant_value) const;
+	virtual ExpressionPtr GetDefaultExpressionForColumn(ClientContext &context, const LogicalType &input_type,
+	                                                    const LogicalType &result_type, ColumnBinding binding,
+	                                                    const Expression &constant_value) const;
 
 	//! Returns the virtual columns for this table
 	virtual virtual_column_map_t GetVirtualColumns() const;

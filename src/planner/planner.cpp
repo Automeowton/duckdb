@@ -192,7 +192,7 @@ static bool VerifyCanonicalComparisonJoins(const LogicalOperator &plan) {
 
 static bool VerifyPlannedExpressions(const LogicalOperator &plan) {
 	bool valid = true;
-	LogicalOperatorVisitor::EnumerateExpressions(plan, [&](const unique_ptr<Expression> *expression) {
+	LogicalOperatorVisitor::EnumerateExpressions(plan, [&](const ExpressionPtr *expression) {
 		if ((*expression)->HasSubquery()) {
 			valid = false;
 		}

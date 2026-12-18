@@ -38,7 +38,7 @@ public:
 	//! pushdown_complex_filter function to skip files with filename-based filters. Also removes the filters that always
 	//! evaluate to true.
 	DUCKDB_API static void ApplyFiltersToFileList(ClientContext &context, vector<OpenFileInfo> &files,
-	                                              vector<unique_ptr<Expression>> &filters,
+	                                              vector<ExpressionPtr> &filters,
 	                                              const HivePartitioningFilterInfo &filter_info,
 	                                              MultiFilePushdownInfo &info);
 

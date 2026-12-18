@@ -172,19 +172,11 @@ unique_ptr<Expression> BoundWindowExpression::Copy() const {
 	if (window) {
 		win_copy = make_uniq<BoundWindowFunction>(*window);
 	}
-	unique_ptr<FunctionData> bind_copy;
-	if (bind_info) {
-		bind_copy = bind_info->Copy();
-	}
 	auto new_window =
-	    make_uniq<BoundWindowExpression>(return_type, std::move(agg_copy), std::move(win_copy), std::move(bind_copy));
+	    make_uniq<BoundWindowExpression>(return_type, std::move(agg_copy), std::move(win_copy), bind_info);
 	new_window->CopyProperties(*this);
-	for (auto &child : children) {
-		new_window->children.push_back(child->Copy());
-	}
-	for (auto &e : partitions) {
-		new_window->partitions.push_back(e->Copy());
-	}
+	new_window->children = CopyShared(children);
+	new_window->partitions = CopyShared(partitions);
 	for (auto &ps : partitions_stats) {
 		if (ps) {
 			new_window->partitions_stats.push_back(ps->ToUnique());
@@ -193,20 +185,20 @@ unique_ptr<Expression> BoundWindowExpression::Copy() const {
 		}
 	}
 	for (auto &o : orders) {
-		new_window->orders.emplace_back(o.type, o.null_order, o.expression->Copy());
+		new_window->orders.push_back(o.Copy());
 	}
 
 	for (auto &o : arg_orders) {
-		new_window->arg_orders.emplace_back(o.type, o.null_order, o.expression->Copy());
+		new_window->arg_orders.push_back(o.Copy());
 	}
 
-	new_window->filter_expr = filter_expr ? filter_expr->Copy() : nullptr;
+	new_window->filter_expr = CopyShared(filter_expr);
 
 	new_window->start = start;
 	new_window->end = end;
 	new_window->exclude_clause = exclude_clause;
-	new_window->start_expr = start_expr ? start_expr->Copy() : nullptr;
-	new_window->end_expr = end_expr ? end_expr->Copy() : nullptr;
+	new_window->start_expr = CopyShared(start_expr);
+	new_window->end_expr = CopyShared(end_expr);
 	new_window->sql_range_order_type = sql_range_order_type;
 	new_window->sql_range_start_boundary =
 	    sql_range_start_boundary ? make_uniq<WindowRangeBoundary>(*sql_range_start_boundary) : nullptr;
@@ -226,8 +218,8 @@ unique_ptr<Expression> BoundWindowExpression::Copy() const {
 	return std::move(new_window);
 }
 
-vector<unique_ptr<Expression>> BoundWindowExpression::SerializedChildren(Serializer &serializer) const {
-	vector<unique_ptr<Expression>> result;
+vector<ExpressionPtr> BoundWindowExpression::SerializedChildren(Serializer &serializer) const {
+	vector<ExpressionPtr> result;
 	idx_t nargs = children.size();
 	if (!serializer.ShouldSerialize(StorageVersion::V2_0_0) && window) {
 		const auto &function_name = window->GetName();
@@ -237,28 +229,28 @@ vector<unique_ptr<Expression>> BoundWindowExpression::SerializedChildren(Seriali
 	}
 
 	for (idx_t i = 0; i < nargs; ++i) {
-		result.emplace_back(children[i]->Copy());
+		result.emplace_back(children[i]);
 	}
 
 	return result;
 }
 
-unique_ptr<Expression> BoundWindowExpression::SerializedOffset(Serializer &serializer) const {
+ExpressionPtr BoundWindowExpression::SerializedOffset(Serializer &serializer) const {
 	if (!serializer.ShouldSerialize(StorageVersion::V2_0_0) && children.size() > 1 && window) {
 		const auto &function_name = window->GetName();
 		if (function_name == "lead" || function_name == "lag") {
-			return children[1]->Copy();
+			return children[1];
 		}
 	}
 
 	return nullptr;
 }
 
-unique_ptr<Expression> BoundWindowExpression::SerializedDefault(Serializer &serializer) const {
+ExpressionPtr BoundWindowExpression::SerializedDefault(Serializer &serializer) const {
 	if (!serializer.ShouldSerialize(StorageVersion::V2_0_0) && children.size() > 2 && window) {
 		const auto &function_name = window->GetName();
 		if (function_name == "lead" || function_name == "lag") {
-			return children[2]->Copy();
+			return children[2];
 		}
 	}
 
@@ -279,14 +271,14 @@ void BoundWindowExpression::Serialize(Serializer &serializer) const {
 	} // else the expression type is all we need as there is no binding info.
 	serializer.WriteProperty(202, "partitions", partitions);
 	serializer.WriteProperty(203, "orders", orders);
-	serializer.WritePropertyWithDefault(204, "filters", filter_expr, unique_ptr<Expression>());
+	serializer.WritePropertyWithDefault(204, "filters", filter_expr);
 	serializer.WriteProperty(205, "ignore_nulls", ignore_nulls);
 	serializer.WriteProperty(206, "start", start);
 	serializer.WriteProperty(207, "end", end);
-	serializer.WritePropertyWithDefault(208, "start_expr", start_expr, unique_ptr<Expression>());
-	serializer.WritePropertyWithDefault(209, "end_expr", end_expr, unique_ptr<Expression>());
-	serializer.WritePropertyWithDefault(210, "offset_expr", SerializedOffset(serializer), unique_ptr<Expression>());
-	serializer.WritePropertyWithDefault(211, "default_expr", SerializedDefault(serializer), unique_ptr<Expression>());
+	serializer.WritePropertyWithDefault(208, "start_expr", start_expr);
+	serializer.WritePropertyWithDefault(209, "end_expr", end_expr);
+	serializer.WritePropertyWithDefault(210, "offset_expr", SerializedOffset(serializer));
+	serializer.WritePropertyWithDefault(211, "default_expr", SerializedDefault(serializer));
 	serializer.WriteProperty(212, "exclude_clause", exclude_clause);
 	serializer.WriteProperty(213, "distinct", distinct);
 	serializer.WriteProperty(214, "arg_orders", arg_orders);
@@ -299,10 +291,10 @@ void BoundWindowExpression::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<vector<WindowRangeCast>>(220, "sql_range_order_casts", sql_range_order_casts);
 }
 
-unique_ptr<Expression> BoundWindowExpression::Deserialize(Deserializer &deserializer) {
+ExpressionPtr BoundWindowExpression::Deserialize(Deserializer &deserializer) {
 	auto expression_type = deserializer.Get<ExpressionType>();
 	auto return_type = deserializer.ReadProperty<LogicalType>(200, "return_type");
-	auto children = deserializer.ReadProperty<vector<unique_ptr<Expression>>>(201, "children");
+	auto children = deserializer.ReadProperty<vector<ExpressionPtr>>(201, "children");
 	unique_ptr<BoundAggregateFunction> aggregate;
 	unique_ptr<BoundWindowFunction> window;
 	unique_ptr<FunctionData> bind_info;
@@ -327,22 +319,22 @@ unique_ptr<Expression> BoundWindowExpression::Deserialize(Deserializer &deserial
 	}
 	auto result =
 	    make_uniq<BoundWindowExpression>(function_type, std::move(aggregate), std::move(window), std::move(bind_info));
-	unique_ptr<Expression> expr;
+	ExpressionPtr expr;
 	result->children = std::move(children);
 	deserializer.ReadProperty(202, "partitions", result->partitions);
 	deserializer.ReadProperty(203, "orders", result->orders);
-	deserializer.ReadPropertyWithExplicitDefault(204, "filters", result->filter_expr, unique_ptr<Expression>());
+	deserializer.ReadPropertyWithExplicitDefault(204, "filters", result->filter_expr, ExpressionPtr());
 	deserializer.ReadProperty(205, "ignore_nulls", result->ignore_nulls);
 	deserializer.ReadProperty(206, "start", result->start);
 	deserializer.ReadProperty(207, "end", result->end);
-	deserializer.ReadPropertyWithExplicitDefault(208, "start_expr", result->start_expr, unique_ptr<Expression>());
-	deserializer.ReadPropertyWithExplicitDefault(209, "end_expr", result->end_expr, unique_ptr<Expression>());
+	deserializer.ReadPropertyWithExplicitDefault(208, "start_expr", result->start_expr, ExpressionPtr());
+	deserializer.ReadPropertyWithExplicitDefault(209, "end_expr", result->end_expr, ExpressionPtr());
 	// offset and default are now just children
-	deserializer.ReadPropertyWithExplicitDefault(210, "offset_expr", expr, unique_ptr<Expression>());
+	deserializer.ReadPropertyWithExplicitDefault(210, "offset_expr", expr, ExpressionPtr());
 	if (expr) {
 		result->children.emplace_back(std::move(expr));
 	}
-	deserializer.ReadPropertyWithExplicitDefault(211, "default_expr", expr, unique_ptr<Expression>());
+	deserializer.ReadPropertyWithExplicitDefault(211, "default_expr", expr, ExpressionPtr());
 	if (expr) {
 		result->children.emplace_back(std::move(expr));
 	}
@@ -382,7 +374,7 @@ unique_ptr<Expression> BoundWindowExpression::Deserialize(Deserializer &deserial
 		}
 		FunctionBinder function_binder(*binder);
 
-		vector<pair<Identifier, unique_ptr<Expression>>> keyword_args;
+		vector<pair<Identifier, ExpressionPtr>> keyword_args;
 		auto [bound_func, bind_info] =
 		    function_binder.ResolveWindowFunction(best.GetBinding(), result->children, keyword_args);
 

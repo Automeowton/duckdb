@@ -223,7 +223,7 @@ static unique_ptr<LogicalOperator> PlanAndOptimize(Connection &connection, const
 }
 
 static void CheckCompressionOrigins(ClientContext &context, LogicalOperator &plan, vector<bool> &seen) {
-	LogicalOperatorVisitor::EnumerateExpressions(plan, [&](unique_ptr<Expression> *root) {
+	LogicalOperatorVisitor::EnumerateExpressions(plan, [&](ExpressionPtr *root) {
 		ExpressionIterator::VisitExpression<BoundFunctionExpression>(
 		    **root, [&](const BoundFunctionExpression &expression) {
 			    seen[idx_t(CMUtils::GetExpressionType(expression))] = true;
@@ -324,7 +324,7 @@ TEST_CASE("Secure-view source positions survive window column pruning", "[serial
 		auto bindings = window->GetColumnBindings();
 		auto types = window->types;
 		auto source_position = bindings.size() - 2 + retained_window;
-		vector<unique_ptr<Expression>> outputs;
+		vector<ExpressionPtr> outputs;
 		outputs.push_back(make_uniq<BoundColumnRefExpression>(types[source_position], bindings[source_position]));
 		unique_ptr<LogicalOperator> plan =
 		    make_uniq<LogicalProjection>(planner.binder->GenerateTableIndex(), std::move(outputs));

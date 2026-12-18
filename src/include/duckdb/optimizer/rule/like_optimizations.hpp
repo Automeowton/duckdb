@@ -20,11 +20,11 @@ class LikeOptimizationRule : public Rule {
 public:
 	explicit LikeOptimizationRule(ExpressionRewriter &rewriter);
 
-	unique_ptr<Expression> Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
-	                             bool is_root) override;
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+	                    bool is_root) override;
 
-	unique_ptr<Expression> ApplyRule(BoundFunctionExpression &expr, const Identifier &function_name, string pattern,
-	                                 bool is_not_like, PatternMatchType match_type) const;
+	ExpressionPtr ApplyRule(const BoundFunctionExpression &expr, const Identifier &function_name, string pattern,
+	                        bool is_not_like, PatternMatchType match_type) const;
 };
 
 } // namespace duckdb

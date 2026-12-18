@@ -95,7 +95,7 @@ unique_ptr<FunctionData> ConstantOrNullBind(BindScalarFunctionInput &input) {
 
 } // namespace
 
-bool ConstantOrNull::IsConstantOrNull(BoundFunctionExpression &expr, const Value &val) {
+bool ConstantOrNull::IsConstantOrNull(const BoundFunctionExpression &expr, const Value &val) {
 	if (expr.Function().GetName() != "constant_or_null") {
 		return false;
 	}

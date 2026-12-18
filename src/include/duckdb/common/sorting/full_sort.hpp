@@ -57,7 +57,7 @@ public:
 	//! Are we creating a dummy payload column?
 	bool force_payload = false;
 	// Key columns that must be computed
-	vector<unique_ptr<Expression>> sort_exprs;
+	vector<ExpressionPtr> sort_exprs;
 	//! Common sort description
 	unique_ptr<Sort> sort;
 

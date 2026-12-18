@@ -596,8 +596,8 @@ static auto CV2ConvertPartitionInfo(DUCKDB_V2_TABLE_PARTITION_INFO value) -> Tab
 //! The optimizer hands over the predicates it would otherwise evaluate above the scan; whatever the callback accepts
 //! is removed from the list, and the engine keeps applying the rest itself.
 static auto CV2TableFilterPushdown(ClientContext &context, LogicalGet &get,
-                                   optional_ptr<const FunctionData> bind_data_p,
-                                   vector<unique_ptr<Expression>> &filters) -> void {
+                                   optional_ptr<const FunctionData> bind_data_p, vector<ExpressionPtr> &filters)
+    -> void {
 	if (filters.empty()) {
 		return;
 	}
@@ -622,7 +622,7 @@ static auto CV2TableFilterPushdown(ClientContext &context, LogicalGet &get,
 		err.ThrowAsException();
 	}
 
-	vector<unique_ptr<Expression>> remaining;
+	vector<ExpressionPtr> remaining;
 	for (idx_t i = 0; i < filters.size(); i++) {
 		if (!args.out_handled[i]) {
 			remaining.push_back(std::move(filters[i]));
@@ -1310,12 +1310,12 @@ duckdb_v2_table_function_filter_pushdown_get_filter(duckdb_v2_table_function_fil
 	DUCKDB_CHECK_ARG(filter);
 	*filter = nullptr;
 	return WithErrorHandler(err, [&]() {
-		const auto &filters = *Convert(info)->in_filters;
+		auto &filters = *Convert(info)->in_filters;
 		if (index >= filters.size()) {
 			throw duckdb::InvalidInputException(
 			    "Index out of bounds in duckdb_v2_table_function_filter_pushdown_get_filter");
 		}
-		*filter = Convert(filters[index].get());
+		*filter = Convert(&filters[index].write());
 	});
 }
 

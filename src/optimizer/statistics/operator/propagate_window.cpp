@@ -14,7 +14,7 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalWind
 
 	// then propagate to each of the order expressions
 	for (auto &window_expr : window.expressions) {
-		auto &over_expr = window_expr->Cast<BoundWindowExpression>();
+		auto &over_expr = window_expr.write().Cast<BoundWindowExpression>();
 		// statistics can be propagated more than once: replace the statistics of an earlier run
 		over_expr.PartitionsStatsMutable().clear();
 		over_expr.ExprStatsMutable().clear();

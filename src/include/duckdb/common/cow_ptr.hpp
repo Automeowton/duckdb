@@ -104,6 +104,10 @@ public:
 		return ptr.get();
 	}
 
+	//! Whether the object is shared with another cow_ptr, so that writing to it copies it first
+	bool is_shared() const { // NOLINT: mimic std casing
+		return ptr && ptr.use_count() > 1;
+	}
 	//! Whether both pointers refer to the same object
 	bool shares_with(const cow_ptr &other) const { // NOLINT: mimic std casing
 		return ptr == other.ptr;

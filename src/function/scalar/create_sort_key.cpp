@@ -1540,8 +1540,8 @@ ScalarFunction CreateSortKeyFun::GetFunction() {
 	return sort_key_function;
 }
 
-unique_ptr<Expression> DecodeSortKeyFun::Bind(unique_ptr<Expression> sort_key, child_list_t<LogicalType> columns,
-                                              vector<OrderModifiers> modifiers) {
+ExpressionPtr DecodeSortKeyFun::Bind(ExpressionPtr sort_key, child_list_t<LogicalType> columns,
+                                     vector<OrderModifiers> modifiers) {
 	D_ASSERT(columns.size() == modifiers.size());
 	bool all_constant = true;
 	idx_t constant_size = 0;
@@ -1557,7 +1557,7 @@ unique_ptr<Expression> DecodeSortKeyFun::Bind(unique_ptr<Expression> sort_key, c
 	                          DecodeSortKeyFunction);
 	definition.SetInitStateCallback(InitDecodeSortKeyState);
 	BoundScalarFunction function(definition);
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(sort_key));
 	return make_uniq<BoundFunctionExpression>(std::move(function), std::move(children), std::move(bind_data));
 }

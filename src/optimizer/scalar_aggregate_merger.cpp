@@ -427,9 +427,9 @@ static void CollectBindings(const Expression &expr, column_binding_set_t &bindin
 }
 
 //! Points every column reference of `expr` that `remap` names at its new binding
-static void RemapBindings(unique_ptr<Expression> &expr, const column_binding_map_t<ColumnBinding> &remap) {
+static void RemapBindings(ExpressionPtr &expr, const column_binding_map_t<ColumnBinding> &remap) {
 	expr = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
-	    std::move(expr), [&](const BoundColumnRefExpression &colref) -> unique_ptr<Expression> {
+	    std::move(expr), [&](const BoundColumnRefExpression &colref) -> ExpressionPtr {
 		    auto entry = remap.find(colref.Binding());
 		    if (entry == remap.end()) {
 			    return nullptr;
@@ -438,7 +438,7 @@ static void RemapBindings(unique_ptr<Expression> &expr, const column_binding_map
 	    });
 }
 
-static unique_ptr<Expression> MakeConjunction(ExpressionType type, vector<unique_ptr<Expression>> terms) {
+static ExpressionPtr MakeConjunction(ExpressionType type, vector<ExpressionPtr> terms) {
 	if (terms.size() == 1) {
 		return std::move(terms[0]);
 	}
@@ -666,16 +666,16 @@ unique_ptr<LogicalOperator> ScalarAggregateMerger::MergeBranches(vector<Branch> 
 		}
 	}
 	// the conjuncts on the target bindings, then split into the ones every branch has and what each has beyond them
-	vector<vector<unique_ptr<Expression>>> conjuncts(group.size());
+	vector<vector<ExpressionPtr>> conjuncts(group.size());
 	for (idx_t k = 0; k < group.size(); k++) {
 		for (auto &conjunct : branches[group[k]].conjuncts) {
-			auto copy = conjunct.get().Copy();
+			ExpressionPtr copy = conjunct.get().Copy();
 			RemapBindings(copy, remaps[k]);
 			conjuncts[k].push_back(std::move(copy));
 		}
 	}
-	vector<unique_ptr<Expression>> shared;
-	vector<vector<unique_ptr<Expression>>> own(group.size());
+	vector<ExpressionPtr> shared;
+	vector<vector<ExpressionPtr>> own(group.size());
 	{
 		vector<ConjunctIndex> conjunct_indexes(group.size());
 		for (idx_t k = 1; k < group.size(); k++) {
@@ -695,7 +695,7 @@ unique_ptr<LogicalOperator> ScalarAggregateMerger::MergeBranches(vector<Branch> 
 				everywhere = conjunct_indexes[k].Contains(*conjunct);
 			}
 			if (everywhere) {
-				shared.push_back(conjunct->Copy());
+				shared.push_back(conjunct);
 				shared_index.Add(*shared.back());
 			}
 		}
@@ -732,7 +732,7 @@ unique_ptr<LogicalOperator> ScalarAggregateMerger::MergeBranches(vector<Branch> 
 		target.ApplyAddedColumns();
 	}
 	// each branch's own predicate (none: every row the shared conjuncts keep)
-	vector<unique_ptr<Expression>> predicates(group.size());
+	vector<ExpressionPtr> predicates(group.size());
 	bool every_branch_restricted = true;
 	for (idx_t k = 0; k < group.size(); k++) {
 		if (own[k].empty()) {
@@ -743,18 +743,18 @@ unique_ptr<LogicalOperator> ScalarAggregateMerger::MergeBranches(vector<Branch> 
 	}
 	// the merged aggregate: every branch's aggregates, each FILTERed to its branch's rows
 	auto aggregate_index = binder.GenerateTableIndex();
-	vector<unique_ptr<Expression>> aggregates;
+	vector<ExpressionPtr> aggregates;
 	vector<idx_t> offsets(group.size());
 	for (idx_t k = 0; k < group.size(); k++) {
 		offsets[k] = aggregates.size();
 		for (auto &expr : branches[group[k]].aggregate.get().expressions) {
-			auto copy = expr->Copy();
+			ExpressionPtr copy = expr;
 			RemapBindings(copy, remaps[k]);
-			auto &aggregate = copy->Cast<BoundAggregateExpression>();
+			auto &aggregate = copy.write().Cast<BoundAggregateExpression>();
 			if (predicates[k]) {
-				auto filter = predicates[k]->Copy();
+				ExpressionPtr filter = predicates[k];
 				if (aggregate.GetFilter()) {
-					vector<unique_ptr<Expression>> both;
+					vector<ExpressionPtr> both;
 					both.push_back(std::move(filter));
 					both.push_back(std::move(aggregate.GetFilterMutable()));
 					filter = MakeConjunction(ExpressionType::CONJUNCTION_AND, std::move(both));
@@ -766,7 +766,7 @@ unique_ptr<LogicalOperator> ScalarAggregateMerger::MergeBranches(vector<Branch> 
 	}
 	// the merged projection: every branch's columns, which the plan above reads in their place
 	auto projection_index = binder.GenerateTableIndex();
-	vector<unique_ptr<Expression>> columns;
+	vector<ExpressionPtr> columns;
 	for (idx_t k = 0; k < group.size(); k++) {
 		auto &branch = branches[group[k]];
 		auto &aggregate = branch.aggregate.get();
@@ -778,7 +778,7 @@ unique_ptr<LogicalOperator> ScalarAggregateMerger::MergeBranches(vector<Branch> 
 		if (branch.projection) {
 			auto &expressions = branch.projection->expressions;
 			for (idx_t i = 0; i < expressions.size(); i++) {
-				auto copy = expressions[i]->Copy();
+				ExpressionPtr copy = expressions[i];
 				RemapBindings(copy, to_merged);
 				replacements.Add(ColumnBinding(branch.projection->table_index, ProjectionIndex(i)),
 				                 ColumnBinding(projection_index, ProjectionIndex(columns.size())));
@@ -797,15 +797,15 @@ unique_ptr<LogicalOperator> ScalarAggregateMerger::MergeBranches(vector<Branch> 
 
 	// projection -> aggregate -> filter [shared AND (OR of the branches' own predicates)] -> the first branch's scan(s)
 	unique_ptr<LogicalOperator> relation = std::move(first.relation.get());
-	vector<unique_ptr<Expression>> filters = std::move(shared);
+	vector<ExpressionPtr> filters = std::move(shared);
 	if (every_branch_restricted) {
 		// branches with the same predicate (q9 has three per range) contribute one alternative
-		vector<unique_ptr<Expression>> alternatives;
+		vector<ExpressionPtr> alternatives;
 		{
 			ConjunctIndex alternative_index;
 			for (auto &predicate : predicates) {
 				if (!alternative_index.Contains(*predicate)) {
-					alternatives.push_back(predicate->Copy());
+					alternatives.push_back(predicate);
 					alternative_index.Add(*alternatives.back());
 				}
 			}

@@ -19,8 +19,7 @@ static optional_ptr<const Expression> GetLambdaExpression(const BoundFunctionExp
 	return expr.BindInfo()->Cast<LambdaFunctionData>().GetLambdaExpression();
 }
 
-BoundFunctionExpression::BoundFunctionExpression(BoundScalarFunction bound_function,
-                                                 vector<unique_ptr<Expression>> arguments,
+BoundFunctionExpression::BoundFunctionExpression(BoundScalarFunction bound_function, vector<ExpressionPtr> arguments,
                                                  cow_ptr<FunctionData> bind_info_p, bool is_operator,
                                                  Identifier alias_p, QueryLocation location)
     : Expression(GetFunctionExpressionType(bound_function, arguments, bind_info_p.get()),
@@ -33,7 +32,7 @@ BoundFunctionExpression::BoundFunctionExpression(BoundScalarFunction bound_funct
 }
 
 ExpressionType BoundFunctionExpression::GetFunctionExpressionType(const BoundScalarFunction &bound_function,
-                                                                  const vector<unique_ptr<Expression>> &arguments,
+                                                                  const vector<ExpressionPtr> &arguments,
                                                                   optional_ptr<const FunctionData> bind_info_p) {
 	FunctionToStringInput input(bound_function, bind_info_p.get(), arguments);
 	return bound_function.GetExpressionType(input);
@@ -110,7 +109,7 @@ string BoundFunctionExpression::ToString() const {
 	result += "(";
 
 	result += StringUtil::Join(children, children.size(), ", ",
-	                           [&](const unique_ptr<Expression> &child) { return child->ToString(); });
+	                           [&](const ExpressionPtr &child) { return child->ToString(); });
 
 	result += ")";
 	return result;
@@ -144,15 +143,8 @@ bool BoundFunctionExpression::Equals(const BaseExpression &other_p) const {
 }
 
 unique_ptr<Expression> BoundFunctionExpression::Copy() const {
-	vector<unique_ptr<Expression>> new_children;
-	new_children.reserve(children.size());
-	for (auto &child : children) {
-		new_children.push_back(child->Copy());
-	}
-	unique_ptr<FunctionData> new_bind_info = bind_info ? bind_info->Copy() : nullptr;
-
-	auto copy =
-	    make_uniq<BoundFunctionExpression>(function, std::move(new_children), std::move(new_bind_info), is_operator);
+	auto new_children = CopyShared(children);
+	auto copy = make_uniq<BoundFunctionExpression>(function, std::move(new_children), bind_info, is_operator);
 	copy->CopyProperties(*this);
 	return std::move(copy);
 }
@@ -165,8 +157,8 @@ void BoundFunctionExpression::Verify() const {
 namespace {
 
 //! Versions before v2.1.0 expect the captures of a lambda as the trailing children of its function
-void WriteChildrenWithTrailingCaptures(Serializer &serializer, const vector<unique_ptr<Expression>> &children) {
-	vector<const_reference<unique_ptr<Expression>>> legacy_children;
+void WriteChildrenWithTrailingCaptures(Serializer &serializer, const vector<ExpressionPtr> &children) {
+	vector<const_reference<ExpressionPtr>> legacy_children;
 	for (auto &child : children) {
 		legacy_children.push_back(child);
 	}
@@ -189,9 +181,9 @@ void BoundFunctionExpression::Serialize(Serializer &serializer) const {
 		// serialize legacy expression for backwards compatibility
 		FunctionToStringInput input(function, bind_info.get(), children);
 		auto legacy_expr = function.GetLegacySerializeCallback()(input);
-		legacy_expr->SetReturnType(return_type);
-		legacy_expr->SetAlias(alias);
-		legacy_expr->SetQueryLocation(query_location);
+		legacy_expr.write().SetReturnType(return_type);
+		legacy_expr.write().SetAlias(alias);
+		legacy_expr.write().SetQueryLocation(query_location);
 		legacy_expr->Serialize(serializer);
 		return;
 	}
@@ -212,7 +204,7 @@ namespace {
 //! Plans serialized before the lambda expression was kept in the children do not contain it. Recover it from
 //! the bind data, so that the children line up with the function's arguments either way.
 void RestoreErasedLambdaChild(const BoundScalarFunction &function, optional_ptr<const FunctionData> bind_info,
-                              vector<unique_ptr<Expression>> &children) {
+                              vector<ExpressionPtr> &children) {
 	if (!function.HasBindLambdaCallback() || !bind_info) {
 		return;
 	}
@@ -235,7 +227,7 @@ void RestoreErasedLambdaChild(const BoundScalarFunction &function, optional_ptr<
 
 //! Plans serialized for a version before v2.1.0 hold the captures of a lambda as the trailing children of its
 //! function. Move them back into the lambda, so that the children line up with the function's arguments
-void RestoreTrailingCaptures(const BoundScalarFunction &function, vector<unique_ptr<Expression>> &children) {
+void RestoreTrailingCaptures(const BoundScalarFunction &function, vector<ExpressionPtr> &children) {
 	const auto argument_count = function.GetArguments().size();
 	if (!function.HasBindLambdaCallback() || children.size() <= argument_count) {
 		return;
@@ -244,7 +236,7 @@ void RestoreTrailingCaptures(const BoundScalarFunction &function, vector<unique_
 		if (children[i]->GetExpressionClass() != ExpressionClass::BOUND_LAMBDA) {
 			continue;
 		}
-		auto &captures = children[i]->Cast<BoundLambdaExpression>().CapturesMutable();
+		auto &captures = children[i].write().Cast<BoundLambdaExpression>().CapturesMutable();
 		for (idx_t capture_idx = argument_count; capture_idx < children.size(); capture_idx++) {
 			captures.push_back(std::move(children[capture_idx]));
 		}
@@ -255,9 +247,9 @@ void RestoreTrailingCaptures(const BoundScalarFunction &function, vector<unique_
 
 } // namespace
 
-unique_ptr<Expression> BoundFunctionExpression::Deserialize(Deserializer &deserializer) {
+ExpressionPtr BoundFunctionExpression::Deserialize(Deserializer &deserializer) {
 	auto return_type = deserializer.ReadProperty<LogicalType>(200, "return_type");
-	auto children = deserializer.ReadProperty<vector<unique_ptr<Expression>>>(201, "children");
+	auto children = deserializer.ReadProperty<vector<ExpressionPtr>>(201, "children");
 
 	auto entry = FunctionSerializer::Deserialize<BoundScalarFunction, ScalarFunctionCatalogEntry>(
 	    deserializer, CatalogType::SCALAR_FUNCTION_ENTRY, children, return_type);

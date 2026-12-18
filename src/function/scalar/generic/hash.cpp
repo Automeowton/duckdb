@@ -33,11 +33,11 @@ ScalarFunction HashFun::GetFunction() {
 //===--------------------------------------------------------------------===//
 // BoundHashExpression
 //===--------------------------------------------------------------------===//
-unique_ptr<Expression> BoundHashExpression::CreateOnColumns(ClientContext &context, const vector<LogicalType> &types,
-                                                            const vector<idx_t> &column_ids) {
+ExpressionPtr BoundHashExpression::CreateOnColumns(ClientContext &context, const vector<LogicalType> &types,
+                                                   const vector<idx_t> &column_ids) {
 	(void)context;
 	D_ASSERT(!column_ids.empty());
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	for (auto column_id : column_ids) {
 		children.push_back(make_uniq<BoundReferenceExpression>(types[column_id], column_id));
 	}
@@ -45,7 +45,7 @@ unique_ptr<Expression> BoundHashExpression::CreateOnColumns(ClientContext &conte
 	                                          nullptr);
 }
 
-unique_ptr<Expression> BoundHashExpression::CreateOnColumns(ClientContext &context, const vector<LogicalType> &types) {
+ExpressionPtr BoundHashExpression::CreateOnColumns(ClientContext &context, const vector<LogicalType> &types) {
 	vector<idx_t> column_ids;
 	for (idx_t i = 0; i < types.size(); i++) {
 		column_ids.push_back(i);
