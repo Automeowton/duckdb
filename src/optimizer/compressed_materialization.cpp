@@ -133,7 +133,7 @@ ExpressionPtr CMHelper::CreateStatsAwareCast(ClientContext &context, ExpressionP
 	if (!BoundCastExpression::IsCast(*result)) { // LCOV_EXCL_START
 		throw InternalException("Expected a cast in CMHelper::CreateStatsAwareCast");
 	} // LCOV_EXCL_STOP
-	auto &cast = result->Cast<BoundFunctionExpression>();
+	auto &cast = result.write().Cast<BoundFunctionExpression>();
 	CMUtils::MarkCast(cast);
 	result_stats = BoundCastExpression::PropagateStatistics(cast, input_stats, context);
 	if (!result_stats) { // LCOV_EXCL_START
@@ -591,7 +591,7 @@ void CompressedMaterialization::CreateDecompressProjection(unique_ptr<LogicalOpe
 	vector<optional_ptr<BaseStatistics>> statistics;
 	for (idx_t col_idx = 0; col_idx < bindings.size(); col_idx++) {
 		const auto &binding = bindings[col_idx];
-		auto decompress_expr = make_uniq_base<Expression, BoundColumnRefExpression>(types[col_idx], binding);
+		ExpressionPtr decompress_expr = make_uniq_base<Expression, BoundColumnRefExpression>(types[col_idx], binding);
 		optional_ptr<BaseStatistics> stats;
 		for (auto &entry : binding_map) {
 			auto &binding_info = entry.second;
@@ -674,7 +674,7 @@ unique_ptr<CompressExpression> CompressedMaterialization::GetCompressExpression(
 	}
 	if (stats.GetType().id() == LogicalTypeId::VARIANT &&
 	    input->GetExpressionClass() == ExpressionClass::BOUND_FUNCTION) {
-		auto &function_expr = input->Cast<BoundFunctionExpression>();
+		auto &function_expr = input.write().Cast<BoundFunctionExpression>();
 		if (IsVariantWrapperFunction(function_expr) && function_expr.GetChildren().size() == 1) {
 			return GetVariantCompress(std::move(function_expr.GetChildrenMutable()[0]), stats);
 		}
@@ -929,7 +929,7 @@ unique_ptr<CompressExpression> CompressedMaterialization::GetVariantCompress(Exp
 	// VARIANT comparison keys are wrapped by the binder. For fully shredded primitive variants, comparing the
 	// shredded value gives the same equality/order semantics without materializing comparator blobs.
 	if (input->GetExpressionClass() == ExpressionClass::BOUND_FUNCTION) {
-		auto &function_expr = input->Cast<BoundFunctionExpression>();
+		auto &function_expr = input.write().Cast<BoundFunctionExpression>();
 		if (IsVariantWrapperFunction(function_expr) && function_expr.GetChildren().size() == 1) {
 			input = std::move(function_expr.GetChildrenMutable()[0]);
 		}

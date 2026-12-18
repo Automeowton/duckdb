@@ -521,7 +521,7 @@ GenerateJoinRelation QueryGraphManager::Reconstruct(unique_ptr<LogicalOperator> 
 }
 
 static JoinCondition MaybeInvertConditions(ExpressionPtr condition, bool invert) {
-	auto &comparison = condition->Cast<BoundFunctionExpression>();
+	auto &comparison = condition.write().Cast<BoundFunctionExpression>();
 	auto &left_ref = BoundComparisonExpression::LeftMutable(comparison);
 	auto &right_ref = BoundComparisonExpression::RightMutable(comparison);
 	ExpressionPtr left, right;
@@ -821,7 +821,7 @@ unique_ptr<LogicalOperator> QueryGraphManager::ReconstructPredicateJoin(DPJoinNo
 			auto cond = MaybeInvertConditions(std::move(condition), invert);
 			join->conditions.push_back(std::move(cond));
 		} else if (condition->GetExpressionClass() == ExpressionClass::BOUND_CONJUNCTION) {
-			auto &conjunction = condition->Cast<BoundConjunctionExpression>();
+			auto &conjunction = condition.write().Cast<BoundConjunctionExpression>();
 			for (auto &child : conjunction.GetChildrenMutable()) {
 				D_ASSERT(BoundComparisonExpression::IsComparison(*child));
 				auto cond = MaybeInvertConditions(std::move(child), invert_children);

@@ -39,7 +39,7 @@ TimeStampComparison::TimeStampComparison(ExpressionRewriter &rewriter) : Rule(re
 	root = std::move(op);
 }
 
-static optional_ptr<BoundFunctionExpression> GetTimestampCast(Expression &expr) {
+static optional_ptr<const BoundFunctionExpression> GetTimestampCast(const Expression &expr) {
 	if (!BoundCastExpression::IsCast(expr)) {
 		return nullptr;
 	}
@@ -75,8 +75,8 @@ ExpressionPtr TimeStampComparison::Apply(LogicalOperator &op, vector<reference<E
 	auto &comparison = bindings[0].get().Cast<BoundFunctionExpression>();
 	D_ASSERT(comparison.GetChildren().size() == 2);
 
-	optional_ptr<BoundFunctionExpression> cast_expr;
-	Expression *constant_expr = nullptr;
+	optional_ptr<const BoundFunctionExpression> cast_expr;
+	const Expression *constant_expr = nullptr;
 	for (auto &child : comparison.GetChildren()) {
 		if (auto timestamp_cast = GetTimestampCast(*child)) {
 			cast_expr = timestamp_cast;

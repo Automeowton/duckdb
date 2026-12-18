@@ -20,7 +20,7 @@ ExpressionPtr NotConjunctionSimplificationRule::Apply(LogicalOperator &op, vecto
 		return nullptr;
 	}
 
-	auto &conjunction = child->Cast<BoundConjunctionExpression>();
+	auto &conjunction = child.write().Cast<BoundConjunctionExpression>();
 	D_ASSERT(conjunction.GetExpressionType() == ExpressionType::CONJUNCTION_AND ||
 	         conjunction.GetExpressionType() == ExpressionType::CONJUNCTION_OR);
 	if (conjunction.IsVolatile() || conjunction.CanThrow()) {

@@ -188,7 +188,8 @@ ExpressionPtr LikeOptimizationRule::ApplyRule(BoundFunctionExpression &expr, con
 	char wildcard_any = match_type == PatternMatchType::GLOB ? '*' : '%';
 	pattern.erase(std::remove(pattern.begin(), pattern.end(), wildcard_any), pattern.end());
 
-	result->GetChildrenMutable()[1] = make_uniq<BoundConstantExpression>(Value(std::move(pattern)));
+	result.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[1] =
+	    make_uniq<BoundConstantExpression>(Value(std::move(pattern)));
 
 	if (!is_not_like) {
 		return std::move(result);

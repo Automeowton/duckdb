@@ -70,7 +70,7 @@ static void HoistResultCasts(Binder &binder, unique_ptr<LogicalOperator> &root, 
 		if (!BoundCastExpression::IsCast(*expr)) {
 			continue;
 		}
-		auto &child = BoundCastExpression::ChildMutable(expr->Cast<BoundFunctionExpression>());
+		auto &child = BoundCastExpression::ChildMutable(expr.write().Cast<BoundFunctionExpression>());
 		if (child->GetExpressionClass() != result_class) {
 			continue;
 		}

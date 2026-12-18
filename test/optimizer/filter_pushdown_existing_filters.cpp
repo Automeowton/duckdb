@@ -105,7 +105,7 @@ TEST_CASE("Mapped optional predicates prune but do not filter rows", "[optimizer
 	    ExpressionType::COMPARE_GREATERTHAN, make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL),
 	    make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 1ULL)));
 	// An existing wrapper can reuse one actual input in multiple argument positions.
-	repeated->Cast<BoundFunctionExpression>().GetChildrenMutable()[1] =
+	repeated.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[1] =
 	    make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL);
 	REQUIRE(ExpressionFilter::CheckExpressionStatistics(*repeated,
 	                                                    array_ptr<const BaseStatistics>(stats.data(), stats.size())) ==
@@ -117,7 +117,7 @@ TEST_CASE("Mapped optional predicates prune but do not filter rows", "[optimizer
 	auto constant = optional_expression(make_uniq<BoundConstantExpression>(Value::BOOLEAN(true)));
 	REQUIRE(ExpressionFilter::CheckExpressionStatistics(nullptr, *constant, empty_stats) ==
 	        FilterPropagateResult::FILTER_ALWAYS_TRUE);
-	auto row_expression = optional->Copy();
+	ExpressionPtr row_expression = optional->Copy();
 	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
 	    row_expression, [&](BoundReferenceExpression &, ExpressionPtr &slot) {
 		    slot = make_uniq<BoundConstantExpression>(Value(LogicalType::INTEGER));
@@ -156,7 +156,7 @@ TEST_CASE("Mapped optional predicates prune but do not filter rows", "[optimizer
 	                       std::exception,
 	                       ExceptionMatches(ExceptionType::INTERNAL, Catch::Contains("reference is out of range")));
 	auto malformed = filters.GetMultiColumnFilters()[0]->Cast<ExpressionFilter>().Copy();
-	malformed->expr->Cast<BoundFunctionExpression>().GetChildrenMutable()[0] =
+	malformed->expr.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0] =
 	    make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 2ULL);
 	REQUIRE_THROWS_MATCHES(
 	    filters.PushFilter(std::move(malformed)), std::exception,
@@ -1058,7 +1058,7 @@ TEST_CASE("Duplicate logical scan inputs keep separate extracted positions", "[o
 	planner.CreatePlan(std::move(parser.statements[0]));
 	auto &get = planner.plan->children[0]->Cast<LogicalGet>();
 	get.SetColumnIds({ColumnIndex(0), ColumnIndex(0), ColumnIndex(1)});
-	auto second_field = planner.plan->expressions[0]->Copy();
+	ExpressionPtr second_field = planner.plan->expressions[0]->Copy();
 	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
 	    second_field, [&](BoundColumnRefExpression &ref, ExpressionPtr &slot) {
 		    slot = ref.WithBinding(ColumnBinding(get.table_index, ProjectionIndex(1)));
@@ -1146,7 +1146,7 @@ TEST_CASE("Optional STRUCT filters retain the unary column contract", "[optimize
 	auto &get = planner.plan->children[0]->Cast<LogicalGet>();
 	auto &column_type = get.GetColumnType(get.GetColumnIndex(ProjectionIndex(0)));
 	for (idx_t i = 0; i < 2; i++) {
-		auto field = planner.plan->expressions[i]->Copy();
+		ExpressionPtr field = planner.plan->expressions[i]->Copy();
 		ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
 		    field, [&](BoundColumnRefExpression &ref, ExpressionPtr &slot) {
 			    slot = make_uniq<BoundReferenceExpression>(ref.GetReturnType(), 0ULL);
@@ -1367,7 +1367,7 @@ TEST_CASE("Scan IN implication requires a literal list on the same native column
 	const auto shape = GENERATE(0, 1, 2, 3);
 	auto in = ExpressionFilter::CreateInExpression(make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL),
 	                                               {Value::INTEGER(20), Value::INTEGER(30)});
-	auto &children = in->Cast<BoundOperatorExpression>().GetChildrenMutable();
+	auto &children = in.write().Cast<BoundOperatorExpression>().GetChildrenMutable();
 	if (shape == 0) {
 		children[1] = make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL);
 	} else if (shape == 1) {

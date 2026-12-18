@@ -234,7 +234,7 @@ void LogicalOperatorVisitor::VisitOperatorExpressions(LogicalOperator &op) {
 
 void LogicalOperatorVisitor::VisitExpression(ExpressionPtr *expression) {
 	if (!VisitExpressionReplacement(expression)) {
-		VisitExpressionChildren(**expression);
+		VisitExpressionChildren(expression->write());
 	}
 }
 
@@ -247,13 +247,13 @@ void LogicalOperatorVisitor::VisitExpressionIteratively(ExpressionPtr *expressio
 			continue;
 		}
 		auto child_start = NumericCast<vector<reference<ExpressionPtr>>::difference_type>(pending.size());
-		ExpressionIterator::EnumerateChildren(*current, [&](ExpressionPtr &child) { pending.push_back(child); });
+		ExpressionIterator::EnumerateChildren(current.write(), [&](ExpressionPtr &child) { pending.push_back(child); });
 		std::reverse(pending.begin() + child_start, pending.end());
 	}
 }
 
 bool LogicalOperatorVisitor::VisitExpressionReplacement(ExpressionPtr *expression) {
-	auto &expr = **expression;
+	auto &expr = expression->write();
 	ExpressionPtr result;
 	switch (expr.GetExpressionClass()) {
 	case ExpressionClass::BOUND_AGGREGATE:

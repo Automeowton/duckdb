@@ -69,7 +69,7 @@ static bool TryGetPartitionString(const string &str_val, const LogicalType &type
 
 // Replaces references to columns of the given table using the replacement callback (nullptr = keep)
 static void ReplaceTableColumns(ExpressionPtr &expr, TableIndex table_index,
-                                const std::function<ExpressionPtr(BoundColumnRefExpression &)> &replace) {
+                                const std::function<ExpressionPtr(const BoundColumnRefExpression &)> &replace) {
 	if (expr->GetExpressionType() == ExpressionType::BOUND_COLUMN_REF) {
 		auto &bound_colref = expr->Cast<BoundColumnRefExpression>();
 		if (bound_colref.Depth() != 0 || bound_colref.Binding().table_index != table_index) {
@@ -82,7 +82,7 @@ static void ReplaceTableColumns(ExpressionPtr &expr, TableIndex table_index,
 		return;
 	}
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](ExpressionPtr &child) { ReplaceTableColumns(child, table_index, replace); });
+	    expr.write(), [&](ExpressionPtr &child) { ReplaceTableColumns(child, table_index, replace); });
 }
 
 enum class PartitionFilterResult : uint8_t { NOT_EVALUATED, KEEP_FILE, PRUNE_FILE };
@@ -105,8 +105,8 @@ static unique_ptr<PartitionFilter> PreparePartitionFilter(ClientContext &context
 	}
 
 	// the filter can only be evaluated if it becomes foldable once the partition columns are known
-	auto check = filter.Copy();
-	ReplaceTableColumns(check, table_index, [&](BoundColumnRefExpression &colref) -> ExpressionPtr {
+	ExpressionPtr check = filter.Copy();
+	ReplaceTableColumns(check, table_index, [&](const BoundColumnRefExpression &colref) -> ExpressionPtr {
 		if (partition_columns.find(colref.Binding().column_index) == partition_columns.end()) {
 			return nullptr;
 		}
@@ -118,7 +118,7 @@ static unique_ptr<PartitionFilter> PreparePartitionFilter(ClientContext &context
 
 	auto result = make_uniq<PartitionFilter>();
 	result->expr = filter.Copy();
-	ReplaceTableColumns(result->expr, table_index, [&](BoundColumnRefExpression &colref) {
+	ReplaceTableColumns(result->expr, table_index, [&](const BoundColumnRefExpression &colref) {
 		auto column_index = colref.Binding().column_index;
 		idx_t slot;
 		for (slot = 0; slot < result->columns.size(); slot++) {
@@ -382,7 +382,7 @@ void HivePartitioning::ApplyFiltersToFileList(ClientContext &context, vector<Ope
 		if (have_preserved_filter[i]) {
 			continue;
 		}
-		auto retained = filters[i]->Copy();
+		ExpressionPtr retained = filters[i]->Copy();
 		bool representable = true;
 		retained = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
 		    std::move(retained), [&](const BoundColumnRefExpression &column) -> ExpressionPtr {

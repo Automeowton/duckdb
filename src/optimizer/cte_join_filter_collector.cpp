@@ -91,7 +91,7 @@ bool CTEJoinFilter::operator==(const CTEJoinFilter &other) const {
 }
 
 ExpressionPtr CTEJoinFilterKey::BindExpression(const LogicalType &type, ColumnBinding binding) const {
-	auto result = expression->Copy();
+	ExpressionPtr result = expression->Copy();
 	ReplaceCTEJoinKeyColumnRef(result, make_uniq<BoundColumnRefExpression>(type, binding));
 	return result;
 }

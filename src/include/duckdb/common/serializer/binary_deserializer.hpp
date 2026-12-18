@@ -21,8 +21,9 @@ public:
 		deserialize_enum_from_string = false;
 	}
 
+	//! Returns what T::Deserialize returns, i.e. the owning pointer of T
 	template <class T>
-	unique_ptr<T> Deserialize() {
+	auto Deserialize() -> decltype(T::Deserialize(std::declval<Deserializer &>())) {
 		OnObjectBegin();
 		auto result = T::Deserialize(*this);
 		OnObjectEnd();
@@ -31,13 +32,14 @@ public:
 	}
 
 	template <class T>
-	static unique_ptr<T> Deserialize(ReadStream &stream) {
+	static auto Deserialize(ReadStream &stream) -> decltype(T::Deserialize(std::declval<Deserializer &>())) {
 		BinaryDeserializer deserializer(stream);
 		return deserializer.template Deserialize<T>();
 	}
 
 	template <class T>
-	static unique_ptr<T> Deserialize(ReadStream &stream, ClientContext &context, bound_parameter_map_t &parameters) {
+	static auto Deserialize(ReadStream &stream, ClientContext &context, bound_parameter_map_t &parameters)
+	    -> decltype(T::Deserialize(std::declval<Deserializer &>())) {
 		BinaryDeserializer deserializer(stream);
 		deserializer.Set<ClientContext &>(context);
 		deserializer.Set<bound_parameter_map_t &>(parameters);

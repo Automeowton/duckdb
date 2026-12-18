@@ -43,7 +43,7 @@ static void RebindExpression(ExpressionPtr &expr, const column_binding_map_t<Col
 
 ExpressionPtr AggregateRewriteHelper::CopyAndRebind(const Expression &expr,
                                                     const column_binding_map_t<ColumnBinding> &replacement_map) {
-	auto result = expr.Copy();
+	ExpressionPtr result = expr.Copy();
 	RebindExpression(result, replacement_map);
 	return result;
 }
@@ -87,7 +87,7 @@ void AggregateRewriteHelper::StageVolatileAggregateInputs(Optimizer &optimizer, 
 		StageVolatileExpression(group, projection_index, projection->expressions);
 	}
 	for (auto &expr : aggr.expressions) {
-		auto &aggregate = expr->Cast<BoundAggregateExpression>();
+		auto &aggregate = expr.write().Cast<BoundAggregateExpression>();
 		for (auto &child_expr : aggregate.GetChildrenMutable()) {
 			StageVolatileExpression(child_expr, projection_index, projection->expressions);
 		}

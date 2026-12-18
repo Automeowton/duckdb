@@ -110,7 +110,7 @@ BindResult ExpressionBinder::BindExpression(const ColumnRefExpression &col_ref_p
 		auto alias = expr->GetAlias();
 		auto result = BindExpression(*expr, depth);
 		if (!result.HasError()) {
-			result.expression->SetAlias(std::move(alias));
+			result.expression.write().SetAlias(std::move(alias));
 			return result;
 		}
 		// this scope reads the name as something other than a column, e.g a struct extract of one of its own columns,

@@ -50,7 +50,8 @@ public:
 	template <class T>
 	static void VisitExpressionMutable(ExpressionPtr &expr,
 	                                   const std::function<void(T &child, ExpressionPtr &)> &callback) {
-		VisitExpressionClassMutable(expr, T::TYPE, [&](ExpressionPtr &child) { callback(child->Cast<T>(), child); });
+		VisitExpressionClassMutable(expr, T::TYPE,
+		                            [&](ExpressionPtr &child) { callback(child.write().Cast<T>(), child); });
 	}
 	template <class T>
 	static void VisitExpression(const Expression &expr, const std::function<void(const T &child)> &callback) {

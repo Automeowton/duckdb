@@ -22,14 +22,14 @@ void Expression::Serialize(Serializer &serializer) const {
 	}
 }
 
-unique_ptr<Expression> Expression::Deserialize(Deserializer &deserializer) {
+ExpressionPtr Expression::Deserialize(Deserializer &deserializer) {
 	auto expression_class = deserializer.ReadProperty<ExpressionClass>(100, "expression_class");
 	auto type = deserializer.ReadProperty<ExpressionType>(101, "type");
 	auto alias = deserializer.ReadPropertyWithDefault<Identifier>(102, "alias");
 	auto query_location = deserializer.ReadPropertyWithExplicitDefault<optional_idx>(103, "query_location", optional_idx());
 	auto query_location_length = deserializer.ReadPropertyWithExplicitDefault<uint32_t>(104, "query_location_length", 0);
 	deserializer.Set<ExpressionType>(type);
-	unique_ptr<Expression> result;
+	ExpressionPtr result;
 	switch (expression_class) {
 	case ExpressionClass::BOUND_AGGREGATE:
 		result = BoundAggregateExpression::Deserialize(deserializer);
@@ -89,9 +89,9 @@ unique_ptr<Expression> Expression::Deserialize(Deserializer &deserializer) {
 		throw SerializationException("Unsupported type for deserialization of Expression!");
 	}
 	deserializer.Unset<ExpressionType>();
-	result->alias = std::move(alias);
-	result->query_location = query_location;
-	result->query_location.length = query_location_length;
+	result.write().alias = std::move(alias);
+	result.write().query_location = query_location;
+	result.write().query_location.length = query_location_length;
 	return result;
 }
 
@@ -103,18 +103,18 @@ void BoundCaseExpression::Serialize(Serializer &serializer) const {
 	Expression::Serialize(serializer);
 	serializer.WriteProperty<LogicalType>(200, "return_type", return_type);
 	serializer.WritePropertyWithDefault<vector<BoundCaseCheck>>(201, "case_checks", case_checks);
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(202, "else_expr", else_expr);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(202, "else_expr", else_expr);
 	if (serializer.ShouldSerialize(StorageVersion::V2_1_0)) {
-		serializer.WritePropertyWithDefault<unique_ptr<Expression>>(203, "operand", operand);
+		serializer.WritePropertyWithDefault<ExpressionPtr>(203, "operand", operand);
 	}
 }
 
-unique_ptr<Expression> BoundCaseExpression::Deserialize(Deserializer &deserializer) {
+ExpressionPtr BoundCaseExpression::Deserialize(Deserializer &deserializer) {
 	auto return_type = deserializer.ReadProperty<LogicalType>(200, "return_type");
 	auto result = duckdb::unique_ptr<BoundCaseExpression>(new BoundCaseExpression(std::move(return_type)));
 	deserializer.ReadPropertyWithDefault<vector<BoundCaseCheck>>(201, "case_checks", result->case_checks);
-	deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(202, "else_expr", result->else_expr);
-	deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(203, "operand", result->operand);
+	deserializer.ReadPropertyWithDefault<ExpressionPtr>(202, "else_expr", result->else_expr);
+	deserializer.ReadPropertyWithDefault<ExpressionPtr>(203, "operand", result->operand);
 	return std::move(result);
 }
 
@@ -123,7 +123,7 @@ void BoundCaseOperandExpression::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty<LogicalType>(200, "return_type", return_type);
 }
 
-unique_ptr<Expression> BoundCaseOperandExpression::Deserialize(Deserializer &deserializer) {
+ExpressionPtr BoundCaseOperandExpression::Deserialize(Deserializer &deserializer) {
 	auto return_type = deserializer.ReadProperty<LogicalType>(200, "return_type");
 	auto result = duckdb::unique_ptr<BoundCaseOperandExpression>(new BoundCaseOperandExpression(std::move(return_type)));
 	return std::move(result);
@@ -136,7 +136,7 @@ void BoundColumnRefExpression::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<idx_t>(202, "depth", depth);
 }
 
-unique_ptr<Expression> BoundColumnRefExpression::Deserialize(Deserializer &deserializer) {
+ExpressionPtr BoundColumnRefExpression::Deserialize(Deserializer &deserializer) {
 	auto return_type = deserializer.ReadProperty<LogicalType>(200, "return_type");
 	auto binding = deserializer.ReadProperty<ColumnBinding>(201, "binding");
 	auto depth = deserializer.ReadPropertyWithDefault<idx_t>(202, "depth");
@@ -146,12 +146,12 @@ unique_ptr<Expression> BoundColumnRefExpression::Deserialize(Deserializer &deser
 
 void BoundConjunctionExpression::Serialize(Serializer &serializer) const {
 	Expression::Serialize(serializer);
-	serializer.WritePropertyWithDefault<vector<unique_ptr<Expression>>>(200, "children", children);
+	serializer.WritePropertyWithDefault<vector<ExpressionPtr>>(200, "children", children);
 }
 
-unique_ptr<Expression> BoundConjunctionExpression::Deserialize(Deserializer &deserializer) {
+ExpressionPtr BoundConjunctionExpression::Deserialize(Deserializer &deserializer) {
 	auto result = duckdb::unique_ptr<BoundConjunctionExpression>(new BoundConjunctionExpression(deserializer.Get<ExpressionType>()));
-	deserializer.ReadPropertyWithDefault<vector<unique_ptr<Expression>>>(200, "children", result->children);
+	deserializer.ReadPropertyWithDefault<vector<ExpressionPtr>>(200, "children", result->children);
 	return std::move(result);
 }
 
@@ -160,7 +160,7 @@ void BoundConstantExpression::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty<Value>(200, "value", value);
 }
 
-unique_ptr<Expression> BoundConstantExpression::Deserialize(Deserializer &deserializer) {
+ExpressionPtr BoundConstantExpression::Deserialize(Deserializer &deserializer) {
 	auto value = deserializer.ReadProperty<Value>(200, "value");
 	auto result = duckdb::unique_ptr<BoundConstantExpression>(new BoundConstantExpression(value));
 	return std::move(result);
@@ -171,7 +171,7 @@ void BoundDefaultExpression::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty<LogicalType>(200, "return_type", return_type);
 }
 
-unique_ptr<Expression> BoundDefaultExpression::Deserialize(Deserializer &deserializer) {
+ExpressionPtr BoundDefaultExpression::Deserialize(Deserializer &deserializer) {
 	auto return_type = deserializer.ReadProperty<LogicalType>(200, "return_type");
 	auto result = duckdb::unique_ptr<BoundDefaultExpression>(new BoundDefaultExpression(std::move(return_type)));
 	return std::move(result);
@@ -180,23 +180,23 @@ unique_ptr<Expression> BoundDefaultExpression::Deserialize(Deserializer &deseria
 void BoundLambdaExpression::Serialize(Serializer &serializer) const {
 	Expression::Serialize(serializer);
 	serializer.WriteProperty<LogicalType>(200, "return_type", return_type);
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(201, "lambda_expr", lambda_expr);
-	/* [Deleted] (vector<unique_ptr<Expression>>) "deprecated_captures" */
+	serializer.WritePropertyWithDefault<ExpressionPtr>(201, "lambda_expr", lambda_expr);
+	/* [Deleted] (vector<ExpressionPtr>) "deprecated_captures" */
 	serializer.WritePropertyWithDefault<idx_t>(203, "parameter_count", parameter_count);
 	serializer.WritePropertyWithDefault<vector<Identifier>>(204, "parameter_names", parameter_names);
 	if (serializer.ShouldSerialize(StorageVersion::V2_1_0)) {
-		serializer.WritePropertyWithDefault<vector<unique_ptr<Expression>>>(205, "captures", captures);
+		serializer.WritePropertyWithDefault<vector<ExpressionPtr>>(205, "captures", captures);
 	}
 }
 
-unique_ptr<Expression> BoundLambdaExpression::Deserialize(Deserializer &deserializer) {
+ExpressionPtr BoundLambdaExpression::Deserialize(Deserializer &deserializer) {
 	auto return_type = deserializer.ReadProperty<LogicalType>(200, "return_type");
-	auto lambda_expr = deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(201, "lambda_expr");
-	deserializer.ReadDeletedProperty<vector<unique_ptr<Expression>>>(202, "deprecated_captures");
+	auto lambda_expr = deserializer.ReadPropertyWithDefault<ExpressionPtr>(201, "lambda_expr");
+	deserializer.ReadDeletedProperty<vector<ExpressionPtr>>(202, "deprecated_captures");
 	auto parameter_count = deserializer.ReadPropertyWithDefault<idx_t>(203, "parameter_count");
 	auto result = duckdb::unique_ptr<BoundLambdaExpression>(new BoundLambdaExpression(deserializer.Get<ExpressionType>(), std::move(return_type), std::move(lambda_expr), parameter_count));
 	deserializer.ReadPropertyWithDefault<vector<Identifier>>(204, "parameter_names", result->parameter_names);
-	deserializer.ReadPropertyWithDefault<vector<unique_ptr<Expression>>>(205, "captures", result->captures);
+	deserializer.ReadPropertyWithDefault<vector<ExpressionPtr>>(205, "captures", result->captures);
 	return std::move(result);
 }
 
@@ -208,7 +208,7 @@ void BoundLambdaRefExpression::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<idx_t>(203, "depth", depth);
 }
 
-unique_ptr<Expression> BoundLambdaRefExpression::Deserialize(Deserializer &deserializer) {
+ExpressionPtr BoundLambdaRefExpression::Deserialize(Deserializer &deserializer) {
 	auto return_type = deserializer.ReadProperty<LogicalType>(200, "return_type");
 	auto binding = deserializer.ReadProperty<ColumnBinding>(201, "binding");
 	auto lambda_idx = deserializer.ReadPropertyWithDefault<idx_t>(202, "lambda_index");
@@ -220,13 +220,13 @@ unique_ptr<Expression> BoundLambdaRefExpression::Deserialize(Deserializer &deser
 void BoundOperatorExpression::Serialize(Serializer &serializer) const {
 	Expression::Serialize(serializer);
 	serializer.WriteProperty<LogicalType>(200, "return_type", return_type);
-	serializer.WritePropertyWithDefault<vector<unique_ptr<Expression>>>(201, "children", children);
+	serializer.WritePropertyWithDefault<vector<ExpressionPtr>>(201, "children", children);
 }
 
-unique_ptr<Expression> BoundOperatorExpression::Deserialize(Deserializer &deserializer) {
+ExpressionPtr BoundOperatorExpression::Deserialize(Deserializer &deserializer) {
 	auto return_type = deserializer.ReadProperty<LogicalType>(200, "return_type");
 	auto result = duckdb::unique_ptr<BoundOperatorExpression>(new BoundOperatorExpression(deserializer.Get<ExpressionType>(), std::move(return_type)));
-	deserializer.ReadPropertyWithDefault<vector<unique_ptr<Expression>>>(201, "children", result->children);
+	deserializer.ReadPropertyWithDefault<vector<ExpressionPtr>>(201, "children", result->children);
 	return std::move(result);
 }
 
@@ -237,7 +237,7 @@ void BoundParameterExpression::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<shared_ptr<BoundParameterData>>(202, "parameter_data", parameter_data);
 }
 
-unique_ptr<Expression> BoundParameterExpression::Deserialize(Deserializer &deserializer) {
+ExpressionPtr BoundParameterExpression::Deserialize(Deserializer &deserializer) {
 	auto identifier = deserializer.ReadPropertyWithDefault<duckdb::Identifier>(200, "identifier");
 	auto return_type = deserializer.ReadProperty<LogicalType>(201, "return_type");
 	auto parameter_data = deserializer.ReadPropertyWithDefault<shared_ptr<BoundParameterData>>(202, "parameter_data");
@@ -251,7 +251,7 @@ void BoundReferenceExpression::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<idx_t>(201, "index", index);
 }
 
-unique_ptr<Expression> BoundReferenceExpression::Deserialize(Deserializer &deserializer) {
+ExpressionPtr BoundReferenceExpression::Deserialize(Deserializer &deserializer) {
 	auto return_type = deserializer.ReadProperty<LogicalType>(200, "return_type");
 	auto index = deserializer.ReadPropertyWithDefault<idx_t>(201, "index");
 	auto result = duckdb::unique_ptr<BoundReferenceExpression>(new BoundReferenceExpression(std::move(return_type), index));
@@ -261,29 +261,29 @@ unique_ptr<Expression> BoundReferenceExpression::Deserialize(Deserializer &deser
 void BoundUnnestExpression::Serialize(Serializer &serializer) const {
 	Expression::Serialize(serializer);
 	serializer.WriteProperty<LogicalType>(200, "return_type", return_type);
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(201, "child", child);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(201, "child", child);
 }
 
-unique_ptr<Expression> BoundUnnestExpression::Deserialize(Deserializer &deserializer) {
+ExpressionPtr BoundUnnestExpression::Deserialize(Deserializer &deserializer) {
 	auto return_type = deserializer.ReadProperty<LogicalType>(200, "return_type");
 	auto result = duckdb::unique_ptr<BoundUnnestExpression>(new BoundUnnestExpression(std::move(return_type)));
-	deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(201, "child", result->child);
+	deserializer.ReadPropertyWithDefault<ExpressionPtr>(201, "child", result->child);
 	return std::move(result);
 }
 
 void LegacyBoundBetweenExpression::Serialize(Serializer &serializer) const {
 	Expression::Serialize(serializer);
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(200, "input", input);
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(201, "lower", lower);
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(202, "upper", upper);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(200, "input", input);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(201, "lower", lower);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(202, "upper", upper);
 	serializer.WritePropertyWithDefault<bool>(203, "lower_inclusive", lower_inclusive);
 	serializer.WritePropertyWithDefault<bool>(204, "upper_inclusive", upper_inclusive);
 }
 
-unique_ptr<Expression> LegacyBoundBetweenExpression::Deserialize(Deserializer &deserializer) {
-	auto input = deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(200, "input");
-	auto lower = deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(201, "lower");
-	auto upper = deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(202, "upper");
+ExpressionPtr LegacyBoundBetweenExpression::Deserialize(Deserializer &deserializer) {
+	auto input = deserializer.ReadPropertyWithDefault<ExpressionPtr>(200, "input");
+	auto lower = deserializer.ReadPropertyWithDefault<ExpressionPtr>(201, "lower");
+	auto upper = deserializer.ReadPropertyWithDefault<ExpressionPtr>(202, "upper");
 	auto lower_inclusive = deserializer.ReadPropertyWithDefault<bool>(203, "lower_inclusive");
 	auto upper_inclusive = deserializer.ReadPropertyWithDefault<bool>(204, "upper_inclusive");
 	auto result = LegacyBoundBetweenExpression::DeserializeLegacyExpression(deserializer.Get<ClientContext &>(), std::move(input), std::move(lower), std::move(upper), lower_inclusive, upper_inclusive);
@@ -292,13 +292,13 @@ unique_ptr<Expression> LegacyBoundBetweenExpression::Deserialize(Deserializer &d
 
 void LegacyBoundCastExpression::Serialize(Serializer &serializer) const {
 	Expression::Serialize(serializer);
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(200, "child", child);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(200, "child", child);
 	serializer.WriteProperty<LogicalType>(201, "return_type", return_type);
 	serializer.WritePropertyWithDefault<bool>(202, "try_cast", try_cast);
 }
 
-unique_ptr<Expression> LegacyBoundCastExpression::Deserialize(Deserializer &deserializer) {
-	auto child = deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(200, "child");
+ExpressionPtr LegacyBoundCastExpression::Deserialize(Deserializer &deserializer) {
+	auto child = deserializer.ReadPropertyWithDefault<ExpressionPtr>(200, "child");
 	auto return_type = deserializer.ReadProperty<LogicalType>(201, "return_type");
 	auto try_cast = deserializer.ReadPropertyWithDefault<bool>(202, "try_cast");
 	auto result = LegacyBoundCastExpression::DeserializeLegacyExpression(deserializer.Get<ClientContext &>(), std::move(child), return_type, try_cast);
@@ -307,13 +307,13 @@ unique_ptr<Expression> LegacyBoundCastExpression::Deserialize(Deserializer &dese
 
 void LegacyBoundComparisonExpression::Serialize(Serializer &serializer) const {
 	Expression::Serialize(serializer);
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(200, "left", left);
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(201, "right", right);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(200, "left", left);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(201, "right", right);
 }
 
-unique_ptr<Expression> LegacyBoundComparisonExpression::Deserialize(Deserializer &deserializer) {
-	auto left = deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(200, "left");
-	auto right = deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(201, "right");
+ExpressionPtr LegacyBoundComparisonExpression::Deserialize(Deserializer &deserializer) {
+	auto left = deserializer.ReadPropertyWithDefault<ExpressionPtr>(200, "left");
+	auto right = deserializer.ReadPropertyWithDefault<ExpressionPtr>(201, "right");
 	auto result = LegacyBoundComparisonExpression::DeserializeLegacyExpression(deserializer.Get<ExpressionType>(), std::move(left), std::move(right));
 	return result;
 }

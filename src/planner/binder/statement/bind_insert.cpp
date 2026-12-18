@@ -151,7 +151,7 @@ unique_ptr<LogicalOperator> Binder::ResolveInputProjection(LogicalInsert &insert
 		auto expression = table.GetDefaultExpressionForColumn(context, original_type, col.Type(), source_binding,
 		                                                      *insert.bound_defaults[storage_idx]);
 		if (!expression->HasQueryLocation() && root->type == LogicalOperatorType::LOGICAL_PROJECTION) {
-			expression->SetQueryLocation(root->expressions[mapped_index]->GetQueryLocation());
+			expression.write().SetQueryLocation(root->expressions[mapped_index]->GetQueryLocation());
 		}
 		select_list.push_back(std::move(expression));
 	}

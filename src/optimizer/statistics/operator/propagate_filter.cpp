@@ -295,7 +295,7 @@ bool StatisticsPropagator::SimplifyFilter(ExpressionPtr &condition) {
 	if (condition->GetExpressionClass() != ExpressionClass::BOUND_CONJUNCTION) {
 		return false;
 	}
-	auto &conjunction = condition->Cast<BoundConjunctionExpression>();
+	auto &conjunction = condition.write().Cast<BoundConjunctionExpression>();
 	auto &children = conjunction.GetChildrenMutable();
 	const auto is_and = conjunction.GetExpressionType() == ExpressionType::CONJUNCTION_AND;
 	bool changed = false;
@@ -304,9 +304,9 @@ bool StatisticsPropagator::SimplifyFilter(ExpressionPtr &condition) {
 		auto &child = children[child_idx];
 		changed |= SimplifyFilter(child);
 
-		const auto is_true = ExpressionIsConstant(*child, Value::BOOLEAN(true));
-		const auto is_false = ExpressionIsConstant(*child, Value::BOOLEAN(false));
-		const auto is_false_or_null = ExpressionIsConstantOrNull(*child, Value::BOOLEAN(false));
+		const auto is_true = ExpressionIsConstant(child.write(), Value::BOOLEAN(true));
+		const auto is_false = ExpressionIsConstant(child.write(), Value::BOOLEAN(false));
+		const auto is_false_or_null = ExpressionIsConstantOrNull(child.write(), Value::BOOLEAN(false));
 		if ((is_and && (is_false || is_false_or_null)) || (!is_and && is_true)) {
 			condition = make_uniq<BoundConstantExpression>(Value::BOOLEAN(!is_and));
 			return true;
@@ -338,7 +338,7 @@ FilterPropagateResult StatisticsPropagator::HandleFilter(ExpressionPtr &conditio
 		SimplifyFilter(condition);
 		filter_bindings_changed |= original_bindings != GetFilterBindings(*condition);
 	}
-	auto prune_result = ClassifyFilter(*condition);
+	auto prune_result = ClassifyFilter(condition.write());
 	if (prune_result == FilterPropagateResult::NO_PRUNING_POSSIBLE) {
 		// cannot prune this filter: propagate statistics from the filter
 		UpdateFilterStatistics(*condition);

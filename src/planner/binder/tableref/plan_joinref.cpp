@@ -169,7 +169,7 @@ static bool CreateJoinCondition(Expression &expr, const unordered_set<TableIndex
 		auto right = std::move(BoundComparisonExpression::RightMutable(comparison));
 		if (!normal) {
 			// left = right, right = left, flip the comparison symbol and reverse sides
-			swap(left, right);
+			std::swap(left, right);
 			comp_type = FlipComparisonExpression(comp_type);
 		}
 		conditions.push_back(JoinCondition(std::move(left), std::move(right), comp_type));
@@ -207,7 +207,7 @@ void LogicalComparisonJoin::ExtractJoinConditions(ClientContext &context, JoinTy
 		if (side == JoinSide::BOTH || type == JoinType::MARK || type == JoinType::RIGHT_SEMI ||
 		    type == JoinType::RIGHT_ANTI) {
 			if (IsComparisonExpression(*expr) && IsJoinTypeCondition(ref_type, expr->GetExpressionType()) &&
-			    CreateJoinCondition(*expr, left_bindings, right_bindings, conditions)) {
+			    CreateJoinCondition(expr.write(), left_bindings, right_bindings, conditions)) {
 				continue;
 			}
 		}

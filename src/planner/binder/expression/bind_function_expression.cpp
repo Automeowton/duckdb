@@ -109,7 +109,7 @@ struct ListReduceRebindResult {
 //! when decimals are involved
 static void CastDecimalLambdaToAccumulatorType(ClientContext &context, BindResult &bind_lambda_result,
                                                const LogicalType &accumulator_type) {
-	auto &rebound_lambda_expr = bind_lambda_result.expression->Cast<BoundLambdaExpression>();
+	auto &rebound_lambda_expr = bind_lambda_result.expression.write().Cast<BoundLambdaExpression>();
 	const auto return_type = rebound_lambda_expr.LambdaExpr()->GetReturnType();
 	if (return_type == accumulator_type ||
 	    (!TypeContainsDecimal(accumulator_type) && !TypeContainsDecimal(return_type))) {
@@ -566,7 +566,7 @@ BindResult ExpressionBinder::BindLambdaFunction(const FunctionExpression &functi
 
 	// successfully bound: keep the bound lambda alongside the other bound children
 	auto alias = args[lambda_expr_idx].GetExpression().GetAlias();
-	bind_lambda_result.expression->SetAlias(std::move(alias));
+	bind_lambda_result.expression.write().SetAlias(std::move(alias));
 
 	bound_children[lambda_expr_idx] = std::move(bind_lambda_result.expression);
 
@@ -580,7 +580,7 @@ BindResult ExpressionBinder::BindLambdaFunction(const FunctionExpression &functi
 
 	// capture the (lambda) columns: they stay on the lambda expression, so that the children of the function
 	// are the arguments that it was called with
-	auto &bound_lambda_expr = children[lambda_expr_idx]->Cast<BoundLambdaExpression>();
+	auto &bound_lambda_expr = children[lambda_expr_idx].write().Cast<BoundLambdaExpression>();
 	CaptureLambdaColumns(bound_lambda_expr, bound_lambda_expr.LambdaExprMutable(), capture_bind_lambda,
 	                     override_bind_lambda_context, capture_child_types);
 

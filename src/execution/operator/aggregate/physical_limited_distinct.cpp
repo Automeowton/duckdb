@@ -19,7 +19,7 @@ static vector<LogicalType> GetPayloadTypes(const vector<ExpressionPtr> &aggregat
 }
 
 static vector<AggregateObject> GetAggregateObjects(const vector<ExpressionPtr> &aggregates) {
-	vector<BoundAggregateExpression *> aggregate_ptrs;
+	vector<const BoundAggregateExpression *> aggregate_ptrs;
 	for (auto &aggr : aggregates) {
 		aggregate_ptrs.push_back(&aggr->Cast<BoundAggregateExpression>());
 	}

@@ -148,7 +148,7 @@ void BoundAggregateExpression::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty(201, "children", children);
 	FunctionSerializer::Serialize(serializer, function, bind_info.get());
 	serializer.WriteProperty(203, "aggregate_type", aggr_type);
-	serializer.WritePropertyWithDefault(204, "filter", filter, ExpressionPtr());
+	serializer.WritePropertyWithDefault(204, "filter", filter);
 	serializer.WritePropertyWithDefault(205, "order_bys", order_bys, unique_ptr<BoundOrderModifier>());
 	serializer.WritePropertyWithDefault(206, "state_export", state_export_mode, AggregateStateExportMode::NONE);
 	if (serializer.ShouldSerialize(StorageVersion::V2_1_0)) {

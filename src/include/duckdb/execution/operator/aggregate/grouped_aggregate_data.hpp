@@ -34,7 +34,7 @@ public:
 	//! The aggregate return types
 	vector<LogicalType> aggregate_return_types;
 	//! Pointers to the aggregates
-	vector<BoundAggregateExpression *> bindings;
+	vector<const BoundAggregateExpression *> bindings;
 	idx_t filter_count;
 
 public:
@@ -50,7 +50,7 @@ public:
 
 	//! Points the filters of the aggregates at payload columns following the children (one per distinct filter) and
 	//! appends their types; returns the input column that each of those payload columns is read from
-	static unordered_map<idx_t, idx_t> AddFilterColumns(const vector<ExpressionPtr> &aggregates,
+	static unordered_map<idx_t, idx_t> AddFilterColumns(vector<ExpressionPtr> &aggregates,
 	                                                    vector<LogicalType> &payload_types);
 
 private:

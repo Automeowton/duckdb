@@ -36,13 +36,13 @@ void GroupedAggregateData::InitializeGroupby(vector<ExpressionPtr> groups, vecto
 	}
 }
 
-unordered_map<idx_t, idx_t> GroupedAggregateData::AddFilterColumns(const vector<ExpressionPtr> &aggregates,
+unordered_map<idx_t, idx_t> GroupedAggregateData::AddFilterColumns(vector<ExpressionPtr> &aggregates,
                                                                    vector<LogicalType> &payload_types) {
 	// identical filters reference the same input column and share one payload column
 	unordered_map<idx_t, idx_t> payload_columns;
 	unordered_map<idx_t, idx_t> filter_columns;
 	for (auto &aggregate : aggregates) {
-		auto &aggr = aggregate->Cast<BoundAggregateExpression>();
+		auto &aggr = aggregate.write().Cast<BoundAggregateExpression>();
 		if (!aggr.GetFilter()) {
 			continue;
 		}

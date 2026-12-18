@@ -189,7 +189,7 @@ static ExpressionPtr ApplyCollationFunction(ClientContext &context, const Collat
 			error.Throw();
 		}
 	}
-	function->SetAlias(source_alias);
+	function.write().SetAlias(source_alias);
 	return function;
 }
 
@@ -229,7 +229,7 @@ static bool PushStructCollation(ClientContext &context, ExpressionPtr &source, c
 		// Wrap the extracted field in its collation functions, recursing into nested fields.
 		requires_collation |= binding.PushCollation(context, field, child_types[i].second, type);
 		// a STRUCT member is passed by name to struct_pack, also when that name is empty
-		field->SetAlias(is_tuple ? Identifier() : child_types[i].first.AsSet());
+		field.write().SetAlias(is_tuple ? Identifier() : child_types[i].first.AsSet());
 		fields.push_back(std::move(field));
 	}
 
@@ -398,7 +398,7 @@ optional_ptr<const Expression> CollationBinding::GetCollationSource(ClientContex
 			break;
 		}
 		candidate = *children[0];
-		auto pushed = candidate.get().Copy();
+		ExpressionPtr pushed = candidate.get().Copy();
 		if (PushCollation(context, pushed, sql_type, CollationType::EXPLICIT_COLLATIONS) && pushed->Equals(collated)) {
 			return &candidate.get();
 		}

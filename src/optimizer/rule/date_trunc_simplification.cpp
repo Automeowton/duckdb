@@ -84,7 +84,7 @@ static bool TruncatesToSecondOrFiner(DatePartSpecifier part) {
 
 static ExpressionPtr CopyColumnWithType(ExpressionRewriter &rewriter, const BoundColumnRefExpression &column_part,
                                         const LogicalType &return_type) {
-	auto column = column_part.Copy();
+	ExpressionPtr column = column_part.Copy();
 	if (column->GetReturnType().id() != return_type.id()) {
 		// the comparison simplification compares a DATE column as a DATE and keeps a TRY_CAST that can fail
 		bool try_cast =

@@ -18,8 +18,7 @@ namespace duckdb::capiv2 {
 //! A cast is a pair of scalar functions of one parameter. These are the calls of them that a bound cast executes.
 class CV2CastBoundData final : public BoundCastData {
 public:
-	CV2CastBoundData(DatabaseInstance &db, shared_ptr<BoundFunctionExpression> call,
-	                 shared_ptr<BoundFunctionExpression> try_call)
+	CV2CastBoundData(DatabaseInstance &db, ExpressionPtr call, ExpressionPtr try_call)
 	    : db(db), call(std::move(call)), try_call(std::move(try_call)) {
 	}
 
@@ -30,8 +29,8 @@ public:
 public:
 	//! The database the cast was bound in, which provides the services of a cast that runs without a client context
 	DatabaseInstance &db;
-	shared_ptr<BoundFunctionExpression> call;
-	shared_ptr<BoundFunctionExpression> try_call;
+	ExpressionPtr call;
+	ExpressionPtr try_call;
 };
 
 //! The per-cast info the engine hands to the bind function
@@ -208,7 +207,7 @@ static auto CV2CastExec(Vector &input, Vector &output, idx_t count, CastParamete
 
 	// A try cast is exactly the case where the engine handed us a slot to write a message into instead of aborting.
 	const auto is_try_cast = parameters.error_message != nullptr;
-	const auto &call = is_try_cast ? *bound_data.try_call : *bound_data.call;
+	const auto &call = (is_try_cast ? bound_data.try_call : bound_data.call)->Cast<BoundFunctionExpression>();
 	if (!call.Function().HasExtraFunctionInfo()) {
 		throw InternalException("A cast can only execute the extension scalar function it was registered with");
 	}
@@ -257,7 +256,7 @@ static auto CV2CastExec(Vector &input, Vector &output, idx_t count, CastParamete
 }
 
 static auto BindCall(BindCastInput &input, const ScalarFunction &function, const LogicalType &source,
-                     const LogicalType &target) -> shared_ptr<BoundFunctionExpression> {
+                     const LogicalType &target) -> ExpressionPtr {
 	vector<ExpressionPtr> children;
 	children.push_back(make_uniq<BoundReferenceExpression>(source, 0));
 
@@ -274,7 +273,7 @@ static auto BindCall(BindCastInput &input, const ScalarFunction &function, const
 		throw InvalidInputException("Cast function %s returns %s, not the %s it casts to", function.GetName(),
 		                            call->GetReturnType().ToString(), target.ToString());
 	}
-	return shared_ptr<BoundFunctionExpression>(unique_ptr_cast<Expression, BoundFunctionExpression>(std::move(call)));
+	return call;
 }
 
 //! The least stable of two stabilities
@@ -294,7 +293,8 @@ static auto CV2CastBind(BindCastInput &input, const LogicalType &source, const L
 
 	auto call = BindCall(input, info.function, source, target);
 	auto try_call = BindCall(input, info.try_function, source, target);
-	auto stability = LeastStable(call->Function().GetStability(), try_call->Function().GetStability());
+	auto stability = LeastStable(call->Cast<BoundFunctionExpression>().Function().GetStability(),
+	                             try_call->Cast<BoundFunctionExpression>().Function().GetStability());
 
 	// binding the calls requires a client context, so there is one here
 	auto &db = DatabaseInstance::GetDatabase(*input.context);

@@ -189,7 +189,7 @@ static bool ArgumentCanThrow(Optimizer &optimizer, unique_ptr<LogicalOperator> &
 	if (column_statistics.empty()) {
 		return true;
 	}
-	auto copy = argument.Copy();
+	ExpressionPtr copy = argument.Copy();
 	StatisticsPropagator propagator(optimizer, aggr);
 	propagator.PropagateExpressionStatistics(copy, std::move(column_statistics));
 	return copy->CanThrow();
@@ -1203,7 +1203,7 @@ bool PartialAggregatePushdown::TryOwnerOuterCountPushdown(unique_ptr<LogicalOper
 	auto sum_ref =
 	    make_uniq<BoundColumnRefExpression>(upper->types[1], ColumnBinding(upper_aggregate_index, ProjectionIndex(0)));
 	auto count_result = BoundCastExpression::AddCastToType(optimizer.context, std::move(sum_ref), count_type);
-	count_result->SetAlias(count_alias);
+	count_result.write().SetAlias(count_alias);
 	expressions.push_back(std::move(count_result));
 
 	auto projection = make_uniq<LogicalProjection>(projection_index, std::move(expressions));
@@ -1230,7 +1230,7 @@ static void DEInlineProjection(ExpressionPtr &expr, const LogicalProjection &pro
 			return;
 		}
 	}
-	ExpressionIterator::EnumerateChildren(*expr, [&](ExpressionPtr &child) { DEInlineProjection(child, proj); });
+	ExpressionIterator::EnumerateChildren(expr.write(), [&](ExpressionPtr &child) { DEInlineProjection(child, proj); });
 }
 
 bool PartialAggregatePushdown::FuseInterveningProjections(LogicalOperator &op) {

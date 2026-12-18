@@ -357,7 +357,7 @@ bool TopNWindowElimination::AggregateKeepsZeroSign(const LogicalWindow &window, 
 unique_ptr<LogicalOperator>
 TopNWindowElimination::CreateAggregateOperator(LogicalWindow &window, vector<ExpressionPtr> args,
                                                const TopNWindowEliminationParameters &params) const {
-	auto &window_expr = window.expressions[0]->Cast<BoundWindowExpression>();
+	auto &window_expr = window.expressions[0].write().Cast<BoundWindowExpression>();
 	D_ASSERT(window_expr.OrderBy().size() == 1);
 
 	vector<ExpressionPtr> aggregate_params;
@@ -545,7 +545,7 @@ optional_idx TopNWindowElimination::CanOptimize(LogicalOperator &op, ClientConte
 		return cant_optimize;
 	}
 
-	const auto &filter = op.Cast<LogicalFilter>();
+	auto &filter = op.Cast<LogicalFilter>();
 	if (filter.expressions.size() != 1) {
 		return cant_optimize;
 	}
@@ -560,7 +560,7 @@ optional_idx TopNWindowElimination::CanOptimize(LogicalOperator &op, ClientConte
 		return cant_optimize;
 	}
 
-	auto &filter_comparison = filter.expressions[0]->Cast<BoundFunctionExpression>();
+	auto &filter_comparison = filter.expressions[0].write().Cast<BoundFunctionExpression>();
 	auto &right = BoundComparisonExpression::Right(filter_comparison);
 	if (right.GetExpressionType() != ExpressionType::VALUE_CONSTANT) {
 		return cant_optimize;
@@ -714,7 +714,7 @@ optional_idx TopNWindowElimination::CanOptimize(LogicalOperator &op, ClientConte
 }
 
 vector<ExpressionPtr> TopNWindowElimination::GenerateAggregatePayload(const vector<ColumnBinding> &bindings,
-                                                                      const LogicalWindow &window,
+                                                                      LogicalWindow &window,
                                                                       map<idx_t, idx_t> &group_idxs) {
 	vector<ExpressionPtr> aggregate_args;
 	aggregate_args.reserve(bindings.size());
@@ -722,7 +722,7 @@ vector<ExpressionPtr> TopNWindowElimination::GenerateAggregatePayload(const vect
 	window.children[0]->ResolveOperatorTypes();
 	const auto &window_child_types = window.children[0]->types;
 	const auto window_child_bindings = window.children[0]->GetColumnBindings();
-	auto &window_expr = window.expressions[0]->Cast<BoundWindowExpression>();
+	auto &window_expr = window.expressions[0].write().Cast<BoundWindowExpression>();
 
 	// Remember order of group columns to recreate that order in new bindings later.
 	// A FLOAT or DOUBLE group holds both 0.0 and -0.0, so such a column is carried in the payload instead.
@@ -966,11 +966,11 @@ bool TopNWindowElimination::ExtractSingleBinding(ExpressionPtr *expr, ColumnBind
 	return true;
 }
 
-bool TopNWindowElimination::CanUseLateMaterialization(const LogicalWindow &window, vector<ExpressionPtr> &args,
+bool TopNWindowElimination::CanUseLateMaterialization(LogicalWindow &window, vector<ExpressionPtr> &args,
                                                       vector<ProjectionIndex> &lhs_projections,
                                                       vector<reference<LogicalOperator>> &stack,
                                                       TopNWindowEliminationParameters &params) {
-	auto &window_expr = window.expressions[0]->Cast<BoundWindowExpression>();
+	auto &window_expr = window.expressions[0].write().Cast<BoundWindowExpression>();
 	vector<ColumnBinding> projections(window_expr.Partitions().size() + args.size());
 
 	// Build a projection list for an LHS table scan to recreate the column order of an aggregate with struct packing
@@ -1156,7 +1156,7 @@ bool TopNWindowElimination::CanUseLateMaterialization(const LogicalWindow &windo
 }
 
 unique_ptr<LogicalOperator>
-TopNWindowElimination::TryPrepareLateMaterialization(const LogicalWindow &window, vector<ExpressionPtr> &args,
+TopNWindowElimination::TryPrepareLateMaterialization(LogicalWindow &window, vector<ExpressionPtr> &args,
                                                      TopNWindowEliminationParameters &params) {
 	vector<ProjectionIndex> lhs_projections;
 	vector<reference<LogicalOperator>> stack;

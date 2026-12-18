@@ -43,11 +43,11 @@ FilterCombiner::FilterCombiner(ClientContext &context) : context(context) {
 FilterCombiner::FilterCombiner(Optimizer &optimizer) : FilterCombiner(optimizer.context) {
 }
 
-Expression &FilterCombiner::GetNode(Expression &expr) {
+Expression &FilterCombiner::GetNode(const Expression &expr) {
 	auto entry = stored_expressions.find(expr);
 	if (entry != stored_expressions.end()) {
 		// expression already exists: return a reference to the stored expression
-		return *entry->second;
+		return entry->second.write();
 	}
 	// expression does not exist yet: create a copy and store it
 	auto copy = expr.Copy();
@@ -144,7 +144,7 @@ void FilterCombiner::DeduplicateFilters(vector<ExpressionPtr> &filters) {
 FilterResult FilterCombiner::AddFilter(ExpressionPtr expr) {
 	//	LookUpConjunctions(expr.get());
 	// try to push the filter into the combiner
-	auto result = AddFilter(*expr);
+	auto result = AddFilter(expr.write());
 	if (result == FilterResult::UNSUPPORTED) {
 		// unsupported filter, push into remaining filters
 		remaining_filters.push_back(std::move(expr));
@@ -264,8 +264,8 @@ void FilterCombiner::AddProjectionEqualities(const vector<ExpressionPtr> &filter
 		    BoundComparisonExpression::Right(comparison).IsScalar()) {
 			continue;
 		}
-		auto left = GetEquivalenceSet(GetNode(*BoundComparisonExpression::LeftMutable(comparison)));
-		auto right = GetEquivalenceSet(GetNode(*BoundComparisonExpression::RightMutable(comparison)));
+		auto left = GetEquivalenceSet(GetNode(BoundComparisonExpression::Left(comparison)));
+		auto right = GetEquivalenceSet(GetNode(BoundComparisonExpression::Right(comparison)));
 		if (left == right) {
 			continue;
 		}
@@ -547,7 +547,7 @@ static bool TryGetProjectionIndex(const Expression &expr, ProjectionIndex &resul
 
 static ExpressionPtr CreateFilterTargetExpression(const Expression &expr,
                                                   optional_ptr<const LogicalType> column_type = nullptr) {
-	auto result = expr.Copy();
+	ExpressionPtr result = expr.Copy();
 	ExpressionFilter::BindToColumn(result, column_type);
 	return result;
 }
@@ -1323,7 +1323,7 @@ void FilterCombiner::TryPushdownRelaxedFilter(TableFilterSet &table_filters, con
 		auto constant = make_uniq<BoundConstantExpression>(info.constant);
 		auto comparison =
 		    BoundComparisonExpression::Create(info.comparison_type, node_expr.Copy(), std::move(constant));
-		auto result = TryPushdownTemporalCastFilter(table_filters, column_ids, *comparison);
+		auto result = TryPushdownTemporalCastFilter(table_filters, column_ids, comparison.write());
 		if (result != FilterPushdownResult::NO_PUSHDOWN) {
 			pushdown_results.push_back(result);
 		}
@@ -1345,7 +1345,7 @@ void FilterCombiner::GenerateTableScanFilters(TableFilterSet &table_filters, con
 	//! Here we look for LIKE or IN filters
 	for (idx_t rem_fil_idx = 0; rem_fil_idx < remaining_filters.size(); rem_fil_idx++) {
 		auto &remaining_filter = remaining_filters[rem_fil_idx];
-		auto pushdown_result = TryPushdownExpression(table_filters, column_ids, *remaining_filter);
+		auto pushdown_result = TryPushdownExpression(table_filters, column_ids, remaining_filter.write());
 		if (pushdown_result == FilterPushdownResult::PUSHED_DOWN_FULLY) {
 			// the filter has been pushed down entirely - we can prune it
 			remaining_filters.erase_at(rem_fil_idx--);
@@ -1399,7 +1399,7 @@ FilterResult FilterCombiner::AddBoundComparisonFilter(Expression &expr) {
 		auto transitive_filter = FindTransitiveFilter(non_scalar);
 		if (transitive_filter != nullptr) {
 			// try to add transitive filters
-			auto &transitive_cast = transitive_filter->Cast<BoundFunctionExpression>();
+			auto &transitive_cast = transitive_filter.write().Cast<BoundFunctionExpression>();
 			auto transitive_result = AddTransitiveFilters(transitive_cast);
 			if (transitive_result == FilterResult::UNSUPPORTED) {
 				// in case of unsuccessful re-add filter into remaining ones
@@ -1522,7 +1522,7 @@ FilterResult FilterCombiner::AddFilter(Expression &expr) {
 				auto left = input.Copy();
 				auto right = lower_bound.Copy();
 				auto lower_comp = BoundComparisonExpression::Create(type, std::move(left), std::move(right));
-				result = AddBoundComparisonFilter(*lower_comp);
+				result = AddBoundComparisonFilter(lower_comp.write());
 			}
 
 			//	 Stop if we failed
@@ -1557,7 +1557,7 @@ FilterResult FilterCombiner::AddFilter(Expression &expr) {
 				auto left = input.Copy();
 				auto right = upper_bound.Copy();
 				auto upper_comp = BoundComparisonExpression::Create(type, std::move(left), std::move(right));
-				result = AddBoundComparisonFilter(*upper_comp);
+				result = AddBoundComparisonFilter(upper_comp.write());
 			}
 
 			return result;
@@ -1665,7 +1665,7 @@ FilterResult FilterCombiner::AddTransitiveFilters(BoundFunctionExpression &compa
 			auto transitive_filter = FindTransitiveFilter(left);
 			if (transitive_filter != nullptr) {
 				// try to add transitive filters
-				auto &transitive_cast = transitive_filter->Cast<BoundFunctionExpression>();
+				auto &transitive_cast = transitive_filter.write().Cast<BoundFunctionExpression>();
 				auto transitive_result = AddTransitiveFilters(transitive_cast, false);
 				if (transitive_result == FilterResult::UNSUPPORTED) {
 					// in case of unsuccessful re-add filter into remaining ones

@@ -35,7 +35,7 @@ static ExpressionPtr AddCastToTypeInternal(ExpressionPtr expr, const LogicalType
                                            bool try_cast) {
 	D_ASSERT(expr);
 	if (expr->GetExpressionClass() == ExpressionClass::BOUND_PARAMETER) {
-		auto &parameter = expr->Cast<BoundParameterExpression>();
+		auto &parameter = expr.write().Cast<BoundParameterExpression>();
 		if (!target_type.IsValid()) {
 			// invalidate the parameter
 			parameter.ParameterData()->return_type = LogicalType::INVALID;

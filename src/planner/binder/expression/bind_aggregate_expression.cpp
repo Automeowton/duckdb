@@ -20,19 +20,19 @@
 
 namespace duckdb {
 
-bool BaseSelectBinder::IsFunctionallyDependent(const ExpressionPtr &expr, const vector<reference<Expression>> &deps) {
+static bool ExpressionIsFunctionallyDependent(const Expression &expr, const vector<reference<const Expression>> &deps) {
 	//	Volatile expressions can't depend on anything else
-	if (expr->IsVolatile()) {
+	if (expr.IsVolatile()) {
 		return false;
 	}
 	//	Constant expressions are always FD
-	if (expr->IsFoldable()) {
+	if (expr.IsFoldable()) {
 		return true;
 	}
 	// If the expression matches ANY of the dependencies, then it is FD on them
 	for (const auto &dep : deps) {
 		// We don't need to check volatility of the dependencies because we checked it for the expression.
-		if (expr->Equals(dep.get())) {
+		if (expr.Equals(dep.get())) {
 			return true;
 		}
 	}
@@ -40,11 +40,16 @@ bool BaseSelectBinder::IsFunctionallyDependent(const ExpressionPtr &expr, const 
 	// The expression doesn't match any dependency, so check ALL children.
 	bool has_children = false;
 	bool are_dependent = true;
-	ExpressionIterator::EnumerateChildren(*expr, [&](ExpressionPtr &child) {
+	ExpressionIterator::EnumerateChildren(expr, [&](const Expression &child) {
 		has_children = true;
-		are_dependent &= IsFunctionallyDependent(child, deps);
+		are_dependent &= ExpressionIsFunctionallyDependent(child, deps);
 	});
 	return has_children && are_dependent;
+}
+
+bool BaseSelectBinder::IsFunctionallyDependent(const ExpressionPtr &expr,
+                                               const vector<reference<const Expression>> &deps) {
+	return ExpressionIsFunctionallyDependent(*expr, deps);
 }
 
 static Value NegatePercentileValue(const Value &v, const bool desc) {
@@ -292,7 +297,7 @@ BindResult BaseSelectBinder::BindAggregate(const FunctionExpression &aggr, Aggre
 
 	// If the aggregate is DISTINCT then the ORDER BYs need to be functional dependencies of the arguments.
 	if (aggr.Distinct() && order_bys) {
-		vector<reference<Expression>> arg_refs;
+		vector<reference<const Expression>> arg_refs;
 		arg_refs.reserve(arguments.size());
 		for (auto &arg : arguments) {
 			arg_refs.emplace_back(*arg.second);

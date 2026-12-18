@@ -197,6 +197,12 @@ protected:
 		WriteValue(ptr.get());
 	}
 
+	// Copy-on-write Pointer Ref
+	template <typename T>
+	void WriteValue(const cow_ptr<T> &ptr) {
+		WriteValue(ptr.get());
+	}
+
 	// Optional Pointer Ref
 	template <typename T>
 	void WriteValue(const optional_ptr<T> &ptr) {

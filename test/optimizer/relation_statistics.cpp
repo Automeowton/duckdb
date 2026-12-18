@@ -5368,7 +5368,7 @@ TEST_CASE("Moved domain expressions require named local references", "[optimizer
 	REQUIRE_FALSE(DomainExpression::IsSafe(*predicate, named));
 
 	auto ordered = BoundComparisonExpression::Create(ExpressionType::COMPARE_EQUAL, constant.Copy(), constant.Copy());
-	ordered->Cast<BoundFunctionExpression>().FunctionMutable().SetRequiresOrderedExecution(true);
+	ordered.write().Cast<BoundFunctionExpression>().FunctionMutable().SetRequiresOrderedExecution(true);
 	auto nested = BoundComparisonExpression::Create(ExpressionType::COMPARE_EQUAL, std::move(ordered),
 	                                                make_uniq<BoundConstantExpression>(Value::BOOLEAN(true)));
 	REQUIRE_FALSE(DomainExpression::IsSafe(*nested));

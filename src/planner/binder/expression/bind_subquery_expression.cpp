@@ -30,7 +30,7 @@ static void ExtractSubqueryChildren(ExpressionPtr &child, vector<ExpressionPtr> 
 		// not a function
 		return;
 	}
-	auto &function = child->Cast<BoundFunctionExpression>();
+	auto &function = child.write().Cast<BoundFunctionExpression>();
 	if (function.Function().GetName() != "row") {
 		// not "ROW"
 		return;

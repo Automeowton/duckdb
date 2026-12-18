@@ -38,7 +38,7 @@ public:
 		if (!IsComparison()) {
 			throw InternalException("GetLHS used on a JoinCondition that is not a left/right comparison");
 		}
-		return *left;
+		return left.write();
 	}
 
 	const Expression &GetLHS() const {
@@ -52,7 +52,7 @@ public:
 		if (!IsComparison()) {
 			throw InternalException("GetRHS used on a JoinCondition that is not a left/right comparison");
 		}
-		return *right;
+		return right.write();
 	}
 
 	const Expression &GetRHS() const {
@@ -115,7 +115,7 @@ public:
 		if (IsComparison()) {
 			throw InternalException("GetJoinExpression used on a JoinCondition that is a comparison");
 		}
-		return *left;
+		return left.write();
 	}
 
 	const Expression &GetJoinExpression() const {

@@ -100,7 +100,7 @@ static ExpressionPtr ApplyRule(LogicalOperator &op, const vector<unique_ptr<Rule
                                bool &changes_made, bool is_root) {
 	for (auto &rule : rules) {
 		vector<reference<Expression>> bindings;
-		if (rule->root->Match(*expr, bindings)) {
+		if (rule->root->Match(expr.write(), bindings)) {
 			// the rule matches! try to apply it
 			bool rule_made_change = false;
 			auto alias = expr->GetAlias();
@@ -114,7 +114,7 @@ static ExpressionPtr ApplyRule(LogicalOperator &op, const vector<unique_ptr<Rule
 				changes_made = true;
 				// the base node changed: the rule applied changes
 				if (alias.IsSet()) {
-					result->SetAlias(std::move(alias));
+					result.write().SetAlias(std::move(alias));
 				}
 				return result;
 			} else if (rule_made_change) {
@@ -146,7 +146,7 @@ ExpressionPtr ExpressionRewriter::ApplyRules(LogicalOperator &op, const vector<u
 		if (!frame.children_visited) {
 			frame.children_visited = true;
 			// Rewrite the subtree bottom-up so parent rules see already-simplified children.
-			CollectChildren(*current_expr, children);
+			CollectChildren(current_expr.write(), children);
 			for (idx_t i = children.size(); i > 0; i--) {
 				stack.push_back({children[i - 1], false, false});
 			}

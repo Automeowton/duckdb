@@ -172,7 +172,7 @@ static optional_ptr<const Expression> TraceJoinFilterInput(const Expression &exp
 
 static ExpressionPtr &JoinFilterInputSlot(ExpressionPtr &expr) {
 	if (expr && expr->GetExpressionClass() == ExpressionClass::BOUND_FUNCTION) {
-		return JoinFilterInputSlot(expr->Cast<BoundFunctionExpression>().GetChildrenMutable()[0]);
+		return JoinFilterInputSlot(expr.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0]);
 	}
 	return expr;
 }
@@ -209,7 +209,7 @@ optional<JoinFilterPushdownColumn> JoinFilterPushdownBinding::BindTarget(const L
 	result.storage_type = type;
 	result.mode = mode;
 	if (input_expression) {
-		auto expr = input_expression->Copy();
+		ExpressionPtr expr = input_expression->Copy();
 		CMUtils::FoldCompressionRoundTrips(expr);
 		JoinFilterExpressionPath path;
 		auto leaf = TraceJoinFilterInput(*expr, path);
@@ -1520,7 +1520,7 @@ static bool FilterRequiresLeftJoinMatch(Optimizer &optimizer, const Expression &
 		return FilterPushdown::FilterRemovesNull(optimizer, expr, nullable);
 	}
 	// A projection may expose both preserved and NULL-extended columns under the same table index.
-	auto predicate = expr.Copy();
+	ExpressionPtr predicate = expr.Copy();
 	for (auto &entry : projections) {
 		auto &projection = entry.get();
 		predicate = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(

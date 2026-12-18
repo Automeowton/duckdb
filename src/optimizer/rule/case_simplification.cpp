@@ -13,10 +13,10 @@ static void SubstituteOperand(ExpressionPtr &expr, const Expression &value) {
 		return;
 	}
 	if (expr->GetExpressionClass() == ExpressionClass::BOUND_CASE && expr->Cast<BoundCaseExpression>().Operand()) {
-		SubstituteOperand(expr->Cast<BoundCaseExpression>().OperandMutable(), value);
+		SubstituteOperand(expr.write().Cast<BoundCaseExpression>().OperandMutable(), value);
 		return;
 	}
-	ExpressionIterator::EnumerateChildren(*expr, [&](ExpressionPtr &child) { SubstituteOperand(child, value); });
+	ExpressionIterator::EnumerateChildren(expr.write(), [&](ExpressionPtr &child) { SubstituteOperand(child, value); });
 }
 
 CaseSimplificationRule::CaseSimplificationRule(ExpressionRewriter &rewriter) : Rule(rewriter) {

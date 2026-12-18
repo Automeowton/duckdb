@@ -21,7 +21,7 @@ bool ExpressionBinder::PushCollation(ClientContext &context, ExpressionPtr &sour
 }
 
 void ExpressionBinder::TestCollation(ClientContext &context, const string &collation) {
-	auto expr = make_uniq_base<Expression, BoundConstantExpression>(Value(""));
+	ExpressionPtr expr = make_uniq_base<Expression, BoundConstantExpression>(Value(""));
 	PushCollation(context, expr, LogicalType::VARCHAR_COLLATION(collation));
 }
 

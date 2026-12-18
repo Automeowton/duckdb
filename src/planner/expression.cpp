@@ -16,7 +16,7 @@ Expression::Expression(ExpressionType type, ExpressionClass expression_class, Lo
 ExpressionPtr Expression::PreserveReturnType(const LogicalType &type, ExpressionPtr replacement) {
 	D_ASSERT(replacement);
 	D_ASSERT(replacement->GetReturnType() == type);
-	replacement->SetReturnType(type);
+	replacement.write().SetReturnType(type);
 	return replacement;
 }
 

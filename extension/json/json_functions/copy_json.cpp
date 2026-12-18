@@ -177,7 +177,7 @@ static void BindJSONCopyToJSONFunction(Binder &binder, BoundStatement &bound, co
 	if (to_json->GetExpressionClass() != ExpressionClass::BOUND_FUNCTION) {
 		throw InternalException("Expected JSON COPY payload expression to be a bound function");
 	}
-	auto &to_json_function = to_json->Cast<BoundFunctionExpression>();
+	auto &to_json_function = to_json.write().Cast<BoundFunctionExpression>();
 	if (to_json_function.Function().GetName() != "to_json" || to_json_function.GetChildren().size() != 1) {
 		throw InternalException("Expected JSON COPY payload expression to be to_json with one argument");
 	}
@@ -187,7 +187,7 @@ static void BindJSONCopyToJSONFunction(Binder &binder, BoundStatement &bound, co
 	auto replacement = JSONFunctions::CreateJSONCopyToJSONExpression(binder.context, std::move(to_json_children[0]),
 	                                                                 JSONCopyBoundFormatConstant(date_format),
 	                                                                 JSONCopyBoundFormatConstant(timestamp_format));
-	replacement->SetAlias(std::move(alias));
+	replacement.write().SetAlias(std::move(alias));
 	projection.expressions[0] = std::move(replacement);
 	projection.ResolveOperatorTypes();
 }

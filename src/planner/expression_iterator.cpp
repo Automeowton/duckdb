@@ -12,7 +12,7 @@ void ExpressionIterator::EnumerateChildren(const Expression &expr,
 }
 
 void ExpressionIterator::EnumerateChildren(Expression &expr, const std::function<void(Expression &child)> &callback) {
-	EnumerateChildren(expr, [&](ExpressionPtr &child) { callback(*child); });
+	EnumerateChildren(expr, [&](ExpressionPtr &child) { callback(child.write()); });
 }
 
 void ExpressionIterator::EnumerateChildren(Expression &expr,
@@ -133,8 +133,9 @@ void ExpressionIterator::EnumerateExpression(ExpressionPtr &expr,
 	if (!expr) {
 		return;
 	}
-	callback(*expr);
-	ExpressionIterator::EnumerateChildren(*expr, [&](ExpressionPtr &child) { EnumerateExpression(child, callback); });
+	callback(expr.write());
+	ExpressionIterator::EnumerateChildren(expr.write(),
+	                                      [&](ExpressionPtr &child) { EnumerateExpression(child, callback); });
 }
 
 void ExpressionIterator::EnumerateExpression(ExpressionPtr &expr,
@@ -143,7 +144,8 @@ void ExpressionIterator::EnumerateExpression(ExpressionPtr &expr,
 		return;
 	}
 	callback(expr);
-	ExpressionIterator::EnumerateChildren(*expr, [&](ExpressionPtr &child) { EnumerateExpression(child, callback); });
+	ExpressionIterator::EnumerateChildren(expr.write(),
+	                                      [&](ExpressionPtr &child) { EnumerateExpression(child, callback); });
 }
 
 void ExpressionIterator::VisitExpressionClass(const Expression &expr, ExpressionClass expr_class,
@@ -163,7 +165,7 @@ void ExpressionIterator::VisitExpressionClassMutable(ExpressionPtr &expr, Expres
 		return;
 	}
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](ExpressionPtr &child) { VisitExpressionClassMutable(child, expr_class, callback); });
+	    expr.write(), [&](ExpressionPtr &child) { VisitExpressionClassMutable(child, expr_class, callback); });
 }
 
 ExpressionPtr ExpressionIterator::PreorderReplace(ExpressionPtr expr, const ReplaceFunction &callback) {
@@ -172,7 +174,7 @@ ExpressionPtr ExpressionIterator::PreorderReplace(ExpressionPtr expr, const Repl
 		return replacement;
 	}
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](ExpressionPtr &child) { child = PreorderReplace(std::move(child), callback); });
+	    expr.write(), [&](ExpressionPtr &child) { child = PreorderReplace(std::move(child), callback); });
 	return expr;
 }
 
@@ -182,8 +184,9 @@ ExpressionPtr ExpressionIterator::PreorderReplaceClass(ExpressionPtr expr, Expre
 		auto replacement = callback(*expr);
 		return replacement ? std::move(replacement) : std::move(expr);
 	}
-	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](ExpressionPtr &child) { child = PreorderReplaceClass(std::move(child), expr_class, callback); });
+	ExpressionIterator::EnumerateChildren(expr.write(), [&](ExpressionPtr &child) {
+		child = PreorderReplaceClass(std::move(child), expr_class, callback);
+	});
 	return expr;
 }
 
@@ -193,12 +196,12 @@ static void ReplaceExpressionInPlace(ExpressionPtr &expr, const Expression &targ
 		return;
 	}
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](ExpressionPtr &child) { ReplaceExpressionInPlace(child, target, replacement); });
+	    expr.write(), [&](ExpressionPtr &child) { ReplaceExpressionInPlace(child, target, replacement); });
 }
 
 ExpressionPtr ExpressionIterator::ReplaceExpression(const Expression &expr, const Expression &target,
                                                     const Expression &replacement) {
-	auto result = expr.Copy();
+	ExpressionPtr result = expr.Copy();
 	ReplaceExpressionInPlace(result, target, replacement);
 	return result;
 }

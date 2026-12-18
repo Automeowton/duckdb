@@ -19,10 +19,10 @@ BindResult ExpressionBinder::BindExpression(const CollateExpression &expr, idx_t
 		throw BinderException(child->GetQueryLocation(), "collations are only supported for type varchar");
 	}
 	// Validate the collation, but don't use it
-	auto collation_test = make_uniq_base<Expression, BoundConstantExpression>(Value(child->GetReturnType()));
+	ExpressionPtr collation_test = make_uniq_base<Expression, BoundConstantExpression>(Value(child->GetReturnType()));
 	auto collation_type = LogicalType::VARCHAR_COLLATION(expr.Collation());
 	PushCollation(context, collation_test, collation_type);
-	child->SetReturnType(std::move(collation_type));
+	child.write().SetReturnType(std::move(collation_type));
 	return BindResult(std::move(child));
 }
 

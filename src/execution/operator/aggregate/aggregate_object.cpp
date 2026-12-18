@@ -16,13 +16,13 @@ AggregateObject::AggregateObject(BoundAggregateFunction function, optional_ptr<c
       filter(filter) {
 }
 
-AggregateObject::AggregateObject(BoundAggregateExpression &aggr)
+AggregateObject::AggregateObject(const BoundAggregateExpression &aggr)
     : AggregateObject(aggr.Function(), aggr.BindInfo().get(), aggr.GetChildren().size(),
                       AlignValue(aggr.Function().GetStateSize(aggr.BindInfo().get())), aggr.GetAggregateType(),
                       aggr.GetReturnType().InternalType(), aggr.GetFilter().get()) {
 }
 
-AggregateObject::AggregateObject(BoundAggregateExpression *aggr) : AggregateObject(*aggr) {
+AggregateObject::AggregateObject(const BoundAggregateExpression *aggr) : AggregateObject(*aggr) {
 }
 
 AggregateObject::AggregateObject(const BoundWindowExpression &window)
@@ -32,7 +32,8 @@ AggregateObject::AggregateObject(const BoundWindowExpression &window)
                       window.GetReturnType().InternalType(), window.Filter().get()) {
 }
 
-vector<AggregateObject> AggregateObject::CreateAggregateObjects(const vector<BoundAggregateExpression *> &bindings) {
+vector<AggregateObject>
+AggregateObject::CreateAggregateObjects(const vector<const BoundAggregateExpression *> &bindings) {
 	vector<AggregateObject> aggregates;
 	aggregates.reserve(bindings.size());
 	for (auto &binding : bindings) {

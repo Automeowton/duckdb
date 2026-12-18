@@ -382,7 +382,7 @@ static idx_t ReplaceSecureViewSource(ExpressionPtr &expression, const ColumnBind
 		return 1;
 	}
 	idx_t replacements = 0;
-	ExpressionIterator::EnumerateChildren(*expression, [&](ExpressionPtr &child) {
+	ExpressionIterator::EnumerateChildren(expression.write(), [&](ExpressionPtr &child) {
 		replacements += ReplaceSecureViewSource(child, binding, source_expression, has_other_binding);
 	});
 	return replacements;
@@ -390,7 +390,7 @@ static idx_t ReplaceSecureViewSource(ExpressionPtr &expression, const ColumnBind
 
 static ExpressionPtr ComposeSecureViewSource(const Expression &expression, const ColumnBinding &binding,
                                              const Expression &source_expression) {
-	auto result = expression.Copy();
+	ExpressionPtr result = expression.Copy();
 	bool has_other_binding = false;
 	auto replacements = ReplaceSecureViewSource(result, binding, source_expression, has_other_binding);
 	if (has_other_binding ||
@@ -1642,7 +1642,8 @@ void RemoveUnusedColumns::RemoveColumnsFromLogicalGet(LogicalGet &get, unique_pt
 		FilterCombiner combiner(context);
 		vector<ExpressionPtr> residual;
 		for (auto &expression : changed_filters) {
-			if (combiner.TryPushdownGenericExpression(get, *expression) != FilterPushdownResult::PUSHED_DOWN_FULLY) {
+			if (combiner.TryPushdownGenericExpression(get, expression.write()) !=
+			    FilterPushdownResult::PUSHED_DOWN_FULLY) {
 				residual.push_back(std::move(expression));
 			}
 		}
@@ -1713,7 +1714,7 @@ BaseColumnPrunerMode BaseColumnPruner::GetMode() const {
 bool BaseColumnPruner::HandleStructExtract(ExpressionPtr &expr_p, optional_ptr<ExpressionPtr> &colref,
                                            reference<ColumnIndex> &path_ref,
                                            vector<ReferencedExtractComponent> &expressions) {
-	auto &function = expr_p->Cast<BoundFunctionExpression>();
+	auto &function = expr_p.write().Cast<BoundFunctionExpression>();
 	auto &child = function.GetChildrenMutable()[0];
 	D_ASSERT(child->GetReturnType().id() == LogicalTypeId::STRUCT);
 	auto &bind_data = function.BindInfo()->Cast<StructExtractBindData>();
@@ -1746,7 +1747,7 @@ bool BaseColumnPruner::HandleStructExtract(ExpressionPtr &expr_p, optional_ptr<E
 bool BaseColumnPruner::HandleVariantExtract(ExpressionPtr &expr_p, optional_ptr<ExpressionPtr> &colref,
                                             reference<ColumnIndex> &path_ref,
                                             vector<ReferencedExtractComponent> &expressions) {
-	auto &function = expr_p->Cast<BoundFunctionExpression>();
+	auto &function = expr_p.write().Cast<BoundFunctionExpression>();
 	auto &child = function.GetChildrenMutable()[0];
 	D_ASSERT(child->GetReturnType().id() == LogicalTypeId::VARIANT);
 	auto &bind_data = function.BindInfo()->Cast<VariantExtractBindData>();
@@ -1798,7 +1799,7 @@ bool BaseColumnPruner::HandleExtractRecursive(ExpressionPtr &expr_p, optional_pt
 	if (!function.BindInfo()) {
 		return false;
 	}
-	auto &child = function.GetChildrenMutable()[0];
+	auto &child = function.GetChildren()[0];
 	auto child_type = child->GetReturnType().id();
 	switch (child_type) {
 	case LogicalTypeId::STRUCT:
@@ -1978,7 +1979,7 @@ static bool TryGetCastChild(ExpressionPtr &expr, optional_ptr<ExpressionPtr> &ch
 		return false;
 	}
 	D_ASSERT(BoundCastExpression::IsCast(*expr));
-	auto &cast = expr->Cast<BoundFunctionExpression>();
+	auto &cast = expr.write().Cast<BoundFunctionExpression>();
 	//! A pushed-down cast runs on every row of the child, including rows that are later filtered out
 	if (BoundCastExpression::IsTryCast(cast) || cast.CanThrow()) {
 		return false;

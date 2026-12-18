@@ -52,7 +52,7 @@ public:
 
 public:
 	virtual bool ShouldSkip(const LogicalAggregate &aggr) const = 0;
-	virtual bool ShouldRewrite(const LogicalAggregate &aggr, Expression &expr) {
+	virtual bool ShouldRewrite(LogicalAggregate &aggr, Expression &expr) {
 		return true;
 	}
 	virtual ExpressionPtr Rewrite(ExpressionPtr &expr, vector<reference<Expression>> &bindings,
@@ -231,7 +231,7 @@ private:
 			uses[index.GetIndex()].observes_elements = true;
 			return;
 		}
-		ExpressionIterator::EnumerateChildren(*expr,
+		ExpressionIterator::EnumerateChildren(expr.write(),
 		                                      [&](ExpressionPtr &child) { InspectExpression(child, bindings, uses); });
 	}
 
@@ -292,7 +292,7 @@ private:
 				auto &expr = slot.get();
 				auto &arg = expr->Cast<BoundFunctionExpression>().GetChildren()[0]->Cast<BoundColumnRefExpression>();
 				auto cardinality = arg.WithReturnType(LogicalType::BIGINT);
-				cardinality->SetAlias(expr->GetAlias());
+				cardinality.write().SetAlias(expr->GetAlias());
 				rewrite->consumer_replacements.emplace_back(expr, std::move(cardinality));
 			}
 			rewrites.emplace(ColumnBinding(aggr.aggregate_index, ProjectionIndex(i)), std::move(rewrite));
@@ -335,7 +335,7 @@ public:
 		return !aggr.grouping_functions.empty();
 	}
 
-	bool ShouldRewrite(const LogicalAggregate &aggr, Expression &expr) override {
+	bool ShouldRewrite(LogicalAggregate &aggr, Expression &expr) override {
 		auto &child_type = expr.Cast<BoundAggregateExpression>().GetChildren()[0]->GetReturnType();
 		if (child_type.id() == LogicalTypeId::DECIMAL && Decimal::IsWide(DecimalType::GetWidth(child_type))) {
 			// the wide avg divides its exact sum before the result becomes a DOUBLE, SUM / COUNT would overflow it
@@ -379,7 +379,7 @@ public:
 				continue;
 			}
 			vector<reference<Expression>> bindings;
-			if (!count_matcher->Match(*other, bindings) && !matcher->Match(*other, bindings)) {
+			if (!count_matcher->Match(other.write(), bindings) && !matcher->Match(other.write(), bindings)) {
 				continue;
 			}
 			auto &children = other->Cast<BoundAggregateExpression>().GetChildren();
@@ -449,7 +449,7 @@ public:
 		return !aggr.grouping_functions.empty();
 	}
 
-	bool ShouldRewrite(const LogicalAggregate &aggr, Expression &expr) override {
+	bool ShouldRewrite(LogicalAggregate &aggr, Expression &expr) override {
 		auto &arithmetic = GetArithmetic(expr);
 		// unsigned subtraction commonly underflows and throws, and the rewrite would hide that error
 		if (arithmetic.Function().GetName() == "-" && !arithmetic.GetReturnType().IsSigned()) {
@@ -467,7 +467,7 @@ public:
 			if (expr.Equals(*other)) {
 				continue;
 			}
-			if (ComputesSumOrCount(*other, argument)) {
+			if (ComputesSumOrCount(other.write(), argument)) {
 				return true;
 			}
 		}
@@ -589,7 +589,7 @@ public:
 			return false;
 		}
 		for (idx_t i = 0; i < order_bys.size(); ++i) {
-			if (!order_bys[i]->Match(*expr.GetOrderBys()->orders[i].expression, bindings)) {
+			if (!order_bys[i]->Match(expr.GetOrderBys()->orders[i].expression.write(), bindings)) {
 				return false;
 			}
 		}
@@ -984,7 +984,7 @@ private:
 				return nullptr;
 			}
 		}
-		result->SetAlias(aggr.GetAlias());
+		result.write().SetAlias(aggr.GetAlias());
 		return result;
 	}
 
@@ -1158,10 +1158,10 @@ private:
 			}
 			auto &expr = aggr.expressions[i];
 			vector<reference<Expression>> bindings;
-			if (!rule->matcher->Match(*expr, bindings)) {
+			if (!rule->matcher->Match(expr.write(), bindings)) {
 				continue;
 			}
-			if (!rule->ShouldRewrite(aggr, *expr)) {
+			if (!rule->ShouldRewrite(aggr, expr.write())) {
 				continue;
 			}
 

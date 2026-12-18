@@ -122,11 +122,12 @@ TEST_CASE("Optional predicates validate their private argument domain",
 	auto &filter = mapped
 	                   ? get.table_filters.GetMultiColumnFilters()[0]->Cast<ExpressionFilter>()
 	                   : get.table_filters.GetFilterByColumnIndexMutable(ProjectionIndex(0)).Cast<ExpressionFilter>();
-	auto &outer = filter.expr->Cast<BoundFunctionExpression>();
+	auto &outer = filter.expr.write().Cast<BoundFunctionExpression>();
 	auto &wrapper = nested ? outer.BindInfoMutable()
 	                             .write()
 	                             .Cast<OptionalFilterFunctionData>()
-	                             .child_filter_expr->Cast<BoundFunctionExpression>()
+	                             .child_filter_expr.write()
+	                             .Cast<BoundFunctionExpression>()
 	                       : outer;
 	auto &private_predicate =
 	    adaptive ? wrapper.BindInfoMutable().write().Cast<SelectivityOptionalFilterFunctionData>().child_filter_expr
@@ -195,7 +196,7 @@ TEST_CASE("Generic admission preserves unary layouts and validates their input b
 		expression = column();
 	}
 	FilterCombiner combiner(*con.context);
-	auto result = combiner.TryPushdownGenericExpression(get, *expression);
+	auto result = combiner.TryPushdownGenericExpression(get, expression.write());
 	if (invalid == string("none")) {
 		REQUIRE(result == FilterPushdownResult::PUSHED_DOWN_FULLY);
 		REQUIRE(get.table_filters.ColumnFilterCount() == 1);
@@ -288,16 +289,17 @@ TEST_CASE("Computed optional admission preserves accepted metadata and private b
 	vector<ExpressionPtr> arguments;
 	arguments.push_back(
 	    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, ColumnBinding(get.table_index, ProjectionIndex(0))));
-	expression->Cast<BoundFunctionExpression>().GetChildrenMutable()[0] =
+	expression.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0] =
 	    make_uniq<BoundFunctionExpression>(BoundScalarFunction(identity), std::move(arguments), nullptr);
 	FilterCombiner combiner(*con.context);
 	if (invalid != "none") {
 		REQUIRE_THROWS_MATCHES(
-		    combiner.TryPushdownGenericExpression(get, *expression), std::exception,
+		    combiner.TryPushdownGenericExpression(get, expression.write()), std::exception,
 		    ExceptionMatches(ExceptionType::INTERNAL, Catch::Contains("Optional filter predicate contains a logical")));
 		REQUIRE_FALSE(get.table_filters.HasFilters());
 	} else {
-		REQUIRE(combiner.TryPushdownGenericExpression(get, *expression) == FilterPushdownResult::PUSHED_DOWN_FULLY);
+		REQUIRE(combiner.TryPushdownGenericExpression(get, expression.write()) ==
+		        FilterPushdownResult::PUSHED_DOWN_FULLY);
 		REQUIRE_NOTHROW(get.table_filters.Verify(get));
 		const auto &installed = get.table_filters.GetFilterByColumnIndex(ProjectionIndex(0)).Cast<ExpressionFilter>();
 		REQUIRE(installed.expr->GetAlias() == Identifier("accepted_optional"));
@@ -757,8 +759,8 @@ TEST_CASE("Logical filter mapping preserves declared inputs and diagnostic metad
 	filter = BindFilter(std::move(filter), {ProjectionIndex(2), ProjectionIndex(0), ProjectionIndex(1)});
 	auto columns =
 	    array_ptr<const ProjectionIndex>(filter->GetColumnIndexes().data(), filter->GetColumnIndexes().size());
-	filter->expr->SetAlias("mapped_hint");
-	filter->expr->SetQueryLocation(QueryLocation(10, 8));
+	filter->expr.write().SetAlias("mapped_hint");
+	filter->expr.write().SetQueryLocation(QueryLocation(10, 8));
 	idx_t position = 0;
 	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
 	    filter->expr, [&](BoundReferenceExpression &ref, ExpressionPtr &) {
@@ -1212,8 +1214,11 @@ TEST_CASE("Unary scan specialization retains children outside its proof", "[opti
 	parent.SetFallible();
 	parent.SetStatisticsCallback([](ClientContext &, FunctionStatisticsInput &input) {
 		if (input.expr.Function().GetErrorMode() != FunctionErrors::CANNOT_ERROR) {
-			input.expr.GetChildrenMutable()[0]->Cast<BoundFunctionExpression>().FunctionMutable().SetFunctionCallback(
-			    [](DataChunk &args, ExpressionState &, Vector &result) {
+			input.expr.GetChildrenMutable()[0]
+			    .write()
+			    .Cast<BoundFunctionExpression>()
+			    .FunctionMutable()
+			    .SetFunctionCallback([](DataChunk &args, ExpressionState &, Vector &result) {
 				    result.Reference(Value::INTEGER(1000), count_t(args.size()));
 			    });
 			input.expr.FunctionMutable().SetErrorMode(FunctionErrors::CANNOT_ERROR);

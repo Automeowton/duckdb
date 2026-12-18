@@ -1014,7 +1014,7 @@ static bool FindPlacement(LogicalProjection &projection, idx_t expression_index,
 		return false;
 	}
 
-	auto current_expression = expression.Copy();
+	ExpressionPtr current_expression = expression.Copy();
 	reference<unique_ptr<LogicalOperator>> current = projection.children[0];
 	vector<PathStep> path;
 	double transport_cardinality = 0;

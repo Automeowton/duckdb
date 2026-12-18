@@ -140,11 +140,12 @@ TEST_CASE("Mapped optional serialization validates private argument domains",
 	    std::move(expression), vector<ProjectionIndex> {ProjectionIndex(0), ProjectionIndex(1)}));
 	REQUIRE_NOTHROW(get.table_filters.Verify(get));
 	auto &filter = get.table_filters.GetMultiColumnFilters()[0]->Cast<ExpressionFilter>();
-	auto &outer = filter.expr->Cast<BoundFunctionExpression>();
+	auto &outer = filter.expr.write().Cast<BoundFunctionExpression>();
 	auto &wrapper = nested ? outer.BindInfoMutable()
 	                             .write()
 	                             .Cast<OptionalFilterFunctionData>()
-	                             .child_filter_expr->Cast<BoundFunctionExpression>()
+	                             .child_filter_expr.write()
+	                             .Cast<BoundFunctionExpression>()
 	                       : outer;
 	auto &private_predicate =
 	    adaptive ? wrapper.BindInfoMutable().write().Cast<SelectivityOptionalFilterFunctionData>().child_filter_expr
@@ -301,10 +302,10 @@ TEST_CASE("Mutable reader admission installs the final binding and preserves rej
 	    ExpressionType::COMPARE_LESSTHAN,
 	    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, ColumnBinding(get.table_index, ProjectionIndex(0))),
 	    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, ColumnBinding(get.table_index, ProjectionIndex(1))));
-	predicate->SetAlias("residual");
+	predicate.write().SetAlias("residual");
 	auto original = predicate->Copy();
 	FilterCombiner combiner(*con.context);
-	auto result = combiner.TryPushdownGenericExpression(get, *predicate);
+	auto result = combiner.TryPushdownGenericExpression(get, predicate.write());
 	REQUIRE(predicate->Equals(*original));
 	REQUIRE(predicate->GetAlias() == "residual");
 	REQUIRE(get.bind_data->Cast<MultiColumnPushdownData>().calls == 1);
@@ -407,8 +408,8 @@ TEST_CASE("Mapped filter serialization retains row obligations and ordered hints
 			if (optional_unary) {
 				unary->expr = CreateOptionalFilterExpression(std::move(unary->expr), LogicalType::INTEGER);
 			}
-			unary->expr->SetAlias("unary");
-			unary->expr->SetQueryLocation(QueryLocation(7, 11));
+			unary->expr.write().SetAlias("unary");
+			unary->expr.write().SetQueryLocation(QueryLocation(7, 11));
 			filters.PushFilter(ProjectionIndex(2), std::move(unary));
 			if (include_mapped) {
 				filters.PushFilter(MakeMappedComparison(true));
@@ -701,7 +702,7 @@ TEST_CASE("Nonthrowing parameter filters remain pushable after mapped filters", 
 	auto predecessor = MakeMappedComparison(optional);
 	get.table_filters.PushFilter(make_uniq<ExpressionFilter>(
 	    std::move(predecessor->expr), vector<ProjectionIndex> {ProjectionIndex(1), ProjectionIndex(2)}));
-	auto &expression = *projection.expressions[0];
+	auto &expression = projection.expressions[0].write();
 	REQUIRE(expression.HasParameter());
 	REQUIRE_FALSE(expression.CanThrow());
 	auto bound = get.BindPushdownExpression(*con.context, expression);
@@ -1014,9 +1015,9 @@ TEST_CASE("Mapped replacements preserve accepted occurrences and their metadata"
 	vector<const BaseStatistics *> annotations;
 	for (idx_t i = 0; i < 2; i++) {
 		auto replacement = MakeMappedComparison(optional);
-		replacement->expr->SetAlias(i == 0 ? "first" : "second");
-		replacement->expr->SetQueryLocation(QueryLocation(i + 1, 3));
-		replacement->expr->SetVerificationStats(BaseStatistics::FromConstant(Value::BOOLEAN(true)).ToUnique());
+		replacement->expr.write().SetAlias(i == 0 ? "first" : "second");
+		replacement->expr.write().SetQueryLocation(QueryLocation(i + 1, 3));
+		replacement->expr.write().SetVerificationStats(BaseStatistics::FromConstant(Value::BOOLEAN(true)).ToUnique());
 		accepted.push_back(replacement.get());
 		annotations.push_back(replacement->expr->GetVerificationStats().get());
 		replacements.emplace(filters.GetMultiColumnFilters()[i]->Cast<ExpressionFilter>(), std::move(replacement));
@@ -1191,7 +1192,7 @@ TEST_CASE("Mapped predicates retain exception guards across sibling statistics",
 	REQUIRE(selected.get_index(0) == 1);
 
 	// Inspect a real statistics annotation below an unannotated root across both execution-owner transfers.
-	filter.expr->SetVerificationStats(nullptr);
+	filter.expr.write().SetVerificationStats(nullptr);
 	idx_t annotations = 0;
 	ExpressionIterator::VisitExpression<BoundReferenceExpression>(
 	    *filter.expr, [&](const BoundReferenceExpression &ref) { annotations += ref.GetVerificationStats() ? 1 : 0; });
@@ -1446,7 +1447,8 @@ TEST_CASE("Mapped verification annotations follow reordered conjunction children
 	ScalarFunction identity("reorder_statistics", {LogicalType::BOOLEAN}, LogicalType::BOOLEAN,
 	                        [](DataChunk &args, ExpressionState &, Vector &result) { result.Reference(args.data[0]); });
 	identity.SetStatisticsCallback([](ClientContext &, FunctionStatisticsInput &input) -> unique_ptr<BaseStatistics> {
-		auto &children = input.expr.GetChildrenMutable()[0]->Cast<BoundConjunctionExpression>().GetChildrenMutable();
+		auto &children =
+		    input.expr.GetChildrenMutable()[0].write().Cast<BoundConjunctionExpression>().GetChildrenMutable();
 		std::swap(children[0], children[1]);
 		return input.child_stats[0].ToUnique();
 	});
@@ -1682,8 +1684,11 @@ TEST_CASE("Mapped scan specialization retains children outside its proof", "[opt
 	parent.SetFallible();
 	parent.SetStatisticsCallback([](ClientContext &, FunctionStatisticsInput &input) {
 		if (input.expr.Function().GetErrorMode() != FunctionErrors::CANNOT_ERROR) {
-			input.expr.GetChildrenMutable()[0]->Cast<BoundFunctionExpression>().FunctionMutable().SetFunctionCallback(
-			    [](DataChunk &args, ExpressionState &, Vector &result) {
+			input.expr.GetChildrenMutable()[0]
+			    .write()
+			    .Cast<BoundFunctionExpression>()
+			    .FunctionMutable()
+			    .SetFunctionCallback([](DataChunk &args, ExpressionState &, Vector &result) {
 				    result.Reference(Value::INTEGER(1000), count_t(args.size()));
 			    });
 			input.expr.FunctionMutable().SetErrorMode(FunctionErrors::CANNOT_ERROR);
@@ -1859,7 +1864,7 @@ TEST_CASE("Fresh reader arity reduction preserves protected scan predecessors", 
 		REQUIRE_FALSE(get.table_filters.HasMultiColumnFilters());
 		REQUIRE(get.table_filters.HasFilter(ProjectionIndex(1)));
 	}
-	auto &incoming = *projection.expressions[5];
+	auto &incoming = projection.expressions[5].write();
 	REQUIRE_FALSE(incoming.CanThrow());
 	REQUIRE_FALSE(get.GetExpressionColumn(incoming).IsValid());
 	auto original = incoming.Copy();
@@ -1924,7 +1929,7 @@ TEST_CASE("Supplied and restored mapped IN programs remain enforceable", "[optim
 		return true;
 	};
 	FilterCombiner combiner(*con.context);
-	REQUIRE(combiner.TryPushdownGenericExpression(get, *predicate) == FilterPushdownResult::NO_PUSHDOWN);
+	REQUIRE(combiner.TryPushdownGenericExpression(get, predicate.write()) == FilterPushdownResult::NO_PUSHDOWN);
 	REQUIRE(predicate->Equals(*before));
 	REQUIRE_FALSE(get.table_filters.HasFilters());
 	get.function.pushdown_expression = reader;
@@ -1995,7 +2000,7 @@ TEST_CASE("Mapped readmission retains untouched objects and commits only accepte
 		        : BoundComparisonExpression::Create(ExpressionType::COMPARE_LESSTHAN,
 		                                            make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL),
 		                                            make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 1ULL));
-		first->SetAlias("first");
+		first.write().SetAlias("first");
 		get.table_filters.PushFilter(make_uniq<ExpressionFilter>(
 		    std::move(first), vector<ProjectionIndex> {ProjectionIndex(0), ProjectionIndex(1)}));
 	}
@@ -2006,7 +2011,7 @@ TEST_CASE("Mapped readmission retains untouched objects and commits only accepte
 	    vector<ProjectionIndex> {ProjectionIndex(2), ProjectionIndex(2), ProjectionIndex(3)});
 	auto mapped_pointer = mapped_hint.get();
 	auto mapped_expression = mapped_hint->expr.get();
-	auto &visible = *mapped_hint->expr->Cast<BoundFunctionExpression>().GetChildren()[0];
+	auto &visible = mapped_hint->expr.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0].write();
 	visible.SetVerificationStats(BaseStatistics::FromConstant(Value::INTEGER(7)).ToUnique());
 	auto visible_pointer = &visible;
 	auto annotation = visible.GetVerificationStats().get();
@@ -2019,7 +2024,7 @@ TEST_CASE("Mapped readmission retains untouched objects and commits only accepte
 	                                      make_uniq<BoundConstantExpression>(Value::INTEGER(0))),
 	    LogicalType::INTEGER));
 	auto unary_pointer = unary_hint.get();
-	auto &unary_visible = *unary_hint->expr->Cast<BoundFunctionExpression>().GetChildren()[0];
+	auto &unary_visible = unary_hint->expr.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0].write();
 	unary_visible.SetVerificationStats(BaseStatistics::FromConstant(Value::INTEGER(8)).ToUnique());
 	auto unary_annotation = unary_visible.GetVerificationStats().get();
 	get.table_filters.PushFilter(ProjectionIndex(4), std::move(unary_hint));
@@ -2027,7 +2032,7 @@ TEST_CASE("Mapped readmission retains untouched objects and commits only accepte
 		auto second = BoundComparisonExpression::Create(
 		    ExpressionType::COMPARE_GREATERTHAN, make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL),
 		    make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 1ULL));
-		second->SetAlias("second");
+		second.write().SetAlias("second");
 		get.table_filters.PushFilter(make_uniq<ExpressionFilter>(
 		    std::move(second), vector<ProjectionIndex> {ProjectionIndex(4), ProjectionIndex(5)}));
 	}
@@ -2098,7 +2103,7 @@ TEST_CASE("Mapped replacement into an occupied unary column preserves optional a
 	                                      make_uniq<BoundConstantExpression>(Value::INTEGER(0))),
 	    LogicalType::INTEGER);
 	auto hint_pointer = hint.get();
-	auto &visible = *hint->Cast<BoundFunctionExpression>().GetChildren()[0];
+	auto &visible = hint.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0].write();
 	auto expected_stats = BaseStatistics::FromConstant(Value::INTEGER(-1));
 	expected_stats.Merge(BaseStatistics::FromConstant(Value::INTEGER(2)));
 	visible.SetVerificationStats(expected_stats.ToUnique());
@@ -2156,7 +2161,7 @@ TEST_CASE("Statistics simplification readmits adaptive predicates before changin
 	auto comparison = ExpressionFilter::CreateComparisonFilter(ExpressionType::COMPARE_GREATERTHAN, Value::INTEGER(42));
 	auto adaptive =
 	    CreateSelectivityOptionalFilterExpression(std::move(comparison->expr), LogicalType::INTEGER, 0.5f, 6);
-	adaptive->Cast<BoundFunctionExpression>().GetChildrenMutable()[0] = std::move(projection.expressions[1]);
+	adaptive.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0] = std::move(projection.expressions[1]);
 	auto conjunction = make_uniq<BoundConjunctionExpression>(ExpressionType::CONJUNCTION_AND,
 	                                                         std::move(projection.expressions[0]), std::move(adaptive));
 	auto bound = get.BindPushdownExpression(*con.context, *conjunction);
@@ -2212,7 +2217,7 @@ TEST_CASE("Statistics binding replacement preserves unrelated optional verificat
 	                                      make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 1ULL)),
 	    vector<ProjectionIndex> {ProjectionIndex(2), ProjectionIndex(3)});
 	auto hint_pointer = hint.get();
-	auto &visible = *hint->expr->Cast<BoundFunctionExpression>().GetChildren()[0];
+	auto &visible = hint->expr.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0].write();
 	auto range = BaseStatistics::FromConstant(Value::INTEGER(5));
 	range.Merge(BaseStatistics::FromConstant(Value::INTEGER(15)));
 	visible.SetVerificationStats(range.ToUnique());
@@ -2245,7 +2250,7 @@ TEST_CASE("Staged filter replacement validates the entire batch before moving ow
 	auto hint_expression = hint.expr.get();
 	reference_map_t<const ExpressionFilter, unique_ptr<ExpressionFilter>> replacements;
 	auto accepted = first.Copy();
-	accepted->expr->SetAlias("accepted");
+	accepted->expr.write().SetAlias("accepted");
 	replacements.emplace(first, std::move(accepted));
 	auto outsider = MakeMappedComparison(false);
 	auto rejected = hint.Copy();

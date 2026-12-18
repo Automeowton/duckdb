@@ -74,13 +74,13 @@ ExpressionPtr BindBuiltinScalarExpression(ClientContext &context, const Identifi
 	return expr;
 }
 
-unique_ptr<BoundFunctionExpression> BindBuiltinScalarFunction(ClientContext &context, const Identifier &name,
-                                                              vector<ExpressionPtr> children) {
+ExpressionPtr BindBuiltinScalarFunction(ClientContext &context, const Identifier &name,
+                                        vector<ExpressionPtr> children) {
 	auto expr = BindBuiltinScalarExpression(context, name, std::move(children));
 	if (expr->GetExpressionClass() != ExpressionClass::BOUND_FUNCTION) {
 		throw InvalidInputException("BindBuiltinScalarFunction did not return a BoundFunctionExpression");
 	}
-	return unique_ptr_cast<Expression, BoundFunctionExpression>(std::move(expr));
+	return expr;
 }
 
 } // namespace duckdb

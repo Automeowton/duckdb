@@ -33,7 +33,7 @@ public:
 		this->bound_columns.clear();
 	}
 
-	static bool IsFunctionallyDependent(const ExpressionPtr &expr, const vector<reference<Expression>> &deps);
+	static bool IsFunctionallyDependent(const ExpressionPtr &expr, const vector<reference<const Expression>> &deps);
 
 	//! Binds a select list entry whose expression was moved into the GROUP BY clause (GroupBinder::ReplaceSelectRef).
 	//! The entry is a reference to that group

@@ -42,7 +42,7 @@ bool FilterPushdown::FilterRemovesNull(Optimizer &optimizer, const Expression &e
                                        const unordered_set<TableIndex> &right_bindings) {
 	auto &context = optimizer.GetContext();
 	// make a copy of the expression
-	auto copy = expr.Copy();
+	ExpressionPtr copy = expr.Copy();
 	// replace all BoundColumnRef expressions from the RHS with NULL constants in the copied expression
 	copy = ReplaceColRefWithNull(std::move(copy), right_bindings);
 

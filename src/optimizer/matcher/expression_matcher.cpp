@@ -56,7 +56,7 @@ bool CastExpressionMatcher::Match(Expression &expr_p, vector<reference<Expressio
 		return true;
 	}
 	auto &expr = expr_p.Cast<BoundFunctionExpression>();
-	return matcher->Match(*BoundCastExpression::ChildMutable(expr), bindings);
+	return matcher->Match(BoundCastExpression::ChildMutable(expr).write(), bindings);
 }
 
 bool NotExpressionMatcher::Match(Expression &expr_p, vector<reference<Expression>> &bindings) {
@@ -70,7 +70,7 @@ bool NotExpressionMatcher::Match(Expression &expr_p, vector<reference<Expression
 	if (!child) {
 		return true;
 	}
-	return child->Match(*children[0], bindings);
+	return child->Match(children[0].write(), bindings);
 }
 
 bool InClauseExpressionMatcher::Match(Expression &expr_p, vector<reference<Expression>> &bindings) {
@@ -103,12 +103,12 @@ bool InUniformExpressionMatcher::Match(Expression &expr_p, vector<reference<Expr
 		return false;
 	}
 
-	if (!probe_matcher->Match(*entries[0], bindings)) {
+	if (!probe_matcher->Match(entries[0].write(), bindings)) {
 		return false;
 	}
 
 	for (idx_t i = 1; i < entries.size(); ++i) {
-		if (!child_matcher->Match(*entries[i], bindings)) {
+		if (!child_matcher->Match(entries[i].write(), bindings)) {
 			return false;
 		}
 	}

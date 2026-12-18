@@ -401,7 +401,7 @@ static void PublishDeferredRuntimeFilters(ClientContext &context, const Physical
 	}
 	const auto &bloom = target->bitmap;
 	if (TryPublishBloomFilter(bloom)) {
-		auto &function = target->filter->expr->Cast<BoundFunctionExpression>();
+		auto &function = target->filter->expr.write().Cast<BoundFunctionExpression>();
 		D_ASSERT(function.Function().GetName() == BloomFilterScalarFun::NAME && function.GetChildren().size() >= 2);
 		function.BindInfoMutable().write().Cast<BloomFilterFunctionData>().filter = bloom;
 		target->dynamic_filters->PushFilter(op, std::move(target->filter));

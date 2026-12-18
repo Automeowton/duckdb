@@ -62,12 +62,13 @@ void ExpressionFilter::BindToColumn(ExpressionPtr &expr, optional_ptr<const Logi
 				expr = CreateSelectivityOptionalFilterExpression(std::move(predicate), *column_type,
 				                                                 data.selectivity_threshold, data.n_vectors_to_check);
 			}
-			expr->SetAlias(alias);
-			expr->SetQueryLocation(location);
+			expr.write().SetAlias(alias);
+			expr.write().SetQueryLocation(location);
 			return;
 		}
 	}
-	ExpressionIterator::EnumerateChildren(*expr, [&](ExpressionPtr &child) { BindToColumn(child, column_type); });
+	ExpressionIterator::EnumerateChildren(expr.write(),
+	                                      [&](ExpressionPtr &child) { BindToColumn(child, column_type); });
 }
 
 bool ExpressionFilter::IsNativeInFilter(const Expression &expr) {
@@ -179,8 +180,9 @@ static void ExtractOptionalFilterInputs(ExpressionPtr &expression, vector<Expres
 		}
 		return;
 	}
-	ExpressionIterator::EnumerateChildren(
-	    *expression, [&](ExpressionPtr &child) { ExtractOptionalFilterInputs(child, arguments, argument_indexes); });
+	ExpressionIterator::EnumerateChildren(expression.write(), [&](ExpressionPtr &child) {
+		ExtractOptionalFilterInputs(child, arguments, argument_indexes);
+	});
 }
 
 unique_ptr<ExpressionFilter> ExpressionFilter::CreateOptionalFilter(ExpressionPtr predicate,
@@ -477,8 +479,8 @@ static optional_ptr<const BaseStatistics> TryGetExpressionStats(optional_ptr<Cli
 				return owned_stats.back().get();
 			}
 			// Use copy to avoid expression rewritten
-			auto expr_copy = func.Copy();
-			auto &func_copy = expr_copy->Cast<BoundFunctionExpression>();
+			ExpressionPtr expr_copy = func.Copy();
+			auto &func_copy = expr_copy.write().Cast<BoundFunctionExpression>();
 			FunctionStatisticsInput input(func_copy, func_copy.BindInfoMutable(), child_stats, &expr_copy);
 			owned_stats.push_back(func.Function().GetStatisticsCallback()(*context_p, input));
 			return owned_stats.back().get();
@@ -1207,6 +1209,14 @@ bool ExpressionFilter::IsRootOptionalExpression(const Expression &expr) {
 	return IsOptionalExpressionInternal(expr, false, true);
 }
 
+static optional_ptr<const Expression> OptionalFilterChildExpression(const ExpressionPtr &child) {
+	return child.get();
+}
+
+static optional_ptr<Expression> OptionalFilterChildExpression(ExpressionPtr &child) {
+	return child.get_mut();
+}
+
 template <class EXPR, class GET_BIND_DATA>
 static optional_ptr<EXPR> OptionalFilterChild(EXPR &expr, GET_BIND_DATA get_bind_data) {
 	if (expr.GetExpressionClass() != ExpressionClass::BOUND_FUNCTION) {
@@ -1217,10 +1227,12 @@ static optional_ptr<EXPR> OptionalFilterChild(EXPR &expr, GET_BIND_DATA get_bind
 		return nullptr;
 	}
 	if (func.Function().GetName() == OptionalFilterScalarFun::NAME) {
-		return get_bind_data(func).template Cast<OptionalFilterFunctionData>().child_filter_expr.get();
+		return OptionalFilterChildExpression(
+		    get_bind_data(func).template Cast<OptionalFilterFunctionData>().child_filter_expr);
 	}
 	if (func.Function().GetName() == SelectivityOptionalFilterScalarFun::NAME) {
-		return get_bind_data(func).template Cast<SelectivityOptionalFilterFunctionData>().child_filter_expr.get();
+		return OptionalFilterChildExpression(
+		    get_bind_data(func).template Cast<SelectivityOptionalFilterFunctionData>().child_filter_expr);
 	}
 	return nullptr;
 }
@@ -1348,7 +1360,7 @@ string ExpressionFilter::ExpressionToFriendlyString(const Expression &expression
 		}
 	}
 	// Default: use standard expression ToString with column name substitution
-	auto expr_copy = expression.Copy();
+	ExpressionPtr expr_copy = expression.Copy();
 	auto name_expr = make_uniq<BoundReferenceExpression>(Identifier(column_name), LogicalType::INVALID, 0ULL);
 	ReplaceExpressionRecursive(expr_copy, *name_expr, ExpressionType::BOUND_REF);
 	return expr_copy->ToString();
@@ -1391,12 +1403,12 @@ void ExpressionFilter::ReplaceExpressionRecursive(ExpressionPtr &expr, const Exp
 		return;
 	}
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](ExpressionPtr &child) { ReplaceExpressionRecursive(child, column, replace_type); });
+	    expr.write(), [&](ExpressionPtr &child) { ReplaceExpressionRecursive(child, column, replace_type); });
 }
 
 ExpressionPtr ExpressionFilter::ToExpression(const Expression &column) const {
 	D_ASSERT(column_indexes.size() <= 1);
-	auto expr_copy = expr->Copy();
+	ExpressionPtr expr_copy = expr->Copy();
 	ReplaceExpressionRecursive(expr_copy, column);
 	return expr_copy;
 }
@@ -1492,7 +1504,7 @@ unique_ptr<ExpressionFilter> ExpressionFilter::Copy() const {
 unique_ptr<ExpressionFilter> ExpressionFilter::CopyWithVerificationStats() const {
 	auto copy = Copy();
 	if (!IsOptionalExpression(*expr)) {
-		CopyVerificationStats(*expr, *copy->expr);
+		CopyVerificationStats(*expr, copy->expr.write());
 	}
 	return copy;
 }
@@ -1509,7 +1521,7 @@ ExpressionPtr ExpressionFilter::CopyForScanInput(idx_t input_count) const {
 		    }
 		    return ref.WithIndex(index.GetIndex());
 	    });
-	CopyVerificationStats(*expr, *expression);
+	CopyVerificationStats(*expr, expression.write());
 	return expression;
 }
 

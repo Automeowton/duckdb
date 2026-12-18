@@ -41,7 +41,7 @@ static bool FrameOrderIsRedundant(const BoundWindowExpression &w_expr) {
 		return false;
 	}
 
-	vector<reference<Expression>> order_refs;
+	vector<reference<const Expression>> order_refs;
 	order_refs.reserve(w_expr.ArgOrders().size());
 	for (auto &order : w_expr.ArgOrders()) {
 		order_refs.emplace_back(*order.expression);
@@ -63,7 +63,7 @@ static bool IsOrderableDistinctAggregate(const BoundWindowExpression &w_expr) {
 	}
 
 	const auto &arguments = w_expr.GetChildren();
-	vector<reference<Expression>> arg_refs;
+	vector<reference<const Expression>> arg_refs;
 	arg_refs.reserve(arguments.size());
 	for (auto &arg : arguments) {
 		arg_refs.emplace_back(*arg);

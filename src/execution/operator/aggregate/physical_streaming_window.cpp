@@ -33,7 +33,7 @@ public:
 
 	class AggregateState : public WindowExecutorStreamingState {
 	public:
-		AggregateState(ClientContext &client, BoundWindowExpression &wexpr, Allocator &allocator)
+		AggregateState(ClientContext &client, const BoundWindowExpression &wexpr, Allocator &allocator)
 		    : wexpr(wexpr), arena_allocator(BufferAllocator::Get((client))), executor(client), filter_executor(client),
 		      statev(LogicalType::POINTER, data_ptr_cast(&state_ptr), 1ULL), addresses(LogicalType::POINTER) {
 			D_ASSERT(wexpr.GetExpressionType() == ExpressionType::WINDOW_AGGREGATE);
@@ -74,7 +74,7 @@ public:
 		void Execute(ExecutionContext &context, DataChunk &input, Vector &result);
 
 		//! The aggregate expression
-		BoundWindowExpression &wexpr;
+		const BoundWindowExpression &wexpr;
 		//! The allocator to use for aggregate data structures
 		ArenaAllocator arena_allocator;
 		//! Reusable executor for the children

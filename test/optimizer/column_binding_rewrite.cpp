@@ -399,10 +399,10 @@ TEST_CASE("Column binding replacement traverses deep expressions in order", "[op
 	replacer.VisitExpression(&expression);
 
 	// Tear down the chain iteratively too, before assertions can unwind it.
-	auto &first = expression->Cast<BoundOperatorExpression>().GetChildrenMutable()[0];
+	auto &first = expression.write().Cast<BoundOperatorExpression>().GetChildrenMutable()[0];
 	while (first->GetExpressionClass() == ExpressionClass::BOUND_OPERATOR) {
 		auto parent = std::move(first);
-		first = std::move(parent->Cast<BoundOperatorExpression>().GetChildrenMutable()[0]);
+		first = std::move(parent.write().Cast<BoundOperatorExpression>().GetChildrenMutable()[0]);
 	}
 	REQUIRE(replacer.visited == expected);
 	REQUIRE(first->Cast<BoundColumnRefExpression>().Binding() == new_binding);

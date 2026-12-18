@@ -61,7 +61,7 @@ void CompressedMaterialization::CompressAggregate(unique_ptr<LogicalOperator> &o
 		return true;
 	};
 	for (idx_t group_idx = 0; group_idx < groups.size(); group_idx++) {
-		auto &group_expr = *groups[group_idx];
+		auto &group_expr = groups[group_idx].write();
 		if (group_expr.GetExpressionType() == ExpressionType::BOUND_COLUMN_REF) {
 			auto &colref = group_expr.Cast<BoundColumnRefExpression>();
 			group_bindings[group_idx] = colref.Binding();

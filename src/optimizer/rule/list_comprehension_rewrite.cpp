@@ -116,7 +116,7 @@ bool MatchesStructFieldProjection(const Expression &expr, const string &field_na
 
 struct ListComprehensionMatch {
 	optional_ptr<BoundFunctionExpression> root;
-	optional_ptr<BoundFunctionExpression> list_filter_expr;
+	optional_ptr<const BoundFunctionExpression> list_filter_expr;
 	optional_ptr<BoundFunctionExpression> inner_apply;
 	optional_ptr<const ListLambdaBindData> inner_bind;
 	optional_ptr<const Expression> filter_expr;
@@ -224,7 +224,9 @@ unique_ptr<ListComprehensionMatch> MatchListComprehensionRewrite(ClientContext &
 	auto match = make_uniq<ListComprehensionMatch>();
 	match->root = root;
 	match->list_filter_expr = list_filter_expr;
-	match->inner_apply = inner_apply;
+	// the rewrite moves the list argument out of the inner list_transform
+	auto &mutable_list_filter = root.GetChildrenMutable()[0].write().Cast<BoundFunctionExpression>();
+	match->inner_apply = mutable_list_filter.GetChildrenMutable()[0].write().Cast<BoundFunctionExpression>();
 	match->inner_bind = inner_bind;
 	match->filter_expr = filter_expr;
 	match->result_expr = result_expr;
@@ -243,7 +245,7 @@ ExpressionPtr BuildListComprehensionRewrite(ClientContext &context, ListComprehe
 
 	// Build list_filter(list, lambda filter_expr)
 	auto filter_return_type = inner_apply.GetChildren()[0]->GetReturnType();
-	auto filter_lambda = filter_expr.Copy();
+	ExpressionPtr filter_lambda = filter_expr.Copy();
 	if (filter_lambda->GetReturnType() != LogicalType::BOOLEAN) {
 		filter_lambda = BoundCastExpression::AddCastToType(context, std::move(filter_lambda), LogicalType::BOOLEAN);
 	}
@@ -261,7 +263,7 @@ ExpressionPtr BuildListComprehensionRewrite(ClientContext &context, ListComprehe
 
 	// Build list_apply(list_filter(...), lambda result_expr)
 	auto apply_return_type = LogicalType::LIST(result_expr.GetReturnType());
-	auto apply_lambda = result_expr.Copy();
+	ExpressionPtr apply_lambda = result_expr.Copy();
 	if (inner_bind.has_index) {
 		// The apply function included an index but it was not used. Adapt references to exclude index
 		RemoveIndexInputSlot(apply_lambda);

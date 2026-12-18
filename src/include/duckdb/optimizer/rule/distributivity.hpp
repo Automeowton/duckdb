@@ -22,7 +22,7 @@ public:
 	                    bool is_root) override;
 
 private:
-	void AddExpressionSet(Expression &expr, expression_set_t &set);
+	void AddExpressionSet(const Expression &expr, expression_set_t &set);
 	ExpressionPtr ExtractExpression(BoundConjunctionExpression &conj, idx_t idx, const Expression &expr);
 };
 

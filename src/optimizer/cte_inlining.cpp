@@ -293,7 +293,7 @@ void PreventInlining::VisitExpression(ExpressionPtr *expression) {
 			return;
 		}
 	}
-	VisitExpressionChildren(**expression);
+	VisitExpressionChildren(expression->write());
 }
 
 } // namespace duckdb

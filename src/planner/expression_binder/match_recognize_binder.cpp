@@ -511,7 +511,7 @@ ExpressionPtr MatchRecognizeConditionInputs::ProjectAs(ExpressionPtr value, cons
 	});
 	auto type = value->GetReturnType();
 	const auto index = projection.select_list.size();
-	value->SetAlias(Identifier(name));
+	value.write().SetAlias(Identifier(name));
 	projection.select_list.push_back(std::move(value));
 	projection.names.emplace_back(name);
 	projection.types.push_back(type);

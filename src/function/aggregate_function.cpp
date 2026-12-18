@@ -352,7 +352,7 @@ bool BindAggregateFunctionInput::PushKeyCollation(ExpressionPtr &key, idx_t argu
 	}
 	if (arguments_collated) {
 		// the push rebuilt the key from the type without its string collations
-		key->SetReturnType(CollationBinding::AddCollations(key->GetReturnType(), key_type));
+		key.write().SetReturnType(CollationBinding::AddCollations(key->GetReturnType(), key_type));
 	}
 	bound_function.SetKeyCollation(argument_index,
 	                               CollationBinding::AddCollations(key->GetReturnType(), collated_type));

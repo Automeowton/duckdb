@@ -358,7 +358,7 @@ static ExpressionPtr FinalizeBindOrderExpression(ExpressionPtr expr, TableIndex 
 				// a COLLATE expression (bind_collate_expression) rejects the JSON alias of VARCHAR the same way
 				throw BinderException(*result, "COLLATE can only be applied to varchar columns");
 			}
-			result->SetReturnType(LogicalType::VARCHAR_COLLATION(std::move(collation)));
+			result.write().SetReturnType(LogicalType::VARCHAR_COLLATION(std::move(collation)));
 		}
 		return result;
 	}
@@ -802,7 +802,7 @@ BoundStatement Binder::BindSelectNode(SelectNode &statement, BoundStatement from
 				throw BinderException("UNNEST of struct cannot be combined with GROUP BY ALL");
 			}
 
-			auto &expanded = expr->Cast<BoundExpandedExpression>();
+			auto &expanded = expr.write().Cast<BoundExpandedExpression>();
 			auto &struct_expressions = expanded.GetChildrenMutable();
 			if (struct_expressions.empty()) {
 				throw BinderException("UNNEST of an empty struct is not supported");
@@ -865,7 +865,7 @@ BoundStatement Binder::BindSelectNode(SelectNode &statement, BoundStatement from
 		if (!expr->IsVolatile()) {
 			// copy before pushing the collation, which can replace the expression
 			bool contains_subquery = expr->HasSubquery();
-			auto uncollated_expr = contains_subquery ? nullptr : expr->Copy();
+			ExpressionPtr uncollated_expr = contains_subquery ? nullptr : expr->Copy();
 			if (ExpressionBinder::PushCollation(context, expr, return_type)) {
 				if (contains_subquery) {
 					// bound subqueries cannot be copied, so bind the select-list expression again

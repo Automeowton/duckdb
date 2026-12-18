@@ -253,7 +253,7 @@ unique_ptr<FunctionData> ListReduceBind(BindScalarFunctionInput &input) {
 		}
 	}
 
-	auto &bound_lambda_expr = arguments[1]->Cast<BoundLambdaExpression>();
+	auto &bound_lambda_expr = arguments[1].write().Cast<BoundLambdaExpression>();
 	if (bound_lambda_expr.ParameterCount() < 2 || bound_lambda_expr.ParameterCount() > 3) {
 		throw BinderException("list_reduce expects a function with 2 or 3 arguments");
 	}

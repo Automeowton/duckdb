@@ -31,7 +31,7 @@ PhysicalPerfectHashAggregate::PhysicalPerfectHashAggregate(PhysicalPlan &physica
 		group_types.push_back(expr->GetReturnType());
 	}
 
-	vector<BoundAggregateExpression *> bindings;
+	vector<const BoundAggregateExpression *> bindings;
 	for (auto &expr : aggregates) {
 		D_ASSERT(expr->GetExpressionClass() == ExpressionClass::BOUND_AGGREGATE);
 		D_ASSERT(expr->IsAggregate());

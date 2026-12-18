@@ -101,7 +101,7 @@ static bool IsNullOnlyForNullColumn(Expression &expr) {
 	case ExpressionClass::BOUND_OPERATOR: {
 		auto &op = expr.Cast<BoundOperatorExpression>();
 		if (op.GetExpressionType() == ExpressionType::OPERATOR_NOT && op.GetChildren().size() == 1) {
-			return IsNullOnlyForNullColumn(*op.GetChildren()[0]);
+			return IsNullOnlyForNullColumn(op.GetChildrenMutable()[0].write());
 		}
 		if (op.GetExpressionType() == ExpressionType::COMPARE_IN) {
 			return op.GetChildren()[0]->GetExpressionType() == ExpressionType::BOUND_REF &&
@@ -110,8 +110,8 @@ static bool IsNullOnlyForNullColumn(Expression &expr) {
 		return false;
 	}
 	case ExpressionClass::BOUND_CONJUNCTION: {
-		for (auto &child : expr.Cast<BoundConjunctionExpression>().GetChildren()) {
-			if (!IsNullOnlyForNullColumn(*child)) {
+		for (auto &child : expr.Cast<BoundConjunctionExpression>().GetChildrenMutable()) {
+			if (!IsNullOnlyForNullColumn(child.write())) {
 				return false;
 			}
 		}
@@ -268,7 +268,7 @@ FilterPropagateResult StatisticsPropagator::PropagateTableFilter(LogicalGet &get
 	if (prune_result == FilterPropagateResult::FILTER_TRUE_OR_NULL && columns.size() == 1 &&
 	    get.GetExpressionColumn(*logical) == columns[0]) {
 		auto rewritten = ExpressionFilter::ToScanExpression(logical->Copy(), get, columns);
-		if (IsNullOnlyForNullColumn(*rewritten)) {
+		if (IsNullOnlyForNullColumn(rewritten.write())) {
 			replacement = make_uniq<ExpressionFilter>(
 			    ExpressionFilter::CreateNullCheckExpression(
 			        make_uniq<BoundReferenceExpression>(get.GetColumnType(get.GetColumnIndex(columns[0])), 0ULL),
@@ -311,7 +311,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::TryGetSafeValueStatistics(const
 		return nullptr;
 	}
 	if (!expression.CanThrow()) {
-		auto scratch = expression.Copy();
+		ExpressionPtr scratch = expression.Copy();
 		return PropagateExpression(scratch);
 	}
 	if (expression.GetExpressionClass() != ExpressionClass::BOUND_FUNCTION || BoundCastExpression::IsCast(expression) ||
@@ -332,9 +332,9 @@ unique_ptr<BaseStatistics> StatisticsPropagator::TryGetSafeValueStatistics(const
 		}
 		inputs.push_back(std::move(*stats));
 	}
-	auto scratch = expression.Copy();
-	optional_ptr<Expression> original = scratch.get();
-	auto &copy = scratch->Cast<BoundFunctionExpression>();
+	ExpressionPtr scratch = expression.Copy();
+	optional_ptr<const Expression> original = scratch.get();
+	auto &copy = scratch.write().Cast<BoundFunctionExpression>();
 	FunctionStatisticsInput input(copy, copy.BindInfoMutable(), inputs, &scratch);
 	auto result = function.Function().GetStatisticsCallback()(context, input);
 	// A replacement's error mode says nothing about evaluating the original operation.
@@ -342,7 +342,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::TryGetSafeValueStatistics(const
 	    scratch->GetReturnType() != expression.GetReturnType()) {
 		return nullptr;
 	}
-	auto &safe_function = scratch->Cast<BoundFunctionExpression>();
+	auto &safe_function = scratch.write().Cast<BoundFunctionExpression>();
 	if (!result || safe_function.Function().GetDefinition() != function.Function().GetDefinition() ||
 	    safe_function.Function().GetErrorMode() != FunctionErrors::CANNOT_ERROR ||
 	    safe_function.GetChildren().size() != function.GetChildren().size()) {
@@ -373,7 +373,7 @@ StatisticsPropagator::PropagateWholeScanPredicate(LogicalGet &get, const Express
 	ScanFilterAnalysis propagated;
 	propagated.can_skip_evaluation = false;
 	PropagateExpression(logical);
-	propagated.truth = ClassifyFilter(*logical);
+	propagated.truth = ClassifyFilter(logical.write());
 	if (propagated.truth == FilterPropagateResult::FILTER_ALWAYS_TRUE ||
 	    propagated.truth == FilterPropagateResult::FILTER_ALWAYS_FALSE ||
 	    propagated.truth == FilterPropagateResult::FILTER_FALSE_OR_NULL) {
@@ -397,7 +397,7 @@ StatisticsPropagator::PropagateWholeScanPredicate(LogicalGet &get, const Express
 		    if (!expression.CanThrow()) {
 			    return nullptr;
 		    }
-		    auto scalar = expression.Copy();
+		    ExpressionPtr scalar = expression.Copy();
 		    PropagateExpression(scalar);
 		    if (scalar->GetExpressionClass() == ExpressionClass::BOUND_CONSTANT &&
 		        scalar->GetReturnType().EqualsIncludingCollation(expression.GetReturnType())) {
@@ -468,7 +468,7 @@ StatisticsPropagator::AnalyzeScanFilter(LogicalGet &get, const ExpressionFilter 
 	if (!BoundComparisonExpression::IsComparison(*logical)) {
 		return PropagateWholeScanPredicate(get, filter, columns, std::move(logical));
 	}
-	auto &comparison = logical->Cast<BoundFunctionExpression>();
+	auto &comparison = logical.write().Cast<BoundFunctionExpression>();
 	if (comparison.Function().GetErrorMode() != FunctionErrors::CANNOT_ERROR) {
 		return PropagateWholeScanPredicate(get, filter, columns, std::move(logical));
 	}

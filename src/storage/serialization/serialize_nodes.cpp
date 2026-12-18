@@ -107,14 +107,14 @@ unique_ptr<BoundAtClause> BoundAtClause::Deserialize(Deserializer &deserializer)
 }
 
 void BoundCaseCheck::Serialize(Serializer &serializer) const {
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(100, "when_expr", when_expr);
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(101, "then_expr", then_expr);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(100, "when_expr", when_expr);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(101, "then_expr", then_expr);
 }
 
 BoundCaseCheck BoundCaseCheck::Deserialize(Deserializer &deserializer) {
 	BoundCaseCheck result;
-	deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(100, "when_expr", result.when_expr);
-	deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(101, "then_expr", result.then_expr);
+	deserializer.ReadPropertyWithDefault<ExpressionPtr>(100, "when_expr", result.when_expr);
+	deserializer.ReadPropertyWithDefault<ExpressionPtr>(101, "then_expr", result.then_expr);
 	return result;
 }
 
@@ -140,14 +140,14 @@ void BoundLimitNode::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty<LimitNodeType>(100, "type", type);
 	serializer.WritePropertyWithDefault<idx_t>(101, "constant_integer", constant_integer);
 	serializer.WriteProperty<double>(102, "constant_percentage", constant_percentage);
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(103, "expression", expression);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(103, "expression", expression);
 }
 
 BoundLimitNode BoundLimitNode::Deserialize(Deserializer &deserializer) {
 	auto type = deserializer.ReadProperty<LimitNodeType>(100, "type");
 	auto constant_integer = deserializer.ReadPropertyWithDefault<idx_t>(101, "constant_integer");
 	auto constant_percentage = deserializer.ReadProperty<double>(102, "constant_percentage");
-	auto expression = deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(103, "expression");
+	auto expression = deserializer.ReadPropertyWithDefault<ExpressionPtr>(103, "expression");
 	BoundLimitNode result(type, constant_integer, constant_percentage, std::move(expression));
 	return result;
 }
@@ -155,13 +155,13 @@ BoundLimitNode BoundLimitNode::Deserialize(Deserializer &deserializer) {
 void BoundOrderByNode::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty<OrderType>(100, "type", type);
 	serializer.WriteProperty<OrderByNullType>(101, "null_order", null_order);
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(102, "expression", expression);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(102, "expression", expression);
 }
 
 BoundOrderByNode BoundOrderByNode::Deserialize(Deserializer &deserializer) {
 	auto type = deserializer.ReadProperty<OrderType>(100, "type");
 	auto null_order = deserializer.ReadProperty<OrderByNullType>(101, "null_order");
-	auto expression = deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(102, "expression");
+	auto expression = deserializer.ReadPropertyWithDefault<ExpressionPtr>(102, "expression");
 	BoundOrderByNode result(type, null_order, std::move(expression));
 	return result;
 }
@@ -182,7 +182,7 @@ void BoundPivotInfo::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<idx_t>(100, "group_count", group_count);
 	serializer.WritePropertyWithDefault<vector<LogicalType>>(101, "types", types);
 	serializer.WritePropertyWithDefault<vector<string>>(102, "pivot_values", pivot_values);
-	serializer.WritePropertyWithDefault<vector<unique_ptr<Expression>>>(103, "aggregates", aggregates);
+	serializer.WritePropertyWithDefault<vector<ExpressionPtr>>(103, "aggregates", aggregates);
 }
 
 BoundPivotInfo BoundPivotInfo::Deserialize(Deserializer &deserializer) {
@@ -190,7 +190,7 @@ BoundPivotInfo BoundPivotInfo::Deserialize(Deserializer &deserializer) {
 	deserializer.ReadPropertyWithDefault<idx_t>(100, "group_count", result.group_count);
 	deserializer.ReadPropertyWithDefault<vector<LogicalType>>(101, "types", result.types);
 	deserializer.ReadPropertyWithDefault<vector<string>>(102, "pivot_values", result.pivot_values);
-	deserializer.ReadPropertyWithDefault<vector<unique_ptr<Expression>>>(103, "aggregates", result.aggregates);
+	deserializer.ReadPropertyWithDefault<vector<ExpressionPtr>>(103, "aggregates", result.aggregates);
 	return result;
 }
 
@@ -402,7 +402,7 @@ void ExtraOperatorInfo::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty<optional_idx>(101, "total_files", total_files);
 	serializer.WriteProperty<optional_idx>(102, "filtered_files", filtered_files);
 	serializer.WritePropertyWithDefault<unique_ptr<SampleOptions>>(103, "sample_options", sample_options);
-	serializer.WritePropertyWithDefault<optional<vector<unique_ptr<Expression>>>>(104, "file_filter_expressions", file_filter_expressions);
+	serializer.WritePropertyWithDefault<optional<vector<ExpressionPtr>>>(104, "file_filter_expressions", file_filter_expressions);
 }
 
 ExtraOperatorInfo ExtraOperatorInfo::Deserialize(Deserializer &deserializer) {
@@ -411,7 +411,7 @@ ExtraOperatorInfo ExtraOperatorInfo::Deserialize(Deserializer &deserializer) {
 	deserializer.ReadProperty<optional_idx>(101, "total_files", result.total_files);
 	deserializer.ReadProperty<optional_idx>(102, "filtered_files", result.filtered_files);
 	deserializer.ReadPropertyWithDefault<unique_ptr<SampleOptions>>(103, "sample_options", result.sample_options);
-	deserializer.ReadPropertyWithDefault<optional<vector<unique_ptr<Expression>>>>(104, "file_filter_expressions", result.file_filter_expressions);
+	deserializer.ReadPropertyWithDefault<optional<vector<ExpressionPtr>>>(104, "file_filter_expressions", result.file_filter_expressions);
 	return result;
 }
 
@@ -440,14 +440,14 @@ HivePartitioningIndex HivePartitioningIndex::Deserialize(Deserializer &deseriali
 }
 
 void JoinCondition::Serialize(Serializer &serializer) const {
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(100, "left", left);
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(101, "right", right);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(100, "left", left);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(101, "right", right);
 	serializer.WriteProperty<ExpressionType>(102, "comparison", comparison);
 }
 
 JoinCondition JoinCondition::Deserialize(Deserializer &deserializer) {
-	auto left = deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(100, "left");
-	auto right = deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(101, "right");
+	auto left = deserializer.ReadPropertyWithDefault<ExpressionPtr>(100, "left");
+	auto right = deserializer.ReadPropertyWithDefault<ExpressionPtr>(101, "right");
 	auto comparison = deserializer.ReadProperty<ExpressionType>(102, "comparison");
 	JoinCondition result(std::move(left), std::move(right), comparison);
 	return result;

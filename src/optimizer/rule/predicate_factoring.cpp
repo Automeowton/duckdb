@@ -20,7 +20,8 @@ static bool ExpressionIsDisjunction(const Expression &expr) {
 	       expr.GetExpressionType() == ExpressionType::CONJUNCTION_OR;
 }
 
-static void ExtractDisjunctedPredicates(Expression &expression, vector<reference<Expression>> &disjuncted_children) {
+static void ExtractDisjunctedPredicates(const Expression &expression,
+                                        vector<reference<const Expression>> &disjuncted_children) {
 	if (ExpressionIsDisjunction(expression)) {
 		auto &disjunction = expression.Cast<BoundConjunctionExpression>();
 		for (auto &child : disjunction.GetChildren()) {
@@ -54,11 +55,11 @@ static bool GetSingleColumnBinding(const Expression &expr, ColumnBinding &column
 	return ColumnBindingIsvalid(column_binding) && !found_multiple;
 }
 
-static void ExtractDisjunctedPredicates(Expression &expression,
-                                        column_binding_map_t<vector<reference<Expression>>> &binding_map);
+static void ExtractDisjunctedPredicates(const Expression &expression,
+                                        column_binding_map_t<vector<reference<const Expression>>> &binding_map);
 
-static void ExtractConjunctedPredicates(BoundConjunctionExpression &conjunction,
-                                        column_binding_map_t<vector<reference<Expression>>> &binding_map) {
+static void ExtractConjunctedPredicates(const BoundConjunctionExpression &conjunction,
+                                        column_binding_map_t<vector<reference<const Expression>>> &binding_map) {
 	D_ASSERT(conjunction.GetExpressionType() == ExpressionType::CONJUNCTION_AND);
 	for (auto &conjunction_child : conjunction.GetChildren()) {
 		if (conjunction_child->GetExpressionClass() == ExpressionClass::BOUND_CONJUNCTION &&
@@ -70,8 +71,8 @@ static void ExtractConjunctedPredicates(BoundConjunctionExpression &conjunction,
 	}
 }
 
-static void ExtractDisjunctedPredicates(Expression &expression,
-                                        column_binding_map_t<vector<reference<Expression>>> &binding_map) {
+static void ExtractDisjunctedPredicates(const Expression &expression,
+                                        column_binding_map_t<vector<reference<const Expression>>> &binding_map) {
 	if (expression.GetExpressionClass() == ExpressionClass::BOUND_CONJUNCTION &&
 	    expression.GetExpressionType() == ExpressionType::CONJUNCTION_AND) {
 		ExtractConjunctedPredicates(expression.Cast<BoundConjunctionExpression>(), binding_map);
@@ -84,7 +85,7 @@ static void ExtractDisjunctedPredicates(Expression &expression,
 }
 
 //! The predicates one disjunct has on a column all hold together
-static ExpressionPtr CombineConjuncts(const vector<reference<Expression>> &predicates) {
+static ExpressionPtr CombineConjuncts(const vector<reference<const Expression>> &predicates) {
 	D_ASSERT(!predicates.empty());
 	vector<ExpressionPtr> children;
 	for (auto &predicate : predicates) {
@@ -101,8 +102,8 @@ static ExpressionPtr CombineConjuncts(const vector<reference<Expression>> &predi
 }
 
 //! For every column that each disjunct restricts, the distinct restrictions the disjuncts place on it
-static column_binding_map_t<vector<ExpressionPtr>> GetDisjunctedPredicateMap(Expression &expression) {
-	vector<reference<Expression>> disjuncted_children;
+static column_binding_map_t<vector<ExpressionPtr>> GetDisjunctedPredicateMap(const Expression &expression) {
+	vector<reference<const Expression>> disjuncted_children;
 	ExtractDisjunctedPredicates(expression, disjuncted_children);
 	D_ASSERT(disjuncted_children.size() > 1);
 
@@ -110,7 +111,7 @@ static column_binding_map_t<vector<ExpressionPtr>> GetDisjunctedPredicateMap(Exp
 	for (idx_t child_idx = 0; child_idx < disjuncted_children.size(); child_idx++) {
 		auto &child = disjuncted_children[child_idx].get();
 		D_ASSERT(!ExpressionIsDisjunction(child));
-		column_binding_map_t<vector<reference<Expression>>> child_binding_map;
+		column_binding_map_t<vector<reference<const Expression>>> child_binding_map;
 		ExtractDisjunctedPredicates(child, child_binding_map);
 
 		if (child_idx == 0) {

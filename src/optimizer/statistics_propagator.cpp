@@ -225,10 +225,10 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(ExpressionP
 #ifdef D_ASSERT_IS_ENABLED
 	auto return_type = expr->GetReturnType();
 #endif
-	auto stats = PropagateExpression(*expr, expr);
+	auto stats = PropagateExpression(expr.write(), expr);
 	D_ASSERT(expr->GetReturnType() != return_type || expr->GetReturnType().EqualsIncludingCollation(return_type));
 	if (attach_verification_stats && stats && Settings::Get<DebugVerifyStatsSetting>(context)) {
-		expr->SetVerificationStats(stats->ToUnique());
+		expr.write().SetVerificationStats(stats->ToUnique());
 	}
 	return stats;
 }

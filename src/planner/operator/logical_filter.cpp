@@ -26,7 +26,7 @@ bool LogicalFilter::SplitPredicates(vector<ExpressionPtr> &expressions) {
 	bool found_conjunction = false;
 	for (idx_t i = 0; i < expressions.size(); i++) {
 		if (expressions[i]->GetExpressionType() == ExpressionType::CONJUNCTION_AND) {
-			auto &conjunction = expressions[i]->Cast<BoundConjunctionExpression>();
+			auto &conjunction = expressions[i].write().Cast<BoundConjunctionExpression>();
 			found_conjunction = true;
 			// AND expression, append the other children
 			for (idx_t k = 1; k < conjunction.GetChildren().size(); k++) {

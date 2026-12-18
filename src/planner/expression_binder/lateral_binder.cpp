@@ -33,7 +33,7 @@ BindResult LateralBinder::BindColumnRef(const ParsedExpression &expr, idx_t dept
 	if (result.HasError()) {
 		return result;
 	}
-	ExtractCorrelatedColumns(*result.expression);
+	ExtractCorrelatedColumns(result.expression.write());
 	return result;
 }
 
@@ -93,7 +93,7 @@ public:
 				*expression = std::move(reduced);
 			}
 		} else if (expr.GetExpressionType() == ExpressionType::SUBQUERY) {
-			ReduceExpressionSubquery(expr.Cast<BoundSubqueryExpression>(), correlated_columns);
+			ReduceExpressionSubquery(expression->write().Cast<BoundSubqueryExpression>(), correlated_columns);
 		}
 		LogicalOperatorVisitor::VisitExpression(expression);
 	}
@@ -182,7 +182,7 @@ protected:
 			return nullptr;
 		}
 		auto rebased = expr.WithDepth(expr.Depth() + 1);
-		AddCorrelation(correlated_columns, CorrelatedColumnInfo(rebased->Cast<BoundColumnRefExpression>()));
+		AddCorrelation(correlated_columns, CorrelatedColumnInfo(rebased.write().Cast<BoundColumnRefExpression>()));
 		return rebased;
 	}
 

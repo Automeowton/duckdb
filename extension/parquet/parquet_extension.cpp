@@ -1026,7 +1026,7 @@ static vector<ExpressionPtr> ParquetWriteSelect(CopyToSelectInput &input) {
 			// Cast the column to GEOMETRY
 			auto cast_expr =
 			    BoundCastExpression::AddCastToType(context, std::move(expr), LogicalType::GEOMETRY(), false);
-			cast_expr->SetAlias(name);
+			cast_expr.write().SetAlias(name);
 			result.push_back(std::move(cast_expr));
 			any_change = true;
 		}
@@ -1039,7 +1039,7 @@ static vector<ExpressionPtr> ParquetWriteSelect(CopyToSelectInput &input) {
 
 			// Cast the column to the new type
 			auto cast_expr = BoundCastExpression::AddCastToType(context, std::move(expr), new_type, false);
-			cast_expr->SetAlias(name);
+			cast_expr.write().SetAlias(name);
 			result.push_back(std::move(cast_expr));
 			any_change = true;
 		}
@@ -1052,7 +1052,7 @@ static vector<ExpressionPtr> ParquetWriteSelect(CopyToSelectInput &input) {
 			});
 
 			auto cast_expr = BoundCastExpression::AddCastToType(context, std::move(expr), new_type, false);
-			cast_expr->SetAlias(name);
+			cast_expr.write().SetAlias(name);
 			result.push_back(std::move(cast_expr));
 			any_change = true;
 		}

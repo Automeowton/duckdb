@@ -287,7 +287,7 @@ void TableBindingReplacer::VisitExpression(ExpressionPtr *expression) {
 		// we have to replace the parameter data if it is a bound parameter
 		// because while the parameter data is copied, it does not contain the
 		// correct pointer to the parameter data
-		auto &bound_parameter = expr->Cast<BoundParameterExpression>();
+		auto &bound_parameter = expr.write().Cast<BoundParameterExpression>();
 		if (parameter_data) {
 			auto entry = parameter_data->find(bound_parameter.Identifier());
 			if (entry != parameter_data->end()) {
@@ -296,7 +296,7 @@ void TableBindingReplacer::VisitExpression(ExpressionPtr *expression) {
 		}
 	}
 
-	VisitExpressionChildren(**expression);
+	VisitExpressionChildren(expression->write());
 }
 
 } // namespace duckdb

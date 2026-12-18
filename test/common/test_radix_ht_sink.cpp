@@ -50,7 +50,7 @@ public:
 			}
 			aggregates.push_back(aggr->expressions[0]->Copy());
 			if (configure_aggregate) {
-				configure_aggregate(aggregates.back()->Cast<BoundAggregateExpression>());
+				configure_aggregate(aggregates.back().write().Cast<BoundAggregateExpression>());
 			}
 			filter.push_back(0);
 			payload.Initialize(Allocator::Get(*con.context), {LogicalType::VARCHAR});

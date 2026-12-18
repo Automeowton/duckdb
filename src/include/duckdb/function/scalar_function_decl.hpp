@@ -394,8 +394,8 @@ public:
 	DUCKDB_API bool operator!=(const ScalarFunction &rhs) const;
 
 public:
-	unique_ptr<BoundFunctionExpression> Bind(ClientContext &context, vector<ExpressionPtr> arguments,
-	                                         optional_ptr<Binder> binder = nullptr) const;
+	ExpressionPtr Bind(ClientContext &context, vector<ExpressionPtr> arguments,
+	                   optional_ptr<Binder> binder = nullptr) const;
 
 public:
 	DUCKDB_API static void NopFunction(DataChunk &input, ExpressionState &state, Vector &result);

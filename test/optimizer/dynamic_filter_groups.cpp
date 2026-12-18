@@ -328,7 +328,7 @@ static unique_ptr<TableFilterSet> GroupTestStaticFilter(idx_t column, int32_t va
 static bool EvaluateGroupTestFilter(ClientContext &context, const TableFilterSet &filters,
                                     const vector<Value> &values) {
 	auto evaluate = [&](const ExpressionFilter &filter, const vector<ProjectionIndex> &columns) {
-		auto expression = filter.expr->Copy();
+		ExpressionPtr expression = filter.expr->Copy();
 		ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
 		    expression, [&](BoundReferenceExpression &ref, ExpressionPtr &owned) {
 			    owned = make_uniq<BoundConstantExpression>(values.at(columns.at(ref.Index()).GetIndex()));

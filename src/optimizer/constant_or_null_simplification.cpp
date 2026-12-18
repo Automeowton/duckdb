@@ -73,7 +73,7 @@ static bool ConstantOrNullInputsAreVolatile(BoundFunctionExpression &func) {
 ExpressionPtr ConstantOrNullSimplification::SimplifyExpression(LogicalOperator &input, ExpressionPtr expr,
                                                                NotNullExpressionAnalyzer &analyzer,
                                                                bool allow_folding) {
-	ExpressionIterator::EnumerateChildren(*expr, [&](ExpressionPtr &child) {
+	ExpressionIterator::EnumerateChildren(expr.write(), [&](ExpressionPtr &child) {
 		child = SimplifyExpression(input, std::move(child), analyzer, allow_folding);
 	});
 
@@ -81,12 +81,12 @@ ExpressionPtr ConstantOrNullSimplification::SimplifyExpression(LogicalOperator &
 		if (!allow_folding) {
 			return expr;
 		}
-		auto value = GetConstantOrNullBoolean(*expr);
+		auto value = GetConstantOrNullBoolean(expr.write());
 		if (!value.has_value()) {
 			return expr;
 		}
 
-		auto &func = expr->Cast<BoundFunctionExpression>();
+		auto &func = expr.write().Cast<BoundFunctionExpression>();
 		if (!ConstantOrNullInputsAreVolatile(func) && ConstantOrNullInputsAreNotNull(input, func, analyzer)) {
 			return make_uniq<BoundConstantExpression>(Value::BOOLEAN(value.value()));
 		}

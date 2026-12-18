@@ -20,7 +20,7 @@ ExpressionPtr NotComparisonSimplificationRule::Apply(LogicalOperator &op, vector
 	auto &child = not_expr.GetChildrenMutable()[0];
 
 	if (op.type == LogicalOperatorType::LOGICAL_FILTER && child->GetExpressionType() == ExpressionType::OPERATOR_NOT) {
-		auto &column = child->Cast<BoundOperatorExpression>().GetChildrenMutable()[0];
+		auto &column = child.write().Cast<BoundOperatorExpression>().GetChildrenMutable()[0];
 		if (column->GetExpressionType() == ExpressionType::BOUND_COLUMN_REF &&
 		    column->GetReturnType() == LogicalType::BOOLEAN) {
 			// A Boolean equality lets scans check the column bounds.
@@ -32,7 +32,7 @@ ExpressionPtr NotComparisonSimplificationRule::Apply(LogicalOperator &op, vector
 		return nullptr;
 	}
 
-	auto &comparison = child->Cast<BoundFunctionExpression>();
+	auto &comparison = child.write().Cast<BoundFunctionExpression>();
 	auto negated_type = NegateComparisonExpression(comparison.GetExpressionType());
 
 	BoundComparisonExpression::SetType(comparison, negated_type);

@@ -664,10 +664,11 @@ TEST_CASE("SQL export retains bound alias names across copies and renamed inputs
 	});
 	REQUIRE(expression);
 	auto renamed = expression->Copy();
-	renamed->Cast<BoundFunctionExpression>().GetChildren()[0]->SetAlias(Identifier("discarded display name"));
+	renamed->Cast<BoundFunctionExpression>().GetChildrenMutable()[0].write().SetAlias(
+	    Identifier("discarded display name"));
 	for (bool binary : {false, true}) {
 		auto copy = binary ? BinaryRoundTrip(*connection.context, *renamed) : renamed->Copy();
-		auto &function = copy->Cast<BoundFunctionExpression>();
+		auto &function = copy.write().Cast<BoundFunctionExpression>();
 		auto binding = function.GetChildren()[0]->Cast<BoundColumnRefExpression>().Binding();
 		auto context = ResolveBinding(binding, {Identifier("renamed")}, LogicalType::INTEGER);
 		const string from = " FROM (SELECT \"MiXeD' name\" AS renamed FROM names)";

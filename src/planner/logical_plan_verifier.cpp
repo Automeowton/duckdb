@@ -278,7 +278,7 @@ private:
 				AddNullOperatorExpression(op, expression_path, expression_index - 1);
 				return;
 			}
-			IndexExpression(**expression, expression_path);
+			IndexExpression(expression->write(), expression_path);
 		});
 		for (idx_t child_index = 0; child_index < op.children.size(); child_index++) {
 			auto child_path = path;

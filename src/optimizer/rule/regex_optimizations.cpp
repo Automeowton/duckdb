@@ -215,7 +215,7 @@ ExpressionPtr RegexOptimizationRule::Apply(LogicalOperator &op, vector<reference
 		auto parameter = make_uniq<BoundConstantExpression>(Value(std::move(escaped_like_string.like_string)));
 		auto contains = BindBuiltinScalarFunction(GetContext(), "contains", std::move(root.GetChildrenMutable()));
 
-		contains->GetChildrenMutable()[1] = std::move(parameter);
+		contains.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[1] = std::move(parameter);
 
 		return std::move(contains);
 	} else if (pattern.Regexp()->op() == duckdb_re2::kRegexpConcat) {
@@ -237,10 +237,11 @@ ExpressionPtr RegexOptimizationRule::Apply(LogicalOperator &op, vector<reference
 	auto like_expression = BindBuiltinScalarFunction(GetContext(), LikeFun::Name, std::move(root.GetChildrenMutable()));
 
 	// Clear the bind info, as the LikeFun bind info is not valid for this new expression.
-	like_expression->BindInfoMutable().reset();
+	auto &like_function = like_expression.write().Cast<BoundFunctionExpression>();
+	like_function.BindInfoMutable().reset();
 
 	auto parameter = make_uniq<BoundConstantExpression>(Value(std::move(like_string.like_string)));
-	like_expression->GetChildrenMutable()[1] = std::move(parameter);
+	like_function.GetChildrenMutable()[1] = std::move(parameter);
 	return std::move(like_expression);
 }
 

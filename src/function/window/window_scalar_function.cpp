@@ -40,13 +40,14 @@ struct ScalarWindowBindData : public FunctionData {
 	}
 
 	ClientContext &client;
-	ExpressionPtr wexpr;
+	//! Mutable: the window executor rebinds the expression when it is created
+	mutable ExpressionPtr wexpr;
 };
 
 void WindowScalarFunc(DataChunk &args, ExpressionState &state, Vector &result) {
 	auto &func_expr = state.expr.Cast<BoundFunctionExpression>();
 	auto &scalar_info = func_expr.BindInfo()->Cast<ScalarWindowBindData>();
-	auto &wexpr = scalar_info.wexpr->Cast<BoundWindowExpression>();
+	auto &wexpr = scalar_info.wexpr.write().Cast<BoundWindowExpression>();
 
 	auto &client = scalar_info.client;
 	ThreadContext thread(client);

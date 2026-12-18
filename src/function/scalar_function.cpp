@@ -143,8 +143,8 @@ void ScalarFunction::NopFunction(DataChunk &input, ExpressionState &state, Vecto
 	result.Reference(input.data[0]);
 }
 
-unique_ptr<BoundFunctionExpression> ScalarFunction::Bind(ClientContext &context, vector<ExpressionPtr> arguments,
-                                                         optional_ptr<Binder> binder) const {
+ExpressionPtr ScalarFunction::Bind(ClientContext &context, vector<ExpressionPtr> arguments,
+                                   optional_ptr<Binder> binder) const {
 	FunctionBinder func_binder(context);
 	auto expr = func_binder.BindScalarFunction(*this, std::move(arguments), binder);
 
@@ -152,7 +152,7 @@ unique_ptr<BoundFunctionExpression> ScalarFunction::Bind(ClientContext &context,
 		throw InvalidInputException("BindScalarFunction did not return a BoundFunctionExpression");
 	}
 
-	return unique_ptr_cast<Expression, BoundFunctionExpression>(std::move(expr));
+	return expr;
 }
 
 BoundScalarFunction::BoundScalarFunction(const ScalarFunction &function)

@@ -433,14 +433,14 @@ static void ReplaceElementReference(ExpressionPtr &expr, const Expression &eleme
 		// the references of a lambda are its own parameters
 		return;
 	}
-	ExpressionIterator::EnumerateChildren(*expr,
+	ExpressionIterator::EnumerateChildren(expr.write(),
 	                                      [&](ExpressionPtr &child) { ReplaceElementReference(child, element); });
 }
 
 //! Exports the sort by its retained key: the list is rearranged by the order of create_sort_key over the key of each
 //! element. The key holds the collation functions the sort was bound with, so the generated SQL binds no collation.
 static unique_ptr<ParsedExpression> ListSortKeyUnbind(FunctionUnbindInput &input, const ListSortBindData &data) {
-	auto key = data.sort_key->Copy();
+	ExpressionPtr key = data.sort_key->Copy();
 	ReplaceElementReference(
 	    key, BoundColumnRefExpression(data.child_type, ColumnBinding(TableIndex(0), ProjectionIndex(0))));
 	BoundExpressionSQLExportContext context;

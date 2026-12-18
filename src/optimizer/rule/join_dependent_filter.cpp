@@ -26,7 +26,7 @@ static inline bool ExpressionReferencesMultipleTables(const Expression &binding)
 	return table_idxs.size() > 1;
 }
 
-static inline void ExtractConjunctedExpressions(Expression &expression,
+static inline void ExtractConjunctedExpressions(const Expression &expression,
                                                 unordered_map<TableIndex, ExpressionPtr> &expressions) {
 	if (expression.GetExpressionType() == ExpressionType::CONJUNCTION_AND) {
 		auto &conjunction = expression.Cast<BoundConjunctionExpression>();

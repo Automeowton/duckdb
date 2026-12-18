@@ -261,7 +261,7 @@ static auto CV2ScalarUseReplacement(BindScalarFunctionInput &input, ExpressionPt
 		stability = *bind_stability;
 		// the emitted replacement carries the declaration, as folding and index validation read it from there
 		if (expression->GetExpressionClass() == ExpressionClass::BOUND_FUNCTION) {
-			expression->Cast<BoundFunctionExpression>().FunctionMutable().SetStability(stability);
+			expression.write().Cast<BoundFunctionExpression>().FunctionMutable().SetStability(stability);
 		} else if (stability == FunctionStability::VOLATILE) {
 			throw BinderException("A scalar function call declared volatile at bind time cannot be replaced with an "
 			                      "expression that is not a function call");

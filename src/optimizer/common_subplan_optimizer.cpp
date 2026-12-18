@@ -561,11 +561,11 @@ private:
 			expr_p = make_uniq<BoundColumnRefExpression>(std::move(alias), col_ref.GetReturnType(), binding,
 			                                             col_ref.Depth(), query_location);
 		} else {
-			expr_p->SetAlias(std::move(alias));
-			expr_p->SetQueryLocation(query_location);
+			expr_p.write().SetAlias(std::move(alias));
+			expr_p.write().SetQueryLocation(query_location);
 		}
 		if (TYPE == ConversionType::TO_CANONICAL && ExpressionFilter::GetOptionalFilterChild(*expr_p)) {
-			auto &function = expr_p->Cast<BoundFunctionExpression>();
+			auto &function = expr_p.write().Cast<BoundFunctionExpression>();
 			auto copy = function.BindInfo()->Copy();
 			optional_filter_bindings.emplace_back(function, std::move(function.BindInfoMutable()));
 			function.BindInfoMutable() = std::move(copy);
@@ -1010,7 +1010,7 @@ private:
 				result = ColumnBinding(scan.table_index, column_index);
 			} else {
 				auto &source = *expression_sources.at(binding.table_index);
-				auto expression = source.expressions[binding.column_index]->Copy();
+				ExpressionPtr expression = source.expressions[binding.column_index]->Copy();
 				expression = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
 				    std::move(expression), [&](const BoundColumnRefExpression &ref) {
 					    return ref.WithBinding(source.input->Expose(ref.Binding()));
@@ -1378,7 +1378,7 @@ private:
 		auto &expressions = canonical_expressions[to_canonical_table_index.at(output_table_index)];
 		unordered_set<idx_t> used_indexes;
 		for (idx_t i = 0; i < op->expressions.size(); i++) {
-			auto expression = op->expressions[i]->Copy();
+			ExpressionPtr expression = op->expressions[i]->Copy();
 			expression = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
 			    std::move(expression), [&](const BoundColumnRefExpression &ref) {
 				    return ref.WithBinding(GetCanonicalBinding(ref.Binding()));
@@ -1889,7 +1889,7 @@ private:
 			auto &get = scan->Cast<LogicalGet>();
 			vector<ExpressionPtr> disjuncts;
 			for (idx_t j = 0; j < predicates.size(); j++) {
-				auto predicate = predicates[j]->Copy();
+				ExpressionPtr predicate = predicates[j]->Copy();
 				ColumnBindingReplacer replacer;
 				for (auto index : ProjectionIndex::GetIndexes(get.GetColumnIds().size())) {
 					replacer.replacement_bindings.emplace_back(ColumnBinding(table_indexes[j], index),

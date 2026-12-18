@@ -312,8 +312,8 @@ void StatisticsPropagator::PropagateStatistics(LogicalAnyJoin &join, unique_ptr<
 	PropagateExpression(join.condition);
 	// the condition is evaluated over candidate pairs that repeat rows of either side and hold NULLs,
 	// so its verification statistics carry neither additive totals nor the absence of NULLs
-	RelaxJoinConditionVerificationStats(*join.condition);
-	switch (ClassifyFilter(*join.condition)) {
+	RelaxJoinConditionVerificationStats(join.condition.write());
+	switch (ClassifyFilter(join.condition.write())) {
 	case FilterPropagateResult::FILTER_ALWAYS_TRUE:
 		HandleJoinAlwaysMatches(join, node_ptr);
 		break;

@@ -68,7 +68,7 @@ bool RecursiveDependentJoinPlanner::CanRewritePairDependentJoinCondition(Logical
 	unordered_set<TableIndex> right_bindings;
 	LogicalJoin::GetTableReferences(*op.children[0], left_bindings);
 	LogicalJoin::GetTableReferences(*op.children[1], right_bindings);
-	return HasPairDependentSubquery(*join.condition, left_bindings, right_bindings);
+	return HasPairDependentSubquery(join.condition.write(), left_bindings, right_bindings);
 }
 
 static unique_ptr<LogicalOperator> RestoreJoinOutput(Binder &binder, unique_ptr<LogicalOperator> plan,

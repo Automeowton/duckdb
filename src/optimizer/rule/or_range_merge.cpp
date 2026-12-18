@@ -22,14 +22,14 @@ struct RangeBound {
 
 //! A child of the OR that restricts one expression to a range with constant bounds
 struct RangePredicate {
-	RangePredicate(idx_t child_idx, Expression &input, RangeBound lower, RangeBound upper)
+	RangePredicate(idx_t child_idx, const Expression &input, RangeBound lower, RangeBound upper)
 	    : child_idx(child_idx), input(input), lower(std::move(lower)), upper(std::move(upper)) {
 	}
 
 	//! The position of the child in the OR
 	idx_t child_idx;
 	//! The expression the range restricts
-	reference<Expression> input;
+	reference<const Expression> input;
 	RangeBound lower;
 	RangeBound upper;
 	//! Whether the predicate has been assigned to a group of predicates on the same input
@@ -95,7 +95,8 @@ bool TryGetBound(const Expression &expr, const LogicalType &input_type, bool inc
 }
 
 //! x > a, x >= a, x < b, x <= b with a constant on either side: a range that is open on one side
-bool TryGetComparisonRange(Expression &expr, optional_ptr<Expression> &input, RangeBound &lower, RangeBound &upper) {
+bool TryGetComparisonRange(const Expression &expr, optional_ptr<const Expression> &input, RangeBound &lower,
+                           RangeBound &upper) {
 	auto comparison_type = expr.GetExpressionType();
 	switch (comparison_type) {
 	case ExpressionType::COMPARE_LESSTHAN:
@@ -110,16 +111,16 @@ bool TryGetComparisonRange(Expression &expr, optional_ptr<Expression> &input, Ra
 		return false;
 	}
 	auto &comparison = expr.Cast<BoundFunctionExpression>();
-	auto &left = BoundComparisonExpression::LeftMutable(comparison);
-	auto &right = BoundComparisonExpression::RightMutable(comparison);
-	optional_ptr<Expression> constant;
-	if (right->GetExpressionClass() == ExpressionClass::BOUND_CONSTANT) {
-		input = left.get();
-		constant = right.get();
-	} else if (left->GetExpressionClass() == ExpressionClass::BOUND_CONSTANT) {
+	auto &left = BoundComparisonExpression::Left(comparison);
+	auto &right = BoundComparisonExpression::Right(comparison);
+	optional_ptr<const Expression> constant;
+	if (right.GetExpressionClass() == ExpressionClass::BOUND_CONSTANT) {
+		input = left;
+		constant = right;
+	} else if (left.GetExpressionClass() == ExpressionClass::BOUND_CONSTANT) {
 		// a > x is x < a
-		input = right.get();
-		constant = left.get();
+		input = right;
+		constant = left;
 		comparison_type = FlipComparisonExpression(comparison_type);
 	} else {
 		return false;
@@ -133,7 +134,7 @@ bool TryGetComparisonRange(Expression &expr, optional_ptr<Expression> &input, Ra
 
 //! A child of the OR that is a range on one expression with constant bounds: BETWEEN, a single comparison, or an AND
 //! of a lower and an upper comparison on the same expression (how the binder plans BETWEEN on a column)
-bool TryGetRange(Expression &expr, optional_ptr<Expression> &input, RangeBound &lower, RangeBound &upper) {
+bool TryGetRange(const Expression &expr, optional_ptr<const Expression> &input, RangeBound &lower, RangeBound &upper) {
 	switch (expr.GetExpressionType()) {
 	case ExpressionType::COMPARE_BETWEEN: {
 		if (expr.GetExpressionClass() != ExpressionClass::BOUND_FUNCTION) {
@@ -143,7 +144,7 @@ bool TryGetRange(Expression &expr, optional_ptr<Expression> &input, RangeBound &
 		if (!BoundBetweenExpression::HasValidBindData(between)) {
 			return false;
 		}
-		input = BoundBetweenExpression::InputMutable(between).get();
+		input = BoundBetweenExpression::Input(between);
 		auto &input_type = input->GetReturnType();
 		return TryGetBound(BoundBetweenExpression::LowerBound(between), input_type,
 		                   BoundBetweenExpression::LowerInclusive(between), lower) &&
@@ -152,11 +153,11 @@ bool TryGetRange(Expression &expr, optional_ptr<Expression> &input, RangeBound &
 	}
 	case ExpressionType::CONJUNCTION_AND: {
 		auto &conjunction = expr.Cast<BoundConjunctionExpression>();
-		auto &children = conjunction.GetChildrenMutable();
+		auto &children = conjunction.GetChildren();
 		if (children.size() != 2) {
 			return false;
 		}
-		optional_ptr<Expression> second_input;
+		optional_ptr<const Expression> second_input;
 		if (!TryGetComparisonRange(*children[0], input, lower, upper) ||
 		    !TryGetComparisonRange(*children[1], second_input, lower, upper)) {
 			return false;
@@ -299,7 +300,7 @@ ExpressionPtr OrRangeMergeRule::Apply(LogicalOperator &op, vector<reference<Expr
 	// collect the children that are ranges with constant bounds
 	vector<RangePredicate> ranges;
 	for (idx_t child_idx = 0; child_idx < children.size(); child_idx++) {
-		optional_ptr<Expression> input;
+		optional_ptr<const Expression> input;
 		RangeBound lower;
 		RangeBound upper;
 		if (!TryGetRange(*children[child_idx], input, lower, upper)) {

@@ -306,7 +306,7 @@ bool ExistenceDomainUse::TransferKeyCondition(const Expression &predicate, const
 	}
 	// The transferred key is a single column, optionally wrapped in the validated cast.
 	auto &column = BoundCastExpression::IsCast(*key)
-	                   ? BoundCastExpression::ChildMutable(key->Cast<BoundFunctionExpression>())
+	                   ? BoundCastExpression::ChildMutable(key.write().Cast<BoundFunctionExpression>())
 	                   : key;
 	column = column->Cast<BoundColumnRefExpression>().WithBinding(match.probe_keys.Resolve(domain_binding));
 	JoinCondition condition(std::move(key), base_column->Copy(), type);

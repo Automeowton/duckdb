@@ -180,7 +180,7 @@ static bool RewriteScanConjuncts(ExpressionPtr &expr, reference_set_t<const Expr
 	if (expr->GetExpressionType() != ExpressionType::CONJUNCTION_AND) {
 		return false;
 	}
-	auto &children = expr->Cast<BoundConjunctionExpression>().GetChildrenMutable();
+	auto &children = expr.write().Cast<BoundConjunctionExpression>().GetChildrenMutable();
 	bool changed = false;
 	for (idx_t i = 0; i < children.size(); i++) {
 		changed |= RewriteScanConjuncts(children[i], removed, promoted);

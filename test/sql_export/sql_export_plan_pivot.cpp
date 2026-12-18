@@ -76,7 +76,7 @@ static BoundAggregateExpression &PivotAggregate(LogicalOperator &plan, idx_t agg
 	auto &aggregates = pivot->Cast<LogicalPivot>().bound_pivot.aggregates;
 	REQUIRE(aggregate_idx < aggregates.size());
 	REQUIRE(aggregates[aggregate_idx]->GetExpressionClass() == ExpressionClass::BOUND_AGGREGATE);
-	return aggregates[aggregate_idx]->Cast<BoundAggregateExpression>();
+	return aggregates[aggregate_idx].write().Cast<BoundAggregateExpression>();
 }
 
 static void RequirePivotSQLExportFailure(Connection &connection, unique_ptr<LogicalOperator> plan,

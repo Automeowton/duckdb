@@ -139,7 +139,7 @@ void CommonSubExpressionOptimizer::CountExpressions(Expression &expr, CSEReplace
 }
 
 void CommonSubExpressionOptimizer::PerformCSEReplacement(ExpressionPtr &expr_ptr, CSEReplacementState &state) {
-	Expression &expr = *expr_ptr;
+	Expression &expr = expr_ptr.write();
 	const bool kept_filter_root = state.at_kept_filter_root;
 	state.at_kept_filter_root = false;
 	if (expr.GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
@@ -202,7 +202,8 @@ void CommonSubExpressionOptimizer::ExtractCommonSubExpressions(LogicalOperator &
 		auto &aggr = op.Cast<LogicalAggregate>();
 		state.keep_aggregate_filters = aggr.groups.empty() && aggr.grouping_sets.size() <= 1;
 	}
-	LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *child) { CountExpressions(**child, state); });
+	LogicalOperatorVisitor::EnumerateExpressions(
+	    op, [&](ExpressionPtr *child) { CountExpressions(child->write(), state); });
 	// check if there are any expressions to extract
 	bool perform_replacement = false;
 	for (auto &expr : state.expression_count) {

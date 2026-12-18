@@ -773,7 +773,7 @@ FlattenDependentJoins::UnnestingState FlattenDependentJoins::FinalizeDependentJo
 		if (op.any_join) {
 			D_ASSERT(BoundComparisonExpression::IsComparison(*op.condition));
 			auto comparison_type = op.condition->GetExpressionType();
-			auto &comparison = op.condition->Cast<BoundFunctionExpression>();
+			auto &comparison = op.condition.write().Cast<BoundFunctionExpression>();
 			conditions.emplace_back(std::move(BoundComparisonExpression::LeftMutable(comparison)),
 			                        std::move(BoundComparisonExpression::RightMutable(comparison)), comparison_type);
 		} else {
@@ -1381,7 +1381,7 @@ FlattenDependentJoins::UnnestingState FlattenDependentJoins::PushDownWindow(uniq
 
 	for (auto &expr : window.expressions) {
 		D_ASSERT(expr->GetExpressionClass() == ExpressionClass::BOUND_WINDOW);
-		auto &w = expr->Cast<BoundWindowExpression>();
+		auto &w = expr.write().Cast<BoundWindowExpression>();
 		AppendCorrelatedColumns(w.PartitionsMutable(), result.bindings, false);
 	}
 	return result;

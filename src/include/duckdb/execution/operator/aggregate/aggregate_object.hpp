@@ -27,8 +27,8 @@ struct AggregateObject { // NOLINT: work-around bug in clang-tidy
 	AggregateObject(BoundAggregateFunction function, optional_ptr<const FunctionData> bind_data, idx_t child_count,
 	                idx_t payload_size, AggregateType aggr_type, PhysicalType return_type,
 	                optional_ptr<const Expression> filter = nullptr);
-	explicit AggregateObject(BoundAggregateExpression &aggr);
-	explicit AggregateObject(BoundAggregateExpression *aggr);
+	explicit AggregateObject(const BoundAggregateExpression &aggr);
+	explicit AggregateObject(const BoundAggregateExpression *aggr);
 	explicit AggregateObject(const BoundWindowExpression &window);
 
 	optional_ptr<const FunctionData> GetFunctionData() const {
@@ -47,7 +47,7 @@ public:
 	bool IsDistinct() const {
 		return aggr_type == AggregateType::DISTINCT;
 	}
-	static vector<AggregateObject> CreateAggregateObjects(const vector<BoundAggregateExpression *> &bindings);
+	static vector<AggregateObject> CreateAggregateObjects(const vector<const BoundAggregateExpression *> &bindings);
 };
 
 struct AggregateFilterData {

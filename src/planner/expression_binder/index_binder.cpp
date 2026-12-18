@@ -669,14 +669,14 @@ void IndexBinder::BindLegacyCasts(ExpressionPtr &expr) {
 	// the node is an explicit cast, the casts of its children are the implicit casts the node added: the children
 	// themselves were bound before
 	BindLegacyCast(expr);
-	ExpressionIterator::EnumerateChildren(*expr, [&](ExpressionPtr &child) { BindLegacyCast(child); });
+	ExpressionIterator::EnumerateChildren(expr.write(), [&](ExpressionPtr &child) { BindLegacyCast(child); });
 }
 
 void IndexBinder::BindLegacyCast(ExpressionPtr &expr) {
 	if (!BoundCastExpression::IsCast(*expr)) {
 		return;
 	}
-	auto &cast = expr->Cast<BoundFunctionExpression>();
+	auto &cast = expr.write().Cast<BoundFunctionExpression>();
 	const auto source = BoundCastExpression::SourceType(cast);
 	auto &target = BoundCastExpression::TargetType(cast);
 	if (!CastsBetweenBignumAndDecimal(context, source, target)) {

@@ -72,7 +72,7 @@ static void RewriteGroupConstraint(Expression &filter, TableIndex group_index,
 	                         type == ExpressionType::OPERATOR_NOT;
 	ExpressionIterator::EnumerateChildren(filter, [&](ExpressionPtr &child) {
 		if (conjunction) {
-			RewriteGroupConstraint(*child, group_index, outputs);
+			RewriteGroupConstraint(child.write(), group_index, outputs);
 			return;
 		}
 		child = ExpressionIterator::PreorderReplace(std::move(child), [&](const Expression &expr) -> ExpressionPtr {

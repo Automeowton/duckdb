@@ -12,7 +12,7 @@ PhysicalFilter::PhysicalFilter(PhysicalPlan &physical_plan, vector<LogicalType> 
 
 class FilterState : public CachingOperatorState {
 public:
-	explicit FilterState(ExecutionContext &context, Expression &expr)
+	explicit FilterState(ExecutionContext &context, const Expression &expr)
 	    : executor(context.client, expr), sel(STANDARD_VECTOR_SIZE) {
 	}
 

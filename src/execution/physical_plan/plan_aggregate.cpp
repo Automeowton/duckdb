@@ -338,7 +338,7 @@ PhysicalOperator &PhysicalPlanGenerator::ExtractAggregateExpressions(PhysicalOpe
 
 	// bind sorted aggregates
 	for (auto &aggr : aggregates) {
-		auto &bound_aggr = aggr->Cast<BoundAggregateExpression>();
+		auto &bound_aggr = aggr.write().Cast<BoundAggregateExpression>();
 		if (bound_aggr.GetOrderBys()) {
 			// sorted aggregate!
 			FunctionBinder::BindSortedAggregate(context, bound_aggr, groups, grouping_sets);
@@ -371,7 +371,7 @@ PhysicalOperator &PhysicalPlanGenerator::ExtractAggregateExpressions(PhysicalOpe
 		expr = make_uniq<BoundReferenceExpression>(type, index);
 	};
 	for (auto &aggr : aggregates) {
-		auto &bound_aggr = aggr->Cast<BoundAggregateExpression>();
+		auto &bound_aggr = aggr.write().Cast<BoundAggregateExpression>();
 		for (auto &child_expr : bound_aggr.GetChildrenMutable()) {
 			extract(child_expr, !bound_aggr.IsDistinct());
 		}

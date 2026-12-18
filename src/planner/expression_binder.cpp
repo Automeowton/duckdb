@@ -141,7 +141,7 @@ BindResult ExpressionBinder::DispatchToScope(idx_t scope, const ParsedExpression
 	auto result = ScopeAt(scope).BindExpression(expr, base_depth + scope, false);
 	if (!result.HasError()) {
 		// the reference reaches out of this scope: record it as a correlated column of this binder
-		ExtractCorrelatedExpressions(binder, *result.expression);
+		ExtractCorrelatedExpressions(binder, result.expression.write());
 	}
 	return result;
 }
@@ -322,9 +322,9 @@ BindResult ExpressionBinder::Bind(const ParsedExpression &expr, idx_t depth, boo
 		return result;
 	}
 	// carry the location and alias of the parsed node over to the bound expression
-	result.expression->SetQueryLocation(query_location);
+	result.expression.write().SetQueryLocation(query_location);
 	if (alias.IsSet()) {
-		result.expression->SetAlias(alias);
+		result.expression.write().SetAlias(alias);
 	}
 	return result;
 }

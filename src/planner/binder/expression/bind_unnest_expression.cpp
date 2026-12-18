@@ -39,9 +39,9 @@ static ExpressionPtr CreateBoundStructExtract(ClientContext &context, Expression
 	auto result = BindStructExtract(context, std::move(arguments), child_type);
 
 	if (keep_parent_names) {
-		result->SetAlias(Identifier(StringUtil::Join(key_path, ".")));
+		result.write().SetAlias(Identifier(StringUtil::Join(key_path, ".")));
 	} else {
-		result->SetAlias(Identifier(key_path[0]));
+		result.write().SetAlias(Identifier(key_path[0]));
 	}
 	return result;
 }
@@ -53,7 +53,7 @@ static ExpressionPtr CreateBoundStructExtractIndex(ClientContext &context, Expre
 	arguments.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(int64_t(key))));
 	auto result = BindStructExtract(context, std::move(arguments), child_type);
 
-	result->SetAlias(Identifier("element" + to_string(key)));
+	result.write().SetAlias(Identifier("element" + to_string(key)));
 	return result;
 }
 

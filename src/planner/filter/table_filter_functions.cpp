@@ -95,7 +95,7 @@ ExpressionPtr ExpandOptionalFilterExpression(const BoundFunctionExpression &expr
 	if (!predicate) {
 		return make_uniq<BoundConstantExpression>(Value::BOOLEAN(true));
 	}
-	auto result = predicate->Copy();
+	ExpressionPtr result = predicate->Copy();
 	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
 	    result, [&](BoundReferenceExpression &ref, ExpressionPtr &slot) {
 		    if (ref.Index() >= expression.GetChildren().size() ||

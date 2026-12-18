@@ -468,7 +468,7 @@ LogicalPlanSQLExportResult LogicalGet::ExportSQLSource(LogicalPlanSQLExportConte
 		const auto &filter = ExpressionFilter::GetExpressionFilter(entry, "LogicalGet::ToSQL");
 		if (!ExpressionFilter::IsOptionalFilter(entry)) {
 			predicates.push_back(filter.ToExpression(get, columns));
-			ScanFilterCollation(export_context.GetClientContext(), binding_context).Restate(*predicates.back());
+			ScanFilterCollation(export_context.GetClientContext(), binding_context).Restate(predicates.back().write());
 		}
 	});
 	auto conjunction = make_uniq<ConjunctionExpression>(ExpressionType::CONJUNCTION_AND);

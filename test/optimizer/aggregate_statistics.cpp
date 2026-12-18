@@ -44,7 +44,7 @@ TEST_CASE("Mapped adaptive predicates preserve errors across sibling proofs", "[
 	    make_uniq<BoundConstantExpression>(Value::INTEGER(0)));
 	auto adaptive = CreateSelectivityOptionalFilterExpression(std::move(child), LogicalType::VARCHAR, 0.9f, 6);
 	// Keep one private argument while making the scan program depend on both declared inputs.
-	adaptive->Cast<BoundFunctionExpression>().GetChildrenMutable()[0] = make_uniq<BoundOperatorExpression>(
+	adaptive.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0] = make_uniq<BoundOperatorExpression>(
 	    ExpressionType::OPERATOR_COALESCE, LogicalType::VARCHAR,
 	    make_uniq<BoundReferenceExpression>(LogicalType::VARCHAR, 0ULL),
 	    BoundCastExpression::AddCastToType(
@@ -106,7 +106,7 @@ TEST_CASE("Metadata aggregates preserve active mapped adaptive filters", "[optim
 			    make_uniq<BoundConstantExpression>(Value::BIGINT(49)));
 			auto adaptive =
 			    CreateSelectivityOptionalFilterExpression(std::move(predicate), LogicalType::BIGINT, 0.9f, 6);
-			adaptive->Cast<BoundFunctionExpression>().GetChildrenMutable()[0] =
+			adaptive.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0] =
 			    make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_COALESCE, LogicalType::BIGINT,
 			                                       make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 0ULL),
 			                                       make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 1ULL));
@@ -147,7 +147,7 @@ TEST_CASE("Aggregate overflow proofs use guaranteed bounds and can be withdrawn"
 				REQUIRE(node->children.size() == 1);
 				node = *node->children[0];
 			}
-			auto &aggregate = node->Cast<LogicalAggregate>().expressions[0]->Cast<BoundAggregateExpression>();
+			auto &aggregate = node->Cast<LogicalAggregate>().expressions[0].write().Cast<BoundAggregateExpression>();
 			REQUIRE(aggregate.Function().GetCallbacks().HasStatisticsCallback());
 			auto callback = aggregate.Function().GetCallbacks().GetStatisticsCallback();
 			vector<BaseStatistics> child_stats;

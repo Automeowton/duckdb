@@ -16,7 +16,7 @@ static unique_ptr<FunctionData> ListFilterBind(BindScalarFunctionInput &input) {
 		throw BinderException("Invalid lambda expression!");
 	}
 
-	auto &bound_lambda_expr = arguments[1]->Cast<BoundLambdaExpression>();
+	auto &bound_lambda_expr = arguments[1].write().Cast<BoundLambdaExpression>();
 
 	// try to cast to boolean, if the return type of the lambda filter expression is not already boolean
 	if (bound_lambda_expr.LambdaExpr()->GetReturnType() != LogicalType::BOOLEAN) {

@@ -42,7 +42,6 @@ shared_ptr<const WindowFunction> GetBuiltinWindowFunction(ClientContext &context
 ExpressionPtr BindBuiltinScalarExpression(ClientContext &context, const Identifier &name,
                                           vector<ExpressionPtr> children);
 //! As BindBuiltinScalarExpression, but throws if the result is not a BoundFunctionExpression
-unique_ptr<BoundFunctionExpression> BindBuiltinScalarFunction(ClientContext &context, const Identifier &name,
-                                                              vector<ExpressionPtr> children);
+ExpressionPtr BindBuiltinScalarFunction(ClientContext &context, const Identifier &name, vector<ExpressionPtr> children);
 
 } // namespace duckdb

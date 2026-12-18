@@ -217,7 +217,7 @@ bool ReplaceKey(ExpressionPtr &expr, const Expression &key, const Expression &re
 	}
 	bool replaced = false;
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](ExpressionPtr &child) { replaced = ReplaceKey(child, key, ref) || replaced; });
+	    expr.write(), [&](ExpressionPtr &child) { replaced = ReplaceKey(child, key, ref) || replaced; });
 	return replaced;
 }
 
@@ -263,7 +263,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalWindow &op) {
 	//	Evaluate volatile keys exactly once per row by projecting them below the window operators
 	vector<ExpressionPtr> hoisted;
 	for (auto &expr : op.expressions) {
-		auto &wexpr = expr->Cast<BoundWindowExpression>();
+		auto &wexpr = expr.write().Cast<BoundWindowExpression>();
 		for (auto &partition : wexpr.PartitionsMutable()) {
 			HoistVolatileKey(partition, input_width, hoisted);
 		}
@@ -304,7 +304,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalWindow &op) {
 	vector<idx_t> degenerate_frames;
 	vector<Columns> partitioned_columns;
 	for (idx_t expr_idx = 0; expr_idx < op.expressions.size(); expr_idx++) {
-		auto &wexpr = op.expressions[expr_idx]->Cast<BoundWindowExpression>();
+		auto &wexpr = op.expressions[expr_idx].write().Cast<BoundWindowExpression>();
 		vector<column_t> partition_vec;
 		Columns partition_columns;
 		if (HasDegenerateFrame(context, wexpr, uccs, bindings)) {
@@ -474,7 +474,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalWindow &op) {
 	// Evaluate the degenerate functions as scalar window functions
 	FunctionBinder binder(context);
 	for (const auto &expr_idx : degenerate_frames) {
-		auto &wexpr = op.expressions[expr_idx]->Cast<BoundWindowExpression>();
+		auto &wexpr = op.expressions[expr_idx].write().Cast<BoundWindowExpression>();
 		select_list[input_width + expr_idx] = binder.BindScalarWindowFunction(wexpr, input_types);
 	}
 

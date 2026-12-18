@@ -152,7 +152,7 @@ static void CV2ReplaceColumnRefsWithReference(ExpressionPtr &expr) {
 		expr = make_uniq<BoundReferenceExpression>(expr->GetAlias(), expr->GetReturnType(), 0ULL);
 		return;
 	}
-	ExpressionIterator::EnumerateChildren(*expr,
+	ExpressionIterator::EnumerateChildren(expr.write(),
 	                                      [&](ExpressionPtr &child) { CV2ReplaceColumnRefsWithReference(child); });
 }
 
@@ -289,7 +289,7 @@ DUCKDB_V2_ERROR duckdb_v2_expression_check_statistics(duckdb_v2_context_handle c
 		}
 		duckdb::optional_ptr<const duckdb::BoundColumnRefExpression> column;
 		CV2CheckPredicateColumn(predicate_expr, column_stats.GetType(), column);
-		auto predicate = predicate_expr.Copy();
+		duckdb::ExpressionPtr predicate = predicate_expr.Copy();
 		CV2ReplaceColumnRefsWithReference(predicate);
 		const auto outcome = duckdb::ExpressionFilter::CheckExpressionStatistics(
 		    &client_context, *predicate, duckdb::array_ptr<const duckdb::BaseStatistics>(&column_stats, 1));

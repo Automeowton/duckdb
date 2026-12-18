@@ -310,7 +310,7 @@ static void RemapToProjection(ExpressionPtr &expr, MatchRecognizeConditionInputs
 		return;
 	}
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](ExpressionPtr &child) { RemapToProjection(child, inputs, input_columns); });
+	    expr.write(), [&](ExpressionPtr &child) { RemapToProjection(child, inputs, input_columns); });
 }
 
 //! The frame the matcher walks is the input's to compute. The binder rejects the spellings that would
@@ -352,8 +352,9 @@ static void RebindToMatcherInputs(ExpressionPtr &expr, vector<ExpressionPtr> &ch
 		expr = make_uniq<BoundReferenceExpression>(expr->GetReturnType(), index);
 		return;
 	}
-	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](ExpressionPtr &child) { RebindToMatcherInputs(child, children, child_index, match_number_index); });
+	ExpressionIterator::EnumerateChildren(expr.write(), [&](ExpressionPtr &child) {
+		RebindToMatcherInputs(child, children, child_index, match_number_index);
+	});
 }
 
 //! Every name that belongs to the clause rather than to the input: the pattern variables, whether
@@ -1138,7 +1139,7 @@ BoundStatement Binder::Bind(MatchRecognizeRef &ref) {
 			auto bound = measure_expression_binder.Bind(*expr);
 			// one more measure is now there to be named by the ones after it
 			measures.bound_column_count++;
-			bound->SetAlias(Identifier(measure_names.columns.back()));
+			bound.write().SetAlias(Identifier(measure_names.columns.back()));
 			measures.names.emplace_back(measure_names.columns.back());
 			measures.types.push_back(bound->GetReturnType());
 			measures.select_list.push_back(std::move(bound));

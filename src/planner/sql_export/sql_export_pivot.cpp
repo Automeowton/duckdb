@@ -35,7 +35,7 @@ ExportPivotDefault(ClientContext &context, const BoundAggregateExpression &aggre
 		    {LogicalPlanSQLExportHelpers::PlanUnsupportedFeature(
 		        path, "pivot_empty_aggregate", "The PIVOT default requires an ordinary aggregate invocation")});
 	}
-	auto copy = aggregate.Copy();
+	ExpressionPtr copy = aggregate.Copy();
 	bool outer_reference = false;
 	std::function<void(ExpressionPtr &)> replace = [&](ExpressionPtr &expression) {
 		if (expression->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
@@ -46,7 +46,7 @@ ExportPivotDefault(ClientContext &context, const BoundAggregateExpression &aggre
 			expression = make_uniq<BoundConstantExpression>(Value(expression->GetReturnType()));
 			return;
 		}
-		ExpressionIterator::EnumerateChildren(*expression, replace);
+		ExpressionIterator::EnumerateChildren(expression.write(), replace);
 	};
 	replace(copy);
 	if (outer_reference) {

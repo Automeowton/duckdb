@@ -862,7 +862,7 @@ static void FoldArguments(ClientContext &context, const SimpleFunction &function
 	auto option_schema = signature.GetTypedKwargs();
 	parameters.reserve(parameters.size() + resolved.positional_count);
 	for (idx_t i = 0; i < resolved.arguments.size(); i++) {
-		auto &argument = *resolved.arguments[i];
+		auto &argument = resolved.arguments[i].write();
 		if (i < resolved.positional_count) {
 			// A TABLE parameter is filled by the subquery itself rather than by a value, so its slot holds a plain
 			// NULL. A NULL of type TABLE would not do: TABLE has no physical type, so it cannot be deserialized
@@ -1386,7 +1386,7 @@ static string PushCollations(ClientContext &context, BoundSimpleFunction &bound_
 		arg = BoundCastExpression::AddCastToType(context, std::move(arg), collated_type);
 		if (RequiresCollationPropagation(arg->GetReturnType())) {
 			// if this is a varchar type - propagate the collation
-			arg->SetReturnType(collated_type);
+			arg.write().SetReturnType(collated_type);
 		}
 		// now push the actual collation handling
 		if (ExpressionBinder::PushCollation(context, arg, collated_type, type)) {
@@ -1615,10 +1615,10 @@ ExpressionPtr FunctionBinder::BindScalarFunction(const FunctionBinding &binding,
 		if (result) {
 			// the callback constructs the expression itself
 			if (alias.IsSet()) {
-				result->SetAlias(std::move(alias));
+				result.write().SetAlias(std::move(alias));
 			}
 			if (query_location.IsValid()) {
-				result->SetQueryLocation(query_location);
+				result.write().SetQueryLocation(query_location);
 			}
 			return result;
 		}

@@ -229,7 +229,7 @@ static unique_ptr<TableFilter> SerializeExpressionToLegacyFilter(const Expressio
 	if (ExpressionFilter::ContainsInternalTableFilterFunction(expr)) {
 		return nullptr;
 	}
-	auto normalized_expr = expr.Copy();
+	ExpressionPtr normalized_expr = expr.Copy();
 	NormalizeLegacyExpression(normalized_expr);
 	return make_uniq<ExpressionFilter>(std::move(normalized_expr));
 }

@@ -107,20 +107,20 @@ ExpressionPtr EqualOrNullSimplification::Apply(LogicalOperator &op, vector<refer
 		return nullptr;
 	}
 
-	const Expression &or_exp = bindings[0].get();
+	Expression &or_exp = bindings[0].get();
 
 	if (or_exp.GetExpressionType() != ExpressionType::CONJUNCTION_OR) {
 		return nullptr;
 	}
 
-	const auto &or_exp_cast = or_exp.Cast<BoundConjunctionExpression>();
+	auto &or_exp_cast = or_exp.Cast<BoundConjunctionExpression>();
 
 	if (or_exp_cast.GetChildren().size() != 2) {
 		return nullptr;
 	}
 
-	auto &left_exp = *or_exp_cast.GetChildren()[0];
-	auto &right_exp = *or_exp_cast.GetChildren()[1];
+	auto &left_exp = or_exp_cast.GetChildrenMutable()[0].write();
+	auto &right_exp = or_exp_cast.GetChildrenMutable()[1].write();
 	// Test for: a=b OR (a IS NULL AND b IS NULL)
 	auto first_try = TryRewriteEqualOrIsNull(left_exp, right_exp);
 	if (first_try) {

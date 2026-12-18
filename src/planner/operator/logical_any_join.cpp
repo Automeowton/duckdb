@@ -33,7 +33,7 @@ void LogicalAnyJoin::TrySpecialize(unique_ptr<LogicalOperator> &op) {
 	idx_t comparison_count = 0;
 	for (auto &expression : expressions) {
 		if (BoundComparisonExpression::IsComparison(*expression)) {
-			auto &comparison = expression->Cast<BoundFunctionExpression>();
+			auto &comparison = expression.write().Cast<BoundFunctionExpression>();
 			auto left_side = JoinSide::GetCurrentJoinSide(BoundComparisonExpression::Left(comparison), left_bindings,
 			                                              right_bindings);
 			auto right_side = JoinSide::GetCurrentJoinSide(BoundComparisonExpression::Right(comparison), left_bindings,

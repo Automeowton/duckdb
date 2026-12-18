@@ -14,7 +14,7 @@ DistributivityRule::DistributivityRule(ExpressionRewriter &rewriter) : Rule(rewr
 	root->expr_type = make_uniq<SpecificExpressionTypeMatcher>(ExpressionType::CONJUNCTION_OR);
 }
 
-void DistributivityRule::AddExpressionSet(Expression &expr, expression_set_t &set) {
+void DistributivityRule::AddExpressionSet(const Expression &expr, expression_set_t &set) {
 	// a volatile conjunct in two branches is two evaluations, so it is never common to the branches
 	if (expr.GetExpressionType() == ExpressionType::CONJUNCTION_AND) {
 		auto &and_expr = expr.Cast<BoundConjunctionExpression>();
@@ -34,7 +34,7 @@ ExpressionPtr DistributivityRule::ExtractExpression(BoundConjunctionExpression &
 	ExpressionPtr result;
 	if (child->GetExpressionType() == ExpressionType::CONJUNCTION_AND) {
 		// AND, remove expression from the list
-		auto &and_expr = child->Cast<BoundConjunctionExpression>();
+		auto &and_expr = child.write().Cast<BoundConjunctionExpression>();
 		for (idx_t i = 0; i < and_expr.GetChildren().size(); i++) {
 			if (and_expr.GetChildren()[i]->Equals(expr)) {
 				result = std::move(and_expr.GetChildrenMutable()[i]);

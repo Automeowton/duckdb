@@ -101,7 +101,7 @@ ExpressionPtr AggregateFilterExtractor::Extract(const vector<idx_t> &aggregate_i
 	}
 	if (shared_filter) {
 		for (auto aggregate_idx : aggregate_indices) {
-			aggr.expressions[aggregate_idx]->Cast<BoundAggregateExpression>().GetFilterMutable().reset();
+			aggr.expressions[aggregate_idx].write().Cast<BoundAggregateExpression>().GetFilterMutable().reset();
 		}
 	}
 	return BoundConjunctionExpression::Create(ExpressionType::CONJUNCTION_AND, std::move(rewritten.expressions));

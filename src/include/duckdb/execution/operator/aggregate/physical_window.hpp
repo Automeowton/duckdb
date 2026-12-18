@@ -28,7 +28,8 @@ public:
 	               optional_idx partition_limit = optional_idx());
 
 	//! The projection list of the WINDOW statement (may contain aggregates)
-	vector<ExpressionPtr> select_list;
+	//! Mutable: the window executors rebind their expression when the sink state is created
+	mutable vector<ExpressionPtr> select_list;
 	//! The window expression with the order clause
 	idx_t order_idx;
 	//! Whether or not the window is order dependent (only true if ANY window function contains neither an order nor a

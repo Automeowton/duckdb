@@ -151,7 +151,7 @@ bool ExpressionBinder::GateTryAggregates(const ParsedExpression &location, Logic
 	}
 	// wrap the aggregate inputs in TRY and collect HAS_ERROR probes over the same inputs
 	for (auto position : aggregate_positions) {
-		auto &aggr_expr = aggregate.expressions[position]->Cast<BoundAggregateExpression>();
+		auto &aggr_expr = aggregate.expressions[position].write().Cast<BoundAggregateExpression>();
 		for (auto &child : aggr_expr.GetChildrenMutable()) {
 			auto probe = make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_HAS_ERROR, LogicalType::BOOLEAN,
 			                                                child->Copy());
@@ -255,9 +255,10 @@ optional<LogicalType> ExpressionBinder::LowerTrySubquery(const ParsedExpression 
 				auto &distinct_aggregate = projection.children[0]->Cast<LogicalAggregate>();
 				auto distinct_binding =
 				    projection.expressions[binding.column_index]->Cast<BoundColumnRefExpression>().Binding();
-				reference<Expression> source(distinct_binding.table_index == distinct_aggregate.group_index
-				                                 ? *distinct_aggregate.groups[distinct_binding.column_index]
-				                                 : *distinct_aggregate.expressions[distinct_binding.column_index]);
+				reference<const Expression> source(
+				    distinct_binding.table_index == distinct_aggregate.group_index
+				        ? *distinct_aggregate.groups[distinct_binding.column_index]
+				        : *distinct_aggregate.expressions[distinct_binding.column_index]);
 				if (source.get().GetExpressionClass() == ExpressionClass::BOUND_AGGREGATE) {
 					source = *source.get().Cast<BoundAggregateExpression>().GetChildren()[0];
 				}
@@ -371,8 +372,8 @@ optional<LogicalType> ExpressionBinder::LowerTrySubquery(const ParsedExpression 
 		error_flag = make_uniq<BoundConstantExpression>(Value::BOOLEAN(false));
 	}
 	// pack the masked value and the error flag into a single struct column for the use site
-	expr->SetAlias("value");
-	error_flag->SetAlias("error");
+	expr.write().SetAlias("value");
+	error_flag.write().SetAlias("error");
 	auto pack_children = vector<pair<Identifier, ExpressionPtr>>::WithCapacity(2);
 	pack_children.emplace_back(Identifier(), std::move(expr));
 	pack_children.emplace_back(Identifier(), std::move(error_flag));

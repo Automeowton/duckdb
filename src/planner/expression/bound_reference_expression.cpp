@@ -45,7 +45,9 @@ ExpressionPtr BoundReferenceExpression::WithIndex(idx_t new_index) const {
 }
 
 unique_ptr<Expression> BoundReferenceExpression::Copy() const {
-	return WithIndex(index);
+	auto result = make_uniq<BoundReferenceExpression>(alias, return_type, index);
+	result->query_location = query_location;
+	return std::move(result);
 }
 
 } // namespace duckdb

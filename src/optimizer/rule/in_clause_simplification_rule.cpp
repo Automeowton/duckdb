@@ -58,7 +58,7 @@ ExpressionPtr InClauseSimplificationRule::Apply(LogicalOperator &op, vector<refe
 	if (!BoundCastExpression::IsCast(*expr.GetChildren()[0])) {
 		return nullptr;
 	}
-	auto &cast_expression = expr.GetChildrenMutable()[0]->Cast<BoundFunctionExpression>();
+	auto &cast_expression = expr.GetChildrenMutable()[0].write().Cast<BoundFunctionExpression>();
 	if (BoundCastExpression::IsTryCast(cast_expression)) {
 		// a TRY_CAST turns failing values into NULL, which is lost when the cast is removed
 		return nullptr;
@@ -267,16 +267,16 @@ ExpressionPtr EnumCompareSimplificationRule::Apply(LogicalOperator &op, vector<r
                                                    bool &changes_made, bool is_root) {
 	auto &expr = bindings[0].get().Cast<BoundFunctionExpression>();
 
-	optional_ptr<BoundFunctionExpression> cast_expr;
-	optional_ptr<BoundConstantExpression> const_expr;
+	optional_ptr<const BoundFunctionExpression> cast_expr;
+	optional_ptr<const BoundConstantExpression> const_expr;
 	idx_t cast_idx = 0;
 	if (BoundComparisonExpression::Left(expr).GetExpressionClass() == ExpressionClass::BOUND_CONSTANT) {
-		cast_expr = BoundComparisonExpression::RightMutable(expr)->Cast<BoundFunctionExpression>();
-		const_expr = BoundComparisonExpression::LeftMutable(expr)->Cast<BoundConstantExpression>();
+		cast_expr = BoundComparisonExpression::Right(expr).Cast<BoundFunctionExpression>();
+		const_expr = BoundComparisonExpression::Left(expr).Cast<BoundConstantExpression>();
 		cast_idx = 1;
 	} else {
-		cast_expr = BoundComparisonExpression::LeftMutable(expr)->Cast<BoundFunctionExpression>();
-		const_expr = BoundComparisonExpression::RightMutable(expr)->Cast<BoundConstantExpression>();
+		cast_expr = BoundComparisonExpression::Left(expr).Cast<BoundFunctionExpression>();
+		const_expr = BoundComparisonExpression::Right(expr).Cast<BoundConstantExpression>();
 	}
 
 	auto &enum_expr = BoundCastExpression::Child(*cast_expr);

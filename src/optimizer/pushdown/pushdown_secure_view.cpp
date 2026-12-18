@@ -24,7 +24,7 @@ static bool RetainSecureViewFilter(ExpressionPtr &expression, const LogicalSecur
 	}
 	bool valid = true;
 	ExpressionIterator::EnumerateChildren(
-	    *expression, [&](ExpressionPtr &child) { valid = RetainSecureViewFilter(child, view) && valid; });
+	    expression.write(), [&](ExpressionPtr &child) { valid = RetainSecureViewFilter(child, view) && valid; });
 	return valid;
 }
 
@@ -46,7 +46,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownSecureView(unique_ptr<Logica
 	for (auto &f : filters) {
 		auto expr = std::move(f->filter);
 		if (secure_view.has_source) {
-			auto source_filter = expr->Copy();
+			ExpressionPtr source_filter = expr->Copy();
 			if (!RetainSecureViewFilter(source_filter, secure_view)) {
 				source_filter.reset();
 			}

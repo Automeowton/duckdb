@@ -82,7 +82,7 @@ static ExpressionPtr ReplaceIn(ExpressionPtr expr, const expression_set_t &exprs
 //! True if replacing all the `args` expressions occurring in `expr` with a
 //! fixed constant would make the `expr` a scalar value.
 static bool ExprIsFunctionOnlyOf(const Expression &expr, const expression_set_t &args) {
-	auto expr_to_check = expr.Copy();
+	ExpressionPtr expr_to_check = expr.Copy();
 
 	ExpressionIterator::EnumerateExpression(expr_to_check, [&](ExpressionPtr &sub_expr) {
 		if (args.find(*sub_expr) != args.end()) {

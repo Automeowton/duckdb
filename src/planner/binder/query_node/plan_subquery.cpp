@@ -110,7 +110,7 @@ static ExpressionPtr PlanExtremumRewrite(Binder &binder, BoundSubqueryExpression
 
 	auto &compare_type = expr.GetChildTargets()[0];
 	vector<ExpressionPtr> min_max_children;
-	auto min_max_child = bound_colref->Copy();
+	ExpressionPtr min_max_child = bound_colref->Copy();
 	if (child_type != compare_type && (child_type.id() == LogicalTypeId::ENUM || compare_type.IsNested())) {
 		// a cast of a nested value or an ENUM does not keep the order of the column, so the rows are cast below the
 		// aggregate. The cast also types the column as the comparison does, which the collation of a nested type
@@ -128,7 +128,7 @@ static ExpressionPtr PlanExtremumRewrite(Binder &binder, BoundSubqueryExpression
 		extremum_is_key = ExpressionBinder::PushCollation(binder.context, min_max_child, compare_type);
 	}
 	if (extremum_is_key) {
-		StateBinaryCollation(*min_max_child);
+		StateBinaryCollation(min_max_child.write());
 	}
 	min_max_children.push_back(std::move(min_max_child));
 
@@ -189,7 +189,7 @@ static ExpressionPtr PlanExtremumRewrite(Binder &binder, BoundSubqueryExpression
 	auto x_cast = BoundCastExpression::AddCastToType(binder.context, x_expr.Copy(), compare_type);
 	ExpressionBinder::PushCollation(binder.context, x_cast, compare_type);
 	if (extremum_is_key) {
-		StateBinaryCollation(*x_cast);
+		StateBinaryCollation(x_cast.write());
 	}
 	ExpressionPtr extremum = std::move(extremum_ref);
 	if (!extremum_is_key) {
@@ -205,7 +205,7 @@ static ExpressionPtr PlanExtremumRewrite(Binder &binder, BoundSubqueryExpression
 	// 2. WHEN X IS NULL THEN NULL
 	ExpressionPtr x_is_null =
 	    make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_IS_NULL, LogicalType::BOOLEAN);
-	x_is_null->Cast<BoundOperatorExpression>().GetChildrenMutable().push_back(x_expr.Copy());
+	x_is_null.write().Cast<BoundOperatorExpression>().GetChildrenMutable().push_back(x_expr.Copy());
 	current_else = make_uniq<BoundCaseExpression>(std::move(x_is_null), null_val->Copy(), std::move(current_else));
 
 	// 1. WHEN count_star == 0 THEN FALSE
@@ -218,7 +218,7 @@ static ExpressionPtr PlanExtremumRewrite(Binder &binder, BoundSubqueryExpression
 	// 0. WHEN count_star IS NULL THEN FALSE (for correlated empty groups)
 	ExpressionPtr count_star_is_null =
 	    make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_IS_NULL, LogicalType::BOOLEAN);
-	count_star_is_null->Cast<BoundOperatorExpression>().GetChildrenMutable().push_back(count_star_ref->Copy());
+	count_star_is_null.write().Cast<BoundOperatorExpression>().GetChildrenMutable().push_back(count_star_ref->Copy());
 	current_else =
 	    make_uniq<BoundCaseExpression>(std::move(count_star_is_null), false_val->Copy(), std::move(current_else));
 
@@ -358,7 +358,7 @@ static ExpressionPtr PlanUncorrelatedSubquery(Binder &binder, BoundSubqueryExpre
 			          "return a single row.\n\nUse \"SET scalar_subquery_error_on_multiple_rows=false\" to revert to "
 			          "previous behavior of returning a random row.")));
 			auto error_expr = BindBuiltinScalarFunction(binder.context, ErrorFun::Name, std::move(error_children));
-			error_expr->SetReturnType(first_ref->GetReturnType());
+			error_expr.write().SetReturnType(first_ref->GetReturnType());
 			auto case_expr =
 			    make_uniq<BoundCaseExpression>(std::move(count_check), std::move(error_expr), std::move(first_ref));
 
@@ -664,14 +664,14 @@ void RecursiveDependentJoinPlanner::PlanJoinSubqueries(LogicalJoin &join, Expres
 		return;
 	}
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](ExpressionPtr &child) { PlanJoinSubqueries(join, child, uncorrelated_side); });
+	    expr.write(), [&](ExpressionPtr &child) { PlanJoinSubqueries(join, child, uncorrelated_side); });
 	if (expr->GetExpressionClass() != ExpressionClass::BOUND_SUBQUERY) {
 		return;
 	}
 
 	auto side = GetCurrentJoinSide(join, *expr);
 	auto &root = GetJoinSideRoot(join, side, uncorrelated_side);
-	auto &subquery = expr->Cast<BoundSubqueryExpression>();
+	auto &subquery = expr.write().Cast<BoundSubqueryExpression>();
 	expr = binder.PlanSubquery(subquery, root);
 }
 
@@ -785,7 +785,7 @@ BindingReplacementGraph RecursiveDependentJoinPlanner::NormalizeJoinConditionOpe
 					}
 					return;
 				}
-				ExpressionIterator::EnumerateChildren(*expr, hoist);
+				ExpressionIterator::EnumerateChildren(expr.write(), hoist);
 			};
 			hoist(*operand_ptr);
 		}
@@ -868,7 +868,7 @@ static void BindToLateralInput(ExpressionPtr &expr, const column_binding_map_t<i
 		return;
 	}
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](ExpressionPtr &child) { BindToLateralInput(child, left_columns, left_bindings, depth); });
+	    expr.write(), [&](ExpressionPtr &child) { BindToLateralInput(child, left_columns, left_bindings, depth); });
 }
 
 //! The unnest table function over one list that is computed in a projection over a DUMMY_SCAN
@@ -1198,7 +1198,7 @@ void Binder::PlanSubqueries(ExpressionPtr &expr_ptr, unique_ptr<LogicalOperator>
 	if (!expr_ptr) {
 		return;
 	}
-	auto &expr = *expr_ptr;
+	auto &expr = expr_ptr.write();
 	// first visit the children of the node, if any
 	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &expr) { PlanSubqueries(expr, root); });
 

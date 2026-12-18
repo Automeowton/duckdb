@@ -340,7 +340,7 @@ public:
 	JoinHashTable(ClientContext &context, const PhysicalOperator &op, const vector<JoinCondition> &conditions,
 	              vector<LogicalType> build_types, JoinType type, idx_t initial_radix_bits,
 	              const vector<idx_t> &output_columns, unique_ptr<ResidualPredicateInfo> residual_p,
-	              optional_ptr<Expression> predicate_ptr = nullptr, const vector<idx_t> &output_in_probe = {});
+	              optional_ptr<const Expression> predicate_ptr = nullptr, const vector<idx_t> &output_in_probe = {});
 	~JoinHashTable();
 
 	//! Initialize layout-dependent state from a layout (and dict-surviving descriptor, nullptr = no narrowed column)
@@ -508,7 +508,7 @@ public:
 	//! Whether or not to perform deduplication based on join_keys when building ht
 	bool insert_duplicate_keys = true;
 	//! Residual predicate to evaluate during probing
-	optional_ptr<Expression> residual_predicate;
+	optional_ptr<const Expression> residual_predicate;
 	//! Residual predicate mapping info
 	unique_ptr<ResidualPredicateInfo> residual_info;
 	//! Mapping from lhs_output_columns positions to lhs_probe_data positions

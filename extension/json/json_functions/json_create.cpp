@@ -415,8 +415,8 @@ static void JSONCreateResolveTypes(ResolveScalarFunctionTypesInput &input) {
 	BIND(input);
 }
 
-static bool BindJSONCopyFormat(ClientContext &context, Expression &argument, const string &name, string &format_string,
-                               StrfTimeFormat &format) {
+static bool BindJSONCopyFormat(ClientContext &context, const Expression &argument, const string &name,
+                               string &format_string, StrfTimeFormat &format) {
 	if (argument.HasParameter()) {
 		throw ParameterNotResolvedException();
 	}
@@ -484,8 +484,8 @@ CreateJSONCopyToJSONFunctionData(ClientContext &context, StructNames const_struc
 
 static unique_ptr<JSONCopyToJSONFunctionData> CreateJSONCopyToJSONFunctionData(ClientContext &context,
                                                                                StructNames const_struct_names,
-                                                                               Expression &date_argument,
-                                                                               Expression &timestamp_argument) {
+                                                                               const Expression &date_argument,
+                                                                               const Expression &timestamp_argument) {
 	StrfTimeFormat date_format;
 	StrfTimeFormat timestamp_format;
 	string date_format_string;

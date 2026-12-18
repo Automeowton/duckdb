@@ -117,7 +117,8 @@ TEST_CASE("Storage dictionary filters support the general expression executor", 
 	// Verify only selected logical rows, as the dictionary also contains unused NULLs.
 	auto stats = BaseStatistics::CreateUnknown(LogicalType::INTEGER);
 	stats.Set(StatsInfo::CANNOT_HAVE_NULL_VALUES);
-	filter.expr->Cast<BoundFunctionExpression>().GetChildrenMutable()[0]->SetVerificationStats(stats.ToUnique());
+	filter.expr.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0].write().SetVerificationStats(
+	    stats.ToUnique());
 	state = TableFilterState::Initialize(*con.context, filter);
 	REQUIRE_FALSE(state->can_cache);
 	SelectionVector selected(4);

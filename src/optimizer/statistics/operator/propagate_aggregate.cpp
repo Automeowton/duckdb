@@ -544,7 +544,7 @@ void StatisticsPropagator::TryExecuteAggregates(LogicalAggregate &aggr, unique_p
 
 	// Set column names
 	for (idx_t expr_idx = 0; expr_idx < agg_results.size(); expr_idx++) {
-		agg_results[expr_idx]->SetAlias(aggr.expressions[expr_idx]->GetAlias());
+		agg_results[expr_idx].write().SetAlias(aggr.expressions[expr_idx]->GetAlias());
 	}
 
 	vector<vector<ExpressionPtr>> expressions;

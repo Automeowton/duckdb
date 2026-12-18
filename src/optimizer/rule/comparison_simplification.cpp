@@ -308,7 +308,7 @@ ExpressionPtr ComparisonSimplificationRule::Apply(LogicalOperator &op, vector<re
 		    (expr.GetExpressionType() == ExpressionType::COMPARE_NOT_DISTINCT_FROM && is_root &&
 		     op.type == LogicalOperatorType::LOGICAL_FILTER)) {
 			if (!BooleanValue::Get(constant_value)) {
-				auto &comparison = column_ref_expr.Cast<BoundFunctionExpression>();
+				auto &comparison = (column_ref_left ? left : right).write().Cast<BoundFunctionExpression>();
 				auto negated_type = NegateComparisonExpression(comparison.GetExpressionType());
 				BoundComparisonExpression::SetType(comparison, negated_type);
 			}
@@ -319,7 +319,7 @@ ExpressionPtr ComparisonSimplificationRule::Apply(LogicalOperator &op, vector<re
 		//! Here we check if we can apply the expression on the constant side
 		//! We can do this if the cast itself is invertible and casting the constant is
 		//! invertible in practice.
-		auto &cast_expression = column_ref_expr.Cast<BoundFunctionExpression>();
+		auto &cast_expression = (column_ref_left ? left : right).write().Cast<BoundFunctionExpression>();
 		auto target_type = BoundCastExpression::SourceType(cast_expression);
 		if (BoundCastExpression::IsTryCast(cast_expression) &&
 		    BoundCastExpression::CastCanThrow(target_type, cast_expression.GetReturnType(), false)) {

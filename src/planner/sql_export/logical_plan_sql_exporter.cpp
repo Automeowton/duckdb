@@ -320,7 +320,7 @@ LogicalPlanVerificationResult<unique_ptr<ParsedExpression>> LogicalPlanSQLExport
 				if (!restored) {
 					restored = expression.Copy();
 				}
-				restored->Cast<BoundAggregateExpression>().GetChildrenMutable()[i] =
+				restored.write().Cast<BoundAggregateExpression>().GetChildrenMutable()[i] =
 				    make_uniq<BoundConstantExpression>(*value);
 			}
 		}

@@ -81,7 +81,7 @@ public:
 	column_t boundary_end_idx = DConstants::INVALID_INDEX;
 
 	// evaluate RANGE expressions, if needed
-	optional_ptr<Expression> range_expr;
+	optional_ptr<const Expression> range_expr;
 	column_t range_idx = DConstants::INVALID_INDEX;
 
 	//! The column indices of any argument expressions

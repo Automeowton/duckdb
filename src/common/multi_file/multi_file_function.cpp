@@ -44,7 +44,7 @@ MultiFileFilterProjection::MultiFileFilterProjection(ClientContext &context, con
 		    const auto id = ref.Index();
 		    return ref.WithIndex(positions[id].IsValid() ? positions[id].GetIndex() : add_column(id));
 	    });
-	ExpressionFilter::CopyVerificationStats(*reader_data.filter_after_mapping, *filter);
+	ExpressionFilter::CopyVerificationStats(*reader_data.filter_after_mapping, filter.write());
 	chunk.Initialize(context, types);
 }
 

@@ -279,14 +279,14 @@ void BoundWindowExpression::Serialize(Serializer &serializer) const {
 	} // else the expression type is all we need as there is no binding info.
 	serializer.WriteProperty(202, "partitions", partitions);
 	serializer.WriteProperty(203, "orders", orders);
-	serializer.WritePropertyWithDefault(204, "filters", filter_expr, ExpressionPtr());
+	serializer.WritePropertyWithDefault(204, "filters", filter_expr);
 	serializer.WriteProperty(205, "ignore_nulls", ignore_nulls);
 	serializer.WriteProperty(206, "start", start);
 	serializer.WriteProperty(207, "end", end);
-	serializer.WritePropertyWithDefault(208, "start_expr", start_expr, ExpressionPtr());
-	serializer.WritePropertyWithDefault(209, "end_expr", end_expr, ExpressionPtr());
-	serializer.WritePropertyWithDefault(210, "offset_expr", SerializedOffset(serializer), ExpressionPtr());
-	serializer.WritePropertyWithDefault(211, "default_expr", SerializedDefault(serializer), ExpressionPtr());
+	serializer.WritePropertyWithDefault(208, "start_expr", start_expr);
+	serializer.WritePropertyWithDefault(209, "end_expr", end_expr);
+	serializer.WritePropertyWithDefault(210, "offset_expr", SerializedOffset(serializer));
+	serializer.WritePropertyWithDefault(211, "default_expr", SerializedDefault(serializer));
 	serializer.WriteProperty(212, "exclude_clause", exclude_clause);
 	serializer.WriteProperty(213, "distinct", distinct);
 	serializer.WriteProperty(214, "arg_orders", arg_orders);

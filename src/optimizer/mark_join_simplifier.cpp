@@ -130,7 +130,7 @@ bool MarkJoinSimplifier::TrySimplifyConstantInput(unique_ptr<LogicalOperator> &o
 		}
 	}
 
-	auto comparison_right = condition.GetRHS().Copy();
+	ExpressionPtr comparison_right = condition.GetRHS().Copy();
 	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
 	    comparison_right, [&right_binding, &constant](auto &ref, auto &slot) {
 		    if (ref.Binding() == right_binding) {
@@ -242,7 +242,7 @@ static MarkerPredicate AnalyzeMarkerPredicate(ClientContext &context, const Expr
 		return result;
 	}
 	auto evaluate = [&](const Value &marker_value, bool &accepted) {
-		auto copy = expr.Copy();
+		ExpressionPtr copy = expr.Copy();
 		ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
 		    copy, [&](BoundColumnRefExpression &, ExpressionPtr &ref) {
 			    ref = make_uniq<BoundConstantExpression>(marker_value);

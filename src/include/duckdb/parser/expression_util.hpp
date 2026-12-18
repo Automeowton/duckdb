@@ -26,10 +26,10 @@ public:
 	static bool SetEquals(const vector<ExpressionPtr> &a, const vector<ExpressionPtr> &b);
 
 private:
-	template <class T>
-	static bool ExpressionListEquals(const vector<unique_ptr<T>> &a, const vector<unique_ptr<T>> &b);
-	template <class T, class EXPRESSION_MAP>
-	static bool ExpressionSetEquals(const vector<unique_ptr<T>> &a, const vector<unique_ptr<T>> &b);
+	template <class PTR>
+	static bool ExpressionListEquals(const vector<PTR> &a, const vector<PTR> &b);
+	template <class PTR, class EXPRESSION_MAP>
+	static bool ExpressionSetEquals(const vector<PTR> &a, const vector<PTR> &b);
 };
 
 } // namespace duckdb

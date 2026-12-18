@@ -255,7 +255,7 @@ static ExpressionBinding GetChildColumnBinding(Expression &expr) {
 		if (result.FoundColumnRef()) {
 			return;
 		}
-		auto child_result = GetChildColumnBinding(*child);
+		auto child_result = GetChildColumnBinding(child.write());
 		if (child_result.FoundColumnRef()) {
 			result = child_result;
 		}
@@ -312,7 +312,7 @@ static optional_idx DeriveExpressionDomain(const Expression &expression, const R
 			}
 			return;
 		}
-		ExpressionIterator::EnumerateChildren(*child, rewrite);
+		ExpressionIterator::EnumerateChildren(child.write(), rewrite);
 	};
 	ExpressionIterator::EnumerateChildren(*expr_copy, rewrite);
 	if (!usable || input_stats.empty()) {
@@ -393,8 +393,8 @@ shared_ptr<BaseStatistics> RelationStatisticsHelper::DeriveListStats(Expression 
 		return nullptr;
 	}
 	vector<BaseStatistics> callback_child_stats;
-	for (auto &function_child : bound_function.GetChildren()) {
-		auto child_stats = DeriveListStats(*function_child, columns, context);
+	for (auto &function_child : bound_function.GetChildrenMutable()) {
+		auto child_stats = DeriveListStats(function_child.write(), columns, context);
 		callback_child_stats.push_back(child_stats ? child_stats->Copy()
 		                                           : BaseStatistics::CreateUnknown(function_child->GetReturnType()));
 	}
@@ -421,7 +421,7 @@ optional<RelationStats> RelationStatisticsHelper::ExtractProjectionStats(Logical
 	D_ASSERT(bindings.size() == projection.expressions.size());
 	RelationColumnStatsLookup child_columns(child_stats);
 	for (idx_t expression_idx = 0; expression_idx < projection.expressions.size(); expression_idx++) {
-		auto &expression = *projection.expressions[expression_idx];
+		auto &expression = projection.expressions[expression_idx].write();
 		auto expression_binding = GetChildColumnBinding(expression);
 		DistinctCount distinct_count(result.cardinality, DistinctCountSource::CARDINALITY);
 		SemiAntiJoinDomainEvidence semi_anti_join_domain_evidence;

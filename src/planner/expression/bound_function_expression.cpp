@@ -188,9 +188,9 @@ void BoundFunctionExpression::Serialize(Serializer &serializer) const {
 		// serialize legacy expression for backwards compatibility
 		FunctionToStringInput input(function, bind_info.get(), children);
 		auto legacy_expr = function.GetLegacySerializeCallback()(input);
-		legacy_expr->SetReturnType(return_type);
-		legacy_expr->SetAlias(alias);
-		legacy_expr->SetQueryLocation(query_location);
+		legacy_expr.write().SetReturnType(return_type);
+		legacy_expr.write().SetAlias(alias);
+		legacy_expr.write().SetQueryLocation(query_location);
 		legacy_expr->Serialize(serializer);
 		return;
 	}
@@ -243,7 +243,7 @@ void RestoreTrailingCaptures(const BoundScalarFunction &function, vector<Express
 		if (children[i]->GetExpressionClass() != ExpressionClass::BOUND_LAMBDA) {
 			continue;
 		}
-		auto &captures = children[i]->Cast<BoundLambdaExpression>().CapturesMutable();
+		auto &captures = children[i].write().Cast<BoundLambdaExpression>().CapturesMutable();
 		for (idx_t capture_idx = argument_count; capture_idx < children.size(); capture_idx++) {
 			captures.push_back(std::move(children[capture_idx]));
 		}

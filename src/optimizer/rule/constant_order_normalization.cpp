@@ -38,8 +38,8 @@ private:
 		vector<reference<Expression>> curr_bindings;
 		if (func_matcher->Match(expr, curr_bindings)) {
 			auto &func_expr = expr.Cast<BoundFunctionExpression>();
-			for (auto &child : func_expr.GetChildren()) {
-				RecursiveMatch(func_matcher, *(child.get()), bindings);
+			for (auto &child : func_expr.GetChildrenMutable()) {
+				RecursiveMatch(func_matcher, child.write(), bindings);
 			}
 		} else {
 			bindings.push_back(expr);

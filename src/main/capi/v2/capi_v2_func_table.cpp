@@ -1310,12 +1310,12 @@ duckdb_v2_table_function_filter_pushdown_get_filter(duckdb_v2_table_function_fil
 	DUCKDB_CHECK_ARG(filter);
 	*filter = nullptr;
 	return WithErrorHandler(err, [&]() {
-		const auto &filters = *Convert(info)->in_filters;
+		auto &filters = *Convert(info)->in_filters;
 		if (index >= filters.size()) {
 			throw duckdb::InvalidInputException(
 			    "Index out of bounds in duckdb_v2_table_function_filter_pushdown_get_filter");
 		}
-		*filter = Convert(filters[index].get());
+		*filter = Convert(&filters[index].write());
 	});
 }
 

@@ -67,7 +67,7 @@ static void AddCurrentJoinBinding(const ColumnBinding &binding, const unordered_
 	}
 }
 
-static void CollectPairDependentBindings(Expression &expression, const unordered_set<TableIndex> &left_bindings,
+static void CollectPairDependentBindings(const Expression &expression, const unordered_set<TableIndex> &left_bindings,
                                          const unordered_set<TableIndex> &right_bindings,
                                          column_binding_set_t &left_references,
                                          column_binding_set_t &right_references) {
@@ -86,7 +86,7 @@ static void CollectPairDependentBindings(Expression &expression, const unordered
 			}
 		}
 	}
-	ExpressionIterator::EnumerateChildren(expression, [&](Expression &child) {
+	ExpressionIterator::EnumerateChildren(expression, [&](const Expression &child) {
 		CollectPairDependentBindings(child, left_bindings, right_bindings, left_references, right_references);
 	});
 }

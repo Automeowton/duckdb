@@ -29,11 +29,11 @@ bool ConstantPropagation::RewriteExpression(ExpressionPtr &expr, const ConstantM
 	}
 	bool changed = false;
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](ExpressionPtr &child) { changed |= RewriteExpression(child, constants); });
+	    expr.write(), [&](ExpressionPtr &child) { changed |= RewriteExpression(child, constants); });
 	if (changed && !ExpressionBarrier::Contains(*expr)) {
-		auto replacement = ConstantFoldingRule::TryFold(context, *expr);
+		auto replacement = ConstantFoldingRule::TryFold(context, expr.write());
 		if (replacement) {
-			replacement->SetAlias(expr->GetAlias());
+			replacement.write().SetAlias(expr->GetAlias());
 			expr = std::move(replacement);
 		}
 	}
@@ -76,7 +76,7 @@ void ConstantPropagation::RewriteExpressions(LogicalOperator &op, const Constant
 		vector<ExpressionPtr> rewritten_expressions;
 		bool has_effects = false;
 		LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expr) {
-			auto rewritten = (*expr)->Copy();
+			ExpressionPtr rewritten = (*expr)->Copy();
 			RewriteExpression(rewritten, constants);
 			has_effects |= ExpressionBarrier::Required(*rewritten);
 			rewritten_expressions.push_back(std::move(rewritten));
@@ -91,7 +91,7 @@ void ConstantPropagation::RewriteExpressions(LogicalOperator &op, const Constant
 	}
 	LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expr) {
 		if ((*expr)->CanThrow()) {
-			auto rewritten = (*expr)->Copy();
+			ExpressionPtr rewritten = (*expr)->Copy();
 			RewriteExpression(rewritten, constants);
 			// Retain the original bindings unless folding removes the possible error.
 			if (!rewritten->CanThrow()) {

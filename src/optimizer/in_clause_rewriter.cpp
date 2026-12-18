@@ -74,7 +74,7 @@ void InClauseRewriter::VisitExpression(ExpressionPtr *expression) {
 	    expr.GetExpressionClass() == ExpressionClass::BOUND_CASE ||
 	    expression_type == ExpressionType::OPERATOR_COALESCE) {
 		bool first = true;
-		ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) {
+		ExpressionIterator::EnumerateChildren(expression->write(), [&](ExpressionPtr &child) {
 			if (first) {
 				VisitExpression(&child);
 			}

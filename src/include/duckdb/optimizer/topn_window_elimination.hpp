@@ -61,7 +61,7 @@ private:
 	                                                     const TopNWindowEliminationParameters &params,
 	                                                     const map<idx_t, idx_t> &group_idxs) const;
 
-	vector<ExpressionPtr> GenerateAggregatePayload(const vector<ColumnBinding> &bindings, const LogicalWindow &window,
+	vector<ExpressionPtr> GenerateAggregatePayload(const vector<ColumnBinding> &bindings, LogicalWindow &window,
 	                                               map<idx_t, idx_t> &group_idxs);
 	bool TraverseProjectionBindings(const vector<ColumnBinding> &old_bindings, reference<LogicalOperator> &op,
 	                                vector<ColumnBinding> &new_bindings);
@@ -82,12 +82,12 @@ private:
 	                                                           vector<ExpressionPtr> &aggregate_payload);
 
 	// Semi-join reduction methods
-	unique_ptr<LogicalOperator> TryPrepareLateMaterialization(const LogicalWindow &window, vector<ExpressionPtr> &args,
+	unique_ptr<LogicalOperator> TryPrepareLateMaterialization(LogicalWindow &window, vector<ExpressionPtr> &args,
 	                                                          TopNWindowEliminationParameters &params);
 	unique_ptr<LogicalOperator> ConstructLHS(LogicalGet &rhs, vector<ProjectionIndex> &projections) const;
 	unique_ptr<LogicalOperator> ConstructJoin(unique_ptr<LogicalOperator> lhs, unique_ptr<LogicalOperator> rhs,
 	                                          idx_t aggregate_offset, const TopNWindowEliminationParameters &params);
-	bool CanUseLateMaterialization(const LogicalWindow &window, vector<ExpressionPtr> &args,
+	bool CanUseLateMaterialization(LogicalWindow &window, vector<ExpressionPtr> &args,
 	                               vector<ProjectionIndex> &projections, vector<reference<LogicalOperator>> &stack,
 	                               TopNWindowEliminationParameters &params);
 	bool ExtractSingleBinding(ExpressionPtr *expr, ColumnBinding &binding, bool require_direct_column_ref = false);

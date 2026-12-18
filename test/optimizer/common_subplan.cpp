@@ -139,7 +139,7 @@ TEST_CASE("Common subplan signatures ignore private optional predicate metadata"
 			        : CreateOptionalFilterExpression(std::move(predicate), LogicalType::INTEGER);
 			filter = make_uniq<ExpressionFilter>(std::move(expression), vector<ProjectionIndex> {b});
 		}
-		auto &function = filter->expr->Cast<BoundFunctionExpression>();
+		auto &function = filter->expr.write().Cast<BoundFunctionExpression>();
 		auto &data = function.BindInfoMutable().write();
 		auto &private_predicate = mode == "adaptive"
 		                              ? data.Cast<SelectivityOptionalFilterFunctionData>().child_filter_expr

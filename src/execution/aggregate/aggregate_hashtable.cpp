@@ -48,7 +48,7 @@ public:
 
 GroupedAggregateHashTable::GroupedAggregateHashTable(ClientContext &context, Allocator &allocator,
                                                      vector<LogicalType> group_types, vector<LogicalType> payload_types,
-                                                     const vector<BoundAggregateExpression *> &bindings,
+                                                     const vector<const BoundAggregateExpression *> &bindings,
                                                      idx_t initial_capacity, idx_t radix_bits,
                                                      TupleDataValidityType group_validity)
     : GroupedAggregateHashTable(context, allocator, std::move(group_types), std::move(payload_types),

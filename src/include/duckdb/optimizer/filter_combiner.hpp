@@ -89,7 +89,7 @@ private:
 	FilterResult AddBoundComparisonFilter(Expression &expr);
 	FilterResult AddTransitiveFilters(BoundFunctionExpression &comparison, bool is_root = true);
 	ExpressionPtr FindTransitiveFilter(const Expression &expr);
-	Expression &GetNode(Expression &expr);
+	Expression &GetNode(const Expression &expr);
 	idx_t GetEquivalenceSet(Expression &expr);
 
 	FilterPushdownResult TryPushdownConstantFilter(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,

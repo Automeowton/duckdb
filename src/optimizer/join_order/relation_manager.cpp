@@ -1451,7 +1451,7 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 			// handle filters from logical filters
 			vector<ColumnBinding> input_bindings;
 			for (auto &expression : f_op.expressions) {
-				auto copy = expression->Copy();
+				ExpressionPtr copy = expression->Copy();
 				ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
 				    copy, [&](BoundReferenceExpression &ref, ExpressionPtr &child) {
 					    if (input_bindings.empty()) {
