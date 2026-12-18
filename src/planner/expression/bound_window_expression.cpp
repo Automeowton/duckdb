@@ -172,12 +172,8 @@ unique_ptr<Expression> BoundWindowExpression::Copy() const {
 	if (window) {
 		win_copy = make_uniq<BoundWindowFunction>(*window);
 	}
-	unique_ptr<FunctionData> bind_copy;
-	if (bind_info) {
-		bind_copy = bind_info->Copy();
-	}
 	auto new_window =
-	    make_uniq<BoundWindowExpression>(return_type, std::move(agg_copy), std::move(win_copy), std::move(bind_copy));
+	    make_uniq<BoundWindowExpression>(return_type, std::move(agg_copy), std::move(win_copy), bind_info);
 	new_window->CopyProperties(*this);
 	new_window->children = CopyShared(children);
 	new_window->partitions = CopyShared(partitions);
