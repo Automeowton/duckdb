@@ -433,8 +433,7 @@ static void ReplaceElementReference(ExpressionPtr &expr, const Expression &eleme
 		// the references of a lambda are its own parameters
 		return;
 	}
-	ExpressionIterator::EnumerateChildren(expr.write(),
-	                                      [&](ExpressionPtr &child) { ReplaceElementReference(child, element); });
+	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) { ReplaceElementReference(child, element); });
 }
 
 //! Exports the sort by its retained key: the list is rearranged by the order of create_sort_key over the key of each

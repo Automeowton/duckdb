@@ -16,7 +16,7 @@ void StatisticsPropagator::SimplifyConstantOrNull(vector<ExpressionPtr> &express
 	}
 	bool has_candidate = false;
 	for (auto &expr : expressions) {
-		has_candidate |= ExpressionIsConstantOrNull(expr.write(), Value::BOOLEAN(true));
+		has_candidate |= ExpressionIsConstantOrNull(*expr, Value::BOOLEAN(true));
 	}
 	if (!has_candidate) {
 		return;
@@ -28,7 +28,7 @@ void StatisticsPropagator::SimplifyConstantOrNull(vector<ExpressionPtr> &express
 		}
 	}
 	for (idx_t expr_idx = 0; expr_idx < expressions.size(); expr_idx++) {
-		auto &expr = expressions[expr_idx].write();
+		auto &expr = (*expressions[expr_idx]);
 		if (!ExpressionIsConstantOrNull(expr, Value::BOOLEAN(true))) {
 			continue;
 		}

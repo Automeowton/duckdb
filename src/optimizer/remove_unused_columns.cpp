@@ -382,7 +382,7 @@ static idx_t ReplaceSecureViewSource(ExpressionPtr &expression, const ColumnBind
 		return 1;
 	}
 	idx_t replacements = 0;
-	ExpressionIterator::EnumerateChildren(expression.write(), [&](ExpressionPtr &child) {
+	ExpressionIterator::EnumerateChildren(expression, [&](ExpressionPtr &child) {
 		replacements += ReplaceSecureViewSource(child, binding, source_expression, has_other_binding);
 	});
 	return replacements;
@@ -1642,8 +1642,7 @@ void RemoveUnusedColumns::RemoveColumnsFromLogicalGet(LogicalGet &get, unique_pt
 		FilterCombiner combiner(context);
 		vector<ExpressionPtr> residual;
 		for (auto &expression : changed_filters) {
-			if (combiner.TryPushdownGenericExpression(get, expression.write()) !=
-			    FilterPushdownResult::PUSHED_DOWN_FULLY) {
+			if (combiner.TryPushdownGenericExpression(get, *expression) != FilterPushdownResult::PUSHED_DOWN_FULLY) {
 				residual.push_back(std::move(expression));
 			}
 		}
@@ -2007,13 +2006,17 @@ void BaseColumnPruner::VisitExpression(ExpressionPtr *expression) {
 	LogicalOperatorVisitor::VisitExpression(expression);
 }
 
-ExpressionPtr BaseColumnPruner::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
+void BaseColumnPruner::VisitExpressionChildren(ExpressionPtr *expression) {
+	ExpressionIterator::EnumerateChildren(expression->write(), [&](ExpressionPtr &child) { VisitExpression(&child); });
+}
+
+ExpressionPtr BaseColumnPruner::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
 	// add a reference to the entire column
 	AddBinding(*expr_ptr);
 	return nullptr;
 }
 
-ExpressionPtr BaseColumnPruner::VisitReplace(BoundReferenceExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr BaseColumnPruner::VisitReplace(const BoundReferenceExpression &expr, ExpressionPtr *expr_ptr) {
 	// BoundReferenceExpression should not be used here yet, they only belong in the physical plan
 	throw InternalException("BoundReferenceExpression should not be used here yet!");
 }

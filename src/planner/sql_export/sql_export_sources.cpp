@@ -191,7 +191,7 @@ public:
 
 	void Restate(Expression &expr) {
 		RestateColumnReference(expr);
-		ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) { Restate(child); });
+		ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) { Restate(child.write()); });
 		const auto combination = GetOperandCollations(expr);
 		if (combination == OperandCollations::IGNORED) {
 			return;
@@ -201,7 +201,7 @@ public:
 		                                                                        : CollationType::ALL_COLLATIONS;
 		StatedCollations stated;
 		StatedCollations columns;
-		ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) {
+		ExpressionIterator::EnumerateChildren(expr, [&](const Expression &child) {
 			if (Combines(child, propagates)) {
 				stated.Add(child.GetReturnType());
 				if (child.GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
@@ -330,7 +330,8 @@ private:
 		vector<reference<Expression>> operands;
 		vector<LogicalType> types;
 		bool keeps_nested_operand = false;
-		ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) {
+		ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child_ptr) {
+			auto &child = child_ptr.write();
 			if (!Combines(child, propagates)) {
 				return;
 			}

@@ -34,25 +34,11 @@ public:
 
 	JoinCondition Copy() const;
 
-	Expression &GetLHS() {
-		if (!IsComparison()) {
-			throw InternalException("GetLHS used on a JoinCondition that is not a left/right comparison");
-		}
-		return left.write();
-	}
-
 	const Expression &GetLHS() const {
 		if (!IsComparison()) {
 			throw InternalException("GetLHS used on a JoinCondition that is not a left/right comparison");
 		}
 		return *left;
-	}
-
-	Expression &GetRHS() {
-		if (!IsComparison()) {
-			throw InternalException("GetRHS used on a JoinCondition that is not a left/right comparison");
-		}
-		return right.write();
 	}
 
 	const Expression &GetRHS() const {
@@ -109,13 +95,6 @@ public:
 			throw InternalException("RightReference used on a JoinCondition that is not a left/right comparison");
 		}
 		return right;
-	}
-
-	Expression &GetJoinExpression() {
-		if (IsComparison()) {
-			throw InternalException("GetJoinExpression used on a JoinCondition that is a comparison");
-		}
-		return left.write();
 	}
 
 	const Expression &GetJoinExpression() const {

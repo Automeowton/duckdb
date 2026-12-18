@@ -129,7 +129,8 @@ enum class ConversionType {
 static void ClearPrivatePredicateMetadata(Expression &expression) {
 	expression.SetAlias(Identifier());
 	expression.SetQueryLocation(QueryLocation());
-	ExpressionIterator::EnumerateChildren(expression, [&](Expression &child) { ClearPrivatePredicateMetadata(child); });
+	ExpressionIterator::EnumerateChildren(expression,
+	                                      [&](ExpressionPtr &child) { ClearPrivatePredicateMetadata(child.write()); });
 	auto predicate = ExpressionFilter::GetOptionalFilterChildMutable(expression);
 	if (predicate) {
 		ClearPrivatePredicateMetadata(*predicate);

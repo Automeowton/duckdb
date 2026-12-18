@@ -64,14 +64,18 @@ void StatisticsPropagator::ResetAdditiveStatistics(const vector<ColumnBinding> &
 	}
 }
 
-void StatisticsPropagator::RelaxJoinConditionVerificationStats(Expression &expr) {
-	auto &stats = expr.GetVerificationStats();
-	if (stats) {
-		stats->ResetAdditiveStatistics();
-		// the candidate pairs still hold the NULLs that the comparison rejects
-		stats->Set(StatsInfo::CAN_HAVE_NULL_VALUES);
+void StatisticsPropagator::RelaxJoinConditionVerificationStats(ExpressionPtr &expr) {
+	if (expr->GetVerificationStats()) {
+		// a shared expression is copied here, and the copy holds no statistics
+		auto &stats = expr.write().GetVerificationStats();
+		if (stats) {
+			stats->ResetAdditiveStatistics();
+			// the candidate pairs still hold the NULLs that the comparison rejects
+			stats->Set(StatsInfo::CAN_HAVE_NULL_VALUES);
+		}
 	}
-	ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) { RelaxJoinConditionVerificationStats(child); });
+	ExpressionIterator::EnumerateChildren(expr,
+	                                      [&](ExpressionPtr &child) { RelaxJoinConditionVerificationStats(child); });
 }
 
 unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalOperator &node,

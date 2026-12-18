@@ -567,7 +567,7 @@ static vector<ExpressionPtr> BuildMatcherInputs(BoundSelectNode &define_node,
 		bool reads_match_number = false;
 		bool reads_navigation = false;
 		ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-		    condition, [&](BoundColumnRefExpression &colref, ExpressionPtr &child) {
+		    condition, [&](const BoundColumnRefExpression &colref, ExpressionPtr &child) {
 			    if (colref.Binding().table_index != match_number_index) {
 				    return;
 			    }

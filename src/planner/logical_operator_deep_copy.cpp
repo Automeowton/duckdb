@@ -296,7 +296,7 @@ void TableBindingReplacer::VisitExpression(ExpressionPtr *expression) {
 		}
 	}
 
-	VisitExpressionChildren(expression->write());
+	VisitExpressionChildren(expression);
 }
 
 } // namespace duckdb

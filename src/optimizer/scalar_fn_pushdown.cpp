@@ -25,7 +25,7 @@ void ScalarFnCollect::VisitOperator(LogicalOperator &op) {
 	LogicalOperatorVisitor::VisitOperator(op);
 }
 
-ExpressionPtr ScalarFnCollect::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *ptr) {
+ExpressionPtr ScalarFnCollect::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *ptr) {
 	if (const auto binding = Resolve(expr.Binding(), analyses, projections)) {
 		// Column is used without function applied to it, register a conflict.
 		// Not emplace() as we need to update the value if it was present
@@ -34,7 +34,7 @@ ExpressionPtr ScalarFnCollect::VisitReplace(BoundColumnRefExpression &expr, Expr
 	return std::move(*ptr);
 }
 
-ExpressionPtr ScalarFnCollect::VisitReplace(BoundFunctionExpression &expr, ExpressionPtr *ptr) {
+ExpressionPtr ScalarFnCollect::VisitReplace(const BoundFunctionExpression &expr, ExpressionPtr *ptr) {
 	if (BoundCastExpression::IsCast(expr)) {
 		// Casts are handled by the dedicated cast pushdown (CastCollect/CastReplace). Descend into the cast so its
 		// child column is registered as a conflict for scalar-function pushdown, matching the pre-function behavior.
@@ -65,7 +65,7 @@ ExpressionPtr ScalarFnCollect::VisitReplace(BoundFunctionExpression &expr, Expre
 	return std::move(*ptr);
 }
 
-ExpressionPtr ScalarFnReplace::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *ptr) {
+ExpressionPtr ScalarFnReplace::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *ptr) {
 	const auto binding = Resolve(expr.Binding(), analyses, projections);
 	if (!binding) {
 		return std::move(*ptr);
@@ -84,7 +84,7 @@ ExpressionPtr ScalarFnReplace::VisitReplace(BoundColumnRefExpression &expr, Expr
 	return std::move(*ptr);
 }
 
-ExpressionPtr ScalarFnReplace::VisitReplace(BoundFunctionExpression &expr, ExpressionPtr *ptr) {
+ExpressionPtr ScalarFnReplace::VisitReplace(const BoundFunctionExpression &expr, ExpressionPtr *ptr) {
 	if (BoundCastExpression::IsCast(expr)) {
 		// Casts are handled by the dedicated cast pushdown (CastCollect/CastReplace).
 		return nullptr;
@@ -93,8 +93,7 @@ ExpressionPtr ScalarFnReplace::VisitReplace(BoundFunctionExpression &expr, Expre
 	    expr.GetChildren()[0]->GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 		return nullptr; // Same as in ScalarFnCollect::VisitReplace
 	}
-	ExpressionPtr &bound_col_base = expr.GetChildrenMutable()[0];
-	const auto &bound_col = bound_col_base->Cast<BoundColumnRefExpression>();
+	const auto &bound_col = expr.GetChildren()[0]->Cast<BoundColumnRefExpression>();
 	const auto binding = Resolve(bound_col.Binding(), analyses, projections);
 	if (!binding) {
 		return nullptr;
@@ -106,11 +105,10 @@ ExpressionPtr ScalarFnReplace::VisitReplace(BoundFunctionExpression &expr, Expre
 	}
 
 	const LogicalType return_type = analysis.get.returned_types[analysis.StorageIndex(column_index)];
-	bound_col_base = bound_col.WithReturnType(return_type);
 	if (projection != nullptr && !projection->types.empty()) {
 		projection->types[projection_column_index] = return_type;
 	}
-	return std::move(bound_col_base);
+	return bound_col.WithReturnType(return_type);
 }
 
 ScalarFnCollect::ScalarFnCollect(Analyses &analyses, const Projections &projections)

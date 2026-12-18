@@ -119,7 +119,7 @@ TEST_CASE("Mapped optional predicates prune but do not filter rows", "[optimizer
 	        FilterPropagateResult::FILTER_ALWAYS_TRUE);
 	ExpressionPtr row_expression = optional->Copy();
 	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-	    row_expression, [&](BoundReferenceExpression &, ExpressionPtr &slot) {
+	    row_expression, [&](const BoundReferenceExpression &, ExpressionPtr &slot) {
 		    slot = make_uniq<BoundConstantExpression>(Value(LogicalType::INTEGER));
 	    });
 	REQUIRE(ExpressionExecutor::EvaluateScalar(*con.context, *row_expression).GetValue<bool>());
@@ -1060,7 +1060,7 @@ TEST_CASE("Duplicate logical scan inputs keep separate extracted positions", "[o
 	get.SetColumnIds({ColumnIndex(0), ColumnIndex(0), ColumnIndex(1)});
 	ExpressionPtr second_field = planner.plan->expressions[0]->Copy();
 	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    second_field, [&](BoundColumnRefExpression &ref, ExpressionPtr &slot) {
+	    second_field, [&](const BoundColumnRefExpression &ref, ExpressionPtr &slot) {
 		    slot = ref.WithBinding(ColumnBinding(get.table_index, ProjectionIndex(1)));
 	    });
 	planner.plan->expressions[1] = planner.plan->expressions[1]->Cast<BoundColumnRefExpression>().WithBinding(
@@ -1148,7 +1148,7 @@ TEST_CASE("Optional STRUCT filters retain the unary column contract", "[optimize
 	for (idx_t i = 0; i < 2; i++) {
 		ExpressionPtr field = planner.plan->expressions[i]->Copy();
 		ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-		    field, [&](BoundColumnRefExpression &ref, ExpressionPtr &slot) {
+		    field, [&](const BoundColumnRefExpression &ref, ExpressionPtr &slot) {
 			    slot = make_uniq<BoundReferenceExpression>(ref.GetReturnType(), 0ULL);
 		    });
 		auto predicate = BoundComparisonExpression::Create(ExpressionType::COMPARE_GREATERTHAN, std::move(field),

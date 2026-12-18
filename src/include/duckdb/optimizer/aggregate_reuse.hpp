@@ -24,7 +24,7 @@ public:
 	void VisitOperator(unique_ptr<LogicalOperator> &op) override;
 
 private:
-	ExpressionPtr VisitReplace(BoundColumnRefExpression &expression, ExpressionPtr *expression_ptr) override;
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expression, ExpressionPtr *expression_ptr) override;
 	bool TryReuseSemiAggregate(unique_ptr<LogicalOperator> &op);
 	bool TryReuseMaterializedAggregate(unique_ptr<LogicalOperator> &op);
 

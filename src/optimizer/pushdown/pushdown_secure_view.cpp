@@ -24,7 +24,7 @@ static bool RetainSecureViewFilter(ExpressionPtr &expression, const LogicalSecur
 	}
 	bool valid = true;
 	ExpressionIterator::EnumerateChildren(
-	    expression.write(), [&](ExpressionPtr &child) { valid = RetainSecureViewFilter(child, view) && valid; });
+	    expression, [&](ExpressionPtr &child) { valid = RetainSecureViewFilter(child, view) && valid; });
 	return valid;
 }
 

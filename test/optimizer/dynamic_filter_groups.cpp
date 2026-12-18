@@ -330,7 +330,7 @@ static bool EvaluateGroupTestFilter(ClientContext &context, const TableFilterSet
 	auto evaluate = [&](const ExpressionFilter &filter, const vector<ProjectionIndex> &columns) {
 		ExpressionPtr expression = filter.expr->Copy();
 		ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-		    expression, [&](BoundReferenceExpression &ref, ExpressionPtr &owned) {
+		    expression, [&](const BoundReferenceExpression &ref, ExpressionPtr &owned) {
 			    owned = make_uniq<BoundConstantExpression>(values.at(columns.at(ref.Index()).GetIndex()));
 		    });
 		auto result = ExpressionExecutor::EvaluateScalar(context, *expression);

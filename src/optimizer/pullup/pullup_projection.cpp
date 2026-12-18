@@ -110,7 +110,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupProjection(unique_ptr<LogicalOpe
 			}
 			// Keep the comparison available for inference, even when it is also a Boolean output.
 			if (rewrite_children) {
-				ExpressionIterator::EnumerateChildren(copy.write(), [&](ExpressionPtr &child) {
+				ExpressionIterator::EnumerateChildren(copy, [&](ExpressionPtr &child) {
 					child = RewritePredicate(std::move(child), proj, projections, match_computed);
 				});
 			} else {

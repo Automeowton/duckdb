@@ -82,7 +82,7 @@ static void ReplaceTableColumns(ExpressionPtr &expr, TableIndex table_index,
 		return;
 	}
 	ExpressionIterator::EnumerateChildren(
-	    expr.write(), [&](ExpressionPtr &child) { ReplaceTableColumns(child, table_index, replace); });
+	    expr, [&](ExpressionPtr &child) { ReplaceTableColumns(child, table_index, replace); });
 }
 
 enum class PartitionFilterResult : uint8_t { NOT_EVALUATED, KEEP_FILE, PRUNE_FILE };

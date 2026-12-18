@@ -1120,8 +1120,9 @@ void RecursiveDependentJoinPlanner::Plan(Binder &binder, unique_ptr<LogicalOpera
 	planner.PlanOperator(op);
 }
 
-ExpressionPtr RecursiveDependentJoinPlanner::VisitReplace(BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) {
-	return binder.PlanSubquery(expr, root);
+ExpressionPtr RecursiveDependentJoinPlanner::VisitReplace(const BoundSubqueryExpression &expr,
+                                                          ExpressionPtr *expr_ptr) {
+	return binder.PlanSubquery(expr_ptr->write().Cast<BoundSubqueryExpression>(), root);
 }
 
 static ExpressionPtr BindTryRethrowFunction(Binder &binder, const char *name, vector<ExpressionPtr> children) {

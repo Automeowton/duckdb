@@ -22,7 +22,7 @@ using ucc_set_t = vector<column_binding_set_t>;
 using bindings_t = vector<ColumnBinding>;
 
 // §4.2: Ranking functions require UCC partitions
-bool IsRankingFunction(BoundWindowExpression &wexpr) {
+bool IsRankingFunction(const BoundWindowExpression &wexpr) {
 	//	Aggregates are not ranking
 	if (wexpr.AggregateFunction()) {
 		return false;
@@ -31,7 +31,7 @@ bool IsRankingFunction(BoundWindowExpression &wexpr) {
 	return wexpr.WindowFunction()->IsRanking();
 }
 
-bool HasDegenerateFrameCase1(ClientContext &client, BoundWindowExpression &wexpr) {
+bool HasDegenerateFrameCase1(ClientContext &client, const BoundWindowExpression &wexpr) {
 	if (IsRankingFunction(wexpr)) {
 		return false;
 	}
@@ -67,7 +67,7 @@ bool HasDegenerateFrameCase1(ClientContext &client, BoundWindowExpression &wexpr
 	return true;
 }
 
-bool HasDegenerateFrameCase2(BoundWindowExpression &wexpr) {
+bool HasDegenerateFrameCase2(const BoundWindowExpression &wexpr) {
 	if (IsRankingFunction(wexpr)) {
 		return false;
 	}
@@ -109,7 +109,7 @@ ColumnBinding GetColumnBinding(const Expression &expr, const bindings_t &binding
 	return ColumnBinding();
 }
 
-bool HasDegenerateFrameCase3(BoundWindowExpression &wexpr, const ucc_set_t &uccs, const bindings_t &bindings) {
+bool HasDegenerateFrameCase3(const BoundWindowExpression &wexpr, const ucc_set_t &uccs, const bindings_t &bindings) {
 	if (IsRankingFunction(wexpr)) {
 		return false;
 	}
@@ -147,7 +147,7 @@ bool HasDegenerateFrameCase3(BoundWindowExpression &wexpr, const ucc_set_t &uccs
 	return false;
 }
 
-bool HasDegenerateFrameCase4(BoundWindowExpression &wexpr, const ucc_set_t &uccs, const bindings_t &bindings) {
+bool HasDegenerateFrameCase4(const BoundWindowExpression &wexpr, const ucc_set_t &uccs, const bindings_t &bindings) {
 	auto &partition_bys = wexpr.Partitions();
 	if (partition_bys.empty()) {
 		return false;
@@ -166,7 +166,7 @@ bool HasDegenerateFrameCase4(BoundWindowExpression &wexpr, const ucc_set_t &uccs
 	return false;
 }
 
-bool HasDegenerateFrame(ClientContext &client, BoundWindowExpression &wexpr, const ucc_set_t &uccs,
+bool HasDegenerateFrame(ClientContext &client, const BoundWindowExpression &wexpr, const ucc_set_t &uccs,
                         const bindings_t &bindings) {
 	//	From https://www.vldb.org/pvldb/vol19/p3525-lindner.pdf §4 Frame Analysis
 	const bool case_iv = HasDegenerateFrameCase4(wexpr, uccs, bindings);
@@ -217,7 +217,7 @@ bool ReplaceKey(ExpressionPtr &expr, const Expression &key, const Expression &re
 	}
 	bool replaced = false;
 	ExpressionIterator::EnumerateChildren(
-	    expr.write(), [&](ExpressionPtr &child) { replaced = ReplaceKey(child, key, ref) || replaced; });
+	    expr, [&](ExpressionPtr &child) { replaced = ReplaceKey(child, key, ref) || replaced; });
 	return replaced;
 }
 
@@ -474,7 +474,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalWindow &op) {
 	// Evaluate the degenerate functions as scalar window functions
 	FunctionBinder binder(context);
 	for (const auto &expr_idx : degenerate_frames) {
-		auto &wexpr = op.expressions[expr_idx].write().Cast<BoundWindowExpression>();
+		auto &wexpr = op.expressions[expr_idx]->Cast<BoundWindowExpression>();
 		select_list[input_width + expr_idx] = binder.BindScalarWindowFunction(wexpr, input_types);
 	}
 

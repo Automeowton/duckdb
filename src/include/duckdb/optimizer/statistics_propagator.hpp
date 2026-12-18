@@ -149,9 +149,9 @@ private:
 	//! Reset additive statistics in the verification statistics of an expression tree
 	//! Join conditions are evaluated over candidate pairs that repeat rows and still hold NULLs: their verification
 	//! statistics carry neither additive totals nor the absence of NULLs
-	void RelaxJoinConditionVerificationStats(Expression &expr);
+	void RelaxJoinConditionVerificationStats(ExpressionPtr &expr);
 	//! Determine whether a propagated condition can be pruned
-	FilterPropagateResult ClassifyFilter(Expression &condition);
+	FilterPropagateResult ClassifyFilter(const Expression &condition);
 	//! Simplify conjunctions using filter truth semantics
 	bool SimplifyFilter(ExpressionPtr &condition);
 	//! Remove constant_or_null(TRUE, ...) conjuncts whose NULL checks are implied by retained predicates
@@ -217,8 +217,8 @@ private:
 
 	//! Whether an expression can be removed from the plan without an observable effect
 	static bool IsRemovable(const Expression &expr);
-	bool ExpressionIsConstant(Expression &expr, const Value &val);
-	bool ExpressionIsConstantOrNull(Expression &expr, const Value &val);
+	bool ExpressionIsConstant(const Expression &expr, const Value &val);
+	bool ExpressionIsConstantOrNull(const Expression &expr, const Value &val);
 
 	unique_ptr<NodeStatistics> PropagateUnion(LogicalSetOperation &setop, unique_ptr<LogicalOperator> &node_ptr);
 

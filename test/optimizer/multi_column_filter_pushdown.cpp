@@ -1473,10 +1473,10 @@ TEST_CASE("Mapped verification annotations follow reordered conjunction children
 	auto predicate = ExpressionFilter::ToScanExpression(
 	    std::move(projection.expressions[0]), get, array_ptr<const ProjectionIndex>(columns.data(), columns.size()));
 	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-	    predicate, [](BoundReferenceExpression &ref, ExpressionPtr &) {
+	    predicate, [](const BoundReferenceExpression &ref, ExpressionPtr &ref_ptr) {
 		    auto range = BaseStatistics::FromConstant(Value::INTEGER(ref.Index() == 0 ? 5 : 95));
 		    range.Merge(BaseStatistics::FromConstant(Value::INTEGER(ref.Index() == 0 ? 15 : 105)));
-		    ref.SetVerificationStats(range.ToUnique());
+		    ref_ptr.write().SetVerificationStats(range.ToUnique());
 	    });
 	get.table_filters.PushFilter(make_uniq<ExpressionFilter>(std::move(predicate), columns));
 	auto root = std::move(projection.children[0]);

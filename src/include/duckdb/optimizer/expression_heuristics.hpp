@@ -34,7 +34,7 @@ public:
 
 	static vector<idx_t> GetInitialOrder(const TableFilterSet &table_filters);
 
-	ExpressionPtr VisitReplace(BoundConjunctionExpression &expr, ExpressionPtr *expr_ptr) override;
+	ExpressionPtr VisitReplace(const BoundConjunctionExpression &expr, ExpressionPtr *expr_ptr) override;
 	//! Override this function to search for filter operators
 	void VisitOperator(LogicalOperator &op) override;
 

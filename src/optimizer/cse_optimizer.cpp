@@ -69,7 +69,7 @@ void CommonSubExpressionOptimizer::VisitOperator(LogicalOperator &op) {
 	LogicalOperatorVisitor::VisitOperator(op);
 }
 
-void CommonSubExpressionOptimizer::CountExpressions(Expression &expr, CSEReplacementState &state) {
+void CommonSubExpressionOptimizer::CountExpressions(const Expression &expr, CSEReplacementState &state) {
 	const bool kept_filter_root = state.at_kept_filter_root;
 	state.at_kept_filter_root = false;
 	// we only consider expressions with children for CSE elimination
@@ -80,7 +80,7 @@ void CommonSubExpressionOptimizer::CountExpressions(Expression &expr, CSEReplace
 		return;
 	case ExpressionClass::BOUND_LAMBDA:
 		// a lambda has no value of its own, only its captures can be shared
-		ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) { CountExpressions(child, state); });
+		ExpressionIterator::EnumerateChildren(expr, [&](const Expression &child) { CountExpressions(child, state); });
 		return;
 	default:
 		break;
@@ -111,7 +111,7 @@ void CommonSubExpressionOptimizer::CountExpressions(Expression &expr, CSEReplace
 	case ExpressionClass::BOUND_CASE: {
 		// Save the short circuit reference
 		const auto save_short_circuit = state.short_circuited;
-		ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) {
+		ExpressionIterator::EnumerateChildren(expr, [&](const Expression &child) {
 			CountExpressions(child, state);
 			state.short_circuited = true;
 		});
@@ -124,13 +124,13 @@ void CommonSubExpressionOptimizer::CountExpressions(Expression &expr, CSEReplace
 		if (expression_type == ExpressionType::OPERATOR_TRY || expression_type == ExpressionType::OPERATOR_HAS_ERROR) {
 			state.inside_try = true;
 		}
-		ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) { CountExpressions(child, state); });
+		ExpressionIterator::EnumerateChildren(expr, [&](const Expression &child) { CountExpressions(child, state); });
 		state.inside_try = save_inside_try;
 		break;
 	}
 	default:
 		// recursively count the children
-		ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) {
+		ExpressionIterator::EnumerateChildren(expr, [&](const Expression &child) {
 			state.at_kept_filter_root = IsKeptFilterRoot(state, expr, child);
 			CountExpressions(child, state);
 		});
@@ -139,7 +139,7 @@ void CommonSubExpressionOptimizer::CountExpressions(Expression &expr, CSEReplace
 }
 
 void CommonSubExpressionOptimizer::PerformCSEReplacement(ExpressionPtr &expr_ptr, CSEReplacementState &state) {
-	Expression &expr = expr_ptr.write();
+	const Expression &expr = *expr_ptr;
 	const bool kept_filter_root = state.at_kept_filter_root;
 	state.at_kept_filter_root = false;
 	if (expr.GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
@@ -186,7 +186,7 @@ void CommonSubExpressionOptimizer::PerformCSEReplacement(ExpressionPtr &expr_ptr
 	if (expression_type == ExpressionType::OPERATOR_TRY || expression_type == ExpressionType::OPERATOR_HAS_ERROR) {
 		state.inside_try = true;
 	}
-	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) {
+	ExpressionIterator::EnumerateChildren(expr_ptr, [&](ExpressionPtr &child) {
 		state.at_kept_filter_root = IsKeptFilterRoot(state, expr, *child);
 		PerformCSEReplacement(child, state);
 	});
@@ -202,8 +202,7 @@ void CommonSubExpressionOptimizer::ExtractCommonSubExpressions(LogicalOperator &
 		auto &aggr = op.Cast<LogicalAggregate>();
 		state.keep_aggregate_filters = aggr.groups.empty() && aggr.grouping_sets.size() <= 1;
 	}
-	LogicalOperatorVisitor::EnumerateExpressions(
-	    op, [&](ExpressionPtr *child) { CountExpressions(child->write(), state); });
+	LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *child) { CountExpressions(**child, state); });
 	// check if there are any expressions to extract
 	bool perform_replacement = false;
 	for (auto &expr : state.expression_count) {

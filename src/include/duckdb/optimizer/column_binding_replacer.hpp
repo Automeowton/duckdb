@@ -106,7 +106,7 @@ public:
 	void Replace(ColumnBinding &binding, LogicalType &type) const;
 
 protected:
-	ExpressionPtr VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override;
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override;
 	//! Find the applicable replacement, using the index if one was built
 	optional_ptr<const ReplacementBinding> FindReplacement(ColumnBinding binding) const;
 
@@ -132,7 +132,7 @@ public:
 
 protected:
 	using ColumnBindingReplacer::VisitReplace;
-	ExpressionPtr VisitReplace(BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) override;
+	ExpressionPtr VisitReplace(const BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) override;
 };
 
 //! Applies binding replacements together with their projection-layout invariants.

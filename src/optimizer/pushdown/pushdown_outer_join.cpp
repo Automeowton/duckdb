@@ -22,7 +22,7 @@ using Filter = FilterPushdown::Filter;
 //! `FlattenedCoalesce::Of({a, coalesce(b, c)}) == FlattenedCoalesce.Of({a, b, c})`
 struct FlattenedCoalesce {
 public:
-	vector<reference<Expression>> args;
+	vector<reference<const Expression>> args;
 
 	bool operator==(const FlattenedCoalesce &other) const {
 		if (args.size() != other.args.size()) {
@@ -38,19 +38,20 @@ public:
 		return true;
 	}
 
-	static FlattenedCoalesce Of(const vector<reference<Expression>> &expressions) {
-		vector<reference<Expression>> args {};
+	static FlattenedCoalesce Of(const vector<reference<const Expression>> &expressions) {
+		vector<reference<const Expression>> args {};
 		for (auto expr : expressions) {
-			EnumerateFlattenedCoalesceArgs(expr, [&](Expression &arg) { args.push_back(arg); });
+			EnumerateFlattenedCoalesceArgs(expr, [&](const Expression &arg) { args.push_back(arg); });
 		}
 		return {args};
 	}
 
 private:
-	static void EnumerateFlattenedCoalesceArgs(Expression &expr, const std::function<void(Expression &arg)> &callback) {
+	static void EnumerateFlattenedCoalesceArgs(const Expression &expr,
+	                                           const std::function<void(const Expression &arg)> &callback) {
 		if (expr.GetExpressionType() == ExpressionType::OPERATOR_COALESCE) {
 			ExpressionIterator::EnumerateChildren(
-			    expr, [&](Expression &arg) { EnumerateFlattenedCoalesceArgs(arg, callback); });
+			    expr, [&](const Expression &arg) { EnumerateFlattenedCoalesceArgs(arg, callback); });
 		} else {
 			callback(expr);
 		}
@@ -137,7 +138,7 @@ static void PushDownFiltersOnCoalescedEqualJoinKeys(vector<unique_ptr<Filter>> &
 		const JoinCondition *join_cond_ptr = nullptr;
 		bool many_non_equivalent_coalesce_exprs = false;
 
-		ExpressionIterator::EnumerateExpression(filter, [&](Expression &sub_expr) {
+		ExpressionIterator::EnumerateExpression(*filter, [&](const Expression &sub_expr) {
 			if (many_non_equivalent_coalesce_exprs ||
 			    sub_expr.GetExpressionType() != ExpressionType::OPERATOR_COALESCE) {
 				return;

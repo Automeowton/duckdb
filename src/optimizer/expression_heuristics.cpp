@@ -29,8 +29,20 @@ void ExpressionHeuristics::VisitOperator(LogicalOperator &op) {
 	VisitOperatorExpressions(op);
 }
 
-ExpressionPtr ExpressionHeuristics::VisitReplace(BoundConjunctionExpression &expr, ExpressionPtr *expr_ptr) {
-	ReorderExpressions(expr.GetChildrenMutable());
+ExpressionPtr ExpressionHeuristics::VisitReplace(const BoundConjunctionExpression &expr, ExpressionPtr *expr_ptr) {
+	if (!expr_ptr->is_shared()) {
+		ReorderExpressions(expr_ptr->write().Cast<BoundConjunctionExpression>().GetChildrenMutable());
+		return nullptr;
+	}
+	// a shared conjunction is only copied when the order of its children changes
+	auto children = expr.GetChildren();
+	ReorderExpressions(children);
+	for (idx_t i = 0; i < children.size(); i++) {
+		if (!children[i].shares_with(expr.GetChildren()[i])) {
+			expr_ptr->write().Cast<BoundConjunctionExpression>().GetChildrenMutable() = std::move(children);
+			break;
+		}
+	}
 	return nullptr;
 }
 

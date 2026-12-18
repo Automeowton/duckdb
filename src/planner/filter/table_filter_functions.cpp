@@ -97,7 +97,7 @@ ExpressionPtr ExpandOptionalFilterExpression(const BoundFunctionExpression &expr
 	}
 	ExpressionPtr result = predicate->Copy();
 	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-	    result, [&](BoundReferenceExpression &ref, ExpressionPtr &slot) {
+	    result, [&](const BoundReferenceExpression &ref, ExpressionPtr &slot) {
 		    if (ref.Index() >= expression.GetChildren().size() ||
 		        ref.GetReturnType() != expression.GetChildren()[ref.Index()]->GetReturnType()) {
 			    throw InternalException("Optional filter reference does not match its input");

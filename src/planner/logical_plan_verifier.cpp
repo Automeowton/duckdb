@@ -17,7 +17,7 @@ struct LogicalPlanVerificationState {
 	}
 
 	reference_map_t<LogicalOperator, LogicalPlanVerificationPath> operator_paths;
-	reference_map_t<Expression, LogicalPlanVerificationPath> expression_paths;
+	reference_map_t<const Expression, LogicalPlanVerificationPath> expression_paths;
 	reference_set_t<LogicalOperator> resolved_inputs;
 	reference_set_t<LogicalOperator> resolved_outputs;
 	vector<LogicalPlanVerificationIssue> issues;
@@ -30,15 +30,15 @@ struct LogicalPlanVerificationState {
 		return entry->second;
 	}
 
-	const LogicalPlanVerificationPath &GetPath(Expression &expr) const {
-		auto entry = expression_paths.find(reference<Expression>(expr));
+	const LogicalPlanVerificationPath &GetPath(const Expression &expr) const {
+		auto entry = expression_paths.find(reference<const Expression>(expr));
 		if (entry == expression_paths.end()) {
 			throw InternalException("Expression is missing from the logical plan verification path index");
 		}
 		return entry->second;
 	}
 
-	void AddInvalidBinding(BoundColumnRefExpression &expr, const vector<ColumnBinding> &bindings) {
+	void AddInvalidBinding(const BoundColumnRefExpression &expr, const vector<ColumnBinding> &bindings) {
 		LogicalPlanVerificationIssue issue;
 		issue.code = LogicalPlanVerificationIssueCode::INVALID_BINDING;
 		issue.path = GetPath(expr);
@@ -49,7 +49,7 @@ struct LogicalPlanVerificationState {
 		issues.push_back(std::move(issue));
 	}
 
-	void AddTypeMismatch(BoundColumnRefExpression &expr, const LogicalType &expected_type) {
+	void AddTypeMismatch(const BoundColumnRefExpression &expr, const LogicalType &expected_type) {
 		LogicalPlanVerificationIssue issue;
 		issue.code = LogicalPlanVerificationIssueCode::TYPE_MISMATCH;
 		issue.path = GetPath(expr);
@@ -63,7 +63,7 @@ struct LogicalPlanVerificationState {
 		issues.push_back(std::move(issue));
 	}
 
-	void AddIncompleteBindingType(BoundColumnRefExpression &expr, const LogicalType &expected_type) {
+	void AddIncompleteBindingType(const BoundColumnRefExpression &expr, const LogicalType &expected_type) {
 		LogicalPlanVerificationIssue issue;
 		issue.code = LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT;
 		issue.path = GetPath(expr);
@@ -78,7 +78,7 @@ struct LogicalPlanVerificationState {
 		issues.push_back(std::move(issue));
 	}
 
-	void AddBindingTypeArityMismatch(BoundColumnRefExpression &expr, idx_t binding_count, idx_t type_count) {
+	void AddBindingTypeArityMismatch(const BoundColumnRefExpression &expr, idx_t binding_count, idx_t type_count) {
 		LogicalPlanVerificationIssue issue;
 		issue.code = LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT;
 		issue.path = GetPath(expr);
@@ -256,10 +256,10 @@ private:
 		return LogicalPlanVerificationConstructIdentity::LogicalOperator(op.type);
 	}
 
-	void IndexExpression(Expression &expr, const LogicalPlanVerificationPath &path) {
-		expression_paths.emplace(reference<Expression>(expr), path);
+	void IndexExpression(const Expression &expr, const LogicalPlanVerificationPath &path) {
+		expression_paths.emplace(reference<const Expression>(expr), path);
 		idx_t child_index = 0;
-		ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) {
+		ExpressionIterator::EnumerateChildren(expr, [&](const Expression &child) {
 			auto child_path = path;
 			child_path.components.push_back(
 			    {LogicalPlanVerificationPathComponentType::EXPRESSION_CHILD, child_index++});
@@ -296,7 +296,7 @@ LogicalPlanVerifier::LogicalPlanVerifier(LogicalPlanVerificationState &verificat
     : ColumnBindingResolver(true), verification_state(verification_state_p) {
 }
 
-ExpressionPtr LogicalPlanVerifier::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalPlanVerifier::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
 	D_ASSERT(expr.Depth() == 0);
 	for (idx_t binding_index = 0; binding_index < bindings.size(); binding_index++) {
 		if (expr.Binding() != bindings[binding_index]) {

@@ -763,7 +763,8 @@ TEST_CASE("Logical filter mapping preserves declared inputs and diagnostic metad
 	filter->expr.write().SetQueryLocation(QueryLocation(10, 8));
 	idx_t position = 0;
 	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-	    filter->expr, [&](BoundReferenceExpression &ref, ExpressionPtr &) {
+	    filter->expr, [&](const BoundReferenceExpression &, ExpressionPtr &ref_ptr) {
+		    auto &ref = ref_ptr.write();
 		    if (position == 1) {
 			    ref.SetAlias(Identifier(""));
 		    }

@@ -125,7 +125,8 @@ TEST_CASE("Common subplan signatures ignore private optional predicate metadata"
 		}
 		auto predicate = BoundComparisonExpression::Create(
 		    comparison, make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL), std::move(right));
-		ExpressionIterator::EnumerateExpression(predicate, [&](Expression &expression) {
+		ExpressionIterator::EnumerateExpression(predicate, [&](ExpressionPtr &expression_ptr) {
+			auto &expression = expression_ptr.write();
 			expression.SetAlias(i == 0 ? "first" : "second");
 			expression.SetQueryLocation(QueryLocation(20 + i * 100, 7 + i));
 		});
@@ -144,7 +145,7 @@ TEST_CASE("Common subplan signatures ignore private optional predicate metadata"
 		auto &private_predicate = mode == "adaptive"
 		                              ? data.Cast<SelectivityOptionalFilterFunctionData>().child_filter_expr
 		                              : data.Cast<OptionalFilterFunctionData>().child_filter_expr;
-		ExpressionIterator::EnumerateExpression(private_predicate, [&](Expression &expression) {
+		ExpressionIterator::EnumerateExpression(*private_predicate, [&](const Expression &expression) {
 			auto input = expression.GetExpressionClass() == ExpressionClass::BOUND_REF
 			                 ? optional_idx(expression.Cast<BoundReferenceExpression>().Index())
 			                 : optional_idx();

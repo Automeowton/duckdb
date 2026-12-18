@@ -238,7 +238,7 @@ public:
 	                                      const Identifier &alias = Identifier());
 	//! Bind an optional child expression, returning null for a null child
 	[[nodiscard]] ExpressionPtr BindChild(optional_ptr<const ParsedExpression> expr, idx_t depth, ErrorData &error);
-	static void ExtractCorrelatedExpressions(Binder &binder, Expression &expr);
+	static void ExtractCorrelatedExpressions(Binder &binder, const Expression &expr);
 
 	static bool ContainsNullType(const LogicalType &type);
 	static LogicalType ExchangeNullType(const LogicalType &type);

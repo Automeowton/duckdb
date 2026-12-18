@@ -34,7 +34,7 @@ public:
 	//! the rewrite would move the probe's evaluation (and its errors) below the operator, outside the
 	//! capture or the guard
 	void VisitExpression(ExpressionPtr *expression) override;
-	ExpressionPtr VisitReplace(BoundOperatorExpression &expr, ExpressionPtr *expr_ptr) override;
+	ExpressionPtr VisitReplace(const BoundOperatorExpression &expr, ExpressionPtr *expr_ptr) override;
 };
 
 } // namespace duckdb

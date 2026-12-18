@@ -56,7 +56,7 @@ void FilterPushdown::PushdownBarrierFilters(LogicalGet &get, vector<unique_ptr<F
 		return;
 	}
 	for (idx_t i = 0; i < barrier_filters.size(); i++) {
-		auto &expr = barrier_filters[i]->filter.write();
+		auto &expr = *barrier_filters[i]->filter;
 		if (expr.IsVolatile()) {
 			continue;
 		}
@@ -176,7 +176,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownGet(unique_ptr<LogicalOperat
 			// this has already been (partially) pushed down - skip
 			continue;
 		}
-		auto &expr = filters[i]->filter.write();
+		auto &expr = *filters[i]->filter;
 		if (expr.IsVolatile()) {
 			continue;
 		}

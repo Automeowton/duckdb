@@ -44,7 +44,7 @@ private:
 	void PlanJoinChildFilters(LogicalOperator &op);
 	void PlanJoinExpressions(LogicalOperator &op);
 	void PlanJoinSubqueries(LogicalJoin &join, ExpressionPtr &expr, JoinSide uncorrelated_side);
-	ExpressionPtr VisitReplace(BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) override;
+	ExpressionPtr VisitReplace(const BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) override;
 
 	unique_ptr<LogicalOperator> root;
 	Binder &binder;

@@ -21,10 +21,16 @@ public:
 	                              const std::function<void(const Expression &child)> &callback);
 	static void EnumerateChildren(const Expression &expression,
 	                              const std::function<void(const ExpressionPtr &child)> &callback);
-	static void EnumerateChildren(Expression &expression, const std::function<void(Expression &child)> &callback);
+	//! Enumerate the pointers that an expression holds to its children
 	static void EnumerateChildren(Expression &expression, const std::function<void(ExpressionPtr &child)> &callback);
+	//! Enumerate pointers to the children that can be written to or replaced: a shared expression is only copied
+	//! when one of its children changes. The pointers are only valid during the callback
+	static void EnumerateChildren(ExpressionPtr &expression, const std::function<void(ExpressionPtr &child)> &callback);
 
-	static void EnumerateExpression(ExpressionPtr &expr, const std::function<void(Expression &child)> &callback);
+	//! Enumerate an expression tree in pre-order
+	static void EnumerateExpression(const Expression &expr,
+	                                const std::function<void(const Expression &child)> &callback);
+	//! Enumerate an expression tree in pre-order, as EnumerateChildren does for the children of an expression
 	static void EnumerateExpression(ExpressionPtr &expr, const std::function<void(ExpressionPtr &child)> &callback);
 
 	static void VisitExpressionClass(const Expression &expr, ExpressionClass expr_class,
@@ -51,9 +57,8 @@ public:
 
 	template <class T>
 	static void VisitExpressionMutable(ExpressionPtr &expr,
-	                                   const std::function<void(T &child, ExpressionPtr &)> &callback) {
-		VisitExpressionClassMutable(expr, T::TYPE,
-		                            [&](ExpressionPtr &child) { callback(child.write().Cast<T>(), child); });
+	                                   const std::function<void(const T &child, ExpressionPtr &)> &callback) {
+		VisitExpressionClassMutable(expr, T::TYPE, [&](ExpressionPtr &child) { callback(child->Cast<T>(), child); });
 	}
 	template <class T>
 	static void VisitExpression(const Expression &expr, const std::function<void(const T &child)> &callback) {

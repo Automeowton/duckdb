@@ -746,7 +746,7 @@ bool RelationManager::ExtractJoinRelation(JoinOrderOptimizer &optimizer, Pending
 			vector<ColumnBinding> bindings;
 			for (auto &expression : op->expressions) {
 				ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-				    expression, [&](BoundReferenceExpression &ref, ExpressionPtr &child) {
+				    expression, [&](const BoundReferenceExpression &ref, ExpressionPtr &child) {
 					    if (bindings.empty()) {
 						    bindings = op->children[0]->GetColumnBindings();
 					    }
@@ -1453,7 +1453,7 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 			for (auto &expression : f_op.expressions) {
 				ExpressionPtr copy = expression;
 				ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-				    copy, [&](BoundReferenceExpression &ref, ExpressionPtr &child) {
+				    copy, [&](const BoundReferenceExpression &ref, ExpressionPtr &child) {
 					    if (input_bindings.empty()) {
 						    input_bindings = f_op.children[0]->GetColumnBindings();
 					    }

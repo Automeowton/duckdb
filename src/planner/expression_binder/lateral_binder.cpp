@@ -11,7 +11,7 @@ namespace duckdb {
 LateralBinder::LateralBinder(Binder &binder, ClientContext &context) : ExpressionBinder(binder, context) {
 }
 
-void LateralBinder::ExtractCorrelatedColumns(Expression &expr) {
+void LateralBinder::ExtractCorrelatedColumns(const Expression &expr) {
 	if (expr.GetExpressionType() == ExpressionType::BOUND_COLUMN_REF) {
 		auto &bound_colref = expr.Cast<BoundColumnRefExpression>();
 		if (bound_colref.Depth() > 0) {
@@ -22,7 +22,7 @@ void LateralBinder::ExtractCorrelatedColumns(Expression &expr) {
 			}
 		}
 	}
-	ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) { ExtractCorrelatedColumns(child); });
+	ExpressionIterator::EnumerateChildren(expr, [&](const Expression &child) { ExtractCorrelatedColumns(child); });
 }
 
 BindResult LateralBinder::BindColumnRef(const ParsedExpression &expr, idx_t depth, bool root_expression) {
@@ -33,7 +33,7 @@ BindResult LateralBinder::BindColumnRef(const ParsedExpression &expr, idx_t dept
 	if (result.HasError()) {
 		return result;
 	}
-	ExtractCorrelatedColumns(result.expression.write());
+	ExtractCorrelatedColumns(*result.expression);
 	return result;
 }
 
@@ -126,12 +126,13 @@ public:
 	}
 
 protected:
-	ExpressionPtr VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override {
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override {
 		return ReduceColumnRefDepth(expr, correlated_columns);
 	}
 
-	ExpressionPtr VisitReplace(BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) override {
-		ExpressionDepthReducerRecursive::ReduceExpressionSubquery(expr, correlated_columns);
+	ExpressionPtr VisitReplace(const BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) override {
+		ExpressionDepthReducerRecursive::ReduceExpressionSubquery(expr_ptr->write().Cast<BoundSubqueryExpression>(),
+		                                                          correlated_columns);
 		return nullptr;
 	}
 
@@ -177,7 +178,7 @@ protected:
 		LogicalOperatorVisitor::VisitOperator(op);
 	}
 
-	ExpressionPtr VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override {
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override {
 		if (!NeedsRebase(expr.Binding(), expr.Depth(), scope_depth)) {
 			return nullptr;
 		}
@@ -186,7 +187,7 @@ protected:
 		return rebased;
 	}
 
-	ExpressionPtr VisitReplace(BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) override {
+	ExpressionPtr VisitReplace(const BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) override {
 		AdjustCorrelatedColumns(expr.GetBinder()->correlated_columns, scope_depth + 1);
 		if (expr.Subquery().plan) {
 			CollectLocalBindings(*expr.Subquery().plan);

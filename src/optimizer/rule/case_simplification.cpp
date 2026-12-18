@@ -16,7 +16,7 @@ static void SubstituteOperand(ExpressionPtr &expr, const ExpressionPtr &value) {
 		SubstituteOperand(expr.write().Cast<BoundCaseExpression>().OperandMutable(), value);
 		return;
 	}
-	ExpressionIterator::EnumerateChildren(expr.write(), [&](ExpressionPtr &child) { SubstituteOperand(child, value); });
+	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) { SubstituteOperand(child, value); });
 }
 
 CaseSimplificationRule::CaseSimplificationRule(ExpressionRewriter &rewriter) : Rule(rewriter) {

@@ -472,7 +472,7 @@ void GroupingSetsOptimizer::VisitOperator(unique_ptr<LogicalOperator> &op) {
 	TryRewriteGroupingSets(op);
 }
 
-ExpressionPtr GroupingSetsOptimizer::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr GroupingSetsOptimizer::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
 	auto entry = replacement_map.find(expr.Binding());
 	if (entry != replacement_map.end()) {
 		return expr.WithBinding(entry->second);

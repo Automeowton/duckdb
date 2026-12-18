@@ -182,7 +182,7 @@ static bool ExpressionNullRejectsDelimJoinRHS(Expression &expr, LogicalCompariso
 			return column.Depth() == 0 && rhs_bindings.find(column.Binding()) != rhs_bindings.end();
 		};
 		bool null_propagating_child = false;
-		ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) {
+		ExpressionIterator::EnumerateChildren(expr, [&](const Expression &child) {
 			null_propagating_child |= ExpressionBecomesNull(child, column_becomes_null);
 		});
 		return null_propagating_child;
@@ -827,7 +827,7 @@ public:
 		VisitOperatorExpressions(op);
 	}
 
-	ExpressionPtr VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override {
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override {
 		if (expr.Depth() != 0) {
 			return nullptr;
 		}

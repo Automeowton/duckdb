@@ -546,7 +546,7 @@ public:
 	                                                                ErrorData &error, vector<LogicalType> &order_types,
 	                                                                vector<LogicalType> &arg_order_types);
 
-	DUCKDB_API ExpressionPtr BindScalarWindowFunction(BoundWindowExpression &wexpr,
+	DUCKDB_API ExpressionPtr BindScalarWindowFunction(const BoundWindowExpression &wexpr,
 	                                                  const vector<LogicalType> &input_types);
 
 	//! Turn the overload a call binds to into a bound function. The arguments are passed as they were to the

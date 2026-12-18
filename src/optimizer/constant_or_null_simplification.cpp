@@ -26,7 +26,7 @@ static optional<bool> GetBooleanConstant(const Expression &expr) {
 	return BooleanValue::Get(constant);
 }
 
-static optional<bool> GetConstantOrNullBoolean(Expression &expr) {
+static optional<bool> GetConstantOrNullBoolean(const Expression &expr) {
 	if (expr.GetExpressionClass() != ExpressionClass::BOUND_FUNCTION ||
 	    expr.GetReturnType().id() != LogicalTypeId::BOOLEAN) {
 		return optional<bool>();
@@ -45,7 +45,7 @@ static optional<bool> GetConstantOrNullBoolean(Expression &expr) {
 }
 
 //! Whether every input that can still turn the result into NULL is provably NOT NULL.
-static bool ConstantOrNullInputsAreNotNull(LogicalOperator &input, BoundFunctionExpression &func,
+static bool ConstantOrNullInputsAreNotNull(LogicalOperator &input, const BoundFunctionExpression &func,
                                            NotNullExpressionAnalyzer &analyzer) {
 	auto &children = func.GetChildren();
 	D_ASSERT(children.size() >= 2);
@@ -60,7 +60,7 @@ static bool ConstantOrNullInputsAreNotNull(LogicalOperator &input, BoundFunction
 	return true;
 }
 
-static bool ConstantOrNullInputsAreVolatile(BoundFunctionExpression &func) {
+static bool ConstantOrNullInputsAreVolatile(const BoundFunctionExpression &func) {
 	auto &children = func.GetChildren();
 	for (idx_t child_idx = 1; child_idx < children.size(); ++child_idx) {
 		if (children[child_idx]->IsVolatile()) {
@@ -73,7 +73,7 @@ static bool ConstantOrNullInputsAreVolatile(BoundFunctionExpression &func) {
 ExpressionPtr ConstantOrNullSimplification::SimplifyExpression(LogicalOperator &input, ExpressionPtr expr,
                                                                NotNullExpressionAnalyzer &analyzer,
                                                                bool allow_folding) {
-	ExpressionIterator::EnumerateChildren(expr.write(), [&](ExpressionPtr &child) {
+	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) {
 		child = SimplifyExpression(input, std::move(child), analyzer, allow_folding);
 	});
 
@@ -81,12 +81,12 @@ ExpressionPtr ConstantOrNullSimplification::SimplifyExpression(LogicalOperator &
 		if (!allow_folding) {
 			return expr;
 		}
-		auto value = GetConstantOrNullBoolean(expr.write());
+		auto value = GetConstantOrNullBoolean(*expr);
 		if (!value.has_value()) {
 			return expr;
 		}
 
-		auto &func = expr.write().Cast<BoundFunctionExpression>();
+		auto &func = expr->Cast<BoundFunctionExpression>();
 		if (!ConstantOrNullInputsAreVolatile(func) && ConstantOrNullInputsAreNotNull(input, func, analyzer)) {
 			return make_uniq<BoundConstantExpression>(Value::BOOLEAN(value.value()));
 		}

@@ -312,7 +312,7 @@ static optional_idx DeriveExpressionDomain(const Expression &expression, const R
 			}
 			return;
 		}
-		ExpressionIterator::EnumerateChildren(child.write(), rewrite);
+		ExpressionIterator::EnumerateChildren(child, rewrite);
 	};
 	ExpressionIterator::EnumerateChildren(*expr_copy, rewrite);
 	if (!usable || input_stats.empty()) {

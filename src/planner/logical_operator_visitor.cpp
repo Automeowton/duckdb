@@ -234,9 +234,42 @@ void LogicalOperatorVisitor::VisitOperatorExpressions(LogicalOperator &op) {
 
 void LogicalOperatorVisitor::VisitExpression(ExpressionPtr *expression) {
 	if (!VisitExpressionReplacement(expression)) {
-		VisitExpressionChildren(expression->write());
+		VisitExpressionChildren(expression);
 	}
 }
+
+namespace {
+
+//! The children of a shared expression, visited through copies of the pointers to them
+struct SharedExpressionFrame {
+	explicit SharedExpressionFrame(ExpressionPtr &expr_p) : expr(expr_p) {
+		ExpressionIterator::EnumerateChildren(*expr_p, [&](const ExpressionPtr &child) { children.push_back(child); });
+	}
+
+	//! Write the children that changed back to the expression
+	void Finalize() {
+		bool changed = false;
+		idx_t child_idx = 0;
+		ExpressionIterator::EnumerateChildren(*expr.get(), [&](const ExpressionPtr &child) {
+			changed = changed || !children[child_idx].shares_with(child);
+			child_idx++;
+		});
+		if (!changed) {
+			return;
+		}
+		child_idx = 0;
+		ExpressionIterator::EnumerateChildren(expr.get().write(), [&](ExpressionPtr &child) {
+			child = std::move(children[child_idx]);
+			child_idx++;
+		});
+	}
+
+	reference<ExpressionPtr> expr;
+	vector<ExpressionPtr> children;
+	idx_t next_child = 0;
+};
+
+} // namespace
 
 void LogicalOperatorVisitor::VisitExpressionIteratively(ExpressionPtr *expression) {
 	vector<reference<ExpressionPtr>> pending {*expression};
@@ -246,14 +279,36 @@ void LogicalOperatorVisitor::VisitExpressionIteratively(ExpressionPtr *expressio
 		if (VisitExpressionReplacement(&current)) {
 			continue;
 		}
+		if (current.is_shared()) {
+			VisitSharedExpressionChildrenIteratively(current);
+			continue;
+		}
 		auto child_start = NumericCast<vector<reference<ExpressionPtr>>::difference_type>(pending.size());
 		ExpressionIterator::EnumerateChildren(current.write(), [&](ExpressionPtr &child) { pending.push_back(child); });
 		std::reverse(pending.begin() + child_start, pending.end());
 	}
 }
 
+void LogicalOperatorVisitor::VisitSharedExpressionChildrenIteratively(ExpressionPtr &expression) {
+	vector<SharedExpressionFrame> frames;
+	frames.emplace_back(expression);
+	while (!frames.empty()) {
+		auto &frame = frames.back();
+		if (frame.next_child == frame.children.size()) {
+			frame.Finalize();
+			frames.pop_back();
+			continue;
+		}
+		auto &child = frame.children[frame.next_child++];
+		if (VisitExpressionReplacement(&child)) {
+			continue;
+		}
+		frames.emplace_back(child);
+	}
+}
+
 bool LogicalOperatorVisitor::VisitExpressionReplacement(ExpressionPtr *expression) {
-	auto &expr = expression->write();
+	auto &expr = **expression;
 	ExpressionPtr result;
 	switch (expr.GetExpressionClass()) {
 	case ExpressionClass::BOUND_AGGREGATE:
@@ -310,66 +365,66 @@ bool LogicalOperatorVisitor::VisitExpressionReplacement(ExpressionPtr *expressio
 	return false;
 }
 
-void LogicalOperatorVisitor::VisitExpressionChildren(Expression &expr) {
-	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &expr) { VisitExpression(&expr); });
+void LogicalOperatorVisitor::VisitExpressionChildren(ExpressionPtr *expression) {
+	ExpressionIterator::EnumerateChildren(*expression, [&](ExpressionPtr &child) { VisitExpression(&child); });
 }
 
 // these are all default methods that can be overridden
 // we don't care about coverage here
 // LCOV_EXCL_START
-ExpressionPtr LogicalOperatorVisitor::VisitReplace(BoundAggregateExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalOperatorVisitor::VisitReplace(const BoundAggregateExpression &expr, ExpressionPtr *expr_ptr) {
 	return nullptr;
 }
 
-ExpressionPtr LogicalOperatorVisitor::VisitReplace(BoundCaseExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalOperatorVisitor::VisitReplace(const BoundCaseExpression &expr, ExpressionPtr *expr_ptr) {
 	return nullptr;
 }
 
-ExpressionPtr LogicalOperatorVisitor::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalOperatorVisitor::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
 	return nullptr;
 }
 
-ExpressionPtr LogicalOperatorVisitor::VisitReplace(BoundConjunctionExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalOperatorVisitor::VisitReplace(const BoundConjunctionExpression &expr, ExpressionPtr *expr_ptr) {
 	return nullptr;
 }
 
-ExpressionPtr LogicalOperatorVisitor::VisitReplace(BoundConstantExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalOperatorVisitor::VisitReplace(const BoundConstantExpression &expr, ExpressionPtr *expr_ptr) {
 	return nullptr;
 }
 
-ExpressionPtr LogicalOperatorVisitor::VisitReplace(BoundLambdaExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalOperatorVisitor::VisitReplace(const BoundLambdaExpression &expr, ExpressionPtr *expr_ptr) {
 	return nullptr;
 }
 
-ExpressionPtr LogicalOperatorVisitor::VisitReplace(BoundDefaultExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalOperatorVisitor::VisitReplace(const BoundDefaultExpression &expr, ExpressionPtr *expr_ptr) {
 	return nullptr;
 }
 
-ExpressionPtr LogicalOperatorVisitor::VisitReplace(BoundFunctionExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalOperatorVisitor::VisitReplace(const BoundFunctionExpression &expr, ExpressionPtr *expr_ptr) {
 	return nullptr;
 }
 
-ExpressionPtr LogicalOperatorVisitor::VisitReplace(BoundOperatorExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalOperatorVisitor::VisitReplace(const BoundOperatorExpression &expr, ExpressionPtr *expr_ptr) {
 	return nullptr;
 }
 
-ExpressionPtr LogicalOperatorVisitor::VisitReplace(BoundParameterExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalOperatorVisitor::VisitReplace(const BoundParameterExpression &expr, ExpressionPtr *expr_ptr) {
 	return nullptr;
 }
 
-ExpressionPtr LogicalOperatorVisitor::VisitReplace(BoundReferenceExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalOperatorVisitor::VisitReplace(const BoundReferenceExpression &expr, ExpressionPtr *expr_ptr) {
 	return nullptr;
 }
 
-ExpressionPtr LogicalOperatorVisitor::VisitReplace(BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalOperatorVisitor::VisitReplace(const BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr) {
 	return nullptr;
 }
 
-ExpressionPtr LogicalOperatorVisitor::VisitReplace(BoundWindowExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalOperatorVisitor::VisitReplace(const BoundWindowExpression &expr, ExpressionPtr *expr_ptr) {
 	return nullptr;
 }
 
-ExpressionPtr LogicalOperatorVisitor::VisitReplace(BoundUnnestExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr LogicalOperatorVisitor::VisitReplace(const BoundUnnestExpression &expr, ExpressionPtr *expr_ptr) {
 	return nullptr;
 }
 

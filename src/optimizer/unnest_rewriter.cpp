@@ -92,7 +92,7 @@ void UnnestRewriterPlanUpdater::VisitExpression(ExpressionPtr *expression) {
 		}
 	}
 
-	VisitExpressionChildren(expression->write());
+	VisitExpressionChildren(expression);
 }
 
 unique_ptr<LogicalOperator> UnnestRewriter::Optimize(unique_ptr<LogicalOperator> op) {

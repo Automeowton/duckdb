@@ -223,7 +223,7 @@ static optional<ColumnBinding> PromoteAggregateBinding(LogicalOperator &op, Logi
 static void FinalizeAggregateReferences(ExpressionPtr &expression, const ColumnBinding &binding,
                                         const LogicalType &state_type, Optimizer &optimizer) {
 	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    expression, [&](BoundColumnRefExpression &ref, ExpressionPtr &expr) {
+	    expression, [&](const BoundColumnRefExpression &ref, ExpressionPtr &expr) {
 		    if (ref.Binding() != binding) {
 			    return;
 		    }
@@ -456,7 +456,7 @@ void AggregateReuseOptimizer::VisitOperator(unique_ptr<LogicalOperator> &op) {
 	}
 }
 
-ExpressionPtr AggregateReuseOptimizer::VisitReplace(BoundColumnRefExpression &expression,
+ExpressionPtr AggregateReuseOptimizer::VisitReplace(const BoundColumnRefExpression &expression,
                                                     ExpressionPtr *expression_ptr) {
 	auto entry = replacement_map.find(expression.Binding());
 	if (entry != replacement_map.end()) {

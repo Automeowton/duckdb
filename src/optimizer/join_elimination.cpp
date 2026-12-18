@@ -208,7 +208,7 @@ bool JoinElimination::TryEliminateJoin(unique_ptr<LogicalOperator> &op) {
 	return is_removable;
 }
 
-ExpressionPtr JoinElimination::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr JoinElimination::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
 	pipe_info.ref_table_ids.insert(expr.Binding().table_index);
 	return nullptr;
 }

@@ -198,28 +198,26 @@ vector<BoundOrderByNode> ParseOrderByColumns(Binder &binder, const vector<Value>
 
 	// Convert BoundColumnRefExpression to BoundReferenceExpression
 	vector<Value> name_set;
-	case_insensitive_map_t<pair<idx_t, vector<reference<ExpressionPtr>>>> name_map;
+	case_insensitive_map_t<idx_t> name_map;
 	for (auto &bound_order : bound_orders) {
-		ExpressionIterator::VisitExpressionClassMutable(
-		    bound_order.expression, ExpressionClass::BOUND_COLUMN_REF, [&](ExpressionPtr &child) {
-			    auto [it, inserted] = name_map.emplace(
-			        make_pair(child->ToString(), make_pair(name_set.size(), vector<reference<ExpressionPtr>>())));
-			    it->second.second.push_back(child);
-			    if (inserted) {
-				    // Ensure we only add unique values
-				    name_set.emplace_back(child->ToString());
-			    }
-		    });
+		ExpressionIterator::VisitExpressionClass(*bound_order.expression, ExpressionClass::BOUND_COLUMN_REF,
+		                                         [&](const Expression &child) {
+			                                         auto name = child.ToString();
+			                                         if (name_map.emplace(name, name_set.size()).second) {
+				                                         // Ensure we only add unique values
+				                                         name_set.emplace_back(std::move(name));
+			                                         }
+		                                         });
 	}
 	const auto indices = ParseColumnsOrdered(name_set, bound_statement.names, option_name);
 	D_ASSERT(name_set.size() == indices.size());
-	for (const auto &name_value : name_set) {
-		auto name = name_value.ToString();
-		const auto &[idx, expressions] = name_map[name];
-		for (auto &expr : expressions) {
-			expr.get() =
-			    make_uniq<BoundReferenceExpression>(Identifier(name), expr.get()->GetReturnType(), indices[idx]);
-		}
+	for (auto &bound_order : bound_orders) {
+		ExpressionIterator::VisitExpressionClassMutable(
+		    bound_order.expression, ExpressionClass::BOUND_COLUMN_REF, [&](ExpressionPtr &child) {
+			    const auto idx = name_map.at(child->ToString());
+			    child = make_uniq<BoundReferenceExpression>(Identifier(name_set[idx].ToString()),
+			                                                child->GetReturnType(), indices[idx]);
+		    });
 	}
 
 	return bound_orders;

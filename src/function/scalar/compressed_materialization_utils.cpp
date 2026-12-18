@@ -55,7 +55,7 @@ optional_ptr<const Expression> CMUtils::GetWrappedInput(const Expression &expres
 }
 
 void CMUtils::FoldCompressionRoundTrips(ExpressionPtr &expr) {
-	ExpressionIterator::EnumerateChildren(expr.write(), [](ExpressionPtr &child) { FoldCompressionRoundTrips(child); });
+	ExpressionIterator::EnumerateChildren(expr, [](ExpressionPtr &child) { FoldCompressionRoundTrips(child); });
 	if (expr->GetExpressionClass() != ExpressionClass::BOUND_FUNCTION) {
 		return;
 	}

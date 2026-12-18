@@ -50,7 +50,7 @@ static optional_ptr<const BoundColumnRefExpression> GetSingleColumnRef(const Exp
 
 static void ReplaceCTEJoinKeyColumnRef(ExpressionPtr &expr, ExpressionPtr replacement) {
 	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    expr, [&](BoundColumnRefExpression &, ExpressionPtr &slot) {
+	    expr, [&](const BoundColumnRefExpression &, ExpressionPtr &slot) {
 		    D_ASSERT(replacement);
 		    slot = std::move(replacement);
 	    });

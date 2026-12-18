@@ -27,6 +27,8 @@ public:
 
 	virtual void VisitOperator(unique_ptr<LogicalOperator> &op);
 	virtual void VisitOperator(LogicalOperator &op);
+	//! Visit an expression through a pointer that can be written to or replaced. Below a shared expression the
+	//! pointer is only valid during the call: the shared expression is copied if the visit changes it
 	virtual void VisitExpression(ExpressionPtr *expression);
 
 	static void EnumerateExpressions(LogicalOperator &op, const std::function<void(ExpressionPtr *child)> &callback);
@@ -44,6 +46,8 @@ protected:
 	void VisitExpressionIteratively(ExpressionPtr *expression);
 	//! Apply the replacement callback for one expression, without visiting its children.
 	bool VisitExpressionReplacement(ExpressionPtr *expression);
+	//! Visit the children of a shared expression iteratively, copying the expressions that change
+	void VisitSharedExpressionChildrenIteratively(ExpressionPtr &expression);
 
 	//! Automatically calls the Visit method for LogicalOperator children of the current operator. Can be overloaded to
 	//! change this behavior.
@@ -58,21 +62,21 @@ protected:
 
 	// The VisitExpressionChildren method is called at the end of every call to VisitExpression to recursively visit all
 	// expressions in an expression tree. It can be overloaded to prevent automatically visiting the entire tree.
-	virtual void VisitExpressionChildren(Expression &expression);
+	virtual void VisitExpressionChildren(ExpressionPtr *expression);
 
-	virtual ExpressionPtr VisitReplace(BoundAggregateExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(BoundCaseExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(BoundConjunctionExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(BoundConstantExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(BoundDefaultExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(BoundFunctionExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(BoundLambdaExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(BoundOperatorExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(BoundReferenceExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(BoundParameterExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(BoundWindowExpression &expr, ExpressionPtr *expr_ptr);
-	virtual ExpressionPtr VisitReplace(BoundUnnestExpression &expr, ExpressionPtr *expr_ptr);
+	virtual ExpressionPtr VisitReplace(const BoundAggregateExpression &expr, ExpressionPtr *expr_ptr);
+	virtual ExpressionPtr VisitReplace(const BoundCaseExpression &expr, ExpressionPtr *expr_ptr);
+	virtual ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr);
+	virtual ExpressionPtr VisitReplace(const BoundConjunctionExpression &expr, ExpressionPtr *expr_ptr);
+	virtual ExpressionPtr VisitReplace(const BoundConstantExpression &expr, ExpressionPtr *expr_ptr);
+	virtual ExpressionPtr VisitReplace(const BoundDefaultExpression &expr, ExpressionPtr *expr_ptr);
+	virtual ExpressionPtr VisitReplace(const BoundFunctionExpression &expr, ExpressionPtr *expr_ptr);
+	virtual ExpressionPtr VisitReplace(const BoundLambdaExpression &expr, ExpressionPtr *expr_ptr);
+	virtual ExpressionPtr VisitReplace(const BoundOperatorExpression &expr, ExpressionPtr *expr_ptr);
+	virtual ExpressionPtr VisitReplace(const BoundReferenceExpression &expr, ExpressionPtr *expr_ptr);
+	virtual ExpressionPtr VisitReplace(const BoundSubqueryExpression &expr, ExpressionPtr *expr_ptr);
+	virtual ExpressionPtr VisitReplace(const BoundParameterExpression &expr, ExpressionPtr *expr_ptr);
+	virtual ExpressionPtr VisitReplace(const BoundWindowExpression &expr, ExpressionPtr *expr_ptr);
+	virtual ExpressionPtr VisitReplace(const BoundUnnestExpression &expr, ExpressionPtr *expr_ptr);
 };
 } // namespace duckdb

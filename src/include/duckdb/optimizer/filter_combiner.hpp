@@ -79,15 +79,15 @@ public:
 	void GenerateTableScanFilters(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
 	                              vector<FilterPushdownResult> &pushdown_results);
 
-	FilterPushdownResult TryPushdownGenericExpression(LogicalGet &get, Expression &expr);
+	FilterPushdownResult TryPushdownGenericExpression(LogicalGet &get, const Expression &expr);
 
 private:
 	void AddProjectionEqualities(const vector<ExpressionPtr> &filters);
 	void GenerateEquivalentKeyFilters(const Expression &filter,
 	                                  const std::function<void(ExpressionPtr filter)> &callback);
 	FilterResult AddFilter(Expression &expr);
-	FilterResult AddBoundComparisonFilter(Expression &expr);
-	FilterResult AddTransitiveFilters(BoundFunctionExpression &comparison, bool is_root = true);
+	FilterResult AddBoundComparisonFilter(const Expression &expr);
+	FilterResult AddTransitiveFilters(const BoundFunctionExpression &comparison, bool is_root = true);
 	ExpressionPtr FindTransitiveFilter(const Expression &expr);
 	Expression &GetNode(const Expression &expr);
 	idx_t GetEquivalenceSet(Expression &expr);
@@ -95,17 +95,17 @@ private:
 	FilterPushdownResult TryPushdownConstantFilter(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
 	                                               column_t column_id, vector<ExpressionValueInformation> &info_list);
 	FilterPushdownResult TryPushdownExpression(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
-	                                           Expression &expr);
+	                                           const Expression &expr);
 	FilterPushdownResult TryPushdownPrefixFilter(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
-	                                             Expression &expr);
+	                                             const Expression &expr);
 	FilterPushdownResult TryPushdownLikeFilter(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
-	                                           Expression &expr);
+	                                           const Expression &expr);
 	FilterPushdownResult TryPushdownInFilter(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
-	                                         Expression &expr);
+	                                         const Expression &expr);
 	FilterPushdownResult TryPushdownOrClause(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
-	                                         Expression &expr);
+	                                         const Expression &expr);
 	FilterPushdownResult TryPushdownTemporalCastFilter(TableFilterSet &table_filters,
-	                                                   const vector<ColumnIndex> &column_ids, Expression &expr);
+	                                                   const vector<ColumnIndex> &column_ids, const Expression &expr);
 	void TryPushdownRelaxedFilter(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
 	                              vector<FilterPushdownResult> &pushdown_results, column_t expr_id,
 	                              vector<ExpressionValueInformation> &info_list);

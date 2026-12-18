@@ -61,7 +61,7 @@ static ExpressionPtr CreateColumnReference(const Expression &expr, ColumnBinding
 
 static ExpressionPtr ReplaceProjectionBindings(LogicalProjection &proj, ExpressionPtr root_expr) {
 	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    root_expr, [&](BoundColumnRefExpression &colref, ExpressionPtr &expr) {
+	    root_expr, [&](const BoundColumnRefExpression &colref, ExpressionPtr &expr) {
 		    D_ASSERT(colref.Depth() == 0);
 		    // replace the binding with a copy to the expression at the referenced index
 		    auto &proj_expr = proj.GetExpression(colref.Binding());

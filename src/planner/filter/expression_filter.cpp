@@ -1534,9 +1534,9 @@ void ExpressionFilter::CopyVerificationStats(const Expression &source, Expressio
 	vector<reference<const Expression>> children;
 	ExpressionIterator::EnumerateChildren(source, [&](const Expression &child) { children.emplace_back(child); });
 	idx_t index = 0;
-	ExpressionIterator::EnumerateChildren(target, [&](Expression &child) {
+	ExpressionIterator::EnumerateChildren(target, [&](ExpressionPtr &child) {
 		D_ASSERT(index < children.size());
-		CopyVerificationStats(children[index++], child);
+		CopyVerificationStats(children[index++], child.write());
 	});
 	D_ASSERT(index == children.size());
 }

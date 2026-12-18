@@ -61,7 +61,7 @@ public:
 	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op);
 	//! Whether Optimize removed a join
 	bool RemovedJoin() const;
-	ExpressionPtr VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override;
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override;
 
 	unique_ptr<JoinElimination> CreateChildren() {
 		auto result = make_uniq<JoinElimination>();

@@ -1230,7 +1230,7 @@ static void DEInlineProjection(ExpressionPtr &expr, const LogicalProjection &pro
 			return;
 		}
 	}
-	ExpressionIterator::EnumerateChildren(expr.write(), [&](ExpressionPtr &child) { DEInlineProjection(child, proj); });
+	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) { DEInlineProjection(child, proj); });
 }
 
 bool PartialAggregatePushdown::FuseInterveningProjections(LogicalOperator &op) {
@@ -1287,7 +1287,7 @@ void PartialAggregatePushdown::VisitOperator(unique_ptr<LogicalOperator> &op) {
 	}
 }
 
-ExpressionPtr PartialAggregatePushdown::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr PartialAggregatePushdown::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
 	auto entry = replacement_map.find(expr.Binding());
 	if (entry != replacement_map.end()) {
 		return expr.WithBinding(entry->second);

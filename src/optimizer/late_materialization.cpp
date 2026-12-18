@@ -154,7 +154,7 @@ ExpressionPtr LateMaterialization::GetExpression(LogicalOperator &op, Projection
 
 void LateMaterialization::ReplaceExpressionReferences(LogicalOperator &next_op, ExpressionPtr &root_expr) {
 	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    root_expr, [&](BoundColumnRefExpression &bound_column_ref, ExpressionPtr &expr) {
+	    root_expr, [&](const BoundColumnRefExpression &bound_column_ref, ExpressionPtr &expr) {
 		    expr = GetExpression(next_op, bound_column_ref.Binding().column_index);
 	    });
 }

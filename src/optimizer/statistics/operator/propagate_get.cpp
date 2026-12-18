@@ -84,7 +84,7 @@ static bool ArgumentsAreColumnOrConstant(const vector<ExpressionPtr> &children, 
 }
 
 //! Whether a filter expression is NULL exactly when the filter column is NULL
-static bool IsNullOnlyForNullColumn(Expression &expr) {
+static bool IsNullOnlyForNullColumn(const Expression &expr) {
 	switch (expr.GetExpressionClass()) {
 	case ExpressionClass::BOUND_REF:
 		return true;
@@ -101,7 +101,7 @@ static bool IsNullOnlyForNullColumn(Expression &expr) {
 	case ExpressionClass::BOUND_OPERATOR: {
 		auto &op = expr.Cast<BoundOperatorExpression>();
 		if (op.GetExpressionType() == ExpressionType::OPERATOR_NOT && op.GetChildren().size() == 1) {
-			return IsNullOnlyForNullColumn(op.GetChildrenMutable()[0].write());
+			return IsNullOnlyForNullColumn(*op.GetChildren()[0]);
 		}
 		if (op.GetExpressionType() == ExpressionType::COMPARE_IN) {
 			return op.GetChildren()[0]->GetExpressionType() == ExpressionType::BOUND_REF &&
@@ -110,8 +110,8 @@ static bool IsNullOnlyForNullColumn(Expression &expr) {
 		return false;
 	}
 	case ExpressionClass::BOUND_CONJUNCTION: {
-		for (auto &child : expr.Cast<BoundConjunctionExpression>().GetChildrenMutable()) {
-			if (!IsNullOnlyForNullColumn(child.write())) {
+		for (auto &child : expr.Cast<BoundConjunctionExpression>().GetChildren()) {
+			if (!IsNullOnlyForNullColumn(*child)) {
 				return false;
 			}
 		}
@@ -268,7 +268,7 @@ FilterPropagateResult StatisticsPropagator::PropagateTableFilter(LogicalGet &get
 	if (prune_result == FilterPropagateResult::FILTER_TRUE_OR_NULL && columns.size() == 1 &&
 	    get.GetExpressionColumn(*logical) == columns[0]) {
 		auto rewritten = ExpressionFilter::ToScanExpression(logical, get, columns);
-		if (IsNullOnlyForNullColumn(rewritten.write())) {
+		if (IsNullOnlyForNullColumn(*rewritten)) {
 			replacement = make_uniq<ExpressionFilter>(
 			    ExpressionFilter::CreateNullCheckExpression(
 			        make_uniq<BoundReferenceExpression>(get.GetColumnType(get.GetColumnIndex(columns[0])), 0ULL),
@@ -373,7 +373,7 @@ StatisticsPropagator::PropagateWholeScanPredicate(LogicalGet &get, const Express
 	ScanFilterAnalysis propagated;
 	propagated.can_skip_evaluation = false;
 	PropagateExpression(logical);
-	propagated.truth = ClassifyFilter(logical.write());
+	propagated.truth = ClassifyFilter(*logical);
 	if (propagated.truth == FilterPropagateResult::FILTER_ALWAYS_TRUE ||
 	    propagated.truth == FilterPropagateResult::FILTER_ALWAYS_FALSE ||
 	    propagated.truth == FilterPropagateResult::FILTER_FALSE_OR_NULL) {

@@ -80,16 +80,16 @@ static auto CV2ExpressionGetType(const Expression &expression) -> DUCKDB_V2_EXPR
 // even over nodes the public enum does not model. Fan-outs are small, so counting on every call is fine.
 static auto CV2ExpressionChildCount(Expression &expression) -> idx_t {
 	idx_t count = 0;
-	ExpressionIterator::EnumerateChildren(expression, [&](Expression &) { count++; });
+	ExpressionIterator::EnumerateChildren(expression, [&](const Expression &) { count++; });
 	return count;
 }
 
 static auto CV2ExpressionChild(Expression &expression, idx_t index) -> Expression & {
 	optional_ptr<Expression> result;
 	idx_t current = 0;
-	ExpressionIterator::EnumerateChildren(expression, [&](Expression &child) {
+	ExpressionIterator::EnumerateChildren(expression, [&](ExpressionPtr &child) {
 		if (current++ == index) {
-			result = &child;
+			result = &child.write();
 		}
 	});
 	if (!result) {
@@ -152,7 +152,7 @@ static void CV2ReplaceColumnRefsWithReference(ExpressionPtr &expr) {
 		expr = make_uniq<BoundReferenceExpression>(expr->GetAlias(), expr->GetReturnType(), 0ULL);
 		return;
 	}
-	ExpressionIterator::EnumerateChildren(expr.write(),
+	ExpressionIterator::EnumerateChildren(expr,
 	                                      [&](ExpressionPtr &child) { CV2ReplaceColumnRefsWithReference(child); });
 }
 

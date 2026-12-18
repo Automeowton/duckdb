@@ -132,7 +132,7 @@ public:
 	}
 
 protected:
-	ExpressionPtr VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override {
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) override {
 		read.insert(expr.Binding());
 		return nullptr;
 	}

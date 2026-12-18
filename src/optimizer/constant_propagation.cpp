@@ -29,7 +29,7 @@ bool ConstantPropagation::RewriteExpression(ExpressionPtr &expr, const ConstantM
 	}
 	bool changed = false;
 	ExpressionIterator::EnumerateChildren(
-	    expr.write(), [&](ExpressionPtr &child) { changed |= RewriteExpression(child, constants); });
+	    expr, [&](ExpressionPtr &child) { changed |= RewriteExpression(child, constants); });
 	if (changed && !ExpressionBarrier::Contains(*expr)) {
 		auto replacement = ConstantFoldingRule::TryFold(context, expr);
 		if (replacement) {

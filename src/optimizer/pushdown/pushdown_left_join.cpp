@@ -28,7 +28,7 @@ using Filter = FilterPushdown::Filter;
 
 static ExpressionPtr ReplaceColRefWithNull(ExpressionPtr root_expr, const unordered_set<TableIndex> &right_bindings) {
 	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    root_expr, [&](BoundColumnRefExpression &bound_colref, ExpressionPtr &expr) {
+	    root_expr, [&](const BoundColumnRefExpression &bound_colref, ExpressionPtr &expr) {
 		    if (right_bindings.find(bound_colref.Binding().table_index) != right_bindings.end()) {
 			    // bound colref belongs to RHS
 			    // replace it with a constant NULL

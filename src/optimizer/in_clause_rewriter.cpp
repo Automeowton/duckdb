@@ -74,7 +74,7 @@ void InClauseRewriter::VisitExpression(ExpressionPtr *expression) {
 	    expr.GetExpressionClass() == ExpressionClass::BOUND_CASE ||
 	    expression_type == ExpressionType::OPERATOR_COALESCE) {
 		bool first = true;
-		ExpressionIterator::EnumerateChildren(expression->write(), [&](ExpressionPtr &child) {
+		ExpressionIterator::EnumerateChildren(*expression, [&](ExpressionPtr &child) {
 			if (first) {
 				VisitExpression(&child);
 			}
@@ -85,7 +85,7 @@ void InClauseRewriter::VisitExpression(ExpressionPtr *expression) {
 	LogicalOperatorVisitor::VisitExpression(expression);
 }
 
-ExpressionPtr InClauseRewriter::VisitReplace(BoundOperatorExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr InClauseRewriter::VisitReplace(const BoundOperatorExpression &expr, ExpressionPtr *expr_ptr) {
 	if (expr.GetExpressionType() != ExpressionType::COMPARE_IN &&
 	    expr.GetExpressionType() != ExpressionType::COMPARE_NOT_IN) {
 		return nullptr;
@@ -104,18 +104,20 @@ ExpressionPtr InClauseRewriter::VisitReplace(BoundOperatorExpression &expr, Expr
 	}
 	const bool rewrite_to_join = expr.GetChildren().size() >= IN_CLAUSE_REWRITE_THRESHOLD && all_scalar;
 	if (!rewrite_to_join) {
-		VisitExpressionChildren(expr);
+		VisitExpressionChildren(expr_ptr);
 	}
-	if (expr.GetChildren().size() == 2) {
+	// visiting the children can replace the expression that the pointer holds
+	auto &in_expr = (*expr_ptr)->Cast<BoundOperatorExpression>();
+	if (in_expr.GetChildren().size() == 2) {
 		// only one child
 		// IN: turn into X = 1
 		// NOT IN: turn into X <> 1
-		return BoundComparisonExpression::Create(
-		    is_regular_in ? ExpressionType::COMPARE_EQUAL : ExpressionType::COMPARE_NOTEQUAL,
-		    std::move(expr.GetChildrenMutable()[0]), std::move(expr.GetChildrenMutable()[1]));
+		return BoundComparisonExpression::Create(is_regular_in ? ExpressionType::COMPARE_EQUAL
+		                                                       : ExpressionType::COMPARE_NOTEQUAL,
+		                                         in_expr.GetChildren()[0], in_expr.GetChildren()[1]);
 	}
 	if (!rewrite_to_join) {
-		if (expr.GetChildren()[0]->IsVolatile()) {
+		if (in_expr.GetChildren()[0]->IsVolatile()) {
 			return nullptr;
 		}
 		// low amount of children or not all scalar
@@ -123,10 +125,10 @@ ExpressionPtr InClauseRewriter::VisitReplace(BoundOperatorExpression &expr, Expr
 		// NOT IN: turn into (X <> 1 AND X <> 2 AND X <> 3 ...)
 		auto conjunction = make_uniq<BoundConjunctionExpression>(is_regular_in ? ExpressionType::CONJUNCTION_OR
 		                                                                       : ExpressionType::CONJUNCTION_AND);
-		for (idx_t i = 1; i < expr.GetChildren().size(); i++) {
+		for (idx_t i = 1; i < in_expr.GetChildren().size(); i++) {
 			conjunction->GetChildrenMutable().push_back(BoundComparisonExpression::Create(
 			    is_regular_in ? ExpressionType::COMPARE_EQUAL : ExpressionType::COMPARE_NOTEQUAL,
-			    expr.GetChildrenMutable()[0], std::move(expr.GetChildrenMutable()[i])));
+			    in_expr.GetChildren()[0], in_expr.GetChildren()[i]));
 		}
 		return std::move(conjunction);
 	}
@@ -140,15 +142,15 @@ ExpressionPtr InClauseRewriter::VisitReplace(BoundOperatorExpression &expr, Expr
 
 	DataChunk chunk;
 	chunk.Initialize(context, types);
-	for (idx_t i = 1; i < expr.GetChildren().size(); i++) {
+	for (idx_t i = 1; i < in_expr.GetChildren().size(); i++) {
 		// resolve this expression to a constant
 		Value value;
-		if (!ExpressionExecutor::TryEvaluateScalar(context, *expr.GetChildren()[i], value)) {
+		if (!ExpressionExecutor::TryEvaluateScalar(context, *in_expr.GetChildren()[i], value)) {
 			// error while evaluating scalar
 			return nullptr;
 		}
 		chunk.data[0].Append(value);
-		if (chunk.size() == STANDARD_VECTOR_SIZE || i + 1 == expr.GetChildren().size()) {
+		if (chunk.size() == STANDARD_VECTOR_SIZE || i + 1 == in_expr.GetChildren().size()) {
 			// chunk full: append to chunk collection
 			collection->Append(append_state, chunk);
 			chunk.Reset();
@@ -165,7 +167,7 @@ ExpressionPtr InClauseRewriter::VisitReplace(BoundOperatorExpression &expr, Expr
 	join->AddChild(std::move(root));
 	join->AddChild(std::move(chunk_scan));
 	// create the JOIN condition
-	JoinCondition cond(std::move(expr.GetChildrenMutable()[0]),
+	JoinCondition cond(in_expr.GetChildren()[0],
 	                   make_uniq<BoundColumnRefExpression>(in_type, ColumnBinding(chunk_index, ProjectionIndex(0))),
 	                   ExpressionType::COMPARE_EQUAL);
 	join->conditions.push_back(std::move(cond));

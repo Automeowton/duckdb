@@ -48,7 +48,7 @@ static TableIndex RenameResultIndex(LogicalOperator &root, TableIndex new_index)
 
 static void ReplaceTableIndex(ExpressionPtr &expr, TableIndex old_index, TableIndex new_index) {
 	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    expr, [&](BoundColumnRefExpression &colref, ExpressionPtr &ref) {
+	    expr, [&](const BoundColumnRefExpression &colref, ExpressionPtr &ref) {
 		    auto &binding = colref.Binding();
 		    if (binding.table_index != old_index) {
 			    return;

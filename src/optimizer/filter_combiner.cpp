@@ -699,7 +699,7 @@ FilterPushdownResult FilterCombiner::TryPushdownConstantFilter(TableFilterSet &t
 	return FilterPushdownResult::PUSHED_DOWN_FULLY;
 }
 
-FilterPushdownResult FilterCombiner::TryPushdownGenericExpression(LogicalGet &get, Expression &expr) {
+FilterPushdownResult FilterCombiner::TryPushdownGenericExpression(LogicalGet &get, const Expression &expr) {
 	const bool single_input = get.GetExpressionColumn(expr).IsValid();
 	// Leave fresh IN candidates in the logical plan for InClauseRewriter. Stored programs are already placed.
 	if (!single_input && InClauseRewriter::HasRewritableInClause(expr)) {
@@ -726,7 +726,8 @@ FilterPushdownResult FilterCombiner::TryPushdownGenericExpression(LogicalGet &ge
 }
 
 FilterPushdownResult FilterCombiner::TryPushdownPrefixFilter(TableFilterSet &table_filters,
-                                                             const vector<ColumnIndex> &column_ids, Expression &expr) {
+                                                             const vector<ColumnIndex> &column_ids,
+                                                             const Expression &expr) {
 	if (expr.GetExpressionClass() != ExpressionClass::BOUND_FUNCTION) {
 		return FilterPushdownResult::NO_PUSHDOWN;
 	}
@@ -792,7 +793,8 @@ static bool GetCaseInsensitivePrefixBounds(const string &prefix, string &min_pre
 }
 
 FilterPushdownResult FilterCombiner::TryPushdownLikeFilter(TableFilterSet &table_filters,
-                                                           const vector<ColumnIndex> &column_ids, Expression &expr) {
+                                                           const vector<ColumnIndex> &column_ids,
+                                                           const Expression &expr) {
 	if (expr.GetExpressionClass() != ExpressionClass::BOUND_FUNCTION) {
 		return FilterPushdownResult::NO_PUSHDOWN;
 	}
@@ -880,7 +882,8 @@ static bool TryPushdownDenseInFilter(TableFilterSet &table_filters, const BoundC
 }
 
 FilterPushdownResult FilterCombiner::TryPushdownInFilter(TableFilterSet &table_filters,
-                                                         const vector<ColumnIndex> &column_ids, Expression &expr) {
+                                                         const vector<ColumnIndex> &column_ids,
+                                                         const Expression &expr) {
 	if (expr.GetExpressionType() != ExpressionType::COMPARE_IN) {
 		return FilterPushdownResult::NO_PUSHDOWN;
 	}
@@ -941,7 +944,8 @@ FilterPushdownResult FilterCombiner::TryPushdownInFilter(TableFilterSet &table_f
 }
 
 FilterPushdownResult FilterCombiner::TryPushdownOrClause(TableFilterSet &table_filters,
-                                                         const vector<ColumnIndex> &column_ids, Expression &expr) {
+                                                         const vector<ColumnIndex> &column_ids,
+                                                         const Expression &expr) {
 	if (expr.GetExpressionClass() != ExpressionClass::BOUND_CONJUNCTION) {
 		return FilterPushdownResult::NO_PUSHDOWN;
 	}
@@ -1211,7 +1215,7 @@ static bool AdjustTemporalValue(Value &val, int64_t margin) {
 
 FilterPushdownResult FilterCombiner::TryPushdownTemporalCastFilter(TableFilterSet &table_filters,
                                                                    const vector<ColumnIndex> &column_ids,
-                                                                   Expression &expr) {
+                                                                   const Expression &expr) {
 	if (!BoundComparisonExpression::IsComparison(expr)) {
 		return FilterPushdownResult::NO_PUSHDOWN;
 	}
@@ -1291,7 +1295,8 @@ FilterPushdownResult FilterCombiner::TryPushdownTemporalCastFilter(TableFilterSe
 }
 
 FilterPushdownResult FilterCombiner::TryPushdownExpression(TableFilterSet &table_filters,
-                                                           const vector<ColumnIndex> &column_ids, Expression &expr) {
+                                                           const vector<ColumnIndex> &column_ids,
+                                                           const Expression &expr) {
 	auto pushdown_result = TryPushdownPrefixFilter(table_filters, column_ids, expr);
 	if (pushdown_result != FilterPushdownResult::NO_PUSHDOWN) {
 		return pushdown_result;
@@ -1323,7 +1328,7 @@ void FilterCombiner::TryPushdownRelaxedFilter(TableFilterSet &table_filters, con
 		auto constant = make_uniq<BoundConstantExpression>(info.constant);
 		auto comparison =
 		    BoundComparisonExpression::Create(info.comparison_type, node_expr.Copy(), std::move(constant));
-		auto result = TryPushdownTemporalCastFilter(table_filters, column_ids, comparison.write());
+		auto result = TryPushdownTemporalCastFilter(table_filters, column_ids, *comparison);
 		if (result != FilterPushdownResult::NO_PUSHDOWN) {
 			pushdown_results.push_back(result);
 		}
@@ -1345,7 +1350,7 @@ void FilterCombiner::GenerateTableScanFilters(TableFilterSet &table_filters, con
 	//! Here we look for LIKE or IN filters
 	for (idx_t rem_fil_idx = 0; rem_fil_idx < remaining_filters.size(); rem_fil_idx++) {
 		auto &remaining_filter = remaining_filters[rem_fil_idx];
-		auto pushdown_result = TryPushdownExpression(table_filters, column_ids, remaining_filter.write());
+		auto pushdown_result = TryPushdownExpression(table_filters, column_ids, *remaining_filter);
 		if (pushdown_result == FilterPushdownResult::PUSHED_DOWN_FULLY) {
 			// the filter has been pushed down entirely - we can prune it
 			remaining_filters.erase_at(rem_fil_idx--);
@@ -1355,15 +1360,15 @@ void FilterCombiner::GenerateTableScanFilters(TableFilterSet &table_filters, con
 	}
 }
 
-FilterResult FilterCombiner::AddBoundComparisonFilter(Expression &expr) {
+FilterResult FilterCombiner::AddBoundComparisonFilter(const Expression &expr) {
 	auto &comparison = expr.Cast<BoundFunctionExpression>();
 	if (!ConstantFilterCombiner::IsSupportedComparison(comparison.GetExpressionType())) {
 		// only support [>, >=, <, <=, ==, !=] expressions
 		return FilterResult::UNSUPPORTED;
 	}
 	// check if one of the sides is a scalar value
-	auto &left = BoundComparisonExpression::LeftMutable(comparison);
-	auto &right = BoundComparisonExpression::RightMutable(comparison);
+	auto &left = comparison.GetChildren()[0];
+	auto &right = comparison.GetChildren()[1];
 	bool left_is_scalar = left->IsFoldable();
 	bool right_is_scalar = right->IsFoldable();
 	if (left_is_scalar || right_is_scalar) {
@@ -1399,7 +1404,7 @@ FilterResult FilterCombiner::AddBoundComparisonFilter(Expression &expr) {
 		auto transitive_filter = FindTransitiveFilter(non_scalar);
 		if (transitive_filter != nullptr) {
 			// try to add transitive filters
-			auto &transitive_cast = transitive_filter.write().Cast<BoundFunctionExpression>();
+			auto &transitive_cast = transitive_filter->Cast<BoundFunctionExpression>();
 			auto transitive_result = AddTransitiveFilters(transitive_cast);
 			if (transitive_result == FilterResult::UNSUPPORTED) {
 				// in case of unsuccessful re-add filter into remaining ones
@@ -1522,7 +1527,7 @@ FilterResult FilterCombiner::AddFilter(Expression &expr) {
 				auto left = input.Copy();
 				auto right = lower_bound.Copy();
 				auto lower_comp = BoundComparisonExpression::Create(type, std::move(left), std::move(right));
-				result = AddBoundComparisonFilter(lower_comp.write());
+				result = AddBoundComparisonFilter(*lower_comp);
 			}
 
 			//	 Stop if we failed
@@ -1557,7 +1562,7 @@ FilterResult FilterCombiner::AddFilter(Expression &expr) {
 				auto left = input.Copy();
 				auto right = upper_bound.Copy();
 				auto upper_comp = BoundComparisonExpression::Create(type, std::move(left), std::move(right));
-				result = AddBoundComparisonFilter(upper_comp.write());
+				result = AddBoundComparisonFilter(*upper_comp);
 			}
 
 			return result;
@@ -1570,7 +1575,7 @@ FilterResult FilterCombiner::AddFilter(Expression &expr) {
 }
 
 // Infer constant bounds from comparisons between non-scalar expressions.
-FilterResult FilterCombiner::AddTransitiveFilters(BoundFunctionExpression &comparison, bool is_root) {
+FilterResult FilterCombiner::AddTransitiveFilters(const BoundFunctionExpression &comparison, bool is_root) {
 	if (!ConstantFilterCombiner::IsLowerBound(comparison.GetExpressionType()) &&
 	    !ConstantFilterCombiner::IsUpperBound(comparison.GetExpressionType())) {
 		return FilterResult::UNSUPPORTED;
@@ -1580,8 +1585,8 @@ FilterResult FilterCombiner::AddTransitiveFilters(BoundFunctionExpression &compa
 		return FilterResult::UNSUPPORTED;
 	}
 	// get the LHS and RHS nodes
-	auto &left_node = GetNode(*BoundComparisonExpression::LeftMutable(comparison));
-	auto &right_node = GetNode(*BoundComparisonExpression::RightMutable(comparison));
+	auto &left_node = GetNode(BoundComparisonExpression::Left(comparison));
+	auto &right_node = GetNode(BoundComparisonExpression::Right(comparison));
 
 	if (left_node.Equals(right_node)) {
 		return FilterResult::UNSUPPORTED;
@@ -1665,7 +1670,7 @@ FilterResult FilterCombiner::AddTransitiveFilters(BoundFunctionExpression &compa
 			auto transitive_filter = FindTransitiveFilter(left);
 			if (transitive_filter != nullptr) {
 				// try to add transitive filters
-				auto &transitive_cast = transitive_filter.write().Cast<BoundFunctionExpression>();
+				auto &transitive_cast = transitive_filter->Cast<BoundFunctionExpression>();
 				auto transitive_result = AddTransitiveFilters(transitive_cast, false);
 				if (transitive_result == FilterResult::UNSUPPORTED) {
 					// in case of unsuccessful re-add filter into remaining ones

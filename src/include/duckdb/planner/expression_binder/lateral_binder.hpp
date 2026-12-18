@@ -39,7 +39,7 @@ protected:
 
 private:
 	BindResult BindColumnRef(const ParsedExpression &expr, idx_t depth, bool root_expression);
-	void ExtractCorrelatedColumns(Expression &expr);
+	void ExtractCorrelatedColumns(const Expression &expr);
 
 private:
 	CorrelatedColumns correlated_columns;

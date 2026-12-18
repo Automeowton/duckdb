@@ -102,9 +102,8 @@ bool RuntimeFilterCastUtil::RequiresRuntimeFilterExpressionReconstruction(const 
 }
 
 static void PreserveRuntimeFilterCastErrors(ExpressionPtr &expr, bool can_fail, bool &preserves_cast_errors) {
-	ExpressionIterator::EnumerateChildren(expr.write(), [&](ExpressionPtr &child) {
-		PreserveRuntimeFilterCastErrors(child, can_fail, preserves_cast_errors);
-	});
+	ExpressionIterator::EnumerateChildren(
+	    expr, [&](ExpressionPtr &child) { PreserveRuntimeFilterCastErrors(child, can_fail, preserves_cast_errors); });
 	if (!BoundCastExpression::IsCast(*expr)) {
 		return;
 	}

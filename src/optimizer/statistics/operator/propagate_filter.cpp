@@ -49,7 +49,7 @@ void StatisticsPropagator::SetNumericMax(BaseStatistics &stats, const Value &val
 	}
 }
 
-bool StatisticsPropagator::ExpressionIsConstant(Expression &expr, const Value &val) {
+bool StatisticsPropagator::ExpressionIsConstant(const Expression &expr, const Value &val) {
 	Value expr_value;
 	if (expr.GetExpressionClass() == ExpressionClass::BOUND_CONSTANT) {
 		expr_value = expr.Cast<BoundConstantExpression>().GetValue();
@@ -64,7 +64,7 @@ bool StatisticsPropagator::ExpressionIsConstant(Expression &expr, const Value &v
 	return Value::NotDistinctFrom(expr_value, val);
 }
 
-bool StatisticsPropagator::ExpressionIsConstantOrNull(Expression &expr, const Value &val) {
+bool StatisticsPropagator::ExpressionIsConstantOrNull(const Expression &expr, const Value &val) {
 	if (expr.GetExpressionClass() != ExpressionClass::BOUND_FUNCTION) {
 		return false;
 	}
@@ -260,7 +260,7 @@ void StatisticsPropagator::UpdateFilterStatistics(const Expression &condition) {
 	}
 }
 
-FilterPropagateResult StatisticsPropagator::ClassifyFilter(Expression &condition) {
+FilterPropagateResult StatisticsPropagator::ClassifyFilter(const Expression &condition) {
 	if (ExpressionIsConstant(condition, Value::BOOLEAN(true))) {
 		return FilterPropagateResult::FILTER_ALWAYS_TRUE;
 	}
@@ -304,9 +304,9 @@ bool StatisticsPropagator::SimplifyFilter(ExpressionPtr &condition) {
 		auto &child = children[child_idx];
 		changed |= SimplifyFilter(child);
 
-		const auto is_true = ExpressionIsConstant(child.write(), Value::BOOLEAN(true));
-		const auto is_false = ExpressionIsConstant(child.write(), Value::BOOLEAN(false));
-		const auto is_false_or_null = ExpressionIsConstantOrNull(child.write(), Value::BOOLEAN(false));
+		const auto is_true = ExpressionIsConstant(*child, Value::BOOLEAN(true));
+		const auto is_false = ExpressionIsConstant(*child, Value::BOOLEAN(false));
+		const auto is_false_or_null = ExpressionIsConstantOrNull(*child, Value::BOOLEAN(false));
 		if ((is_and && (is_false || is_false_or_null)) || (!is_and && is_true)) {
 			condition = make_uniq<BoundConstantExpression>(Value::BOOLEAN(!is_and));
 			return true;
@@ -338,7 +338,7 @@ FilterPropagateResult StatisticsPropagator::HandleFilter(ExpressionPtr &conditio
 		SimplifyFilter(condition);
 		filter_bindings_changed |= original_bindings != GetFilterBindings(*condition);
 	}
-	auto prune_result = ClassifyFilter(condition.write());
+	auto prune_result = ClassifyFilter(*condition);
 	if (prune_result == FilterPropagateResult::NO_PRUNING_POSSIBLE) {
 		// cannot prune this filter: propagate statistics from the filter
 		UpdateFilterStatistics(*condition);

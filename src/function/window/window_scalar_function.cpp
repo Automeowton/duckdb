@@ -148,7 +148,7 @@ void WindowScalarFunc(DataChunk &args, ExpressionState &state, Vector &result) {
 
 } // namespace
 
-ExpressionPtr FunctionBinder::BindScalarWindowFunction(BoundWindowExpression &wexpr,
+ExpressionPtr FunctionBinder::BindScalarWindowFunction(const BoundWindowExpression &wexpr,
                                                        const vector<LogicalType> &input_types) {
 	//	The window expressions reference the input row, so the function receives all of it
 	vector<ExpressionPtr> children;

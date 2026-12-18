@@ -33,7 +33,7 @@ void CommonAggregateOptimizer::VisitOperator(LogicalOperator &op) {
 	}
 }
 
-ExpressionPtr CommonAggregateOptimizer::VisitReplace(BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
+ExpressionPtr CommonAggregateOptimizer::VisitReplace(const BoundColumnRefExpression &expr, ExpressionPtr *expr_ptr) {
 	// check if this column ref points to an aggregate that was remapped; if it does we remap it
 	auto entry = aggregate_map.find(expr.Binding());
 	if (entry != aggregate_map.end()) {

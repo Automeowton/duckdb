@@ -244,7 +244,7 @@ static MarkerPredicate AnalyzeMarkerPredicate(ClientContext &context, const Expr
 	auto evaluate = [&](const Value &marker_value, bool &accepted) {
 		ExpressionPtr copy = expr.Copy();
 		ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-		    copy, [&](BoundColumnRefExpression &, ExpressionPtr &ref) {
+		    copy, [&](const BoundColumnRefExpression &, ExpressionPtr &ref) {
 			    ref = make_uniq<BoundConstantExpression>(marker_value);
 		    });
 		Value evaluated;

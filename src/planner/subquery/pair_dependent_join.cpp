@@ -28,14 +28,14 @@ unique_ptr<LogicalOperator> RecursiveDependentJoinPlanner::PlanPairDependentLate
 	return binder.PlanLateralJoin(std::move(left), std::move(right), correlated_columns, join_type, nullptr);
 }
 
-static bool HasPairDependentSubquery(Expression &expression, const unordered_set<TableIndex> &left_bindings,
+static bool HasPairDependentSubquery(const Expression &expression, const unordered_set<TableIndex> &left_bindings,
                                      const unordered_set<TableIndex> &right_bindings) {
 	if (expression.GetExpressionClass() == ExpressionClass::BOUND_SUBQUERY &&
 	    JoinSide::GetCurrentJoinSide(expression, left_bindings, right_bindings) == JoinSide::BOTH) {
 		return true;
 	}
 	bool result = false;
-	ExpressionIterator::EnumerateChildren(expression, [&](Expression &child) {
+	ExpressionIterator::EnumerateChildren(expression, [&](const Expression &child) {
 		result = result || HasPairDependentSubquery(child, left_bindings, right_bindings);
 	});
 	return result;
@@ -68,7 +68,7 @@ bool RecursiveDependentJoinPlanner::CanRewritePairDependentJoinCondition(Logical
 	unordered_set<TableIndex> right_bindings;
 	LogicalJoin::GetTableReferences(*op.children[0], left_bindings);
 	LogicalJoin::GetTableReferences(*op.children[1], right_bindings);
-	return HasPairDependentSubquery(join.condition.write(), left_bindings, right_bindings);
+	return HasPairDependentSubquery(*join.condition, left_bindings, right_bindings);
 }
 
 static unique_ptr<LogicalOperator> RestoreJoinOutput(Binder &binder, unique_ptr<LogicalOperator> plan,
