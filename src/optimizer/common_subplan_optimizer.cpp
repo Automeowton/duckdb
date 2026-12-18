@@ -504,9 +504,13 @@ private:
 	bool ConvertExpressions(LogicalOperator &op) {
 		idx_t info_idx = 0;
 		bool can_materialize = true;
-		auto convert = [&](ExpressionPtr &expr) {
-			ExpressionIterator::EnumerateExpression(
-			    expr, [&](ExpressionPtr &child) { ConvertExpression<TYPE>(child, info_idx, can_materialize); });
+		// the conversion writes to every expression and keeps references to them until they are restored
+		std::function<void(ExpressionPtr &)> convert = [&](ExpressionPtr &expr) {
+			if (!expr) {
+				return;
+			}
+			ConvertExpression<TYPE>(expr, info_idx, can_materialize);
+			ExpressionIterator::EnumerateChildren(expr.write(), convert);
 		};
 		LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expr) { convert(*expr); });
 		if (op.type == LogicalOperatorType::LOGICAL_GET) {
