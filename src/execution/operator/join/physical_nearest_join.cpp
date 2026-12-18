@@ -379,8 +379,8 @@ private:
 	const bool include_null_rankings;
 };
 
-//! Whether the rankings are compared as sort keys: if they are ranked by a key, and for all types but the fixed-width
-//! ones, strings and blobs
+//! Whether the rankings are compared as sort keys instead of as values: nested types, the types stored as strings
+//! other than VARCHAR and BLOB (BIT, for example), and rankings that are ranked by a key
 static bool RanksBySortKey(const PhysicalNearestJoin &op) {
 	if (op.ranking_key) {
 		return true;
@@ -409,47 +409,13 @@ static bool RanksBySortKey(const PhysicalNearestJoin &op) {
 	}
 }
 
-//! The size of a heap entry for rankings of the given type
+//! The size of a heap entry of the join: a ranking and a row id, and the buffer of a ranking that is not inlined
 static idx_t NearestJoinEntrySize(const PhysicalNearestJoin &op) {
-	auto &type = op.ranking->GetReturnType();
-	if (RanksBySortKey(op)) {
+	const auto type = op.ranking->GetReturnType().InternalType();
+	if (RanksBySortKey(op) || type == PhysicalType::VARCHAR) {
 		return sizeof(NearestJoinEntry<string_t>);
 	}
-	if (type.id() == LogicalTypeId::TIME_TZ) {
-		return sizeof(NearestJoinEntry<dtime_tz_t>);
-	}
-	switch (type.InternalType()) {
-	case PhysicalType::BOOL:
-		return sizeof(NearestJoinEntry<bool>);
-	case PhysicalType::INT8:
-		return sizeof(NearestJoinEntry<int8_t>);
-	case PhysicalType::INT16:
-		return sizeof(NearestJoinEntry<int16_t>);
-	case PhysicalType::INT32:
-		return sizeof(NearestJoinEntry<int32_t>);
-	case PhysicalType::INT64:
-		return sizeof(NearestJoinEntry<int64_t>);
-	case PhysicalType::UINT8:
-		return sizeof(NearestJoinEntry<uint8_t>);
-	case PhysicalType::UINT16:
-		return sizeof(NearestJoinEntry<uint16_t>);
-	case PhysicalType::UINT32:
-		return sizeof(NearestJoinEntry<uint32_t>);
-	case PhysicalType::UINT64:
-		return sizeof(NearestJoinEntry<uint64_t>);
-	case PhysicalType::INT128:
-		return sizeof(NearestJoinEntry<hugeint_t>);
-	case PhysicalType::UINT128:
-		return sizeof(NearestJoinEntry<uhugeint_t>);
-	case PhysicalType::FLOAT:
-		return sizeof(NearestJoinEntry<float>);
-	case PhysicalType::DOUBLE:
-		return sizeof(NearestJoinEntry<double>);
-	case PhysicalType::INTERVAL:
-		return sizeof(NearestJoinEntry<interval_t>);
-	default:
-		return sizeof(NearestJoinEntry<string_t>);
-	}
+	return AlignValue(GetTypeIdSize(type)) + sizeof(idx_t);
 }
 
 template <class T>
