@@ -1,0 +1,135 @@
+# name: test/sql/join/nearest/nearest_key_groups.test
+# description: NEAREST BY joins with keys, which rank a left row against the right rows of its keys only
+# group: [nearest]
+
+require vector_size 2048
+
+statement ok
+CREATE TABLE q AS
+SELECT range AS id, CASE WHEN range % 11 = 0 THEN NULL ELSE (range * 7919) % 10007 END AS x,
+       CASE WHEN range % 17 = 0 THEN NULL ELSE range % 40 END AS g, 'h' || (range % 3) AS h
+FROM range(600);
+
+statement ok
+CREATE TABLE t AS
+SELECT range AS rid, CASE WHEN range % 13 = 0 THEN NULL ELSE (range * 104729) % 10007 END AS y, 'tag' || range AS tag,
+       CASE WHEN range % 19 = 0 THEN NULL ELSE (range * 3) % 52 END AS g, 'h' || (range % 2) AS h
+FROM range(9000);
+
+statement ok
+CREATE VIEW modes AS
+SELECT info.mode AS mode, info.capacity::BIGINT AS capacity
+FROM duckdb_logs_parsed('PhysicalOperator') WHERE class = 'PhysicalNearestJoin' AND event = 'Finalize';
+
+query II
+EXPLAIN SELECT q.id, t.rid FROM q JOIN LATERAL (SELECT * FROM t WHERE t.g = q.g) t NEAREST 3 BY DISTANCE abs(q.x - t.y);
+----
+physical_plan	<REGEX>:.*Nearest Join.*Keys.*IS NOT DISTINCT FROM.*
+
+# The left rows are few: on one thread the right rows are ranked as they are streamed, for the left rows of their
+# keys. On several threads the right rows of a small scan are materialized and grouped by their keys
+foreach thread_count 1 4
+
+statement ok
+SET threads={thread_count};
+
+statement ok
+CALL enable_logging('PhysicalOperator');
+
+query IIIII
+SELECT count(*), count(DISTINCT q.id), sum(abs(q.x - t.y)), bool_and(t.tag = 'tag' || t.rid), bool_and(t.g = q.g)
+FROM q JOIN LATERAL (SELECT * FROM t WHERE t.g = q.g) t NEAREST 3 BY DISTANCE abs(q.x - t.y);
+----
+1386	462	69829	true	true
+
+query III
+SELECT count(*), count(DISTINCT id), sum(d)
+FROM (SELECT q.id, abs(q.x - t.y) AS d, row_number() OVER (PARTITION BY q.id ORDER BY abs(q.x - t.y)) AS rn
+      FROM q JOIN t ON t.g = q.g WHERE abs(q.x - t.y) IS NOT NULL)
+WHERE rn <= 3;
+----
+1386	462	69829
+
+# two keys, one of which matches NULLs. The left rows without a match have no right row with their keys, or none
+# with a ranking
+query IIII
+SELECT count(*), count(t.rid), sum(abs(q.x - t.y)), count(*) FILTER (t.g IS NOT DISTINCT FROM q.g AND t.h = q.h)
+FROM q LEFT JOIN LATERAL (SELECT * FROM t WHERE t.g IS NOT DISTINCT FROM q.g AND t.h = q.h) t
+  NEAREST 4 BY SIMILARITY abs(q.x - t.y);
+----
+1134	712	5233412	712
+
+query II
+SELECT count(*), sum(d)
+FROM (SELECT q.id, abs(q.x - t.y) AS d, row_number() OVER (PARTITION BY q.id ORDER BY abs(q.x - t.y) DESC) AS rn
+      FROM q JOIN t ON t.g IS NOT DISTINCT FROM q.g AND t.h = q.h WHERE abs(q.x - t.y) IS NOT NULL)
+WHERE rn <= 4;
+----
+712	5233412
+
+# keys with more right rows than fit in a vector
+query III
+SELECT count(*), count(DISTINCT q.id), sum(abs(q.x - t.y))
+FROM q JOIN LATERAL (SELECT * FROM t WHERE t.g % 4 = q.g % 4) t NEAREST 2 BY DISTANCE abs(q.x - t.y);
+----
+1026	513	2793
+
+query III
+SELECT count(*), count(DISTINCT id), sum(d)
+FROM (SELECT q.id, abs(q.x - t.y) AS d, row_number() OVER (PARTITION BY q.id ORDER BY abs(q.x - t.y)) AS rn
+      FROM q JOIN t ON t.g % 4 = q.g % 4 WHERE abs(q.x - t.y) IS NOT NULL)
+WHERE rn <= 2;
+----
+1026	513	2793
+
+# a ranking that is compared as a sort key, and a target that does not only depend on the keys
+query III
+SELECT count(*), count(DISTINCT q.id), sum(abs(q.x - t.y))
+FROM q JOIN LATERAL (SELECT * FROM t WHERE t.h = q.h AND t.rid % 50 < q.id % 50) t NEAREST 2 BY DISTANCE [abs(q.x - t.y)];
+----
+776	388	4780
+
+# a ranking on an array of the target
+query III
+SELECT count(*), count(DISTINCT q.id),
+       sum(array_distance([coalesce(q.x, 0) % 5, 1]::FLOAT[2], t.w))::DECIMAL(18, 3)
+FROM q JOIN LATERAL (SELECT [coalesce(t.y, 0) % 7, t.rid % 3]::FLOAT[2] AS w FROM t WHERE t.g = q.g) t
+  NEAREST 2 BY DISTANCE array_distance([coalesce(q.x, 0) % 5, 1]::FLOAT[2], t.w);
+----
+1128	564	212.000
+
+# more matches are requested than there are right rows with the keys
+query III
+SELECT count(*), count(DISTINCT q.id), sum(abs(q.x - t.y))
+FROM q JOIN LATERAL (SELECT * FROM t WHERE t.g = q.g) t NEAREST 1000 BY DISTANCE abs(q.x - t.y);
+----
+75744	462	253849760
+
+query III
+SELECT count(*), count(DISTINCT q.id), sum(abs(q.x - t.y))
+FROM q JOIN t ON t.g = q.g WHERE abs(q.x - t.y) IS NOT NULL;
+----
+75744	462	253849760
+
+# no right row has the keys of a left row
+query III
+SELECT count(*), count(t.rid), count(DISTINCT q.id)
+FROM q LEFT JOIN LATERAL (SELECT * FROM t WHERE t.g = q.g + 1000) t NEAREST 3 BY DISTANCE abs(q.x - t.y);
+----
+600	0	600
+
+query I
+SELECT count(*) FROM q JOIN LATERAL (SELECT * FROM t WHERE t.g = q.g + 1000) t NEAREST 3 BY DISTANCE abs(q.x - t.y);
+----
+0
+
+statement ok
+CALL disable_logging();
+
+endloop
+
+query I
+SELECT DISTINCT mode FROM modes ORDER BY ALL;
+----
+MATERIALIZE
+STREAM_RIGHT

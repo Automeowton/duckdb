@@ -19,6 +19,8 @@ namespace duckdb {
 //! - the left side is streamed: every batch of left rows is joined with a scan of the right rows
 //! - the right side is streamed: the join returns its rows as a source, after the last right row. The right rows are
 //!   ranked as they are streamed, or once they are materialized as well if the left rows are too many for that
+//! With keys, a left row is only ranked against the right rows that are not distinct from it in every key: the rows of
+//! the materialized side are grouped by their keys, and the rows of the other side look up the group of their keys
 class PhysicalNearestJoin : public PhysicalJoin {
 public:
 	static constexpr const PhysicalOperatorType TYPE = PhysicalOperatorType::NEAREST_JOIN;
@@ -26,15 +28,21 @@ public:
 public:
 	//! The ranking references the columns of the left child followed by the columns of the right child
 	PhysicalNearestJoin(PhysicalPlan &physical_plan, LogicalOperator &op, PhysicalOperator &left,
-	                    PhysicalOperator &right, unique_ptr<Expression> ranking, JoinType join_type,
-	                    idx_t nearest_count, OrderType order_type, bool include_null_rankings, bool output_ranking,
-	                    bool approx, bool materialize_left, idx_t estimated_cardinality);
+	                    PhysicalOperator &right, unique_ptr<Expression> ranking, unique_ptr<Expression> ranking_key,
+	                    vector<unique_ptr<Expression>> left_keys, vector<unique_ptr<Expression>> right_keys,
+	                    JoinType join_type, idx_t nearest_count, OrderType order_type, bool include_null_rankings,
+	                    bool output_ranking, bool approx, bool materialize_left, idx_t estimated_cardinality);
 
 	//! The ranking expression, referencing the columns of [ranking_left_columns, ranking_right_columns]
 	unique_ptr<Expression> ranking;
 	//! The columns of the left and of the right child that the ranking references
 	vector<idx_t> ranking_left_columns;
 	vector<column_t> ranking_right_columns;
+	//! If set, the rows are ranked by this expression on the ranking (e.g. its collation), instead of by the ranking
+	unique_ptr<Expression> ranking_key;
+	//! The keys, as expressions on the left child and on the right child
+	vector<unique_ptr<Expression>> left_keys;
+	vector<unique_ptr<Expression>> right_keys;
 	//! How many rows of the right child to return per left row
 	idx_t nearest_count;
 	//! ASCENDING returns the lowest ranking rows, DESCENDING the highest ones
@@ -51,6 +59,9 @@ public:
 public:
 	const PhysicalOperator &LeftChild() const;
 	const PhysicalOperator &RightChild() const;
+	bool HasKeys() const {
+		return !left_keys.empty();
+	}
 
 public:
 	// Operator Interface
@@ -68,6 +79,7 @@ protected:
 public:
 	// Sink interface
 	unique_ptr<GlobalSinkState> GetGlobalSinkState(ClientContext &context) const override;
+	unique_ptr<LocalSinkState> GetLocalSinkState(ExecutionContext &context) const override;
 	SinkResultType Sink(ExecutionContext &context, DataChunk &chunk, OperatorSinkInput &input) const override;
 	SinkFinalizeType Finalize(Pipeline &pipeline, Event &event, ClientContext &context,
 	                          OperatorSinkFinalizeInput &input) const override;

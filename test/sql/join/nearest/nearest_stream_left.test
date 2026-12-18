@@ -48,6 +48,37 @@ FROM l, LATERAL (SELECT r.rid, abs(l.x - r.y) AS d FROM r ORDER BY d LIMIT 2) u;
 ----
 1200	1028	6121
 
+# with keys, the right rows are grouped by their keys
+query IIIII
+SELECT count(*), count(DISTINCT l.id), sum(abs(l.x - r.y)), bool_and(r.tag = 'tag' || r.rid),
+       bool_and(r.rid % 52 = l.id % 40)
+FROM l JOIN LATERAL (SELECT * FROM r WHERE r.rid % 52 = l.id % 40) r NEAREST 3 BY DISTANCE abs(l.x - r.y);
+----
+1542	514	296403	true	true
+
+query III
+SELECT count(*), count(DISTINCT id), sum(d)
+FROM (SELECT l.id, abs(l.x - r.y) AS d, row_number() OVER (PARTITION BY l.id ORDER BY abs(l.x - r.y)) AS rn
+      FROM l, r WHERE r.rid % 52 = l.id % 40 AND abs(l.x - r.y) IS NOT NULL)
+WHERE rn <= 3;
+----
+1542	514	296403
+
+# the left rows without a match have no right row with their keys, or no ranking
+query III
+SELECT count(*), count(r.rid), sum(abs(l.x - r.y))
+FROM l LEFT JOIN LATERAL (SELECT * FROM r WHERE r.rid % 52 = l.id % 60) r NEAREST 4 BY SIMILARITY abs(l.x - r.y);
+----
+1938	1784	12501519
+
+query II
+SELECT count(*), sum(d)
+FROM (SELECT l.id, abs(l.x - r.y) AS d, row_number() OVER (PARTITION BY l.id ORDER BY abs(l.x - r.y) DESC) AS rn
+      FROM l, r WHERE r.rid % 52 = l.id % 60 AND abs(l.x - r.y) IS NOT NULL)
+WHERE rn <= 4;
+----
+1784	12501519
+
 statement ok
 CALL disable_logging();
 
@@ -57,6 +88,8 @@ SELECT mode, capacity FROM modes;
 STREAM_LEFT	3
 STREAM_LEFT	4
 STREAM_LEFT	2
+STREAM_LEFT	3
+STREAM_LEFT	4
 
 statement ok
 CALL truncate_duckdb_logs();
