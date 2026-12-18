@@ -66,6 +66,19 @@ SELECT q.id, t.tag FROM q LEFT JOIN t NEAREST 5 BY DISTANCE q.x ORDER BY ALL;
 2	e
 3	NULL
 
+# Also if the other side is a table function, whose chunks do not set their size
+query II
+SELECT q.id, count(r.y) FROM q LEFT JOIN range(3) r(y) NEAREST 2 BY DISTANCE q.x GROUP BY ALL ORDER BY ALL;
+----
+1	2
+2	2
+3	0
+
+query II
+SELECT count(*), count(DISTINCT l.x) FROM range(3) l(x) JOIN range(5) r(y) NEAREST 2 BY DISTANCE random();
+----
+6	3
+
 # The ranking is NULL for all rows
 query II
 SELECT q.id, t.y FROM q JOIN t NEAREST 1 BY DISTANCE NULL::INT;

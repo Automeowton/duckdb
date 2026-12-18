@@ -1245,6 +1245,7 @@ static void RankBatch(ExecutionContext &context, const PhysicalNearestJoin &op, 
 	auto &heaps = *state.heaps;
 	heaps.Reset(state.batch_count);
 	state.other_chunk.ReferenceColumns(input, op.ranking_left_columns);
+	state.other_chunk.SetCardinalityUnsafe(input.size());
 	if (sink.groups) {
 		// the left rows of the batch are ranked against the right rows of their groups
 		state.LookupGroups(*sink.groups, input, state.batch_offset, state.batch_count);
@@ -1282,6 +1283,7 @@ static void RankStream(ExecutionContext &context, const PhysicalNearestJoin &op,
 	const auto first_row_id = kept_rows.first_row_id + kept_rows.position_count;
 	std::fill_n(state.kept.get(), right_count, false);
 	state.other_chunk.ReferenceColumns(input, op.ranking_right_columns);
+	state.other_chunk.SetCardinalityUnsafe(input.size());
 
 	if (sink.groups) {
 		// the right rows are ranked for the left rows of their groups
