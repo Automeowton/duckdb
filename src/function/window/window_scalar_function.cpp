@@ -45,23 +45,51 @@ struct ScalarWindowBindData : public FunctionData {
 	ExpressionPtr wexpr;
 };
 
+struct ScalarWindowLocalState : public FunctionLocalState {
+	ScalarWindowLocalState(ClientContext &client, const BoundWindowExpression &wexpr)
+	    : thread(client), context(client, thread, nullptr), wexec(WindowExecutor::Factory(wexpr, client, shared)),
+	      coll_exec(client), sink_exec(client), eval_exec(client) {
+		shared.PrepareCollection(coll_exec, coll_chunk);
+		shared.PrepareSink(sink_exec, sink_chunk);
+		shared.PrepareEvaluate(eval_exec, eval_chunk);
+	}
+
+	//! The context that the executor runs in
+	ThreadContext thread;
+	ExecutionContext context;
+	//! The expressions that the executor shares, and the executor itself
+	WindowSharedExpressions shared;
+	unique_ptr<WindowExecutor> wexec;
+	//! The expressions that are materialised for the whole chunk
+	ExpressionExecutor coll_exec;
+	DataChunk coll_chunk;
+	//! The expressions that are sunk
+	ExpressionExecutor sink_exec;
+	DataChunk sink_chunk;
+	//! The expressions that are evaluated per row
+	ExpressionExecutor eval_exec;
+	DataChunk eval_chunk;
+};
+
+unique_ptr<FunctionLocalState> WindowScalarInitLocalState(ExpressionState &state, const BoundFunctionExpression &expr,
+                                                          optional_ptr<const FunctionData> bind_data) {
+	auto &scalar_info = bind_data->Cast<ScalarWindowBindData>();
+	return make_uniq<ScalarWindowLocalState>(scalar_info.client, scalar_info.wexpr->Cast<BoundWindowExpression>());
+}
+
 void WindowScalarFunc(DataChunk &args, ExpressionState &state, Vector &result) {
 	auto &func_expr = state.expr.Cast<BoundFunctionExpression>();
 	auto &scalar_info = func_expr.BindInfo()->Cast<ScalarWindowBindData>();
-	auto &wexpr = scalar_info.wexpr->Cast<BoundWindowExpression>();
+	auto &lstate = ExecuteFunctionState::GetFunctionState(state)->Cast<ScalarWindowLocalState>();
+	auto &shared = lstate.shared;
+	auto &wexec = lstate.wexec;
+	auto &coll_chunk = lstate.coll_chunk;
+	auto &sink_chunk = lstate.sink_chunk;
+	auto &eval_chunk = lstate.eval_chunk;
 
 	auto &client = scalar_info.client;
-	ThreadContext thread(client);
-	ExecutionContext context(client, thread, nullptr);
+	auto &context = lstate.context;
 	const auto count = args.size();
-
-	//	Build shared expressions
-	WindowSharedExpressions shared;
-	auto wexec = WindowExecutor::Factory(wexpr, client, shared);
-
-	DataChunk coll_chunk;
-	ExpressionExecutor coll_exec(client);
-	shared.PrepareCollection(coll_exec, coll_chunk);
 
 	//	Build acceleration data
 	//	`count` partitions in which every row is its own peer group, so the frame is the current row
@@ -78,19 +106,18 @@ void WindowScalarFunc(DataChunk &args, ExpressionState &state, Vector &result) {
 	if (coll_chunk.data.empty()) {
 		coll_chunk.SetChildCardinality(count);
 	} else {
-		coll_exec.Execute(args, coll_chunk);
+		coll_chunk.Reset();
+		lstate.coll_exec.Execute(args, coll_chunk);
 		auto builder = make_uniq<WindowBuilder>(*collection);
 		builder->Sink(coll_chunk, 0);
 	}
 
 	// Compute sink expressions
-	DataChunk sink_chunk;
-	ExpressionExecutor sink_exec(client);
-	shared.PrepareSink(sink_exec, sink_chunk);
 	if (sink_chunk.data.empty()) {
 		sink_chunk.SetChildCardinality(count);
 	} else {
-		sink_exec.Execute(args, sink_chunk);
+		sink_chunk.Reset();
+		lstate.sink_exec.Execute(args, sink_chunk);
 	}
 
 	InterruptState interrupt;
@@ -101,13 +128,11 @@ void WindowScalarFunc(DataChunk &args, ExpressionState &state, Vector &result) {
 	wexec->Finalize(context, collection, sink);
 
 	//	Evaluate
-	DataChunk eval_chunk;
-	ExpressionExecutor eval_exec(client);
-	shared.PrepareEvaluate(eval_exec, eval_chunk);
 	if (eval_chunk.data.empty()) {
 		eval_chunk.SetChildCardinality(count);
 	} else {
-		eval_exec.Execute(args, eval_chunk);
+		eval_chunk.Reset();
+		lstate.eval_exec.Execute(args, eval_chunk);
 	}
 
 	if (TypeIsConstantSize(result.GetType().InternalType())) {
@@ -115,7 +140,7 @@ void WindowScalarFunc(DataChunk &args, ExpressionState &state, Vector &result) {
 		return;
 	}
 	//	Aggregates can return data that is owned by their states (e.g., string_agg),
-	//	and the states are destroyed with the executor when this function returns: copy the data into the result
+	//	and the states are destroyed when this function returns: copy the data into the result
 	Vector owned_by_states(result.GetType(), count);
 	wexec->Evaluate(context, 0, eval_chunk, owned_by_states, sink, count);
 	VectorOperations::Copy(owned_by_states, result, count, 0, 0);
@@ -144,6 +169,7 @@ ExpressionPtr FunctionBinder::BindScalarWindowFunction(BoundWindowExpression &we
 	}
 	//	NULLs in the input row do not imply a NULL result
 	scalar.SetNullHandling(FunctionNullHandling::SPECIAL_HANDLING);
+	scalar.SetInitStateCallback(WindowScalarInitLocalState);
 	auto bind_info = make_uniq<ScalarWindowBindData>(context, wexpr);
 	BoundScalarFunction bound(scalar);
 	return make_uniq<BoundFunctionExpression>(bound, std::move(children), std::move(bind_info));
