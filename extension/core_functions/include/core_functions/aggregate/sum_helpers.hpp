@@ -27,13 +27,14 @@
 
 namespace duckdb {
 
-struct AggregateStatisticsInput;
+class NodeStatistics;
 
 struct SumAccumulatorBounds {
 	hugeint_t min;
 	hugeint_t max;
 
-	static optional<SumAccumulatorBounds> TryGet(const AggregateStatisticsInput &input);
+	static optional<SumAccumulatorBounds> TryGet(const vector<BaseStatistics> &child_stats,
+	                                             optional_ptr<const NodeStatistics> node_stats);
 };
 
 struct RepeatedStateValue {

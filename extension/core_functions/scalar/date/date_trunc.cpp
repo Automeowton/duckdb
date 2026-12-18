@@ -485,7 +485,7 @@ void DateTruncFunction(DataChunk &args, ExpressionState &state, Vector &result) 
 }
 
 template <class TA, class TR, class OP>
-unique_ptr<BaseStatistics> DateTruncStatistics(vector<BaseStatistics> &child_stats) {
+unique_ptr<BaseStatistics> DateTruncStatistics(const vector<BaseStatistics> &child_stats) {
 	// we can only propagate date stats if the child has stats
 	auto &nstats = child_stats[1];
 	if (!NumericStats::HasMinMax(nstats)) {
@@ -521,12 +521,12 @@ unique_ptr<BaseStatistics> DateTruncStatistics(vector<BaseStatistics> &child_sta
 }
 
 template <class TA, class TR, class OP>
-unique_ptr<BaseStatistics> PropagateDateTruncStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> PropagateDateTruncStatistics(ClientContext &context, const FunctionStatisticsInput &input) {
 	return DateTruncStatistics<TA, TR, OP>(input.child_stats);
 }
 
 template <typename TA, typename TR>
-function_statistics_t DateTruncStats(DatePartSpecifier type) {
+function_stats_propagate_t DateTruncStats(DatePartSpecifier type) {
 	switch (type) {
 	case DatePartSpecifier::MILLENNIUM:
 		return PropagateDateTruncStatistics<TA, TR, DateTrunc::MillenniumOperator>;
@@ -579,10 +579,10 @@ unique_ptr<FunctionData> DateTruncBind(BindScalarFunctionInput &input) {
 
 	switch (bound_function.GetArguments()[1].id()) {
 	case LogicalType::TIMESTAMP:
-		bound_function.SetStatisticsCallback(DateTruncStats<timestamp_t, timestamp_t>(part_code));
+		bound_function.SetStatsPropagateCallback(DateTruncStats<timestamp_t, timestamp_t>(part_code));
 		break;
 	case LogicalType::DATE:
-		bound_function.SetStatisticsCallback(DateTruncStats<date_t, timestamp_t>(part_code));
+		bound_function.SetStatsPropagateCallback(DateTruncStats<date_t, timestamp_t>(part_code));
 		break;
 	default:
 		throw NotImplementedException("Temporal argument type for DATETRUNC");

@@ -187,7 +187,7 @@ static void ArrayGenericFold(DataChunk &args, ExpressionState &state, Vector &re
 	}
 }
 
-static auto ArrayGenericFoldStats(ClientContext &context, FunctionStatisticsInput &input)
+static auto ArrayGenericFoldStats(ClientContext &context, const FunctionStatisticsInput &input)
     -> unique_ptr<BaseStatistics> {
 	// Propagate validity
 	const auto &lhs_stats = input.child_stats[0];
@@ -198,20 +198,24 @@ static auto ArrayGenericFoldStats(ClientContext &context, FunctionStatisticsInpu
 		new_stats.Set(StatsInfo::CANNOT_HAVE_VALID_VALUES);
 	}
 
-	auto &lhs_child_stats = ArrayStats::GetChildStats(lhs_stats);
-	auto &rhs_child_stats = ArrayStats::GetChildStats(rhs_stats);
-
-	const auto has_any_nulls = lhs_child_stats.CanHaveNull() || rhs_child_stats.CanHaveNull();
-
-	if (has_any_nulls) {
-		// We will throw an error if the child arrays have nulls, so don't propagate any stats
-		return new_stats.ToUnique();
-	}
-
-	// If the child has no nulls, we won't throw.
-	input.expr.FunctionMutable().GetProperties().SetErrorMode(FunctionErrors::CANNOT_ERROR);
-
 	return new_stats.ToUnique();
+}
+
+static auto OptimizeArrayGenericFold(ClientContext &context, FunctionStatsOptimizeInput &input)
+    -> unique_ptr<Expression> {
+	if (input.expr.Function().GetErrorMode() == FunctionErrors::CANNOT_ERROR) {
+		return nullptr;
+	}
+	auto &lhs_child_stats = ArrayStats::GetChildStats(input.child_stats[0]);
+	auto &rhs_child_stats = ArrayStats::GetChildStats(input.child_stats[1]);
+	if (lhs_child_stats.CanHaveNull() || rhs_child_stats.CanHaveNull()) {
+		// We will throw an error if the child arrays have nulls
+		return nullptr;
+	}
+	// If the child has no nulls, we won't throw.
+	auto function = input.expr.Function();
+	function.SetErrorMode(FunctionErrors::CANNOT_ERROR);
+	return input.expr.ReplaceFunction(std::move(function));
 }
 
 //------------------------------------------------------------------------------
@@ -236,6 +240,7 @@ static scalar_function_t GetArrayFoldFunction(const LogicalType &type) {
 template <class OP>
 static void AddArrayFoldFunction(ScalarFunctionSet &set, const LogicalType &type) {
 	ScalarFunction func({}, type, GetArrayFoldFunction<OP>(type), nullptr, ArrayGenericFoldStats);
+	func.SetStatsOptimizeCallback(OptimizeArrayGenericFold);
 	func.SetResolveTypesCallback(ArrayGenericBinaryResolveTypes);
 	auto array = LogicalType::ARRAY(type, optional_idx());
 

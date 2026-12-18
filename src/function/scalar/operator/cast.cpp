@@ -103,9 +103,50 @@ static unique_ptr<FunctionData> BindCastFun(BindScalarFunctionInput &input) {
 	throw InvalidInputException("Cast function cannot be called directly");
 }
 
-static unique_ptr<BaseStatistics> CastPropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+//! Whether the cast only produces NULL because its child does
+static bool CastOnlyProducesNull(const BoundFunctionExpression &cast_expr, const BaseStatistics &child_stats) {
+	return !child_stats.CanHaveNoNull() &&
+	       cast_expr.Function().GetNullHandling() == FunctionNullHandling::DEFAULT_NULL_HANDLING;
+}
+
+//! Runs the statistics callback of the cast, which can replace the function of the cast
+static unique_ptr<BaseStatistics> PropagateBoundCastStatistics(CastFunctionData &cast_data,
+                                                               const BaseStatistics &child_stats,
+                                                               optional_ptr<ClientContext> context) {
+	auto result =
+	    cast_data.bound_cast.PropagateStatistics(cast_data.source_type, cast_data.target_type, child_stats, context);
+	if (cast_data.try_cast && result) {
+		result->Set(StatsInfo::CAN_HAVE_NULL_VALUES);
+	}
+	return result;
+}
+
+static unique_ptr<BaseStatistics> CastPropagateStatistics(ClientContext &context,
+                                                          const FunctionStatisticsInput &input) {
 	D_ASSERT(input.child_stats.size() == 1);
-	return BoundCastExpression::PropagateStatistics(input.expr, input.child_stats[0], context);
+	auto &child_stats = input.child_stats[0];
+	if (CastOnlyProducesNull(input.expr, child_stats)) {
+		return BaseStatistics::FromConstant(Value(input.expr.GetReturnType())).ToUnique();
+	}
+	// the cast of the expression stays as it is
+	auto cast_data = input.bind_data->Copy();
+	return PropagateBoundCastStatistics(cast_data->Cast<CastFunctionData>(), child_stats, context);
+}
+
+//! Replaces the function of the cast when its statistics callback selects another one for these statistics
+static unique_ptr<Expression> CastOptimize(ClientContext &context, FunctionStatsOptimizeInput &input) {
+	auto &expr = input.expr;
+	auto &child_stats = input.child_stats[0];
+	if (CastOnlyProducesNull(expr, child_stats)) {
+		return nullptr;
+	}
+	auto bind_data = expr.BindInfo();
+	auto &cast_data = bind_data.write().Cast<CastFunctionData>();
+	PropagateBoundCastStatistics(cast_data, child_stats, context);
+	if (cast_data.bound_cast.Equals(BoundCastExpression::GetBoundCast(expr))) {
+		return nullptr;
+	}
+	return expr.ReplaceFunction(expr.Function(), std::move(bind_data));
 }
 
 static string CastToString(FunctionToStringInput &input) {
@@ -154,7 +195,8 @@ ScalarFunction CastFun::GetFunction() {
 	cast_fun.SetSerializeCallback(CastFunctionSerialize);
 	cast_fun.SetDeserializeCallback(CastFunctionDeserialize);
 	cast_fun.SetInitStateCallback(CastInitLocalState);
-	cast_fun.SetStatisticsCallback(CastPropagateStatistics);
+	cast_fun.SetStatsPropagateCallback(CastPropagateStatistics);
+	cast_fun.SetStatsOptimizeCallback(CastOptimize);
 	return cast_fun;
 }
 
@@ -233,17 +275,11 @@ BoundCastInfo &BoundCastExpression::GetBoundCastMutable(BoundFunctionExpression 
 unique_ptr<BaseStatistics> BoundCastExpression::PropagateStatistics(BoundFunctionExpression &cast_expr,
                                                                     const BaseStatistics &child_stats,
                                                                     optional_ptr<ClientContext> context) {
-	if (!child_stats.CanHaveNoNull() &&
-	    cast_expr.Function().GetNullHandling() == FunctionNullHandling::DEFAULT_NULL_HANDLING) {
+	if (CastOnlyProducesNull(cast_expr, child_stats)) {
 		return BaseStatistics::FromConstant(Value(cast_expr.GetReturnType())).ToUnique();
 	}
 	auto &cast_data = cast_expr.BindInfoMutable().write().Cast<CastFunctionData>();
-	auto result =
-	    cast_data.bound_cast.PropagateStatistics(cast_data.source_type, cast_data.target_type, child_stats, context);
-	if (cast_data.try_cast && result) {
-		result->Set(StatsInfo::CAN_HAVE_NULL_VALUES);
-	}
-	return result;
+	return PropagateBoundCastStatistics(cast_data, child_stats, context);
 }
 
 } // namespace duckdb

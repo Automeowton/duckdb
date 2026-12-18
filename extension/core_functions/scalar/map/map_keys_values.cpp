@@ -42,7 +42,7 @@ static void MapValuesFunction(DataChunk &args, ExpressionState &state, Vector &r
 	MapKeyValueFunction(args, state, result, MapVector::GetValues);
 }
 
-static unique_ptr<BaseStatistics> MapValuesStats(ClientContext &, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> MapValuesStats(ClientContext &, const FunctionStatisticsInput &input) {
 	if (input.child_stats.size() != 1 || input.child_stats[0].GetStatsType() != StatisticsType::LIST_STATS) {
 		return nullptr;
 	}
@@ -77,7 +77,7 @@ ScalarFunction MapValuesFun::GetFunction() {
 	ScalarFunction function({}, LogicalType::LIST(val_type), MapValuesFunction);
 	function.GetSignature().AddParameter("map", LogicalType::MAP(key_type, val_type));
 	function.SetNullHandling(FunctionNullHandling::SPECIAL_HANDLING);
-	function.SetStatisticsCallback(MapValuesStats);
+	function.SetStatsPropagateCallback(MapValuesStats);
 
 	function.SetFallible();
 	return function;

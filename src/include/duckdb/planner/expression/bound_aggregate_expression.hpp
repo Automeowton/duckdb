@@ -90,6 +90,13 @@ public:
 	hash_t Hash() const override;
 	bool Equals(const BaseExpression &other) const override;
 	unique_ptr<Expression> Copy() const override;
+	//! Creates this aggregate with another function, children and bind data. The filter and order are moved out of
+	//! this expression.
+	unique_ptr<BoundAggregateExpression> ReplaceFunction(BoundAggregateFunction new_function,
+	                                                     vector<unique_ptr<Expression>> new_children,
+	                                                     cow_ptr<FunctionData> new_bind_info);
+	//! Creates this aggregate with another function, the children are moved out of this expression as well
+	unique_ptr<BoundAggregateExpression> ReplaceFunction(BoundAggregateFunction new_function);
 
 	void Serialize(Serializer &serializer) const override;
 	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);

@@ -458,7 +458,7 @@ static optional_ptr<const BaseStatistics> TryGetExpressionStats(optional_ptr<Cli
 			return nullptr;
 		}
 
-		if (func.Function().HasStatisticsCallback()) {
+		if (func.Function().HasStatsPropagateCallback()) {
 			vector<BaseStatistics> child_stats;
 			child_stats.reserve(func.GetChildren().size());
 			for (auto &child_expr : func.GetChildren()) {
@@ -479,11 +479,8 @@ static optional_ptr<const BaseStatistics> TryGetExpressionStats(optional_ptr<Cli
 				owned_stats.push_back(std::move(constant_stats));
 				return owned_stats.back().get();
 			}
-			// Use copy to avoid expression rewritten
-			auto expr_copy = func.Copy();
-			auto &func_copy = expr_copy->Cast<BoundFunctionExpression>();
-			FunctionStatisticsInput input(func_copy, func_copy.BindInfoMutable(), child_stats, &expr_copy);
-			owned_stats.push_back(func.Function().GetStatisticsCallback()(*context_p, input));
+			FunctionStatisticsInput input(func, child_stats);
+			owned_stats.push_back(func.Function().GetStatsPropagateCallback()(*context_p, input));
 			return owned_stats.back().get();
 		}
 
@@ -577,7 +574,7 @@ static bool CanDeriveExpressionStatistics(const Expression &expr) {
 			return BoundCastExpression::GetBoundCast(func).HasStatisticsCallback() &&
 			       CanDeriveExpressionStatistics(BoundCastExpression::Child(func));
 		}
-		if (func.Function().HasStatisticsCallback()) {
+		if (func.Function().HasStatsPropagateCallback()) {
 			for (const auto &child : func.GetChildren()) {
 				if (!CanDeriveExpressionStatistics(*child)) {
 					return false;

@@ -121,67 +121,88 @@ ScalarFunctionSet NextAfterFun::GetFunctions() {
 //===--------------------------------------------------------------------===//
 // abs
 //===--------------------------------------------------------------------===//
-static unique_ptr<BaseStatistics> PropagateAbsStats(ClientContext &context, FunctionStatisticsInput &input) {
+enum class AbsArgumentRange : uint8_t {
+	//! There are no statistics for abs of this argument
+	NO_STATISTICS,
+	//! The argument can hold the minimum of its type, whose absolute value overflows
+	CAN_OVERFLOW,
+	CANNOT_OVERFLOW,
+	//! abs returns its argument
+	NON_NEGATIVE
+};
+
+static AbsArgumentRange GetAbsArgumentRange(const LogicalType &type, const BaseStatistics &lstats) {
+	if (!NumericStats::HasMinMax(lstats)) {
+		return AbsArgumentRange::CAN_OVERFLOW;
+	}
+	bool potential_overflow;
+	switch (type.InternalType()) {
+	case PhysicalType::FLOAT:
+	case PhysicalType::DOUBLE: {
+		auto current_min = NumericStats::Min(lstats).GetValue<double>();
+		auto current_max = NumericStats::Max(lstats).GetValue<double>();
+		if (Value::IsNan(current_min) || Value::IsNan(current_max)) {
+			return AbsArgumentRange::NO_STATISTICS;
+		}
+		// Unlike integers, floating point abs cannot be removed for zero: abs(-0.0) clears the sign bit.
+		return current_min <= 0 ? AbsArgumentRange::CANNOT_OVERFLOW : AbsArgumentRange::NON_NEGATIVE;
+	}
+	case PhysicalType::INT8:
+		potential_overflow = NumericStats::Min(lstats).GetValue<int8_t>() == NumericLimits<int8_t>::Minimum();
+		break;
+	case PhysicalType::INT16:
+		potential_overflow = NumericStats::Min(lstats).GetValue<int16_t>() == NumericLimits<int16_t>::Minimum();
+		break;
+	case PhysicalType::INT32:
+		potential_overflow = NumericStats::Min(lstats).GetValue<int32_t>() == NumericLimits<int32_t>::Minimum();
+		break;
+	case PhysicalType::INT64:
+		potential_overflow = NumericStats::Min(lstats).GetValue<int64_t>() == NumericLimits<int64_t>::Minimum();
+		break;
+	default:
+		return AbsArgumentRange::NO_STATISTICS;
+	}
+	if (potential_overflow) {
+		return AbsArgumentRange::CAN_OVERFLOW;
+	}
+	return NumericStats::Min(lstats).GetValue<int64_t>() < 0 ? AbsArgumentRange::CANNOT_OVERFLOW
+	                                                         : AbsArgumentRange::NON_NEGATIVE;
+}
+
+static unique_ptr<BaseStatistics> PropagateAbsStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &child_stats = input.child_stats;
 	auto &expr = input.expr;
 	D_ASSERT(child_stats.size() == 1);
 	// can only propagate stats if the children have stats
 	auto &lstats = child_stats[0];
 	Value new_min, new_max;
-	bool potential_overflow = true;
-	if (NumericStats::HasMinMax(lstats)) {
-		switch (expr.GetReturnType().InternalType()) {
-		case PhysicalType::FLOAT:
-		case PhysicalType::DOUBLE:
-			potential_overflow = false;
-			break;
-		case PhysicalType::INT8:
-			potential_overflow = NumericStats::Min(lstats).GetValue<int8_t>() == NumericLimits<int8_t>::Minimum();
-			break;
-		case PhysicalType::INT16:
-			potential_overflow = NumericStats::Min(lstats).GetValue<int16_t>() == NumericLimits<int16_t>::Minimum();
-			break;
-		case PhysicalType::INT32:
-			potential_overflow = NumericStats::Min(lstats).GetValue<int32_t>() == NumericLimits<int32_t>::Minimum();
-			break;
-		case PhysicalType::INT64:
-			potential_overflow = NumericStats::Min(lstats).GetValue<int64_t>() == NumericLimits<int64_t>::Minimum();
-			break;
-		default:
-			return nullptr;
-		}
-	}
-	if (potential_overflow) {
+	switch (GetAbsArgumentRange(expr.GetReturnType(), lstats)) {
+	case AbsArgumentRange::NO_STATISTICS:
+		return nullptr;
+	case AbsArgumentRange::NON_NEGATIVE:
+		return lstats.ToUnique();
+	case AbsArgumentRange::CAN_OVERFLOW:
 		new_min = Value(expr.GetReturnType());
 		new_max = Value(expr.GetReturnType());
-	} else {
-		// no potential overflow
-
-		// compute stats
+		break;
+	case AbsArgumentRange::CANNOT_OVERFLOW:
 		switch (expr.GetReturnType().InternalType()) {
 		case PhysicalType::FLOAT:
 		case PhysicalType::DOUBLE: {
 			auto current_min = NumericStats::Min(lstats).GetValue<double>();
 			auto current_max = NumericStats::Max(lstats).GetValue<double>();
-			if (Value::IsNan(current_min) || Value::IsNan(current_max)) {
-				return nullptr;
-			}
 
 			double min_val, max_val;
 			if (current_min == 0) {
-				// Unlike integers, floating point abs cannot be removed for zero: abs(-0.0) clears the sign bit.
 				min_val = AbsOperator::Operation<double, double>(current_min);
 				max_val = AbsOperator::Operation<double, double>(current_max);
-			} else if (current_min < 0 && current_max < 0) {
+			} else if (current_max < 0) {
 				min_val = AbsOperator::Operation<double, double>(current_max);
 				max_val = AbsOperator::Operation<double, double>(current_min);
-			} else if (current_min < 0) {
+			} else {
 				D_ASSERT(current_max >= 0);
 				min_val = 0;
 				max_val = MaxValue(AbsOperator::Operation<double, double>(current_min), current_max);
-			} else {
-				*input.expr_ptr = std::move(input.expr.GetChildrenMutable()[0]);
-				return child_stats[0].ToUnique();
 			}
 			new_min = expr.GetReturnType().InternalType() == PhysicalType::FLOAT
 			              ? Value::FLOAT(static_cast<float>(min_val))
@@ -196,33 +217,49 @@ static unique_ptr<BaseStatistics> PropagateAbsStats(ClientContext &context, Func
 			auto current_max = NumericStats::Max(lstats).GetValue<int64_t>();
 
 			int64_t min_val, max_val;
-			if (current_min < 0 && current_max < 0) {
+			if (current_max < 0) {
 				// if both min and max are below zero, then min=abs(cur_max) and max=abs(cur_min)
 				min_val = AbsValue(current_max);
 				max_val = AbsValue(current_min);
-			} else if (current_min < 0) {
-				D_ASSERT(current_max >= 0);
+			} else {
 				// if min is below zero and max is above 0, then min=0 and max=max(cur_max, abs(cur_min))
 				min_val = 0;
 				max_val = MaxValue(AbsValue(current_min), current_max);
-			} else {
-				// if both current_min and current_max are > 0, then the abs is a no-op and can be removed entirely
-				*input.expr_ptr = std::move(input.expr.GetChildrenMutable()[0]);
-				return child_stats[0].ToUnique();
 			}
 			new_min = Value::Numeric(expr.GetReturnType(), min_val);
 			new_max = Value::Numeric(expr.GetReturnType(), max_val);
 			break;
 		}
 		}
-		expr.FunctionMutable().SetFunctionCallback(
-		    ScalarFunction::GetScalarUnaryFunction<AbsOperator>(expr.GetReturnType()));
+		break;
 	}
 	auto stats = NumericStats::CreateEmpty(expr.GetReturnType());
 	NumericStats::SetMin(stats, new_min);
 	NumericStats::SetMax(stats, new_max);
 	stats.CopyValidity(lstats);
 	return stats.ToUnique();
+}
+
+//! Removes abs of an argument that is never negative, and drops the overflow check when abs cannot overflow
+template <bool CHECKS_OVERFLOW>
+static unique_ptr<Expression> OptimizeAbs(ClientContext &context, FunctionStatsOptimizeInput &input) {
+	auto &expr = input.expr;
+	switch (GetAbsArgumentRange(expr.GetReturnType(), input.child_stats[0])) {
+	case AbsArgumentRange::NON_NEGATIVE:
+		return std::move(expr.GetChildrenMutable()[0]);
+	case AbsArgumentRange::CANNOT_OVERFLOW: {
+		if (!CHECKS_OVERFLOW) {
+			return nullptr;
+		}
+		auto function = expr.Function();
+		function.SetFunctionCallback(ScalarFunction::GetScalarUnaryFunction<AbsOperator>(expr.GetReturnType()));
+		// without the overflow check, abs can still be removed
+		function.SetStatsOptimizeCallback(OptimizeAbs<false>);
+		return expr.ReplaceFunction(std::move(function));
+	}
+	default:
+		return nullptr;
+	}
 }
 
 //! abs() of a wide decimal negates the BIGNUM blob of negative values
@@ -280,7 +317,8 @@ ScalarFunctionSet AbsOperatorFun::GetFunctions() {
 		case LogicalTypeId::HUGEINT: {
 			auto function = NameXArgument(
 			    ScalarFunction({}, type, ScalarFunction::GetScalarUnaryFunction<TryAbsOperator>(type)), type);
-			function.SetStatisticsCallback(PropagateAbsStats);
+			function.SetStatsPropagateCallback(PropagateAbsStats);
+			function.SetStatsOptimizeCallback(OptimizeAbs<true>);
 			abs.AddFunction(function);
 			break;
 		}
@@ -288,7 +326,8 @@ ScalarFunctionSet AbsOperatorFun::GetFunctions() {
 		case LogicalTypeId::DOUBLE: {
 			auto function = NameXArgument(
 			    ScalarFunction({}, type, ScalarFunction::GetScalarUnaryFunction<AbsOperator>(type)), type);
-			function.SetStatisticsCallback(PropagateAbsStats);
+			function.SetStatsPropagateCallback(PropagateAbsStats);
+			function.SetStatsOptimizeCallback(OptimizeAbs<false>);
 			abs.AddFunction(function);
 			break;
 		}
@@ -431,7 +470,7 @@ bool SignStatsBounds(const BaseStatistics &input_stats, int8_t &min_sign, int8_t
 	return true;
 }
 
-unique_ptr<BaseStatistics> PropagateSignStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> PropagateSignStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	(void)context;
 	auto &child_stats = input.child_stats;
 	D_ASSERT(child_stats.size() == 1);
@@ -508,7 +547,7 @@ ScalarFunctionSet SignFun::GetFunctions() {
 		    NameXArgument(ScalarFunction({}, LogicalType::TINYINT,
 		                                 ScalarFunction::GetScalarUnaryFunctionFixedReturn<int8_t, SignOperator>(type)),
 		                  type);
-		function.SetStatisticsCallback(PropagateSignStats);
+		function.SetStatsPropagateCallback(PropagateSignStats);
 		sign.AddFunction(function);
 	}
 	return sign;
@@ -1321,7 +1360,7 @@ struct IEEEPowOperator {
 	}
 };
 
-unique_ptr<BaseStatistics> PropagatePowStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> PropagatePowStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	D_ASSERT(input.child_stats.size() == 2);
 	auto &base_stats = input.child_stats[0];
 	auto &exponent_stats = input.child_stats[1];
@@ -1382,7 +1421,7 @@ unique_ptr<BaseStatistics> PropagatePowStats(ClientContext &context, FunctionSta
 ScalarFunction PowOperatorFun::GetFunction() {
 	ScalarFunction function({}, LogicalType::DOUBLE, nullptr, BindIEEEFloatingBinary<PowOperator, IEEEPowOperator>);
 	function.GetSignature().AddParameter("x", LogicalType::DOUBLE).AddParameter("y", LogicalType::DOUBLE);
-	function.SetStatisticsCallback(PropagatePowStats);
+	function.SetStatsPropagateCallback(PropagatePowStats);
 	function.SetFallible();
 	return function;
 }
@@ -1651,37 +1690,41 @@ struct IsNanOperator {
 	}
 };
 
-static unique_ptr<BaseStatistics> PropagateIsNanStats(ClientContext &, FunctionStatisticsInput &input) {
-	D_ASSERT(input.child_stats.size() == 1);
-	auto &child_stats = input.child_stats[0];
+//! Whether the statistics prove that the argument of isnan holds no NaN
+static bool ArgumentIsNeverNan(const BoundFunctionExpression &expr, const BaseStatistics &child_stats) {
 	if (!NumericStats::HasMinMax(child_stats)) {
-		return nullptr;
+		return false;
 	}
-
 	// NaN sorts above every other floating-point value, so a non-NaN maximum proves there is no NaN.
-	bool max_is_nan;
-	switch (input.expr.GetChildren()[0]->GetReturnType().id()) {
+	switch (expr.GetChildren()[0]->GetReturnType().id()) {
 	case LogicalTypeId::FLOAT:
-		max_is_nan = Value::IsNan(NumericStats::GetMax<float>(child_stats));
-		break;
+		return !Value::IsNan(NumericStats::GetMax<float>(child_stats));
 	case LogicalTypeId::DOUBLE:
-		max_is_nan = Value::IsNan(NumericStats::GetMax<double>(child_stats));
-		break;
+		return !Value::IsNan(NumericStats::GetMax<double>(child_stats));
 	default:
 		throw InternalException("Unsupported type for isnan statistics propagation");
 	}
-	if (max_is_nan) {
+}
+
+static unique_ptr<BaseStatistics> PropagateIsNanStats(ClientContext &, const FunctionStatisticsInput &input) {
+	D_ASSERT(input.child_stats.size() == 1);
+	auto &child_stats = input.child_stats[0];
+	if (!ArgumentIsNeverNan(input.expr, child_stats)) {
 		return nullptr;
 	}
-
 	auto result = NumericStats::CreateEmpty(LogicalType::BOOLEAN);
 	NumericStats::SetMin(result, false);
 	NumericStats::SetMax(result, false);
 	result.CopyValidity(child_stats);
-	if (!child_stats.CanHaveNull()) {
-		*input.expr_ptr = make_uniq<BoundConstantExpression>(Value::BOOLEAN(false));
-	}
 	return result.ToUnique();
+}
+
+static unique_ptr<Expression> OptimizeIsNan(ClientContext &, FunctionStatsOptimizeInput &input) {
+	auto &child_stats = input.child_stats[0];
+	if (!ArgumentIsNeverNan(input.expr, child_stats) || child_stats.CanHaveNull()) {
+		return nullptr;
+	}
+	return make_uniq<BoundConstantExpression>(Value::BOOLEAN(false));
 }
 } // namespace
 
@@ -1690,12 +1733,14 @@ ScalarFunctionSet IsNanFun::GetFunctions() {
 	auto float_function = NameXArgument(
 	    ScalarFunction({}, LogicalType::BOOLEAN, ScalarFunction::UnaryFunction<float, bool, IsNanOperator>),
 	    LogicalType::FLOAT);
-	float_function.SetStatisticsCallback(PropagateIsNanStats);
+	float_function.SetStatsPropagateCallback(PropagateIsNanStats);
+	float_function.SetStatsOptimizeCallback(OptimizeIsNan);
 	funcs.AddFunction(float_function);
 	auto double_function = NameXArgument(
 	    ScalarFunction({}, LogicalType::BOOLEAN, ScalarFunction::UnaryFunction<double, bool, IsNanOperator>),
 	    LogicalType::DOUBLE);
-	double_function.SetStatisticsCallback(PropagateIsNanStats);
+	double_function.SetStatsPropagateCallback(PropagateIsNanStats);
+	double_function.SetStatsOptimizeCallback(OptimizeIsNan);
 	funcs.AddFunction(double_function);
 	return funcs;
 }
