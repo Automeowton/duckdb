@@ -230,6 +230,8 @@ public:
 	atomic<idx_t> count;
 	//! Keeps the sink progress monotonic
 	MonotonicProgress sink_progress;
+	//! The window expressions of the operator: the executors rebind them when they are created
+	vector<ExpressionPtr> select_list;
 	//! The execution functions
 	Executors executors;
 	//! The shared expressions library
@@ -339,16 +341,16 @@ unique_ptr<WindowExecutor> WindowExecutor::Factory(BoundWindowExpression &wexpr,
 }
 
 WindowGlobalSinkState::WindowGlobalSinkState(const PhysicalWindow &op, ClientContext &client)
-    : op(op), client(client), count(0) {
-	D_ASSERT(op.select_list[op.order_idx]->GetExpressionClass() == ExpressionClass::BOUND_WINDOW);
-	auto &wexpr = op.select_list[op.order_idx]->Cast<BoundWindowExpression>();
-
-	for (idx_t expr_idx = 0; expr_idx < op.select_list.size(); ++expr_idx) {
-		D_ASSERT(op.select_list[expr_idx]->GetExpressionClass() == ExpressionClass::BOUND_WINDOW);
-		auto &wexpr = op.select_list[expr_idx].write().Cast<BoundWindowExpression>();
+    : op(op), client(client), count(0), select_list(op.select_list) {
+	for (idx_t expr_idx = 0; expr_idx < select_list.size(); ++expr_idx) {
+		D_ASSERT(select_list[expr_idx]->GetExpressionClass() == ExpressionClass::BOUND_WINDOW);
+		auto &wexpr = select_list[expr_idx].write().Cast<BoundWindowExpression>();
 		auto wexec = WindowExecutor::Factory(wexpr, client, shared);
 		executors.emplace_back(std::move(wexec));
 	}
+
+	D_ASSERT(select_list[op.order_idx]->GetExpressionClass() == ExpressionClass::BOUND_WINDOW);
+	auto &wexpr = select_list[op.order_idx]->Cast<BoundWindowExpression>();
 
 	sort_strategy = SortStrategy::Factory(client, wexpr.Partitions(), wexpr.OrderBy(), op.children[0].get().GetTypes(),
 	                                      wexpr.PartitionsStats(), op.partition_info, op.estimated_cardinality, false,
@@ -613,7 +615,7 @@ void WindowHashGroup::AllocateMasks() {
 		unordered_map<idx_t, AllocatedData> new_order_mask_data;
 
 		// All masks refer to the shared sort's partition columns, including duplicate expressions.
-		const auto &sort_expr = gsink.op.select_list[gsink.op.order_idx]->Cast<BoundWindowExpression>();
+		const auto &sort_expr = gsink.select_list[gsink.op.order_idx]->Cast<BoundWindowExpression>();
 		const auto order_begin = gsink.op.partition_info.RequiresPartitionColumns() ? 0 : sort_expr.Partitions().size();
 		for (auto &wexec : gsink.executors) {
 			const auto order_idx = order_begin + wexec->wexpr.OrderBy().size();
@@ -657,7 +659,7 @@ void WindowHashGroup::ComputeMasks(const idx_t block_begin, const idx_t block_en
 	}
 
 	//	If we are not sorting, then only the partition boundaries are needed.
-	const auto &wexpr = gsink.op.select_list[gsink.op.order_idx]->Cast<BoundWindowExpression>();
+	const auto &wexpr = gsink.select_list[gsink.op.order_idx]->Cast<BoundWindowExpression>();
 
 	//	Set up the partition compare structs
 	const auto order_begin = gsink.op.partition_info.RequiresPartitionColumns() ? 0 : wexpr.Partitions().size();
@@ -881,7 +883,7 @@ WindowHashGroup::ExecutorGlobalStates &WindowHashGroup::GetGlobalStates(ClientCo
 	CallOnce(gestates_initialized, [&] {
 		// These can be large so we defer building them until we are ready.
 		ExecutorGlobalStates new_gestates;
-		const auto &sort_expr = gsink.op.select_list[gsink.op.order_idx]->Cast<BoundWindowExpression>();
+		const auto &sort_expr = gsink.select_list[gsink.op.order_idx]->Cast<BoundWindowExpression>();
 		const auto order_begin = gsink.op.partition_info.RequiresPartitionColumns() ? 0 : sort_expr.Partitions().size();
 		for (auto &wexec : gsink.executors) {
 			auto &order_mask = order_masks.at(order_begin + wexec->wexpr.OrderBy().size());
