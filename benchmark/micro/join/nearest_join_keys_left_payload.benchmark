@@ -1,0 +1,23 @@
+# name: benchmark/micro/join/nearest_join_keys_left_payload.benchmark
+# description: Left nearest join on two keys that returns a payload, where many left rows have no match
+# group: [join]
+
+name Nearest Join (left join on two keys with a payload)
+group join
+
+load
+CREATE TABLE queries AS
+SELECT range AS id, range % 150000 AS g, 'c' || (range % 7) AS category, (range * 7919) % 1000003 AS x
+FROM range(1000000);
+CREATE TABLE targets AS
+SELECT range AS id, range % 120000 AS g, 'c' || (range % 5) AS category, (range * 104729) % 1000003 AS y,
+       'payload-' || lpad(range::VARCHAR, 9, '0') AS payload
+FROM range(20000000);
+
+run
+SELECT count(*), count(t.id), sum(abs(q.x - t.y)), sum(length(t.payload))
+FROM queries q LEFT JOIN LATERAL (SELECT * FROM targets t WHERE t.g = q.g AND t.category = q.category) t
+  NEAREST 5 BY SIMILARITY abs(q.x - t.y);
+
+result IIII
+1468580	585725	429805903078	9957325
