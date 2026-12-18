@@ -63,7 +63,7 @@ public:
 	static bool IsSimpleFilterColumnRef(const Expression &expr);
 	//! Copy input-domain verification to the same ordered expression tree. Only value-preserving input reindexing
 	//! may differ; callers must preserve child order, even where expression equality ignores it.
-	static void CopyVerificationStats(const Expression &source, Expression &target);
+	static void CopyVerificationStats(const Expression &source, ExpressionPtr &target);
 	//! Whether a literal IN can use the native single-column scan executor.
 	static bool IsNativeInFilter(const Expression &expr);
 	//! Whether a native IN is small enough to evaluate using the shared IN-list cutoff.

@@ -549,8 +549,8 @@ bool StatisticsPropagator::AttachScanFilterVerification(LogicalGet &get) {
 		PropagateExpression(logical);
 		if (HasSameExpressionOccurrences(*logical, *filter.ToExpression(get, columns))) {
 			auto annotated = ExpressionFilter::ToScanExpression(std::move(logical), get, columns);
-			auto verified = filter.expr->Copy();
-			ExpressionFilter::CopyVerificationStats(*annotated, *verified);
+			ExpressionPtr verified = filter.expr->Copy();
+			ExpressionFilter::CopyVerificationStats(*annotated, verified);
 			vector<ProjectionIndex> retained_columns;
 			for (auto column : columns) {
 				retained_columns.push_back(column);

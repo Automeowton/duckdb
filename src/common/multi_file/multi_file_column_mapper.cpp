@@ -1586,8 +1586,8 @@ void MultiFileColumnMapper::MapMultiColumnFilters(const ResultColumnMapping &map
 			}
 			columns.push_back(it->second.mapping.index);
 		}
-		auto expr = filter.expr->Copy();
-		ExpressionFilter::CopyVerificationStats(*filter.expr, *expr);
+		ExpressionPtr expr = filter.expr->Copy();
+		ExpressionFilter::CopyVerificationStats(*filter.expr, expr);
 		mapped_filters.push_back(make_uniq<ExpressionFilter>(std::move(expr), std::move(columns)));
 	}
 	if (!mapped_filters.empty()) {

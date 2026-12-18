@@ -1464,9 +1464,7 @@ ExpressionPtr ExpressionFilter::ToExpression(const LogicalGet &get, array_ptr<co
 		}
 	}
 	// Optional bind data has its own argument positions; only visible inputs belong to this scan.
-	auto logical = expr->Copy();
-	CopyVerificationStats(*expr, *logical);
-	return ExpressionIterator::PreorderReplace(std::move(logical), [&](const Expression &expression) -> ExpressionPtr {
+	auto logical = ExpressionIterator::PreorderReplace(expr, [&](const Expression &expression) -> ExpressionPtr {
 		if (expression.GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 			throw InternalException("Table filter already contains a logical column binding");
 		}
@@ -1482,14 +1480,12 @@ ExpressionPtr ExpressionFilter::ToExpression(const LogicalGet &get, array_ptr<co
 		if (expression.GetReturnType() != get.GetColumnType(column)) {
 			throw InternalException("Table filter reference type does not match its scan input");
 		}
-		auto result = make_uniq<BoundColumnRefExpression>(
+		return make_uniq<BoundColumnRefExpression>(
 		    expression.HasAlias() ? expression.GetAlias() : get.GetColumnAlias(column), expression.GetReturnType(),
 		    ColumnBinding(get.table_index, projection), 0, expression.GetQueryLocation());
-		if (expression.GetVerificationStats()) {
-			result->SetVerificationStats(expression.GetVerificationStats()->ToUnique());
-		}
-		return std::move(result);
 	});
+	CopyVerificationStats(*expr, logical);
+	return logical;
 }
 
 bool ExpressionFilter::Equals(const ExpressionFilter &other_p) const {
@@ -1504,7 +1500,7 @@ unique_ptr<ExpressionFilter> ExpressionFilter::Copy() const {
 unique_ptr<ExpressionFilter> ExpressionFilter::CopyWithVerificationStats() const {
 	auto copy = Copy();
 	if (!IsOptionalExpression(*expr)) {
-		CopyVerificationStats(*expr, copy->expr.write());
+		CopyVerificationStats(*expr, copy->expr);
 	}
 	return copy;
 }
@@ -1521,22 +1517,31 @@ ExpressionPtr ExpressionFilter::CopyForScanInput(idx_t input_count) const {
 		    }
 		    return ref.WithIndex(index.GetIndex());
 	    });
-	CopyVerificationStats(*expr, expression.write());
+	CopyVerificationStats(*expr, expression);
 	return expression;
 }
 
-void ExpressionFilter::CopyVerificationStats(const Expression &source, Expression &target) {
-	D_ASSERT(source.GetExpressionClass() == target.GetExpressionClass());
-	D_ASSERT(source.GetReturnType() == target.GetReturnType());
-	if (source.GetVerificationStats()) {
-		target.SetVerificationStats(source.GetVerificationStats()->ToUnique());
+void ExpressionFilter::CopyVerificationStats(const Expression &source, ExpressionPtr &target) {
+	if (RefersToSameObject(source, *target)) {
+		// a shared expression holds the verification of the source already
+		return;
+	}
+	// a column reference can stand in for the scan input it was bound from
+	D_ASSERT(source.GetExpressionClass() == target->GetExpressionClass() ||
+	         source.GetExpressionClass() == ExpressionClass::BOUND_REF);
+	D_ASSERT(source.GetReturnType() == target->GetReturnType());
+	auto &source_stats = source.GetVerificationStats();
+	if (source_stats) {
+		target.write().SetVerificationStats(source_stats->ToUnique());
+	} else if (target->GetVerificationStats()) {
+		target.write().SetVerificationStats(nullptr);
 	}
 	vector<reference<const Expression>> children;
 	ExpressionIterator::EnumerateChildren(source, [&](const Expression &child) { children.emplace_back(child); });
 	idx_t index = 0;
 	ExpressionIterator::EnumerateChildren(target, [&](ExpressionPtr &child) {
 		D_ASSERT(index < children.size());
-		CopyVerificationStats(children[index++], child.write());
+		CopyVerificationStats(children[index++], child);
 	});
 	D_ASSERT(index == children.size());
 }
