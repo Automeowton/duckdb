@@ -192,7 +192,7 @@ ExpressionPtr LikeOptimizationRule::ApplyRule(const BoundFunctionExpression &exp
 	    make_uniq<BoundConstantExpression>(Value(std::move(pattern)));
 
 	if (!is_not_like) {
-		return std::move(result);
+		return result;
 	}
 
 	auto negation =

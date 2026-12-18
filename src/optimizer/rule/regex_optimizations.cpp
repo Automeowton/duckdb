@@ -216,7 +216,7 @@ ExpressionPtr RegexOptimizationRule::Apply(LogicalOperator &op, const vector<ref
 
 		contains.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[1] = std::move(parameter);
 
-		return std::move(contains);
+		return contains;
 	} else if (pattern.Regexp()->op() == duckdb_re2::kRegexpConcat) {
 		like_string = LikeMatchFromRegex(pattern);
 	} else {
@@ -240,7 +240,7 @@ ExpressionPtr RegexOptimizationRule::Apply(LogicalOperator &op, const vector<ref
 
 	auto parameter = make_uniq<BoundConstantExpression>(Value(std::move(like_string.like_string)));
 	like_function.GetChildrenMutable()[1] = std::move(parameter);
-	return std::move(like_expression);
+	return like_expression;
 }
 
 RegexpReplaceExtractRule::RegexpReplaceExtractRule(ExpressionRewriter &rewriter) : Rule(rewriter) {

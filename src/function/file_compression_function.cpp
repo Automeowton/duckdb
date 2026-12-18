@@ -639,7 +639,7 @@ ExpressionPtr BindCodecFunction(ClientContext &context, const ScalarFunction &fu
 		throw InvalidInputException("Compression function %s must return %s", function.GetName(),
 		                            result_type.ToString());
 	}
-	return std::move(expression);
+	return expression;
 }
 
 } // namespace
