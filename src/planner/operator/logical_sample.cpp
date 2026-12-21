@@ -19,7 +19,7 @@ vector<ColumnBinding> LogicalSample::GetColumnBindings() const {
 }
 
 idx_t LogicalSample::EstimateCardinality(ClientContext &context) {
-	auto child_cardinality = children[0]->EstimateCardinality(context);
+	auto child_cardinality = children[0].write().EstimateCardinality(context);
 	if (sample_options->is_percentage) {
 		double sample_cardinality =
 		    double(child_cardinality) * (sample_options->sample_size.GetValue<double>() / 100.0);

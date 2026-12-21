@@ -181,7 +181,7 @@ static bool ContainsOperator(LogicalOperator &op, LogicalOperator &target) {
 		return true;
 	}
 	for (auto &child : op.children) {
-		if (ContainsOperator(*child, target)) {
+		if (ContainsOperator(child.write(), target)) {
 			return true;
 		}
 	}
@@ -193,15 +193,15 @@ static optional_ptr<LogicalOperator> FindMergeJoin(LogicalOperator &op, LogicalO
                                                    LogicalOperator &target, idx_t &source_idx) {
 	if (op.children.size() == 2) {
 		for (idx_t child_idx = 0; child_idx < 2; child_idx++) {
-			if (ContainsOperator(*op.children[child_idx], source) &&
-			    ContainsOperator(*op.children[1 - child_idx], target)) {
+			if (ContainsOperator(op.children[child_idx].write(), source) &&
+			    ContainsOperator(op.children[1 - child_idx].write(), target)) {
 				source_idx = child_idx;
 				return op;
 			}
 		}
 	}
 	for (auto &child : op.children) {
-		auto result = FindMergeJoin(*child, source, target, source_idx);
+		auto result = FindMergeJoin(child.write(), source, target, source_idx);
 		if (result) {
 			return result;
 		}
@@ -286,7 +286,7 @@ BoundStatement Binder::BindNode(MergeQueryNode &node) {
 		}
 	}
 	// bind the WHEN NOT MATCHED BY SOURCE / TARGET merge actions
-	auto &get = bound_table.plan->Cast<LogicalGet>();
+	auto &get = bound_table.plan.write().Cast<LogicalGet>();
 	auto merge_into = make_uniq<LogicalMergeInto>(table);
 	merge_into->return_chunk = !node.returning_list.empty();
 	merge_into->table_index = GenerateTableIndex();
@@ -333,7 +333,7 @@ BoundStatement Binder::BindNode(MergeQueryNode &node) {
 	} else {
 		join.type = JoinType::INNER;
 	}
-	auto &source_op = *source_binding.plan;
+	auto &source_op = source_binding.plan.write();
 	join.left = make_uniq<BoundRefWrapper>(std::move(source_binding), std::move(source_binder));
 	join.right = make_uniq<BoundRefWrapper>(std::move(bound_table), std::move(target_binder));
 	if (node.join_condition) {
@@ -345,7 +345,7 @@ BoundStatement Binder::BindNode(MergeQueryNode &node) {
 
 	auto root = std::move(bound_join_node.plan);
 	idx_t source_idx = 0;
-	auto merge_join = FindMergeJoin(*root, source_op, get, source_idx);
+	auto merge_join = FindMergeJoin(root.write(), source_op, get, source_idx);
 	if (!merge_join) {
 		throw NotImplementedException("Expected a join after binding a join operator - but got a %s", root->type);
 	}
@@ -391,8 +391,8 @@ BoundStatement Binder::BindNode(MergeQueryNode &node) {
 		CorrelatedColumnBindingReplacer replacer;
 		replacer.AddReplacements(source_bindings,
 		                         LogicalOperator::GenerateColumnBindings(new_proj_index, source_bindings.size()));
-		replacer.stop_operator = *source;
-		replacer.VisitOperator(*root);
+		replacer.stop_operator = source.write();
+		replacer.VisitOperator(root.write());
 		replacer.VisitOperator(*merge_into);
 		for (auto &expr : projection_expressions) {
 			replacer.VisitExpression(&expr);
@@ -426,14 +426,14 @@ BoundStatement Binder::BindNode(MergeQueryNode &node) {
 			// Use the overloaded helper to add physical columns to the scan and build projection expressions
 			auto &target_binding = join_ref.get().children[inverted ? 0 : 1];
 			BindDeleteReturningColumns(table, get, merge_into->delete_return_columns, projection_expressions,
-			                           *target_binding);
+			                           target_binding.write());
 		} else if (table.IsDuckTable()) {
 			// Only optimize for DuckDB tables (not attached external tables like SQLite)
 			auto &storage = table.GetStorage();
 			if (storage.HasUniqueIndexes()) {
 				auto &target_binding = join_ref.get().children[inverted ? 0 : 1];
 				BindDeleteIndexColumns(table, get, merge_into->delete_return_columns, projection_expressions,
-				                       *target_binding);
+				                       target_binding.write());
 			}
 		}
 	}

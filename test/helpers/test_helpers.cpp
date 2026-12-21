@@ -170,11 +170,11 @@ LogicalOperatorPtr TestExtractPlan(Connection &con, const string &query) {
 		Optimizer optimizer(*planner.binder, context);
 		plan = optimizer.Optimize(std::move(planner.plan));
 
-		LogicalPlanVerifier::Verify(context, *plan);
+		LogicalPlanVerifier::Verify(context, plan.write());
 		// the resolver checks the column references against the operator types, which the optimizer leaves stale
-		plan->ResolveOperatorTypes();
+		plan.write().ResolveOperatorTypes();
 		ColumnBindingResolver resolver;
-		resolver.VisitOperator(*plan);
+		resolver.VisitOperator(plan.write());
 	});
 	return plan;
 }

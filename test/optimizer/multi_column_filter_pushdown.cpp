@@ -574,7 +574,7 @@ TEST_CASE("Restored scans readmit required mapped predicates with the receiving 
 	bound_parameter_map_t parameters;
 	if (optional || mode == 0 || mode == 8 || (mode == 5 && !with_child)) {
 		auto copy = BinaryDeserializer::Deserialize<LogicalOperator>(stream, context, parameters);
-		auto &restored = copy->Cast<LogicalGet>();
+		auto &restored = copy.write().Cast<LogicalGet>();
 		if (mode != 8 || optional) {
 			REQUIRE(restored.table_filters.Equals(get.table_filters));
 		} else {
@@ -694,8 +694,8 @@ TEST_CASE("Nonthrowing parameter filters remain pushable after mapped filters", 
 	parser.ParseQuery("SELECT ts > CAST($1 AS TIMESTAMPTZ) FROM stable_inputs");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
-	auto &get = projection.children[0]->Cast<LogicalGet>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
+	auto &get = projection.children[0].write().Cast<LogicalGet>();
 	REQUIRE(get.GetColumnIds().size() == 1);
 	get.AddColumnId(0);
 	get.AddColumnId(1);
@@ -893,8 +893,8 @@ TEST_CASE("Native supplied and restored mapped filters respect virtual column ca
 	parser.ParseQuery("SELECT i FROM mapped_virtual");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto plan = std::move(planner.plan->children[0]);
-	auto &get = plan->Cast<LogicalGet>();
+	auto plan = std::move(planner.plan.write().children[0]);
+	auto &get = plan.write().Cast<LogicalGet>();
 	auto column = get.AddColumnId(row_number ? COLUMN_IDENTIFIER_ROW_NUMBER : COLUMN_IDENTIFIER_ROW_ID);
 	get.table_filters.PushFilter(
 	    ProjectionIndex(0), ExpressionFilter::CreateComparisonFilter(ExpressionType::COMPARE_EQUAL, Value::BIGINT(42)));
@@ -903,7 +903,7 @@ TEST_CASE("Native supplied and restored mapped filters respect virtual column ca
 	                                      make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 0ULL),
 	                                      make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 1ULL)),
 	    vector<ProjectionIndex> {ProjectionIndex(0), column}));
-	plan->ResolveOperatorTypes();
+	plan.write().ResolveOperatorTypes();
 	if (serialized) {
 		SerializationOptions options;
 		options.storage_compatibility = StorageCompatibility::Latest();
@@ -947,8 +947,8 @@ TEST_CASE("Native scans retain unused virtual mapped inputs when an index is ava
 	parser.ParseQuery("SELECT i, j FROM mapped_unused_virtual");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto plan = std::move(planner.plan->children[0]);
-	auto &get = plan->Cast<LogicalGet>();
+	auto plan = std::move(planner.plan.write().children[0]);
+	auto &get = plan.write().Cast<LogicalGet>();
 	auto unused = get.AddColumnId(row_number ? COLUMN_IDENTIFIER_ROW_NUMBER : COLUMN_IDENTIFIER_ROW_ID);
 	get.table_filters.PushFilter(
 	    ProjectionIndex(0), ExpressionFilter::CreateComparisonFilter(ExpressionType::COMPARE_EQUAL, Value::BIGINT(42)));
@@ -957,7 +957,7 @@ TEST_CASE("Native scans retain unused virtual mapped inputs when an index is ava
 	                                      make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 0ULL),
 	                                      make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 1ULL)),
 	    vector<ProjectionIndex> {ProjectionIndex(0), ProjectionIndex(1), unused}));
-	plan->ResolveOperatorTypes();
+	plan.write().ResolveOperatorTypes();
 	if (serialized) {
 		SerializationOptions options;
 		options.storage_compatibility = StorageCompatibility::Latest();
@@ -967,7 +967,7 @@ TEST_CASE("Native scans retain unused virtual mapped inputs when an index is ava
 		bound_parameter_map_t parameters;
 		plan = BinaryDeserializer::Deserialize<LogicalOperator>(stream, *con.context, parameters);
 	}
-	plan->ResolveOperatorTypes();
+	plan.write().ResolveOperatorTypes();
 	auto result = con.Query(make_uniq<LogicalPlanStatement>(std::move(plan)));
 	REQUIRE_NO_FAIL(*result);
 	REQUIRE(result->RowCount() == 1);
@@ -1073,7 +1073,7 @@ TEST_CASE("Mapped filters preserve errors in differently ordered predicates", "[
 	parser.ParseQuery("SELECT flag OR CAST(txt AS INTEGER)>0, CAST(txt AS INTEGER)>0 OR flag FROM dedup_inputs");
 	Planner planner(context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto &get = projection.children[0]->Cast<LogicalGet>();
 	vector<ProjectionIndex> columns {ProjectionIndex(0), ProjectionIndex(1)};
 	auto inputs = array_ptr<const ProjectionIndex>(columns.data(), columns.size());
@@ -1160,9 +1160,9 @@ TEST_CASE("Mapped predicates retain exception guards across sibling statistics",
 	parser.ParseQuery("SELECT CASE WHEN a>0 THEN CAST(b AS INTEGER)>0 ELSE FALSE END FROM guarded_inputs");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	get.function.pushdown_expression = [](ClientContext &, const LogicalGet &, Expression &) {
 		return true;
 	};
@@ -1280,7 +1280,7 @@ TEST_CASE("Required mapped filters and legacy specializations validate inputs be
 	parser.ParseQuery("SELECT * FROM filter_inputs");
 	Planner planner(context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &get = planner.plan->children[0]->Cast<LogicalGet>();
+	auto &get = planner.plan.write().children[0].write().Cast<LogicalGet>();
 	auto type = invalid == "type" ? LogicalType::INTEGER : LogicalType::DOUBLE;
 	auto value = invalid == "type" ? Value::INTEGER(42) : Value::DOUBLE(42);
 	auto column = make_uniq<BoundReferenceExpression>(type, 0ULL);
@@ -1299,7 +1299,7 @@ TEST_CASE("Required mapped filters and legacy specializations validate inputs be
 		get.table_filters.PushFilter(ProjectionIndex(invalid == "range" ? 2 : 0),
 		                             make_uniq<ExpressionFilter>(std::move(predicate)));
 	}
-	planner.plan->ResolveOperatorTypes();
+	planner.plan.write().ResolveOperatorTypes();
 	auto consume = [&]() {
 		if (boundary == "supplied") {
 			LogicalPlanStatement statement(std::move(planner.plan));
@@ -1345,7 +1345,7 @@ TEST_CASE("Relation statistics validate mapped inputs before reading typed stati
 	parser.ParseQuery("SELECT * FROM mapped_stats");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &get = planner.plan->children[0]->Cast<LogicalGet>();
+	auto &get = planner.plan.write().children[0].write().Cast<LogicalGet>();
 	auto type = invalid == 0 ? LogicalType::INTEGER : LogicalType::DOUBLE;
 	auto value = invalid == 0 ? Value::INTEGER(42) : Value::DOUBLE(42);
 	auto predicate = BoundComparisonExpression::Create(ExpressionType::COMPARE_GREATERTHAN,
@@ -1375,7 +1375,7 @@ TEST_CASE("Unchanged mapped predicates retain duplicate declared input slots", "
 	parser.ParseQuery("SELECT * FROM duplicate_inputs");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &get = planner.plan->children[0]->Cast<LogicalGet>();
+	auto &get = planner.plan.write().children[0].write().Cast<LogicalGet>();
 	get.function.pushdown_expression = [](ClientContext &, const LogicalGet &, Expression &) {
 		FAIL("An unchanged mapped predicate must not need re-admission");
 		return true;
@@ -1458,9 +1458,9 @@ TEST_CASE("Mapped scan predicates specialize arithmetic on the original input bo
 	parser.ParseQuery("SELECT " + left + "+b<c FROM safe_arithmetic");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	if (accepted) {
 		get.function.pushdown_expression = [](ClientContext &, const LogicalGet &get, Expression &expression) {
 			REQUIRE_FALSE(expression.CanThrow());
@@ -1520,9 +1520,9 @@ TEST_CASE("Arithmetic specialization preserves scan admission and sibling errors
 	parser.ParseQuery("SELECT a+b<c, CAST(txt AS INTEGER)>0, a-b<c FROM arithmetic_guards");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	if (mode == "provider") {
 		get.function.pushdown_expression = [](ClientContext &, const LogicalGet &get, Expression &expression) {
 			return expression.CanThrow();
@@ -1641,9 +1641,9 @@ TEST_CASE("Mapped scan specialization retains children outside its proof", "[opt
 	                           : "SELECT scan_parent(scan_child(a))<b FROM callback_inputs");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	get.function.pushdown_expression = [](ClientContext &, const LogicalGet &, Expression &) {
 		return true;
 	};
@@ -1688,9 +1688,9 @@ TEST_CASE("Arity-changing scan rewrites preserve protected predecessor evaluatio
 	                  " FROM arity_inputs");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	if (protected_sibling) {
 		auto predecessor = get.BindPushdownExpression(*con.context, *projection.expressions[0]);
 		REQUIRE(predecessor);
@@ -1720,7 +1720,7 @@ TEST_CASE("Arity-changing scan rewrites preserve protected predecessor evaluatio
 	}
 	// The receiving provider must be able to read the binding this optimizer emits.
 	root = root->DeepCopy(*con.context);
-	root->ResolveOperatorTypes();
+	root.write().ResolveOperatorTypes();
 	auto result = con.Query(make_uniq<LogicalPlanStatement>(std::move(root)));
 	if (protected_sibling) {
 		REQUIRE(result->HasError());
@@ -1742,16 +1742,16 @@ TEST_CASE("Supplied degenerate mapped bindings cannot cross protected predecesso
 	parser.ParseQuery("SELECT CAST(txt AS INTEGER)>0, a, b FROM protected_binding");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	get.table_filters.PushFilter(get.BindPushdownExpression(*con.context, *projection.expressions[0]));
 	auto predicate = BoundComparisonExpression::Create(ExpressionType::COMPARE_GREATERTHAN,
 	                                                   make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 1ULL),
 	                                                   make_uniq<BoundConstantExpression>(Value::INTEGER(0)));
 	get.table_filters.PushFilter(make_uniq<ExpressionFilter>(
 	    std::move(predicate), vector<ProjectionIndex> {ProjectionIndex(1), ProjectionIndex(2)}));
-	root->ResolveOperatorTypes();
+	root.write().ResolveOperatorTypes();
 	if (serialized) {
 		REQUIRE_THROWS_MATCHES(
 		    root->DeepCopy(*con.context), std::exception,
@@ -1789,9 +1789,9 @@ TEST_CASE("Fresh reader arity reduction preserves protected scan predecessors", 
 	parser.ParseQuery("SELECT b, txt, a, c, " + string(condition) + ", fresh_selector(a,b) FROM fresh_arity");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	REQUIRE(get.GetExpressionColumn(*projection.expressions[0]) == ProjectionIndex(0));
 	REQUIRE(get.GetExpressionColumn(*projection.expressions[1]) == ProjectionIndex(1));
 	auto prior = get.BindPushdownExpression(*con.context, *projection.expressions[4]);
@@ -1831,7 +1831,7 @@ TEST_CASE("Fresh reader arity reduction preserves protected scan predecessors", 
 	} else {
 		REQUIRE(get.table_filters.HasFilter(ProjectionIndex(0)));
 	}
-	root->ResolveOperatorTypes();
+	root.write().ResolveOperatorTypes();
 	auto result = con.Query(make_uniq<LogicalPlanStatement>(std::move(root)));
 	if (protected_predecessor) {
 		REQUIRE(result->HasError());
@@ -1855,9 +1855,9 @@ TEST_CASE("Supplied and restored mapped IN programs remain enforceable", "[optim
 	parser.ParseQuery("SELECT a, b, (a+b) IN (1,3,7,9,11) FROM supplied_in");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	auto &predicate = projection.expressions[2];
 	auto before = predicate->Copy();
 	auto reader = get.function.pushdown_expression;
@@ -1875,7 +1875,7 @@ TEST_CASE("Supplied and restored mapped IN programs remain enforceable", "[optim
 	    ExpressionFilter::ToScanExpression(std::move(predicate), get,
 	                                       array_ptr<const ProjectionIndex>(columns.data(), columns.size())),
 	    columns));
-	root->ResolveOperatorTypes();
+	root.write().ResolveOperatorTypes();
 	if (restored) {
 		root = root->DeepCopy(*con.context);
 	} else {
@@ -1886,7 +1886,7 @@ TEST_CASE("Supplied and restored mapped IN programs remain enforceable", "[optim
 	}
 	const auto &installed = root->Cast<LogicalGet>().table_filters.GetMultiColumnFilters()[0]->Cast<ExpressionFilter>();
 	REQUIRE(installed.GetColumnIndexes() == columns);
-	root->ResolveOperatorTypes();
+	root.write().ResolveOperatorTypes();
 	auto result = con.Query(make_uniq<LogicalPlanStatement>(std::move(root)));
 	REQUIRE_NO_FAIL(*result);
 	REQUIRE(result->ColumnCount() == 2);
@@ -2081,9 +2081,9 @@ TEST_CASE("Statistics simplification readmits adaptive predicates before changin
 	parser.ParseQuery("SELECT a>0, b FROM adaptive_stats");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	auto reader_info = make_shared_ptr<AdaptiveReadmissionInfo>();
 	reader_info->accept = !decline_adaptive;
 	get.function.function_info = reader_info;
@@ -2124,7 +2124,7 @@ TEST_CASE("Statistics simplification readmits adaptive predicates before changin
 	REQUIRE(before->Equals(get.table_filters.GetMultiColumnFilters()[0]->Cast<ExpressionFilter>()));
 	REQUIRE(get.RebindTableFilters(*con.context));
 	root = root->DeepCopy(*con.context);
-	root->ResolveOperatorTypes();
+	root.write().ResolveOperatorTypes();
 	auto result = con.Query(make_uniq<LogicalPlanStatement>(std::move(root)));
 	REQUIRE_NO_FAIL(*result);
 	REQUIRE(result->RowCount() == 1);
@@ -2144,9 +2144,9 @@ TEST_CASE("Statistics binding replacement preserves unrelated optional verificat
 	parser.ParseQuery("SELECT a>0 AND b>0, h, u FROM optional_stats");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	get.table_filters.PushFilter(get.BindPushdownExpression(*con.context, *projection.expressions[0]));
 	auto hint = ExpressionFilter::CreateOptionalFilter(
 	    BoundComparisonExpression::Create(ExpressionType::COMPARE_LESSTHAN,

@@ -105,12 +105,12 @@ static LogicalOperatorPtr AddRowIdentity(Binder &binder, LogicalOperatorPtr sour
 static PairDependentJoinSide PreparePairDependentJoinSide(Binder &binder, LogicalOperatorPtr source,
                                                           const column_binding_set_t &domain_bindings,
                                                           const string &name_prefix, bool preserve_row_identity) {
-	source->ResolveOperatorTypes();
+	source.write().ResolveOperatorTypes();
 	PairDependentJoinSide result;
 	result.payload_count = source->GetColumnBindings().size();
 	if (preserve_row_identity) {
 		source = AddRowIdentity(binder, std::move(source));
-		source->ResolveOperatorTypes();
+		source.write().ResolveOperatorTypes();
 	}
 	result.bindings = source->GetColumnBindings();
 	result.types = source->types;
@@ -228,9 +228,9 @@ PairDependentJoinPlan PairDependentFullOuterJoinBuilder::Build() {
 	auto match_root = LogicalCrossProduct::Create(std::move(left_domain.plan), std::move(right_domain.plan));
 	LogicalOperatorPtr match_projection =
 	    LogicalProjection::CreateIdentity(binder.GenerateTableIndex(), std::move(match_root));
-	match_projection->expressions.push_back(std::move(condition));
+	match_projection.write().expressions.push_back(std::move(condition));
 	RecursiveDependentJoinPlanner::Plan(binder, match_projection);
-	match_projection->ResolveOperatorTypes();
+	match_projection.write().ResolveOperatorTypes();
 	auto match_bindings = match_projection->GetColumnBindings();
 	auto left_domain_count = NumericCast<vector<ColumnBinding>::difference_type>(left_domain.bindings.size());
 	auto left_match_bindings =

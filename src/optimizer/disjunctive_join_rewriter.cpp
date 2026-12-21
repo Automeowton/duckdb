@@ -25,7 +25,7 @@ TableIndex DisjunctiveJoinRewriter::NewTableIndex() {
 }
 
 LogicalOperatorPtr DisjunctiveJoinRewriter::Optimize(LogicalOperatorPtr op) {
-	op->ResolveOperatorTypes();
+	op.write().ResolveOperatorTypes();
 	BindingReplacementGraph replacements;
 	return OptimizeInternal(std::move(op), replacements);
 }
@@ -60,8 +60,8 @@ LogicalOperatorPtr DisjunctiveJoinRewriter::OptimizeInternal(LogicalOperatorPtr 
 
 	auto orig_bindings = join.GetColumnBindings();
 	auto orig_types = join.types;
-	auto left_child = std::move(op->children[0]);
-	auto right_child = std::move(op->children[1]);
+	auto left_child = std::move(op.write().children[0]);
+	auto right_child = std::move(op.write().children[1]);
 
 	TableIndex left_cte_idx = NewTableIndex();
 	TableIndex right_cte_idx = NewTableIndex();
@@ -97,17 +97,17 @@ LogicalOperatorPtr DisjunctiveJoinRewriter::OptimizeInternal(LogicalOperatorPtr 
 	                           replacements);
 
 	// Every branch must consume the same input occurrences unless copying is proven safe.
-	auto right_materialize = LogicalSubtreeIsRepeatable(*right_child) ? CTEMaterialize::CTE_MATERIALIZE_DEFAULT
-	                                                                  : CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
-	auto left_materialize = LogicalSubtreeIsRepeatable(*left_child) ? CTEMaterialize::CTE_MATERIALIZE_DEFAULT
-	                                                                : CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
+	auto right_materialize = LogicalSubtreeIsRepeatable(right_child.write()) ? CTEMaterialize::CTE_MATERIALIZE_DEFAULT
+	                                                                         : CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
+	auto left_materialize = LogicalSubtreeIsRepeatable(left_child.write()) ? CTEMaterialize::CTE_MATERIALIZE_DEFAULT
+	                                                                       : CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
 	epilogue = make_uniq<LogicalMaterializedCTE>("rhs_cte", right_cte.table_index, right_cte.output_types.size(),
 	                                             std::move(right_child), std::move(epilogue), right_materialize);
 
 	epilogue = make_uniq<LogicalMaterializedCTE>("lhs_cte", left_cte.table_index, left_cte.output_types.size(),
 	                                             std::move(left_child), std::move(epilogue), left_materialize);
 
-	epilogue->ResolveOperatorTypes();
+	epilogue.write().ResolveOperatorTypes();
 	ColumnBindingRewrite::ValidateOutput(orig_bindings, epilogue->GetColumnBindings(), replacements);
 	D_ASSERT(epilogue->types == orig_types);
 	return epilogue;

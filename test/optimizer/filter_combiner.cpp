@@ -20,11 +20,11 @@ TEST_CASE("Filter deduplication preserves scan pushdown accounting", "[optimizer
 		Planner planner(*con.context);
 		planner.CreatePlan(std::move(parser.statements[0]));
 		Optimizer optimizer(*planner.binder, *con.context);
-		optimizer.rewriter.VisitOperator(*planner.plan);
-		optional_ptr<LogicalOperator> node = *planner.plan;
+		optimizer.rewriter.VisitOperator(planner.plan.write());
+		optional_ptr<LogicalOperator> node = planner.plan.write();
 		while (node->type != LogicalOperatorType::LOGICAL_FILTER) {
 			REQUIRE(node->children.size() == 1);
-			node = *node->children[0];
+			node = node->children[0].write();
 		}
 		auto &filter = node->Cast<LogicalFilter>();
 		REQUIRE(filter.expressions.size() == 2);

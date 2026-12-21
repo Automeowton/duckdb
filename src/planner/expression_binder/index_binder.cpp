@@ -614,7 +614,7 @@ LogicalOperatorPtr IndexBinder::BindCreateIndex(ClientContext &context, unique_p
 	properties.always_require_rebind = statement_requires_rebind;
 	CheckNewKeys(db, expressions, binding);
 
-	auto &get = plan->Cast<LogicalGet>();
+	auto &get = plan.write().Cast<LogicalGet>();
 	InitCreateIndexInfo(get, *create_index_info);
 	get.bind_data.write().Cast<TableScanBindData>().is_create_index = true;
 

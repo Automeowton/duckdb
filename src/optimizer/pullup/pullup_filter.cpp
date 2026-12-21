@@ -16,15 +16,15 @@ LogicalOperatorPtr FilterPullup::PullupFilter(LogicalOperatorPtr op) {
 				return FinishPullup(std::move(op));
 			}
 		}
-		LogicalOperatorPtr child = std::move(op->children[0]);
+		LogicalOperatorPtr child = std::move(op.write().children[0]);
 		child = Rewrite(std::move(child));
 		// moving filter's expressions
 		for (idx_t i = 0; i < op->expressions.size(); ++i) {
-			filters_expr_pullup.push_back(std::move(op->expressions[i]));
+			filters_expr_pullup.push_back(std::move(op.write().expressions[i]));
 		}
 		return child;
 	}
-	op->children[0] = Rewrite(std::move(op->children[0]));
+	op.write().children[0] = Rewrite(std::move(op.write().children[0]));
 	return op;
 }
 

@@ -39,8 +39,9 @@ DomainAnalysis::DomainAnalysis(ClientContext &context_p)
           context_p, [this](LogicalOperator &op) { return Stats(op); },
           [this](TableIndex index) -> optional_ptr<LogicalOperator> {
 	          auto owner = FindOwner(index);
-	          return owner && owner->type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE ? owner->children[0].get()
-	                                                                                       : nullptr;
+	          return owner && owner->type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE
+	                     ? owner->children[0].get_mut()
+	                     : nullptr;
           },
           properties, [this](const LogicalCTERef &ref) { return estimates->Definition(ref); }),
       estimates(make_uniq<DomainStatistics>(context, *this, statistics)) {
@@ -58,7 +59,7 @@ void DomainAnalysis::Initialize(LogicalOperator &root) {
 			reference_counts[op.Cast<LogicalCTERef>().cte_index]++;
 		}
 		for (auto &child : op.children) {
-			pending.push_back(*child);
+			pending.push_back(child.write());
 		}
 	}
 }
@@ -106,7 +107,7 @@ void DomainAnalysis::CaptureColumns(LogicalOperator &op, DomainInput &result) {
 		auto table = op.Cast<LogicalProjection>().table_index;
 		for (idx_t index = 0; index < op.expressions.size(); index++) {
 			auto column = DomainExpression::DirectColumn(*op.expressions[index]);
-			if (column && ReferenceIndex(*column, *op.children[0], column->GetReturnType()).IsValid()) {
+			if (column && ReferenceIndex(*column, op.children[0].write(), column->GetReturnType()).IsValid()) {
 				origins.insert_or_assign(ColumnBinding(table, ProjectionIndex(index)),
 				                         ResolveBinding(column->Binding()));
 			}
@@ -385,7 +386,7 @@ optional_ptr<LogicalCTE> DomainAnalysis::FindOwner(TableIndex index) const {
 	return entry == owners.end() ? nullptr : optional_ptr<LogicalCTE>(entry->second.get());
 }
 
-optional_ptr<const LogicalMaterializedCTE> DomainAnalysis::FindMaterializedOwner(TableIndex index) const {
+optional_ptr<LogicalMaterializedCTE> DomainAnalysis::FindMaterializedOwner(TableIndex index) const {
 	auto owner = FindOwner(index);
 	return owner && owner->type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE
 	           ? &owner->Cast<LogicalMaterializedCTE>()
@@ -423,18 +424,18 @@ void DomainAnalysis::CaptureKeys(LogicalOperator &op, const DomainInput &input) 
 	auto &expressions =
 	    op.type == LogicalOperatorType::LOGICAL_PROJECTION ? op.expressions : op.Cast<LogicalAggregate>().groups;
 	for (idx_t index = 0; index < expressions.size(); index++) {
-		auto child_key = ReferenceIndex(*expressions[index], *op.children[0], op.types[index]);
+		auto child_key = ReferenceIndex(*expressions[index], op.children[0].write(), op.types[index]);
 		if (!child_key.IsValid()) {
 			continue;
 		}
-		auto source = KeySource(*op.children[0], child_key.GetIndex());
+		auto source = KeySource(op.children[0].write(), child_key.GetIndex());
 		if (source) {
 			lineage.SetSource(input.layout->bindings[index], *source);
 		}
 	}
 }
 
-optional<ColumnBinding> DomainAnalysis::KeySource(LogicalOperator &op, idx_t key) const {
+optional<ColumnBinding> DomainAnalysis::KeySource(const LogicalOperator &op, idx_t key) const {
 	auto &input = Get(op);
 	if (!input.row_source || key >= Bindings(op).size()) {
 		return {};
@@ -444,7 +445,7 @@ optional<ColumnBinding> DomainAnalysis::KeySource(LogicalOperator &op, idx_t key
 }
 
 void DomainAnalysis::PublishKeys(LogicalMaterializedCTE &cte) {
-	auto &definition = *cte.children[0];
+	auto &definition = cte.children[0].write();
 	auto &input = Get(definition);
 	vector<optional<ColumnBinding>> sources;
 	for (idx_t index = 0; index < definition.types.size(); index++) {
@@ -455,8 +456,8 @@ void DomainAnalysis::PublishKeys(LogicalMaterializedCTE &cte) {
 	                !input.HasAllSourceRows(), sources);
 }
 
-bool DomainAnalysis::ContainsKeys(LogicalOperator &original, const vector<idx_t> &original_keys,
-                                  LogicalOperator &demand, const vector<idx_t> &demand_keys) const {
+bool DomainAnalysis::ContainsKeys(const LogicalOperator &original, const vector<idx_t> &original_keys,
+                                  const LogicalOperator &demand, const vector<idx_t> &demand_keys) const {
 	auto &input = Get(original);
 	if (!input.row_source || !input.HasAllSourceRows() || original_keys.empty() ||
 	    original_keys.size() != demand_keys.size()) {
@@ -476,12 +477,12 @@ bool DomainAnalysis::ContainsKeys(LogicalOperator &original, const vector<idx_t>
 	return lineage.Contains(input.row_source->cte_index, originals, demands);
 }
 
-const vector<ColumnBinding> &DomainAnalysis::Bindings(LogicalOperator &op) const {
+const vector<ColumnBinding> &DomainAnalysis::Bindings(const LogicalOperator &op) const {
 	auto &input = Get(op);
 	return input.layout ? input.layout->bindings : empty_bindings;
 }
 
-optional_idx DomainAnalysis::BindingIndex(LogicalOperator &op, ColumnBinding binding) const {
+optional_idx DomainAnalysis::BindingIndex(const LogicalOperator &op, ColumnBinding binding) const {
 	auto &input = Get(op);
 	if (!input.layout) {
 		return {};
@@ -494,12 +495,12 @@ bool DomainAnalysis::IsDistinctOn(LogicalOperator &op, const column_binding_set_
 	return properties.IsDistinctOn(op, keys);
 }
 
-optional_idx DomainAnalysis::ReferenceIndex(const Expression &expression, LogicalOperator &op) const {
+optional_idx DomainAnalysis::ReferenceIndex(const Expression &expression, const LogicalOperator &op) const {
 	auto column = DomainExpression::DirectColumn(expression);
 	return column ? BindingIndex(op, column->Binding()) : optional_idx();
 }
 
-optional_idx DomainAnalysis::ReferenceIndex(const Expression &expression, LogicalOperator &op,
+optional_idx DomainAnalysis::ReferenceIndex(const Expression &expression, const LogicalOperator &op,
                                             const LogicalType &type) const {
 	auto index = ReferenceIndex(expression, op);
 	return index.IsValid() && expression.GetReturnType().EqualsIncludingCollation(type) &&
@@ -555,7 +556,7 @@ void DomainAnalysis::Refresh(LogicalOperator &op) {
 				auto &cte = node.Cast<LogicalMaterializedCTE>();
 				frame.owns_scope = RegisterOwner(cte);
 			}
-			stack.emplace_back(*node.children[frame.child++]);
+			stack.emplace_back(node.children[frame.child++].write());
 			continue;
 		}
 		Summarize(node);
@@ -571,7 +572,7 @@ void DomainAnalysis::InvalidateProjectionPath(LogicalOperator &root, LogicalOper
 	while (current.get() != &target) {
 		D_ASSERT(current->type == LogicalOperatorType::LOGICAL_PROJECTION);
 		Invalidate(*current);
-		current = *current->children[0];
+		current = current->children[0].write();
 	}
 	Invalidate(target);
 }
@@ -591,7 +592,7 @@ void DomainAnalysis::RemoveSubtree(LogicalOperator &op) {
 			if (!child) {
 				continue;
 			}
-			pending.push_back(*child);
+			pending.push_back(child.write());
 		}
 	}
 }

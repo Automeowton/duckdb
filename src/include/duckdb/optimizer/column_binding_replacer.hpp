@@ -130,9 +130,11 @@ public:
 	using ColumnBindingReplacer::VisitExpression;
 
 	void VisitOperatorBindings(LogicalOperator &op) override;
+	void VisitExpression(ExpressionPtr *expression) override;
 
-protected:
-	void VisitExpression(const BoundSubqueryExpression &expr) override;
+private:
+	//! Replace the bindings in the plans of the subqueries of an expression
+	void VisitSubqueries(ExpressionPtr &expression);
 };
 
 //! Applies binding replacements together with their projection-layout invariants.

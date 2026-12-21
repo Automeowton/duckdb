@@ -22,7 +22,7 @@ vector<ColumnBinding> LogicalLimit::GetColumnBindings() const {
 }
 
 idx_t LogicalLimit::EstimateCardinality(ClientContext &context) {
-	auto child_cardinality = children[0]->EstimateCardinality(context);
+	auto child_cardinality = children[0].write().EstimateCardinality(context);
 	switch (limit_val.Type()) {
 	case LimitNodeType::CONSTANT_VALUE:
 		if (limit_val.GetConstantValue() < child_cardinality) {

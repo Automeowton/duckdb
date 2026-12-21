@@ -5,8 +5,8 @@ namespace duckdb {
 LogicalOperatorPtr FilterPullup::PullupBothSide(LogicalOperatorPtr op) {
 	FilterPullup left_pullup(context, true);
 	FilterPullup right_pullup(context, true);
-	op->children[0] = left_pullup.Rewrite(std::move(op->children[0]));
-	op->children[1] = right_pullup.Rewrite(std::move(op->children[1]));
+	op.write().children[0] = left_pullup.Rewrite(std::move(op.write().children[0]));
+	op.write().children[1] = right_pullup.Rewrite(std::move(op.write().children[1]));
 
 	// merging filter expressions
 	for (idx_t i = 0; i < right_pullup.filters_expr_pullup.size(); ++i) {

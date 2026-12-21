@@ -71,7 +71,7 @@ BoundStatement Binder::BindAlterAddIndex(BoundStatement &result, CatalogEntry &e
 	if (bound_table.plan->type != LogicalOperatorType::LOGICAL_GET) {
 		throw BinderException("can only add an index to a base table");
 	}
-	auto &get = bound_table.plan->Cast<LogicalGet>();
+	auto &get = bound_table.plan.write().Cast<LogicalGet>();
 	get.names = StringsToIdentifiers(column_list.GetColumnNames());
 
 	auto alter_table_info = unique_ptr_cast<AlterInfo, AlterTableInfo>(std::move(alter_info));

@@ -51,7 +51,7 @@ static optional_idx GetJoinOutputReference(const Expression &expression, Logical
 		return optional_idx();
 	}
 	for (idx_t side = 0; side < 2; side++) {
-		auto index = ColumnOriginHelper::GetDirectReferenceIndex(expression, *join.children[side]);
+		auto index = ColumnOriginHelper::GetDirectReferenceIndex(expression, join.children[side].write());
 		if (index.IsValid()) {
 			child_index = side;
 			return index;
@@ -90,8 +90,8 @@ static optional<AggregateJoinCandidate> GetCandidate(LogicalAggregate &aggregate
 	    condition.GetLHS().GetReturnType() != condition.GetRHS().GetReturnType()) {
 		return nullopt;
 	}
-	auto left_key = ColumnOriginHelper::GetDirectReferenceIndex(condition.GetLHS(), *join.children[0]);
-	auto right_key = ColumnOriginHelper::GetDirectReferenceIndex(condition.GetRHS(), *join.children[1]);
+	auto left_key = ColumnOriginHelper::GetDirectReferenceIndex(condition.GetLHS(), join.children[0].write());
+	auto right_key = ColumnOriginHelper::GetDirectReferenceIndex(condition.GetRHS(), join.children[1].write());
 	if (!left_key.IsValid() || !right_key.IsValid()) {
 		return nullopt;
 	}
@@ -106,7 +106,8 @@ static optional<AggregateJoinCandidate> GetCandidate(LogicalAggregate &aggregate
 	}
 	for (idx_t owner_child = 0; owner_child < 2; owner_child++) {
 		const auto probe_child = 1 - owner_child;
-		if (!ColumnOriginHelper::GetDirectReferenceIndex(*outer_aggregate.GetChildren()[0], *join.children[probe_child])
+		if (!ColumnOriginHelper::GetDirectReferenceIndex(*outer_aggregate.GetChildren()[0],
+		                                                 join.children[probe_child].write())
 		         .IsValid()) {
 			continue;
 		}
@@ -143,7 +144,7 @@ static optional_idx FindTracedOutput(LogicalOperator &op, const ColumnBinding &t
 	}
 	if (op.type == LogicalOperatorType::LOGICAL_FILTER) {
 		auto &filter = op.Cast<LogicalFilter>();
-		auto traced = FindTracedOutput(*filter.children[0], target);
+		auto traced = FindTracedOutput(filter.children[0].write(), target);
 		if (!traced.IsValid() || filter.projection_map.empty()) {
 			return traced;
 		}
@@ -158,13 +159,13 @@ static optional_idx FindTracedOutput(LogicalOperator &op, const ColumnBinding &t
 		return optional_idx();
 	}
 	auto &projection = op.Cast<LogicalProjection>();
-	auto traced = FindTracedOutput(*projection.children[0], target);
+	auto traced = FindTracedOutput(projection.children[0].write(), target);
 	if (!traced.IsValid()) {
 		return optional_idx();
 	}
 	for (idx_t output_idx = 0; output_idx < projection.expressions.size(); output_idx++) {
 		auto child_idx = ColumnOriginHelper::GetInvertibleReferenceIndex(*projection.expressions[output_idx],
-		                                                                 *projection.children[0]);
+		                                                                 projection.children[0].write());
 		if (child_idx == traced) {
 			return optional_idx(output_idx);
 		}
@@ -179,7 +180,7 @@ optional_ptr<LogicalAggregate> FindUnaryAggregate(LogicalOperator &op) {
 		                                           current.get().type != LogicalOperatorType::LOGICAL_FILTER)) {
 			return nullptr;
 		}
-		current = *current.get().children[0];
+		current = current.get().children[0].write();
 	}
 	return current.get().Cast<LogicalAggregate>();
 }
@@ -194,7 +195,7 @@ static optional<ColumnBinding> PromoteAggregateBinding(LogicalOperator &op, Logi
 	    (op.type != LogicalOperatorType::LOGICAL_PROJECTION && op.type != LogicalOperatorType::LOGICAL_FILTER)) {
 		return nullopt;
 	}
-	auto child_binding = PromoteAggregateBinding(*op.children[0], aggregate, binding, type, apply);
+	auto child_binding = PromoteAggregateBinding(op.children[0].write(), aggregate, binding, type, apply);
 	if (!child_binding) {
 		return nullopt;
 	}
@@ -239,7 +240,7 @@ static bool FinalizeAggregateConsumers(LogicalOperator &op, LogicalAggregate &ag
 	}
 	if (op.children.size() != 1 ||
 	    (op.type != LogicalOperatorType::LOGICAL_PROJECTION && op.type != LogicalOperatorType::LOGICAL_FILTER) ||
-	    !FinalizeAggregateConsumers(*op.children[0], aggregate, binding, state_type, optimizer)) {
+	    !FinalizeAggregateConsumers(op.children[0].write(), aggregate, binding, state_type, optimizer)) {
 		return false;
 	}
 	if (op.type == LogicalOperatorType::LOGICAL_PROJECTION) {
@@ -277,15 +278,15 @@ static optional<ColumnBinding> PromoteReusableAggregate(Optimizer &optimizer, Lo
                                                         const BoundAggregateExpression &outer_aggregate,
                                                         const LogicalType &state_type, bool apply) {
 	if (op->type == LogicalOperatorType::LOGICAL_PROJECTION) {
-		auto &projection = op->Cast<LogicalProjection>();
+		auto &projection = op.write().Cast<LogicalProjection>();
 		auto bindings = projection.GetColumnBindings();
 		auto key_entry = std::find(bindings.begin(), bindings.end(), key_binding);
 		if (projection.children.size() != 1 || key_entry == bindings.end()) {
 			return nullopt;
 		}
 		auto key_idx = NumericCast<idx_t>(key_entry - bindings.begin());
-		auto child_idx =
-		    ColumnOriginHelper::GetDirectReferenceIndex(*projection.expressions[key_idx], *projection.children[0]);
+		auto child_idx = ColumnOriginHelper::GetDirectReferenceIndex(*projection.expressions[key_idx],
+		                                                             projection.children[0].write());
 		if (!child_idx.IsValid()) {
 			return nullopt;
 		}
@@ -303,7 +304,7 @@ static optional<ColumnBinding> PromoteReusableAggregate(Optimizer &optimizer, Lo
 		return result;
 	}
 	if (op->type == LogicalOperatorType::LOGICAL_FILTER) {
-		auto &filter = op->Cast<LogicalFilter>();
+		auto &filter = op.write().Cast<LogicalFilter>();
 		auto bindings = filter.GetColumnBindings();
 		auto key_entry = std::find(bindings.begin(), bindings.end(), key_binding);
 		if (filter.children.size() != 1 || key_entry == bindings.end()) {
@@ -334,7 +335,7 @@ static optional<ColumnBinding> PromoteReusableAggregate(Optimizer &optimizer, Lo
 	if (op->type != LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		return nullopt;
 	}
-	auto &join = op->Cast<LogicalComparisonJoin>();
+	auto &join = op.write().Cast<LogicalComparisonJoin>();
 	if (join.children.size() != 2 || join.HasProjectionMap()) {
 		return nullopt;
 	}
@@ -343,14 +344,16 @@ static optional<ColumnBinding> PromoteReusableAggregate(Optimizer &optimizer, Lo
 		    join.children[1]->type != LogicalOperatorType::LOGICAL_PROJECTION) {
 			return nullopt;
 		}
-		auto left_key = ColumnOriginHelper::GetDirectReferenceIndex(join.conditions[0].GetLHS(), *join.children[0]);
-		auto right_key = ColumnOriginHelper::GetDirectReferenceIndex(join.conditions[0].GetRHS(), *join.children[1]);
+		auto left_key =
+		    ColumnOriginHelper::GetDirectReferenceIndex(join.conditions[0].GetLHS(), join.children[0].write());
+		auto right_key =
+		    ColumnOriginHelper::GetDirectReferenceIndex(join.conditions[0].GetRHS(), join.children[1].write());
 		if (!left_key.IsValid() || !right_key.IsValid() ||
 		    join.children[0]->GetColumnBindings()[left_key.GetIndex()] != key_binding) {
 			return nullopt;
 		}
-		auto &right_projection = join.children[1]->Cast<LogicalProjection>();
-		auto inner_aggregate = FindUnaryAggregate(*right_projection.children[0]);
+		auto &right_projection = join.children[1].write().Cast<LogicalProjection>();
+		auto inner_aggregate = FindUnaryAggregate(right_projection.children[0].write());
 		if (!inner_aggregate || inner_aggregate->children.size() != 1 || inner_aggregate->groups.size() != 1 ||
 		    inner_aggregate->grouping_sets.size() > 1 || !inner_aggregate->grouping_functions.empty()) {
 			return nullopt;
@@ -361,21 +364,21 @@ static optional<ColumnBinding> PromoteReusableAggregate(Optimizer &optimizer, Lo
 			return nullopt;
 		}
 		auto group_binding = ColumnBinding(inner_aggregate->group_index, ProjectionIndex(0));
-		auto traced_group = FindTracedOutput(*right_projection.children[0], group_binding);
+		auto traced_group = FindTracedOutput(right_projection.children[0].write(), group_binding);
 		auto projected_key = ColumnOriginHelper::GetInvertibleReferenceIndex(
-		    *right_projection.expressions[right_key.GetIndex()], *right_projection.children[0]);
+		    *right_projection.expressions[right_key.GetIndex()], right_projection.children[0].write());
 		if (!traced_group.IsValid() || projected_key != traced_group) {
 			return nullopt;
 		}
 		auto right_key_origin =
-		    ColumnOriginHelper::GetTableColumnOrigin(*inner_aggregate->children[0], *inner_aggregate->groups[0]);
+		    ColumnOriginHelper::GetTableColumnOrigin(inner_aggregate->children[0].write(), *inner_aggregate->groups[0]);
 		if (!right_key_origin || !ColumnOriginHelper::SameOrigin(*right_key_origin, outer_key_origin)) {
 			return nullopt;
 		}
 		idx_t aggregate_idx = DConstants::INVALID_INDEX;
 		for (idx_t idx = 0; idx < inner_aggregate->expressions.size(); idx++) {
 			auto &inner = inner_aggregate->expressions[idx]->Cast<BoundAggregateExpression>();
-			if (!SameReusableAggregate(outer_aggregate, outer_probe, inner, *inner_aggregate->children[0])) {
+			if (!SameReusableAggregate(outer_aggregate, outer_probe, inner, inner_aggregate->children[0].write())) {
 				continue;
 			}
 			if (aggregate_idx != DConstants::INVALID_INDEX) {
@@ -394,14 +397,14 @@ static optional<ColumnBinding> PromoteReusableAggregate(Optimizer &optimizer, Lo
 		}
 		auto aggregate_binding = ColumnBinding(inner_aggregate->aggregate_index, ProjectionIndex(aggregate_idx));
 		if (apply) {
-			if (!FinalizeAggregateConsumers(*right_projection.children[0], *inner_aggregate, aggregate_binding,
+			if (!FinalizeAggregateConsumers(right_projection.children[0].write(), *inner_aggregate, aggregate_binding,
 			                                state_type, optimizer)) {
 				throw InternalException("Validated aggregate consumers can no longer be finalized");
 			}
 			inner_aggregate->expressions[aggregate_idx] = std::move(exported);
 			inner_aggregate->ResolveOperatorTypes();
 		}
-		auto payload_binding = PromoteAggregateBinding(*right_projection.children[0], *inner_aggregate,
+		auto payload_binding = PromoteAggregateBinding(right_projection.children[0].write(), *inner_aggregate,
 		                                               aggregate_binding, state_type, apply);
 		if (!payload_binding) {
 			return nullopt;
@@ -445,7 +448,7 @@ void AggregateReuseOptimizer::CollectCTEs(LogicalOperator &op) {
 		cte_definitions.emplace(cte.table_index.index, cte);
 	}
 	for (auto &child : op.children) {
-		CollectCTEs(*child);
+		CollectCTEs(child.write());
 	}
 }
 
@@ -468,11 +471,11 @@ bool AggregateReuseOptimizer::TryReuseSemiAggregate(LogicalOperatorPtr &op) {
 	if (op->type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
 		return false;
 	}
-	auto &aggregate = op->Cast<LogicalAggregate>();
+	auto &aggregate = op.write().Cast<LogicalAggregate>();
 	if (aggregate.children.size() != 1 || aggregate.children[0]->type != LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		return false;
 	}
-	auto &join = aggregate.children[0]->Cast<LogicalComparisonJoin>();
+	auto &join = aggregate.children[0].write().Cast<LogicalComparisonJoin>();
 	auto candidate = GetCandidate(aggregate, join);
 	if (!candidate) {
 		return false;
@@ -487,17 +490,19 @@ bool AggregateReuseOptimizer::TryReuseSemiAggregate(LogicalOperatorPtr &op) {
 	auto &owner = join.children[candidate->owner_child];
 	auto &probe = join.children[candidate->probe_child];
 	auto owner_bindings = owner->GetColumnBindings();
-	auto outer_key_origin = ColumnOriginHelper::GetTableColumnOrigin(*probe, candidate->probe_key);
+	auto outer_key_origin = ColumnOriginHelper::GetTableColumnOrigin(probe.write(), candidate->probe_key);
 	if (!outer_key_origin || candidate->owner_key >= owner_bindings.size()) {
 		return false;
 	}
-	auto planned_payload = PromoteReusableAggregate(optimizer, owner, owner_bindings[candidate->owner_key], *probe,
-	                                                *outer_key_origin, outer_aggregate, state_type, false);
+	auto planned_payload =
+	    PromoteReusableAggregate(optimizer, owner, owner_bindings[candidate->owner_key], probe.write(),
+	                             *outer_key_origin, outer_aggregate, state_type, false);
 	if (!planned_payload) {
 		return false;
 	}
-	auto payload_binding = PromoteReusableAggregate(optimizer, owner, owner_bindings[candidate->owner_key], *probe,
-	                                                *outer_key_origin, outer_aggregate, state_type, true);
+	auto payload_binding =
+	    PromoteReusableAggregate(optimizer, owner, owner_bindings[candidate->owner_key], probe.write(),
+	                             *outer_key_origin, outer_aggregate, state_type, true);
 	if (!payload_binding || *payload_binding != *planned_payload) {
 		throw InternalException("Aggregate payload changed after validating the owner plan");
 	}

@@ -19,7 +19,7 @@ LogicalGet &MetadataGet(LogicalOperator &op) {
 		return op.Cast<LogicalGet>();
 	}
 	REQUIRE(op.children.size() == 1);
-	return MetadataGet(*op.children[0]);
+	return MetadataGet(op.children[0].write());
 }
 
 } // namespace
@@ -43,8 +43,8 @@ TEST_CASE("Parquet metadata survives consumption of the initial reader", "[optim
 			                  ") ORDER BY k");
 			Planner planner(*con.context);
 			planner.CreatePlan(std::move(parser.statements[0]));
-			planner.plan->ResolveOperatorTypes();
-			auto &get = MetadataGet(*planner.plan);
+			planner.plan.write().ResolveOperatorTypes();
+			auto &get = MetadataGet(planner.plan.write());
 			auto &data = get.bind_data.write().Cast<MultiFileBindData>();
 			REQUIRE(data.initial_reader);
 			if (consume_reader) {
@@ -72,7 +72,7 @@ TEST_CASE("Parquet metadata survives consumption of the initial reader", "[optim
 			REQUIRE(NumericStats::Max(*stats) == Value(3));
 			Optimizer optimizer(*planner.binder, *con.context);
 			planner.plan = optimizer.Optimize(std::move(planner.plan));
-			REQUIRE(MetadataGet(*planner.plan).has_pushed_projection == !union_by_name);
+			REQUIRE(MetadataGet(planner.plan.write()).has_pushed_projection == !union_by_name);
 			auto result = con.Query(make_uniq<LogicalPlanStatement>(std::move(planner.plan)));
 			REQUIRE_NO_FAIL(*result);
 			REQUIRE(CHECK_COLUMN(*result, 0, {1, 3, Value()}));
@@ -100,7 +100,7 @@ TEST_CASE("Parquet row group statistics survive consumption of the initial reade
 		                  ",union_by_name=" + (union_by_name ? "true" : "false") + ")");
 		Planner planner(*con.context);
 		planner.CreatePlan(std::move(parser.statements[0]));
-		auto &get = MetadataGet(*planner.plan);
+		auto &get = MetadataGet(planner.plan.write());
 		auto &data = get.bind_data.write().Cast<MultiFileBindData>();
 		REQUIRE(data.initial_reader);
 		data.initial_reader.reset();
@@ -132,7 +132,7 @@ TEST_CASE("Multi-file statistics use the live reader when union metadata has no 
 	parser.ParseQuery("SELECT * FROM read_parquet(" + path + ",union_by_name=true)");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &get = MetadataGet(*planner.plan);
+	auto &get = MetadataGet(planner.plan.write());
 	auto &data = get.bind_data.write().Cast<MultiFileBindData>();
 	REQUIRE(data.initial_reader);
 	REQUIRE(data.initial_reader->GetStatistics(*con.context, Identifier("i")));

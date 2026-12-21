@@ -207,7 +207,7 @@ static optional_ptr<LogicalCTERef> FindCTEJoinSource(LogicalOperator &op,
 	default:
 		return nullptr;
 	}
-	return FindCTEJoinSource(*op.children[0], keys);
+	return FindCTEJoinSource(op.children[0].write(), keys);
 }
 
 static vector<CTEJoinFilterCollector::CTEJoinKey>
@@ -251,7 +251,7 @@ static bool CanCopyCTEJoinSource(LogicalOperator &op) {
 		return false;
 	}
 	for (auto &child : op.children) {
-		if (!CanCopyCTEJoinSource(*child)) {
+		if (!CanCopyCTEJoinSource(child.write())) {
 			return false;
 		}
 	}
@@ -267,8 +267,8 @@ bool CTEJoinFilterCollector::VisitOperator(LogicalOperator &op) {
 	if (op.type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		D_ASSERT(op.children.size() == 2);
 		auto &join = op.Cast<LogicalComparisonJoin>();
-		auto left_has_target = VisitOperator(*op.children[0]);
-		auto right_has_target = VisitOperator(*op.children[1]);
+		auto left_has_target = VisitOperator(op.children[0].write());
+		auto right_has_target = VisitOperator(op.children[1].write());
 		if ((left_has_target || right_has_target) && join.join_type == JoinType::INNER && CanPassCTEJoinFilter(op)) {
 			CollectJoinFilters(join, left_has_target, right_has_target);
 		}
@@ -276,7 +276,7 @@ bool CTEJoinFilterCollector::VisitOperator(LogicalOperator &op) {
 	}
 	bool has_target = false;
 	for (auto &child : op.children) {
-		has_target |= VisitOperator(*child);
+		has_target |= VisitOperator(child.write());
 	}
 	if (op.type == LogicalOperatorType::LOGICAL_CTE_REF) {
 		return IsTarget(op.Cast<LogicalCTERef>());
@@ -309,14 +309,14 @@ void CTEJoinFilterCollector::CollectJoinFilters(LogicalComparisonJoin &join, boo
 			continue;
 		}
 		auto source_keys = CopyCTEJoinKeys(side == 0 ? left_keys : right_keys);
-		auto source_ref = FindCTEJoinSource(*join.children[side], source_keys);
+		auto source_ref = FindCTEJoinSource(join.children[side].write(), source_keys);
 		if (source_ref) {
 			CTEJoinSource source {source_ref.get(), nullptr, 0};
-			PushFilter(*join.children[1 - side], source, source_keys,
+			PushFilter(join.children[1 - side].write(), source, source_keys,
 			           CopyCTEJoinKeys(side == 0 ? right_keys : left_keys), comparisons);
 			continue;
 		}
-		if (!CanCopyCTEJoinSource(*join.children[side])) {
+		if (!CanCopyCTEJoinSource(join.children[side].write())) {
 			continue;
 		}
 		// Rebind the keys to output positions of the copyable subtree
@@ -336,8 +336,8 @@ void CTEJoinFilterCollector::CollectJoinFilters(LogicalComparisonJoin &join, boo
 			continue;
 		}
 		CTEJoinSource source {nullptr, &join, side};
-		PushFilter(*join.children[1 - side], source, source_keys, CopyCTEJoinKeys(side == 0 ? right_keys : left_keys),
-		           comparisons);
+		PushFilter(join.children[1 - side].write(), source, source_keys,
+		           CopyCTEJoinKeys(side == 0 ? right_keys : left_keys), comparisons);
 	}
 }
 
@@ -352,7 +352,7 @@ void CTEJoinFilterCollector::PushFilter(LogicalOperator &op, const CTEJoinSource
 		AddFilter(source, op.Cast<LogicalCTERef>(), source_keys, std::move(target_keys), comparisons);
 		return;
 	case LogicalOperatorType::LOGICAL_MATERIALIZED_CTE:
-		PushFilter(*op.children[1], source, source_keys, std::move(target_keys), comparisons);
+		PushFilter(op.children[1].write(), source, source_keys, std::move(target_keys), comparisons);
 		return;
 	case LogicalOperatorType::LOGICAL_PROJECTION:
 		if (!MapCTEJoinProjection(op.Cast<LogicalProjection>(), target_keys)) {
@@ -376,10 +376,10 @@ void CTEJoinFilterCollector::PushFilter(LogicalOperator &op, const CTEJoinSource
 			PushFilter(child, source, source_keys, std::move(child_keys), comparisons);
 		};
 		for (idx_t child_idx = 0; child_idx + 1 < op.children.size(); child_idx++) {
-			push_child(*op.children[child_idx], CopyCTEJoinKeys(target_keys));
+			push_child(op.children[child_idx].write(), CopyCTEJoinKeys(target_keys));
 		}
 		if (!op.children.empty()) {
-			push_child(*op.children.back(), std::move(target_keys));
+			push_child(op.children.back().write(), std::move(target_keys));
 		}
 		return;
 	}
@@ -389,20 +389,21 @@ void CTEJoinFilterCollector::PushFilter(LogicalOperator &op, const CTEJoinSource
 		    join.join_type != JoinType::ANTI && join.join_type != JoinType::MARK) {
 			return;
 		}
-		auto push_left = ContainsCTEJoinKeys(*op.children[0], target_keys);
-		auto push_right = join.join_type == JoinType::INNER && ContainsCTEJoinKeys(*op.children[1], target_keys);
+		auto push_left = ContainsCTEJoinKeys(op.children[0].write(), target_keys);
+		auto push_right = join.join_type == JoinType::INNER && ContainsCTEJoinKeys(op.children[1].write(), target_keys);
 		if (push_left && push_right) {
-			PushFilter(*op.children[0], source, source_keys, CopyCTEJoinKeys(target_keys), comparisons);
-			PushFilter(*op.children[1], source, source_keys, std::move(target_keys), comparisons);
+			PushFilter(op.children[0].write(), source, source_keys, CopyCTEJoinKeys(target_keys), comparisons);
+			PushFilter(op.children[1].write(), source, source_keys, std::move(target_keys), comparisons);
 		} else if (push_left || push_right) {
-			PushFilter(*op.children[push_right ? 1 : 0], source, source_keys, std::move(target_keys), comparisons);
+			PushFilter(op.children[push_right ? 1 : 0].write(), source, source_keys, std::move(target_keys),
+			           comparisons);
 		}
 		return;
 	}
 	default:
 		return;
 	}
-	PushFilter(*op.children[0], source, source_keys, std::move(target_keys), comparisons);
+	PushFilter(op.children[0].write(), source, source_keys, std::move(target_keys), comparisons);
 }
 
 void CTEJoinFilterCollector::AddFilter(const CTEJoinSource &source, const LogicalCTERef &target,

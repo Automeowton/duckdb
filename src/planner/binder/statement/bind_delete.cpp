@@ -23,7 +23,7 @@ BoundStatement Binder::BindNode(DeleteQueryNode &node) {
 	if (root->type != LogicalOperatorType::LOGICAL_GET) {
 		throw BinderException("Can only delete from base table");
 	}
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	auto table_ptr = get.GetTable();
 	if (!table_ptr) {
 		throw BinderException("Can only delete from base table");

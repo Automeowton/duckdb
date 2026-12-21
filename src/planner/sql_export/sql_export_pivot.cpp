@@ -131,7 +131,8 @@ LogicalPlanSQLExportResult LogicalPivot::ToSQL(LogicalPlanSQLExportContext &expo
 		value.GetValue()->SetAlias(LogicalPlanSQLExportHelpers::FieldIdentifier(aggregate_idx));
 		defaults->select_list.push_back(std::move(value.GetValue()));
 	}
-	auto child = export_context.ExportChild(*pivot.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto child =
+	    export_context.ExportChild(pivot.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(child);
 	}

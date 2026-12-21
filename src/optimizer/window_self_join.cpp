@@ -140,7 +140,7 @@ LogicalOperatorPtr WindowSelfJoinOptimizer::Optimize(LogicalOperatorPtr op) {
 	ColumnBindingReplacer replacer;
 	op = OptimizeInternal(std::move(op), replacer);
 	if (!replacer.replacement_bindings.empty()) {
-		replacer.VisitOperator(*op);
+		replacer.VisitOperator(op.write());
 	}
 	return op;
 }
@@ -222,7 +222,7 @@ LogicalOperatorPtr WindowSelfJoinOptimizer::OptimizeInternal(LogicalOperatorPtr 
 		parameter_data = op->Cast<LogicalPrepare>().prepared->value_map;
 	}
 	if (op->type == LogicalOperatorType::LOGICAL_WINDOW) {
-		auto &window = op->Cast<LogicalWindow>();
+		auto &window = op.write().Cast<LogicalWindow>();
 
 		// Check recursively
 		window.children[0] = OptimizeInternal(std::move(window.children[0]), replacer);
@@ -315,10 +315,10 @@ LogicalOperatorPtr WindowSelfJoinOptimizer::OptimizeInternal(LogicalOperatorPtr 
 				                                          ExpressionType::COMPARE_NOT_DISTINCT_FROM));
 			}
 			join = std::move(cjoin);
-			join->children.push_back(std::move(original_child));
-			join->children.push_back(std::move(agg_op));
+			join.write().children.push_back(std::move(original_child));
+			join.write().children.push_back(std::move(agg_op));
 		}
-		join->ResolveOperatorTypes();
+		join.write().ResolveOperatorTypes();
 
 		// Replace aggregate bindings
 		// Old window column: (window.window_index, x)
@@ -331,7 +331,7 @@ LogicalOperatorPtr WindowSelfJoinOptimizer::OptimizeInternal(LogicalOperatorPtr 
 
 		return join;
 	} else if (!op->children.empty()) {
-		for (auto &child : op->children) {
+		for (auto &child : op.write().children) {
 			child = OptimizeInternal(std::move(child), replacer);
 		}
 	}

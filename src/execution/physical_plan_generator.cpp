@@ -72,7 +72,7 @@ PhysicalPlanGenerator::~PhysicalPlanGenerator() {
 }
 
 unique_ptr<PhysicalPlan> PhysicalPlanGenerator::Plan(LogicalOperatorPtr op) {
-	auto &plan = ResolveAndPlan(*op);
+	auto &plan = ResolveAndPlan(op.write());
 	plan.Verify();
 	return std::move(physical_plan);
 }

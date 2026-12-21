@@ -30,8 +30,8 @@ LogicalOperatorPtr PlanningDummy(idx_t index) {
 LogicalOperatorPtr MismatchedPlanningUnion() {
 	auto left = PlanningDummy(20);
 	auto right = PlanningDummy(21);
-	left->types = {LogicalType::INTEGER};
-	right->types = {LogicalType::VARCHAR};
+	left.write().types = {LogicalType::INTEGER};
+	right.write().types = {LogicalType::VARCHAR};
 	auto result = make_uniq<LogicalSetOperation>(TableIndex(22), 1, std::move(left), std::move(right),
 	                                             LogicalOperatorType::LOGICAL_UNION, true);
 	result->types = {LogicalType::INTEGER};
@@ -50,9 +50,9 @@ public:
 			return planner.Make<PhysicalDummyScan>(op.types, 1);
 		}
 		auto invalid = MismatchedPlanningUnion();
-		REQUIRE_THROWS_WITH(planner.CreatePlan(*invalid), Catch::Contains("Type mismatch for SET OPERATION"));
+		REQUIRE_THROWS_WITH(planner.CreatePlan(invalid.write()), Catch::Contains("Type mismatch for SET OPERATION"));
 
-		auto &cte = op.children[0]->Cast<LogicalMaterializedCTE>();
+		auto &cte = op.children[0].write().Cast<LogicalMaterializedCTE>();
 		switch (mutation) {
 		case PlanningMutation::REPLACE_BODY:
 			cte.children[0] = make_uniq<LogicalCrossProduct>(PlanningDummy(10), PlanningDummy(11));
@@ -60,7 +60,7 @@ public:
 		case PlanningMutation::ADD_SIDE_EFFECTS: {
 			auto deletion = make_uniq<LogicalDelete>(op.table, TableIndex(10));
 			deletion->children.push_back(PlanningDummy(11));
-			cte.children[0]->children[0] = std::move(deletion);
+			cte.children[0].write().children[0] = std::move(deletion);
 			break;
 		}
 		case PlanningMutation::ADD_RECURSION: {
@@ -68,12 +68,12 @@ public:
 			    "recursive", TableIndex(10), 1, true, vector<ExpressionPtr>(), PlanningDummy(11), PlanningDummy(12));
 			recursive->ref_recurring = false;
 			recursive->internal_types = {LogicalType::INTEGER};
-			cte.children[0]->children[0] = std::move(recursive);
+			cte.children[0].write().children[0] = std::move(recursive);
 			break;
 		}
 		}
 		cte.ResolveOperatorTypes();
-		auto &physical_cte = planner.CreatePlan(*op.children[0]).Cast<PhysicalCTE>();
+		auto &physical_cte = planner.CreatePlan(op.children[0].write()).Cast<PhysicalCTE>();
 		replanned = true;
 		has_side_effects = physical_cte.cte_body_has_side_effects;
 		uses_exchange = bool(physical_cte.exchange);
@@ -131,10 +131,10 @@ TEST_CASE("Catalog planning can replace logical descendants before re-entry", "[
 	auto deletion = make_uniq<LogicalDelete>(table, TableIndex(5));
 	deletion->children.push_back(std::move(cte));
 	LogicalOperatorPtr root = make_uniq<LogicalCrossProduct>(std::move(deletion), PlanningDummy(6));
-	root->ResolveOperatorTypes();
+	root.write().ResolveOperatorTypes();
 	PhysicalPlanGenerator planner(*con.context);
 	planner.ArenaRef();
-	planner.CreatePlan(*root);
+	planner.CreatePlan(root.write());
 	REQUIRE(catalog.replanned);
 	REQUIRE(catalog.has_side_effects == (catalog.mutation == PlanningMutation::ADD_SIDE_EFFECTS));
 	REQUIRE(catalog.uses_exchange == (catalog.mutation != PlanningMutation::ADD_RECURSION));

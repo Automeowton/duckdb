@@ -208,7 +208,7 @@ public:
 	bool Collect(LogicalOperator &op) {
 		if (op.type == LogicalOperatorType::LOGICAL_CROSS_PRODUCT) {
 			for (auto &child : op.children) {
-				if (!Collect(*child)) {
+				if (!Collect(child.write())) {
 					return false;
 				}
 			}
@@ -479,8 +479,8 @@ void ScalarAggregateMerger::Optimize(LogicalOperatorPtr &plan) {
 	auto binding_replacements = std::move(replacements);
 	replacements = BindingReplacementGraph();
 	ColumnBindingReplacer replacer(binding_replacements);
-	replacer.VisitOperator(*plan);
-	plan->ResolveOperatorTypes();
+	replacer.VisitOperator(plan.write());
+	plan.write().ResolveOperatorTypes();
 }
 
 void ScalarAggregateMerger::VisitOperator(LogicalOperatorPtr &op) {
@@ -488,14 +488,14 @@ void ScalarAggregateMerger::VisitOperator(LogicalOperatorPtr &op) {
 		MergeCrossProduct(op);
 		return;
 	}
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		VisitOperator(child);
 	}
 }
 
 static void CollectLeaves(LogicalOperatorPtr &op, vector<reference<LogicalOperatorPtr>> &leaves) {
 	if (op->type == LogicalOperatorType::LOGICAL_CROSS_PRODUCT) {
-		for (auto &child : op->children) {
+		for (auto &child : op.write().children) {
 			CollectLeaves(child, leaves);
 		}
 		return;
@@ -509,11 +509,11 @@ static void PruneCrossProduct(LogicalOperatorPtr &op) {
 		return;
 	}
 	D_ASSERT(op->children.size() == 2);
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		PruneCrossProduct(child);
 	}
 	if (!op->children[0] || !op->children[1]) {
-		auto child = std::move(op->children[op->children[0] ? 0 : 1]);
+		auto child = std::move(op.write().children[op->children[0] ? 0 : 1]);
 		op = std::move(child);
 	}
 }
@@ -596,11 +596,11 @@ void ScalarAggregateMerger::MergeCrossProduct(LogicalOperatorPtr &op) {
 
 void ScalarAggregateMerger::TryMatchBranch(const vector<reference<LogicalOperatorPtr>> &leaves, idx_t leaf_index,
                                            vector<Branch> &branches) {
-	reference<LogicalOperator> op = *leaves[leaf_index].get();
+	reference<LogicalOperator> op = leaves[leaf_index].get().write();
 	optional_ptr<LogicalProjection> projection;
 	if (op.get().type == LogicalOperatorType::LOGICAL_PROJECTION) {
 		projection = &op.get().Cast<LogicalProjection>();
-		op = *op.get().children[0];
+		op = op.get().children[0].write();
 	}
 	if (op.get().type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
 		return;
@@ -622,7 +622,7 @@ void ScalarAggregateMerger::TryMatchBranch(const vector<reference<LogicalOperato
 		for (auto &expr : relation.get()->Cast<LogicalFilter>().expressions) {
 			SplitConjunction(*expr, conjuncts);
 		}
-		relation = relation.get()->children[0];
+		relation = relation.get().write().children[0];
 	}
 	for (auto &conjunct : conjuncts) {
 		if (!IsSafeOnOtherRows(conjunct.get())) {
@@ -630,7 +630,7 @@ void ScalarAggregateMerger::TryMatchBranch(const vector<reference<LogicalOperato
 		}
 	}
 	ScanCollection scans;
-	if (!scans.Collect(*relation.get())) {
+	if (!scans.Collect(relation.get().write())) {
 		return;
 	}
 	branches.push_back(Branch {leaf_index, projection, aggregate, relation, std::move(scans), std::move(conjuncts)});

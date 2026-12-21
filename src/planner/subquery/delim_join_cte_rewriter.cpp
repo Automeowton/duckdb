@@ -42,7 +42,7 @@ static void VerifyNoDelim(LogicalOperator &op) {
 		throw InternalException("Found DELIM_GET after flattening dependent joins");
 	}
 	for (auto &child : op.children) {
-		VerifyNoDelim(*child);
+		VerifyNoDelim(child.write());
 	}
 }
 
@@ -70,12 +70,12 @@ static BindingReplacementGraph CreateConstructedBindingReplacements(const vector
 static idx_t RewriteDelimScanReferences(LogicalOperatorPtr &op, TableIndex delim_scan_index) {
 	if (op->type == LogicalOperatorType::LOGICAL_DELIM_JOIN) {
 		if (!op->children.empty()) {
-			return RewriteDelimScanReferences(op->children[0], delim_scan_index);
+			return RewriteDelimScanReferences(op.write().children[0], delim_scan_index);
 		}
 		return 0;
 	}
 	idx_t rewritten_count = 0;
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		rewritten_count += RewriteDelimScanReferences(child, delim_scan_index);
 	}
 	if (op->type == LogicalOperatorType::LOGICAL_DELIM_GET) {
@@ -99,7 +99,7 @@ static optional_idx FindBindingIndex(const vector<ColumnBinding> &bindings, cons
 
 static void AddFilterToOperator(LogicalOperatorPtr &child, ExpressionPtr filter) {
 	if (child->type == LogicalOperatorType::LOGICAL_FILTER && !child->HasProjectionMap()) {
-		child->Cast<LogicalFilter>().expressions.push_back(std::move(filter));
+		child.write().Cast<LogicalFilter>().expressions.push_back(std::move(filter));
 		return;
 	}
 
@@ -121,7 +121,7 @@ static bool GetExpressionColumnBindings(const Expression &expr, column_binding_s
 	return depth_zero;
 }
 
-static bool ChildContainsBindings(LogicalOperator &child, const column_binding_set_t &bindings) {
+static bool ChildContainsBindings(const LogicalOperator &child, const column_binding_set_t &bindings) {
 	column_binding_set_t child_bindings;
 	for (auto &binding : child.GetColumnBindings()) {
 		child_bindings.insert(binding);
@@ -167,7 +167,7 @@ static bool ExpressionReferencesChild(const Expression &expr, LogicalOperator &c
 }
 
 static bool ExpressionNullRejectsDelimJoinRHS(Expression &expr, LogicalComparisonJoin &delim_join) {
-	auto &rhs = *delim_join.children[1];
+	auto &rhs = delim_join.children[1].write();
 	if (!ExpressionReferencesChild(expr, rhs)) {
 		return false;
 	}
@@ -235,7 +235,7 @@ static void CollectDelimJoinMarkerIndexes(LogicalOperator &op, set<TableIndex> &
 		}
 	}
 	for (auto &child : op.children) {
-		CollectDelimJoinMarkerIndexes(*child, marker_indexes);
+		CollectDelimJoinMarkerIndexes(child.write(), marker_indexes);
 	}
 }
 
@@ -326,7 +326,7 @@ static void AddProjectionMarkerBindings(LogicalProjection &projection, marker_bi
 static void CollectMarkerReferences(LogicalOperator &op, marker_binding_map_t &marker_bindings,
                                     set<TableIndex> &preserve_marker_indexes, set<TableIndex> &simple_marker_indexes) {
 	for (auto &child : op.children) {
-		CollectMarkerReferences(*child, marker_bindings, preserve_marker_indexes, simple_marker_indexes);
+		CollectMarkerReferences(child.write(), marker_bindings, preserve_marker_indexes, simple_marker_indexes);
 	}
 	vector<reference<const Expression>> expressions;
 	LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expr) { expressions.emplace_back(**expr); });
@@ -384,16 +384,16 @@ static bool RewriteFilterThroughProjections(ExpressionPtr &expr,
 }
 
 static bool PushEligibleFilterExpressionsIntoDelimJoinInputs(LogicalOperatorPtr &plan) {
-	auto &filter = plan->Cast<LogicalFilter>();
+	auto &filter = plan.write().Cast<LogicalFilter>();
 	if (filter.HasProjectionMap()) {
 		return false;
 	}
-	reference<LogicalOperator> input = *filter.children[0];
+	reference<LogicalOperator> input = filter.children[0].write();
 	vector<reference<LogicalProjection>> projections;
 	while (input.get().type == LogicalOperatorType::LOGICAL_PROJECTION) {
 		auto &projection = input.get().Cast<LogicalProjection>();
 		projections.push_back(projection);
-		input = *projection.children[0];
+		input = projection.children[0].write();
 	}
 	if (input.get().type != LogicalOperatorType::LOGICAL_DELIM_JOIN) {
 		return false;
@@ -446,7 +446,7 @@ static bool PushEligibleFilterExpressionsIntoDelimJoinInputs(LogicalOperatorPtr 
 
 static bool PushEligibleFiltersIntoDelimJoinInputs(LogicalOperatorPtr &plan) {
 	bool changed = false;
-	for (auto &child : plan->children) {
+	for (auto &child : plan.write().children) {
 		changed = PushEligibleFiltersIntoDelimJoinInputs(child) || changed;
 	}
 	if (plan->type == LogicalOperatorType::LOGICAL_FILTER) {
@@ -532,7 +532,7 @@ static vector<ExpressionPtr> TraceCorrelatedColumnsIntoChild(const LogicalOperat
 }
 
 static bool CorrelatedColumnsReferenceOnlyChild(const vector<ExpressionPtr> &correlated_columns,
-                                                LogicalOperator &child) {
+                                                const LogicalOperator &child) {
 	if (correlated_columns.empty()) {
 		return false;
 	}
@@ -684,7 +684,7 @@ static bool ContainsSubqueryJoin(LogicalOperator &op) {
 		}
 	}
 	for (auto &child : op.children) {
-		if (ContainsSubqueryJoin(*child)) {
+		if (ContainsSubqueryJoin(child.write())) {
 			return true;
 		}
 	}
@@ -764,7 +764,7 @@ static void CollectEligibleSimpleMarkerIndexes(LogicalOperator &op, const set<Ta
 		}
 	}
 	for (auto &child : op.children) {
-		CollectEligibleSimpleMarkerIndexes(*child, simple_marker_indexes, preserve_marker_indexes);
+		CollectEligibleSimpleMarkerIndexes(child.write(), simple_marker_indexes, preserve_marker_indexes);
 	}
 }
 
@@ -1238,16 +1238,16 @@ struct GeneratedDomainReplacement {
 		// Preserve the published column order and width while substituting generated output expressions.
 		op = LogicalProjection::CreateIdentity(binder.GenerateTableIndex(), std::move(op));
 		auto boundary_replacements = CreateConstructedBindingReplacements(old_bindings, op->GetColumnBindings());
-		auto &join = op->children[0]->Cast<LogicalComparisonJoin>();
+		auto &join = op.write().children[0].write().Cast<LogicalComparisonJoin>();
 		join.left_projection_map.clear();
 		join.right_projection_map.clear();
 		BindingReplacementGraph inner_replacements;
-		ApplyUnprojected(op->children[0], base_side, domain, action, *op, inner_replacements);
+		ApplyUnprojected(op.write().children[0], base_side, domain, action, op.write(), inner_replacements);
 		ColumnBindingReplacer replacer;
 		boundary_replacements.AddTo(replacer);
 		replacer.BuildIndex();
-		replacer.stop_operator = op.get();
-		replacer.VisitOperator(replaces_root ? *op : root);
+		replacer.stop_operator = op.get_mut();
+		replacer.VisitOperator(replaces_root ? op.write() : root);
 		replacements.Merge(boundary_replacements);
 	}
 
@@ -1256,12 +1256,12 @@ struct GeneratedDomainReplacement {
 		const auto replaces_root = &root == op.get();
 		optional_ptr<LogicalOperator> stop;
 		if (action == GeneratedDomainAction::REMOVE) {
-			op = std::move(op->children[base_side]);
+			op = std::move(op.write().children[base_side]);
 			for (auto &filter : filters) {
 				AddFilterToOperator(op, std::move(filter));
 			}
 		} else {
-			auto &join = op->Cast<LogicalComparisonJoin>();
+			auto &join = op.write().Cast<LogicalComparisonJoin>();
 			if (base_side == 1) {
 				std::swap(join.children[0], join.children[1]);
 				for (auto &condition : join.conditions) {
@@ -1270,13 +1270,13 @@ struct GeneratedDomainReplacement {
 			}
 			join.join_type = JoinType::SEMI;
 			join.ResolveOperatorTypes();
-			stop = op.get();
+			stop = op.get_mut();
 		}
 		ColumnBindingReplacer replacer;
 		bindings.AddTo(replacer);
 		replacer.BuildIndex();
 		replacer.stop_operator = stop;
-		auto &replacement_root = replaces_root ? *op : root;
+		auto &replacement_root = replaces_root ? op.write() : root;
 		replacer.VisitOperator(replacement_root);
 		ReplaceOperatorBindings(replacement_root, domain.output_bindings, outputs, stop);
 		replacements.Merge(bindings);
@@ -1325,7 +1325,7 @@ GeneratedDedupRefEliminator::GeneratedDedupRefEliminator(Binder &binder, Logical
                                                          LogicalOperator &rewrite_root,
                                                          EvidenceDomainPreservation evidence_preservation,
                                                          bool preserve_nested_evidence_side)
-    : binder(binder), delim_join_op(delim_join_op), delim_join(delim_join_op->Cast<LogicalComparisonJoin>()),
+    : binder(binder), delim_join_op(delim_join_op), delim_join(delim_join_op.write().Cast<LogicalComparisonJoin>()),
       dedup_cte_index(dedup_cte_index), dedup_ref_count(dedup_ref_count), rewrite_root(rewrite_root),
       evidence_preservation(evidence_preservation), preserve_nested_evidence_side(preserve_nested_evidence_side) {
 	consumer_path.emplace_back(delim_join, 1);
@@ -1343,7 +1343,7 @@ ReadGeneratedDomainRef(LogicalOperator &op,
 		if (filter.HasProjectionMap() || filter.children.size() != 1) {
 			return nullptr;
 		}
-		auto result = ReadGeneratedDomainRef(*filter.children[0], resolve, collect_filters, allow_projection);
+		auto result = ReadGeneratedDomainRef(filter.children[0].write(), resolve, collect_filters, allow_projection);
 		if (!result) {
 			return nullptr;
 		}
@@ -1361,7 +1361,8 @@ ReadGeneratedDomainRef(LogicalOperator &op,
 		if (projection.children.size() != 1) {
 			return nullptr;
 		}
-		auto result = ReadGeneratedDomainRef(*projection.children[0], resolve, collect_filters, allow_projection);
+		auto result =
+		    ReadGeneratedDomainRef(projection.children[0].write(), resolve, collect_filters, allow_projection);
 		if (!result) {
 			return nullptr;
 		}
@@ -1414,9 +1415,9 @@ bool GeneratedDedupRefEliminator::RewriteSubtree(LogicalOperatorPtr &op, bool pr
                                                  bool under_evidence_side) {
 	if (op->type == LogicalOperatorType::LOGICAL_DELIM_JOIN) {
 		if (!op->children.empty()) {
-			consumer_path.emplace_back(*op, 0);
-			auto rewritten = RewriteSubtree(op->children[0], preserve_selected_domain, replacements, under_aggregate,
-			                                under_evidence_side);
+			consumer_path.emplace_back(op.write(), 0);
+			auto rewritten = RewriteSubtree(op.write().children[0], preserve_selected_domain, replacements,
+			                                under_aggregate, under_evidence_side);
 			consumer_path.pop_back();
 			return rewritten;
 		}
@@ -1428,9 +1429,9 @@ bool GeneratedDedupRefEliminator::RewriteSubtree(LogicalOperatorPtr &op, bool pr
 	for (idx_t child_idx = 0; child_idx < op->children.size(); child_idx++) {
 		auto old_child_bindings = op->children[child_idx]->GetColumnBindings();
 		BindingReplacementGraph child_replacements;
-		consumer_path.emplace_back(*op, child_idx);
-		auto child_rewritten = RewriteSubtree(op->children[child_idx], preserve_selected_domain, child_replacements,
-		                                      child_under_aggregate, under_evidence_side);
+		consumer_path.emplace_back(op.write(), child_idx);
+		auto child_rewritten = RewriteSubtree(op.write().children[child_idx], preserve_selected_domain,
+		                                      child_replacements, child_under_aggregate, under_evidence_side);
 		consumer_path.pop_back();
 		if (child_rewritten) {
 			ColumnBindingRewrite::ApplyToChild(op, child_idx, std::move(old_child_bindings), child_replacements);
@@ -1454,7 +1455,7 @@ bool GeneratedDedupRefEliminator::RewriteSubtree(LogicalOperatorPtr &op, bool pr
 idx_t GeneratedDedupRefEliminator::CountGeneratedDedupRefs(LogicalOperator &op) const {
 	if (op.type == LogicalOperatorType::LOGICAL_DELIM_JOIN) {
 		if (!op.children.empty()) {
-			return CountGeneratedDedupRefs(*op.children[0]);
+			return CountGeneratedDedupRefs(op.children[0].write());
 		}
 		return 0;
 	}
@@ -1464,7 +1465,7 @@ idx_t GeneratedDedupRefEliminator::CountGeneratedDedupRefs(LogicalOperator &op) 
 		count++;
 	}
 	for (auto &child : op.children) {
-		count += CountGeneratedDedupRefs(*child);
+		count += CountGeneratedDedupRefs(child.write());
 	}
 	return count;
 }
@@ -1501,7 +1502,7 @@ bool GeneratedDedupRefEliminator::RemoveInequalityJoinConditions(LogicalOperator
 		traced_bindings.emplace_back(colref.Binding());
 	}
 
-	reference<LogicalOperator> current_op = *delim_join.children[1];
+	reference<LogicalOperator> current_op = delim_join.children[1].write();
 	while (&current_op.get() != &target_op) {
 		if (current_op.get().children.size() != 1) {
 			return false;
@@ -1519,7 +1520,7 @@ bool GeneratedDedupRefEliminator::RemoveInequalityJoinConditions(LogicalOperator
 		default:
 			return false;
 		}
-		current_op = *current_op.get().children[0];
+		current_op = current_op.get().children[0].write();
 	}
 
 	vector<JoinCondition> rewritten_conditions;
@@ -1552,7 +1553,7 @@ bool GeneratedDedupRefEliminator::RemoveInequalityJoinConditions(LogicalOperator
 				// DISTINCT FROM changes regular inequality semantics when the MARK probe key can be NULL.
 				if (delim_join.join_type == JoinType::MARK &&
 				    original_join_comparison == ExpressionType::COMPARE_NOTEQUAL) {
-					if (!nullability.IsNotNull(*delim_join.children[0], delim_condition.GetLHS())) {
+					if (!nullability.IsNotNull(delim_join.children[0].write(), delim_condition.GetLHS())) {
 						return false;
 					}
 				}
@@ -1641,19 +1642,19 @@ bool GeneratedDedupRefEliminator::CanRemoveNegatedMembership(LogicalOperator &in
 bool GeneratedDedupRefEliminator::RewriteJoin(LogicalOperatorPtr &op, BindingReplacementGraph &replacements,
                                               GeneratedDomainAction action) {
 	optional_ptr<LogicalFilter> filter;
-	optional_ptr<LogicalOperator> join_op = op.get();
+	optional_ptr<LogicalOperator> join_op = op.get_mut();
 	if (op->type == LogicalOperatorType::LOGICAL_FILTER && !op->HasProjectionMap() && op->children.size() == 1 &&
 	    op->children[0]->type == LogicalOperatorType::LOGICAL_CROSS_PRODUCT) {
-		filter = op->Cast<LogicalFilter>();
-		join_op = op->children[0].get();
+		filter = op.write().Cast<LogicalFilter>();
+		join_op = op.write().children[0].get_mut();
 	} else if (op->type != LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		return false;
 	}
 	if (join_op->children.size() != 2 || (action == GeneratedDomainAction::PRESERVE && join_op->HasProjectionMap())) {
 		return false;
 	}
-	auto left_domain = GetGeneratedDedupRef(*join_op->children[0], true, !filter);
-	auto right_domain = GetGeneratedDedupRef(*join_op->children[1], true, !filter);
+	auto left_domain = GetGeneratedDedupRef(join_op->children[0].write(), true, !filter);
+	auto right_domain = GetGeneratedDedupRef(join_op->children[1].write(), true, !filter);
 	if ((left_domain != nullptr) == (right_domain != nullptr)) {
 		return false;
 	}
@@ -1669,7 +1670,7 @@ bool GeneratedDedupRefEliminator::RewriteJoin(LogicalOperatorPtr &op, BindingRep
 			auto &expression = filter->expressions[index].write();
 			column_binding_set_t bindings;
 			if (GetExpressionColumnBindings(expression, bindings) && !bindings.empty() &&
-			    ChildContainsBindings(*join_op->children[domain_side], bindings)) {
+			    ChildContainsBindings(join_op->children[domain_side].write(), bindings)) {
 				// Predicate motion and domain removal can expose expressions to additional rows.
 				if (domain_filter_indices.empty() && !CanEvaluateUnmatchedRows(*delim_join.children[1])) {
 					return false;
@@ -1710,14 +1711,14 @@ bool GeneratedDedupRefEliminator::RewriteJoin(LogicalOperatorPtr &op, BindingRep
 	}
 	if (action == GeneratedDomainAction::PRESERVE && join_op->expressions.empty() &&
 	    std::all_of(consumed.begin(), consumed.end(), [](bool value) { return value; }) &&
-	    CanRemoveNegatedMembership(*join_op->children[1 - domain_side], *domain, conditions)) {
+	    CanRemoveNegatedMembership(join_op->children[1 - domain_side].write(), *domain, conditions)) {
 		// The outer NOT EXISTS does not need this membership test. Analyze below still checks
 		// key coverage, NULL handling and representation safety.
 		action = GeneratedDomainAction::REMOVE;
 	}
 	GeneratedDomainReplacement replacement;
 	const auto floating_keys_unobserved =
-	    CanSubstituteFloatingKeys(*domain, conditions, *op, consumer_path) &&
+	    CanSubstituteFloatingKeys(*domain, conditions, op.write(), consumer_path) &&
 	    (action == GeneratedDomainAction::PRESERVE || CanEvaluateUnmatchedRows(*delim_join.children[1], true));
 	if (!replacement.Analyze(conditions, *domain, action, floating_keys_unobserved)) {
 		return false;
@@ -1725,8 +1726,8 @@ bool GeneratedDedupRefEliminator::RewriteJoin(LogicalOperatorPtr &op, BindingRep
 	if (!domain_filter_indices.empty() && !replacement.all_equality) {
 		return false;
 	}
-	if (!replacement.all_equality &&
-	    (action != GeneratedDomainAction::REMOVE || !RemoveInequalityJoinConditions(*op, conditions, domain_side))) {
+	if (!replacement.all_equality && (action != GeneratedDomainAction::REMOVE ||
+	                                  !RemoveInequalityJoinConditions(op.write(), conditions, domain_side))) {
 		return false;
 	}
 	if (filter) {
@@ -1748,12 +1749,12 @@ bool GeneratedDedupRefEliminator::RewriteJoin(LogicalOperatorPtr &op, BindingRep
 		// Rewrite no further than the delim join: consumers above it still hold bindings whose replacement edges
 		// from enclosed CTE materializations are pending, so they are rewritten at their own boundary instead.
 		op = std::move(join);
-		replacement.Apply(binder, op, 1 - domain_side, *domain, action, *delim_join_op, replacements);
+		replacement.Apply(binder, op, 1 - domain_side, *domain, action, delim_join_op.write(), replacements);
 		for (auto &expression : remaining) {
 			AddFilterToOperator(op, std::move(expression));
 		}
 	} else {
-		replacement.Apply(binder, op, 1 - domain_side, *domain, action, *delim_join_op, replacements);
+		replacement.Apply(binder, op, 1 - domain_side, *domain, action, delim_join_op.write(), replacements);
 	}
 	return true;
 }
@@ -1765,7 +1766,7 @@ idx_t GeneratedDedupRefEliminator::Remove(BindingReplacementGraph &exported_repl
 	auto selected_evidence_side = preserve_selected_domain &&
 	                              evidence_preservation != EvidenceDomainPreservation::NONE &&
 	                              HasEvidenceSide(delim_join.join_type) &&
-	                              (!ContainsSubqueryJoin(*delim_join.children[0]) ||
+	                              (!ContainsSubqueryJoin(delim_join.children[0].write()) ||
 	                               (preserve_nested_evidence_side && HasSingleEqualityJoinCondition(delim_join)));
 	auto old_right_bindings = delim_join.children[1]->GetColumnBindings();
 	BindingReplacementGraph right_replacements;
@@ -1774,7 +1775,7 @@ idx_t GeneratedDedupRefEliminator::Remove(BindingReplacementGraph &exported_repl
 		ColumnBindingRewrite::ApplyToChild(delim_join_op, 1, std::move(old_right_bindings), right_replacements);
 		exported_replacements.Merge(right_replacements.ScopedToBoundary(delim_join_op->GetColumnBindings()));
 	}
-	dedup_ref_count = CountGeneratedDedupRefs(*delim_join_op->children[1]);
+	dedup_ref_count = CountGeneratedDedupRefs(delim_join_op.write().children[1].write());
 	return dedup_ref_count;
 }
 
@@ -1827,7 +1828,7 @@ void GeneratedDomainJoinEliminator::CollectCTEs(LogicalOperator &op) {
 		ctes.push_back(op.Cast<LogicalCTE>());
 	}
 	for (auto &child : op.children) {
-		CollectCTEs(*child);
+		CollectCTEs(child.write());
 	}
 }
 
@@ -1849,7 +1850,7 @@ bool GeneratedDomainJoinEliminator::CTEHasSelection(TableIndex cte_index, vector
 	if (!cte || cte->children.empty()) {
 		return false;
 	}
-	return OperatorHasSelection(*cte->children[0], seen_ctes);
+	return OperatorHasSelection(cte->children[0].write(), seen_ctes);
 }
 
 bool GeneratedDomainJoinEliminator::OperatorHasSelection(LogicalOperator &op, vector<TableIndex> &seen_ctes) const {
@@ -1860,7 +1861,7 @@ bool GeneratedDomainJoinEliminator::OperatorHasSelection(LogicalOperator &op, ve
 		return CTEHasSelection(op.Cast<LogicalCTERef>().cte_index, seen_ctes);
 	}
 	for (auto &child : op.children) {
-		if (OperatorHasSelection(*child, seen_ctes)) {
+		if (OperatorHasSelection(child.write(), seen_ctes)) {
 			return true;
 		}
 	}
@@ -1895,7 +1896,7 @@ unique_ptr<GeneratedDomainRef> GeneratedDomainJoinEliminator::GetGeneratedDomain
 		if (cte->type == LogicalOperatorType::LOGICAL_RECURSIVE_CTE) {
 			return nullptr;
 		}
-		auto result = GetGeneratedDedupRef(*cte->children[0], true, true);
+		auto result = GetGeneratedDedupRef(cte->children[0].write(), true, true);
 		if (!result || result->output_expressions.size() != cteref.chunk_types.size()) {
 			return nullptr;
 		}
@@ -1919,7 +1920,7 @@ bool GeneratedDomainJoinEliminator::ContainsRecursiveCTERef(LogicalOperator &op)
 		}
 	}
 	for (auto &child : op.children) {
-		if (ContainsRecursiveCTERef(*child)) {
+		if (ContainsRecursiveCTERef(child.write())) {
 			return true;
 		}
 	}
@@ -1934,14 +1935,14 @@ bool GeneratedDomainJoinEliminator::RemoveGeneratedDedupJoin(LogicalOperatorPtr 
 		return false;
 	}
 
-	auto left_generated = GetGeneratedDedupRef(*join->children[0], true, true);
-	auto right_generated = GetGeneratedDedupRef(*join->children[1], true, true);
+	auto left_generated = GetGeneratedDedupRef(join.write().children[0].write(), true, true);
+	auto right_generated = GetGeneratedDedupRef(join.write().children[1].write(), true, true);
 	if ((left_generated != nullptr) == (right_generated != nullptr) ||
 	    (comparison_join.join_type == JoinType::SEMI && !right_generated)) {
 		return false;
 	}
 	const idx_t dedup_idx = left_generated ? 0 : 1;
-	if (ContainsRecursiveCTERef(*join->children[1 - dedup_idx])) {
+	if (ContainsRecursiveCTERef(join.write().children[1 - dedup_idx].write())) {
 		return false;
 	}
 	auto dedup_ref = left_generated ? std::move(left_generated) : std::move(right_generated);
@@ -1956,7 +1957,7 @@ bool GeneratedDomainJoinEliminator::RemoveGeneratedDedupJoin(LogicalOperatorPtr 
 	    !replacement.all_equality) {
 		return false;
 	}
-	replacement.Apply(binder, join, 1 - dedup_idx, *dedup_ref, GeneratedDomainAction::REMOVE, *rewrite_root,
+	replacement.Apply(binder, join, 1 - dedup_idx, *dedup_ref, GeneratedDomainAction::REMOVE, rewrite_root.write(),
 	                  replacements);
 	return true;
 }
@@ -1969,15 +1970,15 @@ bool GeneratedDomainJoinEliminator::RemoveGeneratedDomainJoin(LogicalOperatorPtr
 		return false;
 	}
 
-	auto left_generated = GetGeneratedDedupRef(*join->children[0], false, true);
-	auto right_generated = GetGeneratedDedupRef(*join->children[1], false, true);
+	auto left_generated = GetGeneratedDedupRef(join.write().children[0].write(), false, true);
+	auto right_generated = GetGeneratedDedupRef(join.write().children[1].write(), false, true);
 	if ((left_generated != nullptr) == (right_generated != nullptr)) {
 		return false;
 	}
 
 	const idx_t generated_idx = left_generated ? 0 : 1;
 	auto generated_ref = left_generated ? std::move(left_generated) : std::move(right_generated);
-	auto domain_ref = GetGeneratedDomainRef(*join->children[1 - generated_idx]);
+	auto domain_ref = GetGeneratedDomainRef(join.write().children[1 - generated_idx].write());
 	if (!domain_ref) {
 		return false;
 	}
@@ -2001,7 +2002,7 @@ bool GeneratedDomainJoinEliminator::RemoveGeneratedDomainJoin(LogicalOperatorPtr
 	    !replacement.all_equality) {
 		return false;
 	}
-	replacement.Apply(binder, join, generated_idx, *domain_ref, GeneratedDomainAction::REMOVE, *rewrite_root,
+	replacement.Apply(binder, join, generated_idx, *domain_ref, GeneratedDomainAction::REMOVE, rewrite_root.write(),
 	                  replacements);
 	return true;
 }
@@ -2011,10 +2012,10 @@ bool GeneratedDomainJoinEliminator::TryRewriteOnce(LogicalOperatorPtr &op, Bindi
                                                    bool negated_marker_filter_above) {
 	auto child_under_aggregate = under_aggregate || op->type == LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY;
 	for (idx_t child_idx = 0; child_idx < op->children.size(); child_idx++) {
-		auto &child = op->children[child_idx];
+		auto &child = op.write().children[child_idx];
 		auto old_child_bindings = child->GetColumnBindings();
 		auto child_under_evidence_side = under_evidence_side;
-		if (negated_marker_filter_above && IsEvidenceSide(*op, child_idx)) {
+		if (negated_marker_filter_above && IsEvidenceSide(op.write(), child_idx)) {
 			child_under_evidence_side = true;
 		} else if (!under_evidence_side && op->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 			auto &join = op->Cast<LogicalComparisonJoin>();
@@ -2023,7 +2024,7 @@ bool GeneratedDomainJoinEliminator::TryRewriteOnce(LogicalOperatorPtr &op, Bindi
 			    preserve_marker_indexes.find(join.mark_index) != preserve_marker_indexes.end();
 			if ((join.join_type == JoinType::ANTI || join.join_type == JoinType::RIGHT_ANTI ||
 			     preserve_mark_evidence) &&
-			    IsEvidenceSide(*op, child_idx)) {
+			    IsEvidenceSide(op.write(), child_idx)) {
 				child_under_evidence_side = true;
 			}
 		}
@@ -2031,8 +2032,8 @@ bool GeneratedDomainJoinEliminator::TryRewriteOnce(LogicalOperatorPtr &op, Bindi
 		bool child_negated_marker_filter_above = false;
 		if (op->type == LogicalOperatorType::LOGICAL_FILTER && child_idx == 0 &&
 		    child->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
-			auto &filter = op->Cast<LogicalFilter>();
-			auto &join = child->Cast<LogicalComparisonJoin>();
+			auto &filter = op.write().Cast<LogicalFilter>();
+			auto &join = child.write().Cast<LogicalComparisonJoin>();
 			child_negated_marker_filter_above = FilterNegatesDelimJoinMarker(filter, join);
 		}
 
@@ -2059,7 +2060,7 @@ bool GeneratedDomainJoinEliminator::Rewrite() {
 	bool changed = false;
 	while (true) {
 		ctes.clear();
-		CollectCTEs(*rewrite_root);
+		CollectCTEs(rewrite_root.write());
 		BindingReplacementGraph replacements;
 		if (!TryRewriteOnce(rewrite_root, replacements)) {
 			break;
@@ -2086,7 +2087,7 @@ static bool SingleJoinRHSIsDeduplicated(LogicalComparisonJoin &join) {
 		join_bindings.emplace_back(colref.Binding());
 	}
 
-	return LogicalAggregate::KeysAreUnique(*join.children[1], std::move(join_bindings));
+	return LogicalAggregate::KeysAreUnique(join.children[1].write(), std::move(join_bindings));
 }
 
 static bool HasPartitionedRecursiveReferences(LogicalOperator &op, const LogicalRecursiveCTE &cte) {
@@ -2097,7 +2098,7 @@ static bool HasPartitionedRecursiveReferences(LogicalOperator &op, const Logical
 		}
 	}
 	for (auto &child : op.children) {
-		if (!HasPartitionedRecursiveReferences(*child, cte)) {
+		if (!HasPartitionedRecursiveReferences(child.write(), cte)) {
 			return false;
 		}
 	}
@@ -2126,7 +2127,7 @@ static bool HasPartitionedRecursiveKeys(LogicalRecursiveCTE &cte) {
 			return false;
 		}
 	}
-	return HasPartitionedRecursiveReferences(*cte.children[1], cte);
+	return HasPartitionedRecursiveReferences(cte.children[1].write(), cte);
 }
 
 // Decorrelation partitions the RHS by its domain. Only retain this fact for repeatable, locally owned inputs.
@@ -2187,7 +2188,7 @@ static bool CanRestrictCorrelationDomain(LogicalOperator &op, unordered_set<Tabl
 		return false;
 	}
 	for (auto &child : op.children) {
-		if (!CanRestrictCorrelationDomain(*child, local_ctes)) {
+		if (!CanRestrictCorrelationDomain(child.write(), local_ctes)) {
 			return false;
 		}
 	}
@@ -2205,7 +2206,7 @@ static void RetargetDomainRefs(LogicalOperator &op, TableIndex original, TableIn
 		op.Cast<LogicalCTERef>().cte_index = shared;
 	}
 	for (auto &child : op.children) {
-		RetargetDomainRefs(*child, original, shared);
+		RetargetDomainRefs(child.write(), original, shared);
 	}
 }
 
@@ -2228,10 +2229,10 @@ DelimJoinCTERewriter::MaterializeDelimJoinAsCTE(LogicalOperatorPtr &plan, Logica
 		}
 	}
 
-	plan->type = LogicalOperatorType::LOGICAL_COMPARISON_JOIN;
+	plan.write().type = LogicalOperatorType::LOGICAL_COMPARISON_JOIN;
 
 	auto dedup_cte_index = binder.GenerateTableIndex();
-	auto dedup_ref_count = RewriteDelimScanReferences(plan->children[1], dedup_cte_index);
+	auto dedup_ref_count = RewriteDelimScanReferences(plan.write().children[1], dedup_cte_index);
 	if (cte_deliminator_enabled) {
 		auto cte_deliminator_timer =
 		    QueryProfiler::Get(binder.context).StartTimerInternal(CTE_DELIMINATOR_PROFILER_KEY);
@@ -2247,12 +2248,12 @@ DelimJoinCTERewriter::MaterializeDelimJoinAsCTE(LogicalOperatorPtr &plan, Logica
 		GeneratedDedupRefEliminator eliminator(binder, plan, dedup_cte_index, dedup_ref_count, rewrite_root,
 		                                       preservation, preserve_nested_evidence_side);
 		dedup_ref_count = eliminator.Remove(result.replacements);
-		auto &join = plan->Cast<LogicalComparisonJoin>();
+		auto &join = plan.write().Cast<LogicalComparisonJoin>();
 		if (SingleJoinRHSIsDeduplicated(join)) {
 			join.join_type = null_rejecting_filter_above ? JoinType::INNER : JoinType::LEFT;
 		}
 	}
-	auto &join = plan->Cast<LogicalComparisonJoin>();
+	auto &join = plan.write().Cast<LogicalComparisonJoin>();
 	if (dedup_ref_count == 0) {
 		join.duplicate_eliminated_columns.clear();
 		return result;
@@ -2262,14 +2263,15 @@ DelimJoinCTERewriter::MaterializeDelimJoinAsCTE(LogicalOperatorPtr &plan, Logica
 	                               join.join_type == JoinType::SEMI || join.join_type == JoinType::ANTI ||
 	                               join.join_type == JoinType::MARK;
 	// Only RHS partitions are removed; ordinary filter pushdown handles the producer.
-	const bool can_restrict_input = requires_left_row && CanRestrictCorrelationDomain(*plan->children[1], local_ctes);
+	const bool can_restrict_input =
+	    requires_left_row && CanRestrictCorrelationDomain(plan.write().children[1].write(), local_ctes);
 
-	auto &input = plan->children[0];
+	auto &input = plan.write().children[0];
 	if (input_domain && can_restrict_input && input->type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE &&
 	    input->children[1].get() == input_domain.get()) {
 		D_ASSERT(join.join_type == JoinType::MARK &&
 		         input_domain->column_count == join.duplicate_eliminated_columns.size());
-		RetargetDomainRefs(*plan->children[1], dedup_cte_index, input_domain->table_index);
+		RetargetDomainRefs(plan.write().children[1].write(), dedup_cte_index, input_domain->table_index);
 		join.duplicate_eliminated_columns.clear();
 		// Attach this MARK above the previous MARK, inside the same domain's continuation.
 		auto materialized_input = std::move(input);
@@ -2308,11 +2310,12 @@ DelimJoinCTERewriter::MaterializeDelimJoinAsCTE(LogicalOperatorPtr &plan, Logica
 
 	if (!extra_left_expressions.empty()) {
 		auto old_left_bindings = left_bindings;
-		auto projection = LogicalProjection::CreateIdentity(binder.GenerateTableIndex(), std::move(plan->children[0]));
+		auto projection =
+		    LogicalProjection::CreateIdentity(binder.GenerateTableIndex(), std::move(plan.write().children[0]));
 		for (auto &expr : extra_left_expressions) {
 			projection->expressions.push_back(std::move(expr));
 		}
-		plan->children[0] = std::move(projection);
+		plan.write().children[0] = std::move(projection);
 		left_bindings = plan->children[0]->GetColumnBindings();
 		vector<ColumnBinding> projected_left_bindings(
 		    left_bindings.begin(),
@@ -2321,8 +2324,8 @@ DelimJoinCTERewriter::MaterializeDelimJoinAsCTE(LogicalOperatorPtr &plan, Logica
 		CorrelatedColumnBindingReplacer projection_replacer;
 		projection_replacements.AddTo(projection_replacer);
 		projection_replacer.BuildIndex();
-		projection_replacer.stop_operator = plan->children[1];
-		projection_replacer.VisitOperator(*plan);
+		projection_replacer.stop_operator = plan.write().children[1].get_mut();
+		projection_replacer.VisitOperator(plan.write());
 		result.replacements.Merge(projection_replacements);
 		if (join.left_projection_map.empty()) {
 			join.left_projection_map.reserve(visible_left_column_count);
@@ -2334,7 +2337,8 @@ DelimJoinCTERewriter::MaterializeDelimJoinAsCTE(LogicalOperatorPtr &plan, Logica
 
 	auto left_column_count = left_bindings.size();
 	auto cte_source_bindings = left_bindings;
-	auto cte_source = LogicalProjection::CreateIdentity(binder.GenerateTableIndex(), std::move(plan->children[0]));
+	auto cte_source =
+	    LogicalProjection::CreateIdentity(binder.GenerateTableIndex(), std::move(plan.write().children[0]));
 	cte_source->ResolveOperatorTypes();
 	auto left_types = cte_source->types;
 
@@ -2348,12 +2352,12 @@ DelimJoinCTERewriter::MaterializeDelimJoinAsCTE(LogicalOperatorPtr &plan, Logica
 	auto binding_replacements = CreateConstructedBindingReplacements(cte_source_bindings, new_left_bindings);
 	result.replacements.Merge(binding_replacements);
 
-	plan->children[0] = std::move(left_cte_ref);
+	plan.write().children[0] = std::move(left_cte_ref);
 	ColumnBindingReplacer replacer;
 	binding_replacements.AddTo(replacer);
 	replacer.BuildIndex();
-	replacer.stop_operator = plan->children[1];
-	replacer.VisitOperator(*plan);
+	replacer.stop_operator = plan.write().children[1].get_mut();
+	replacer.VisitOperator(plan.write());
 
 	join.duplicate_eliminated_columns.clear();
 
@@ -2440,14 +2444,14 @@ DelimJoinCTERewriter::RewriteResult DelimJoinCTERewriter::RewriteDelimJoinsToCTE
 		    HasDelimiterDomainSelection(*join.children[0], marker_indexes, true, join.duplicate_eliminated_columns);
 	}
 	for (idx_t child_idx = 0; child_idx < plan->children.size(); child_idx++) {
-		auto &child = plan->children[child_idx];
+		auto &child = plan.write().children[child_idx];
 		auto old_child_bindings = child->GetColumnBindings();
 		bool child_null_rejecting_filter_above = false;
 		bool child_preserve_evidence_side = false;
 		if (plan->type == LogicalOperatorType::LOGICAL_FILTER &&
 		    child->type == LogicalOperatorType::LOGICAL_DELIM_JOIN) {
-			auto &filter = plan->Cast<LogicalFilter>();
-			auto &delim_join = child->Cast<LogicalComparisonJoin>();
+			auto &filter = plan.write().Cast<LogicalFilter>();
+			auto &delim_join = child.write().Cast<LogicalComparisonJoin>();
 			child_null_rejecting_filter_above = FilterNullRejectsDelimJoinRHS(filter, delim_join);
 			child_preserve_evidence_side = FilterNegatesDelimJoinMarker(filter, delim_join);
 		}
@@ -2492,17 +2496,17 @@ void DelimJoinCTERewriter::Rewrite(LogicalOperatorPtr &plan) {
 	marker_indexes.clear();
 	preserve_marker_indexes.clear();
 	preserve_nested_marker_indexes.clear();
-	CollectDelimJoinMarkerIndexes(*plan, marker_indexes);
+	CollectDelimJoinMarkerIndexes(plan.write(), marker_indexes);
 	auto marker_bindings = CreateMarkerBindingMap(marker_indexes);
 	set<TableIndex> simple_marker_indexes;
-	CollectMarkerReferences(*plan, marker_bindings, preserve_marker_indexes, simple_marker_indexes);
-	CollectEligibleSimpleMarkerIndexes(*plan, simple_marker_indexes, preserve_nested_marker_indexes);
+	CollectMarkerReferences(plan.write(), marker_bindings, preserve_marker_indexes, simple_marker_indexes);
+	CollectEligibleSimpleMarkerIndexes(plan.write(), simple_marker_indexes, preserve_nested_marker_indexes);
 	preserve_marker_indexes.insert(preserve_nested_marker_indexes.begin(), preserve_nested_marker_indexes.end());
 	bool filters_pushed;
 	do {
 		filters_pushed = PushEligibleFiltersIntoDelimJoinInputs(plan);
 	} while (filters_pushed);
-	RewriteDelimJoinsToCTEs(plan, *plan);
+	RewriteDelimJoinsToCTEs(plan, plan.write());
 	if (cte_deliminator_enabled) {
 		auto cte_deliminator_timer =
 		    QueryProfiler::Get(binder.context).StartTimerInternal(CTE_DELIMINATOR_PROFILER_KEY);
@@ -2510,7 +2514,7 @@ void DelimJoinCTERewriter::Rewrite(LogicalOperatorPtr &plan) {
 		                                                               preserve_marker_indexes);
 		generated_domain_join_eliminator.Rewrite();
 	}
-	VerifyNoDelim(*plan);
+	VerifyNoDelim(plan.write());
 }
 
 } // namespace duckdb

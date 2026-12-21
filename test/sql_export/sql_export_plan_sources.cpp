@@ -49,7 +49,7 @@ static LogicalOperatorPtr OptimizeLogicalPlanExportQueryWithRepeatedPruning(Conn
 	auto plan = optimizer.Optimize(std::move(planner.plan));
 	RemoveUnusedColumns remove_unused_columns(optimizer);
 	remove_unused_columns.VisitOperator(plan);
-	plan->ResolveOperatorTypes();
+	plan.write().ResolveOperatorTypes();
 	return plan;
 }
 
@@ -61,7 +61,7 @@ TEST_CASE("Logical plan SQL export rejects opaque table sources",
 
 	SECTION("opaque source") {
 		auto plan = OptimizeLogicalPlanExportQuery(connection, "SELECT * FROM range(1)");
-		auto get = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET);
+		auto get = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET);
 		REQUIRE(get);
 		get->Cast<LogicalGet>().function.to_sql = [](ClientContext &, const LogicalGet &) -> TableFunctionToSQLResult {
 			return {nullptr, "test_opaque"};
@@ -75,7 +75,7 @@ TEST_CASE("Logical plan SQL export rejects opaque table sources",
 	}
 	SECTION("process-local binding input") {
 		auto plan = OptimizeLogicalPlanExportQuery(connection, "SELECT * FROM range(1)");
-		auto get = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET);
+		auto get = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET);
 		REQUIRE(get);
 		get->Cast<LogicalGet>().bind_info = make_shared_ptr<TableFunctionInfo>();
 		auto result = LogicalPlanSQLExporter::Export(*connection.context, *get);
@@ -84,16 +84,16 @@ TEST_CASE("Logical plan SQL export rejects opaque table sources",
 	}
 	SECTION("retained invocation and absent callback") {
 		auto plan = OptimizeLogicalPlanExportQuery(connection, "SELECT sum(x) FROM range(10) t(x)");
-		auto get = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET);
+		auto get = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET);
 		REQUIRE(get);
 		auto parameters = get->Cast<LogicalGet>().parameters;
 		auto copy = plan->DeepCopy(*connection.context);
-		auto copied_get = FindLogicalPlanExportOperator(*copy, LogicalOperatorType::LOGICAL_GET);
+		auto copied_get = FindLogicalPlanExportOperator(copy.write(), LogicalOperatorType::LOGICAL_GET);
 		REQUIRE(copied_get);
 		REQUIRE(copied_get->Cast<LogicalGet>().parameters == parameters);
-		REQUIRE(LogicalPlanSQLExporter::Export(*connection.context, *copy).IsSuccess());
+		REQUIRE(LogicalPlanSQLExporter::Export(*connection.context, copy.write()).IsSuccess());
 		copied_get->Cast<LogicalGet>().function.to_sql = nullptr;
-		REQUIRE(LogicalPlanSQLExporter::Export(*connection.context, *copy).IsSuccess());
+		REQUIRE(LogicalPlanSQLExporter::Export(*connection.context, copy.write()).IsSuccess());
 	}
 	connection.Rollback();
 }
@@ -150,11 +150,11 @@ TEST_CASE("Source SQL callbacks preserve centrally applied scan modifiers",
 	REQUIRE_NO_FAIL(*native);
 	connection.BeginTransaction();
 	auto plan = OptimizeLogicalPlanExportQuery(connection, sql);
-	auto get_op = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET);
+	auto get_op = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET);
 	REQUIRE(get_op);
 	auto &get = get_op->Cast<LogicalGet>();
 	if (ordinal) {
-		REQUIRE(FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_WINDOW));
+		REQUIRE(FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_WINDOW));
 		REQUIRE(get.source_ordinality == OrdinalityType::WITH_ORDINALITY);
 		REQUIRE_FALSE(get.ordinality_idx.IsValid());
 	}
@@ -167,9 +167,9 @@ TEST_CASE("Source SQL callbacks preserve centrally applied scan modifiers",
 		CAPTURE(copy);
 		if (copy) {
 			plan = plan->DeepCopy(*connection.context);
-			plan->ResolveOperatorTypes();
+			plan.write().ResolveOperatorTypes();
 		}
-		auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+		auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 		REQUIRE(exported.IsSuccess());
 		auto generated_sql = exported.GetValue().query->ToString();
 		if (ordinal) {
@@ -199,7 +199,7 @@ TEST_CASE("Logical plan SQL export retains bound source arguments and reopens fi
 	connection.BeginTransaction();
 	const string variable_sql = "SELECT * FROM range(getvariable('sql_export_count')::BIGINT) ORDER BY ALL";
 	auto plan = OptimizeLogicalPlanExportQuery(connection, variable_sql);
-	auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+	auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 	REQUIRE(exported.IsSuccess());
 	auto generated_sql = exported.GetValue().query->ToString();
 	REQUIRE_FALSE(StringUtil::Contains(generated_sql, "getvariable"));
@@ -219,10 +219,11 @@ TEST_CASE("Logical plan SQL export retains bound source arguments and reopens fi
 	const auto count_sql = "SELECT count(*) FROM read_csv(" + Value(csv_path).ToSQLString() +
 	                       ", header := true, delim := '|', auto_detect := true)";
 	auto count_plan = OptimizeLogicalPlanExportQueryWithRepeatedPruning(connection, count_sql);
-	auto &count_get = FindLogicalPlanExportOperator(*count_plan, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
+	auto &count_get =
+	    FindLogicalPlanExportOperator(count_plan.write(), LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 	REQUIRE(count_get.GetColumnIds().size() == 1);
 	REQUIRE(count_get.GetColumnIds()[0].IsEmptyColumn());
-	auto count_export = LogicalPlanSQLExporter::Export(*connection.context, *count_plan);
+	auto count_export = LogicalPlanSQLExporter::Export(*connection.context, count_plan.write());
 	REQUIRE(count_export.IsSuccess());
 	auto count_direct = connection.Query(count_sql);
 	auto count_rebound = connection.Query(count_export.GetValue().query->ToString());
@@ -245,13 +246,13 @@ TEST_CASE("Logical plan SQL export retains consumed file predicates",
 	auto source = "read_parquet(" + Value(directory + "/*/*.parquet").ToSQLString() + ", hive_partitioning := true)";
 	auto sql = "SELECT i FROM " + source + " WHERE p = 1 ORDER BY i";
 	auto plan = OptimizeLogicalPlanExportQuery(connection, sql);
-	auto get = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET);
+	auto get = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET);
 	REQUIRE(get);
 	auto &info = get->Cast<LogicalGet>().extra_info;
 	REQUIRE(info.file_filter_expressions);
 	REQUIRE_FALSE(info.file_filter_expressions->empty());
 	auto copy = plan->DeepCopy(*connection.context);
-	auto copied_get = FindLogicalPlanExportOperator(*copy, LogicalOperatorType::LOGICAL_GET);
+	auto copied_get = FindLogicalPlanExportOperator(copy.write(), LogicalOperatorType::LOGICAL_GET);
 	REQUIRE(copied_get);
 	auto &copied_info = copied_get->Cast<LogicalGet>().extra_info;
 	REQUIRE(copied_info.file_filter_expressions);
@@ -259,9 +260,9 @@ TEST_CASE("Logical plan SQL export retains consumed file predicates",
 	for (idx_t index = 0; index < info.file_filter_expressions->size(); index++) {
 		REQUIRE((*copied_info.file_filter_expressions)[index]->Equals(*(*info.file_filter_expressions)[index]));
 	}
-	REQUIRE(LogicalPlanSQLExporter::Export(*connection.context, *copy).IsSuccess());
+	REQUIRE(LogicalPlanSQLExporter::Export(*connection.context, copy.write()).IsSuccess());
 	info.file_filter_expressions.reset();
-	auto missing = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+	auto missing = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 	REQUIRE(missing.HasError());
 	REQUIRE(missing.GetIssues()[0].construct ==
 	        LogicalPlanVerificationConstructIdentity::ExportFeature("file_filter_residual"));
@@ -276,16 +277,16 @@ TEST_CASE("Logical plan SQL export renders the retained table AT clause",
 	REQUIRE_NO_FAIL(connection.Query("CREATE TABLE versioned(i INTEGER)"));
 	connection.BeginTransaction();
 	auto plan = OptimizeLogicalPlanExportQuery(connection, "SELECT i FROM versioned");
-	auto get = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET);
+	auto get = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET);
 	REQUIRE(get);
 	// Native tables reject time travel, so the clause an external catalog would bind is attached directly
 	get->Cast<LogicalGet>().at_clause = make_uniq<BoundAtClause>(Identifier("VERSION"), Value::BIGINT(3));
 	auto copy = plan->DeepCopy(*connection.context);
-	auto copied_get = FindLogicalPlanExportOperator(*copy, LogicalOperatorType::LOGICAL_GET);
+	auto copied_get = FindLogicalPlanExportOperator(copy.write(), LogicalOperatorType::LOGICAL_GET);
 	REQUIRE(copied_get);
 	REQUIRE(copied_get->Cast<LogicalGet>().at_clause);
 	REQUIRE(copied_get->Cast<LogicalGet>().at_clause->GetValue() == Value::BIGINT(3));
-	for (auto exported_plan : {plan.get(), copy.get()}) {
+	for (auto exported_plan : {plan.get_mut(), copy.get_mut()}) {
 		auto exported = LogicalPlanSQLExporter::Export(*connection.context, *exported_plan);
 		REQUIRE(exported.IsSuccess());
 		auto text = exported.GetValue().query->ToString();
@@ -320,9 +321,9 @@ TEST_CASE("Table row number SQL export retains stream effects",
 				auto plan = OptimizeLogicalPlanExportQuery(connection, sql);
 				if (route == 4) {
 					plan = plan->DeepCopy(*connection.context);
-					plan->ResolveOperatorTypes();
+					plan.write().ResolveOperatorTypes();
 				}
-				auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+				auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 				REQUIRE(exported.IsSuccess());
 				QueryParameters parameters;
 				unique_ptr<QueryResult> result;
@@ -390,17 +391,17 @@ TEST_CASE("Table row number SQL export guards filtered numbering",
 	connection.BeginTransaction();
 	for (bool copy : {false, true}) {
 		auto plan = OptimizeLogicalPlanExportQuery(connection, "SELECT i,row_number() OVER () FROM filtered_numbers");
-		auto &get = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
+		auto &get = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 		auto filtered = OptimizeLogicalPlanExportQuery(connection, "SELECT i FROM filtered_numbers WHERE i>50");
 		auto &filtered_get =
-		    FindLogicalPlanExportOperator(*filtered, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
+		    FindLogicalPlanExportOperator(filtered.write(), LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 		REQUIRE(filtered_get.table_filters.HasFilters());
 		get.table_filters = std::move(filtered_get.table_filters);
 		if (copy) {
 			plan = plan->DeepCopy(*connection.context);
-			plan->ResolveOperatorTypes();
+			plan.write().ResolveOperatorTypes();
 		}
-		auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+		auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 		REQUIRE(exported.HasError());
 		REQUIRE(exported.GetIssues()[0].code == LogicalPlanVerificationIssueCode::UNSUPPORTED_SOURCE);
 		REQUIRE(exported.GetIssues()[0].construct->function->name == "seq_scan");
@@ -415,7 +416,7 @@ TEST_CASE("Table row number SQL export guards filtered numbering",
 		REQUIRE_NO_FAIL(connection.Query("SET debug_disable_optimizer=false"));
 	}
 	auto plan = OptimizeLogicalPlanExportQuery(connection, "SELECT i,row_number() OVER () FROM filtered_numbers");
-	auto &get = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
+	auto &get = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 	get.dynamic_filters = make_shared_ptr<DynamicTableFilterSet>();
 	REQUIRE_FALSE(get.function.to_sql(*connection.context, get).source);
 	connection.Rollback();
@@ -431,10 +432,11 @@ TEST_CASE("Table SQL export distinguishes pruning hints from row filters",
 		for (bool binary : {false, true}) {
 			auto sql = string("SELECT i,v") + (numbered ? ",row_number() OVER ()" : "") + " FROM hinted_scan";
 			auto plan = OptimizeLogicalPlanExportQuery(connection, sql);
-			auto &get = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
+			auto &get =
+			    FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 			auto donor = OptimizeLogicalPlanExportQuery(connection, "SELECT i,v FROM hinted_scan WHERE i>v");
 			auto &donor_get =
-			    FindLogicalPlanExportOperator(*donor, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
+			    FindLogicalPlanExportOperator(donor.write(), LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 			REQUIRE(donor_get.table_filters.HasMultiColumnFilters());
 			for (const auto &entry : donor_get.table_filters.GetMultiColumnFilters()) {
 				const auto &filter = entry->Cast<ExpressionFilter>();
@@ -443,9 +445,9 @@ TEST_CASE("Table SQL export distinguishes pruning hints from row filters",
 			}
 			if (binary) {
 				plan = plan->DeepCopy(*connection.context);
-				plan->ResolveOperatorTypes();
+				plan.write().ResolveOperatorTypes();
 			}
-			auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+			auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 			if (!numbered) {
 				REQUIRE(exported.IsSuccess());
 			} else {
@@ -473,13 +475,13 @@ TEST_CASE("Table SQL export distinguishes pruning hints from row filters",
 	}
 	for (bool binary : {false, true}) {
 		auto plan = OptimizeLogicalPlanExportQuery(connection, "SELECT i,v FROM hinted_scan WHERE i>v");
-		auto &get = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
+		auto &get = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 		REQUIRE(get.table_filters.HasMultiColumnFilters());
 		if (binary) {
 			plan = plan->DeepCopy(*connection.context);
-			plan->ResolveOperatorTypes();
+			plan.write().ResolveOperatorTypes();
 		}
-		auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+		auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 		REQUIRE(exported.IsSuccess());
 		auto native = connection.Query(make_uniq<LogicalPlanStatement>(std::move(plan)));
 		auto generated = connection.Query(exported.GetValue().query->ToString());
@@ -492,7 +494,7 @@ TEST_CASE("Table SQL export distinguishes pruning hints from row filters",
 		auto adaptive_plan =
 		    OptimizeLogicalPlanExportQuery(connection, "SELECT i,v FROM hinted_scan WHERE i>49 AND i>v");
 		auto &adaptive_get =
-		    FindLogicalPlanExportOperator(*adaptive_plan, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
+		    FindLogicalPlanExportOperator(adaptive_plan.write(), LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 		auto predicate = BoundComparisonExpression::Create(
 		    ExpressionType::COMPARE_GREATERTHAN, make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 0ULL),
 		    make_uniq<BoundConstantExpression>(Value::BIGINT(25)));
@@ -505,10 +507,10 @@ TEST_CASE("Table SQL export distinguishes pruning hints from row filters",
 		    std::move(adaptive), vector<ProjectionIndex> {ProjectionIndex(0), ProjectionIndex(1)}));
 		if (binary) {
 			adaptive_plan = adaptive_plan->DeepCopy(*connection.context);
-			adaptive_plan->ResolveOperatorTypes();
+			adaptive_plan.write().ResolveOperatorTypes();
 		}
 		// The adaptive hint is redundant with the mandatory predicates in the complete plan.
-		auto adaptive_export = LogicalPlanSQLExporter::Export(*connection.context, *adaptive_plan);
+		auto adaptive_export = LogicalPlanSQLExporter::Export(*connection.context, adaptive_plan.write());
 		REQUIRE(adaptive_export.IsSuccess());
 		REQUIRE_NO_FAIL(connection.Query("SET debug_disable_optimizer=true"));
 		auto adaptive_native = connection.Query(make_uniq<LogicalPlanStatement>(std::move(adaptive_plan)));
@@ -521,9 +523,9 @@ TEST_CASE("Table SQL export distinguishes pruning hints from row filters",
 	}
 	auto file_filtered = OptimizeLogicalPlanExportQuery(connection, "SELECT i,v FROM hinted_scan");
 	auto &file_filtered_get =
-	    FindLogicalPlanExportOperator(*file_filtered, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
+	    FindLogicalPlanExportOperator(file_filtered.write(), LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 	file_filtered_get.extra_info.file_filters = "i > 50";
-	auto file_filtered_export = LogicalPlanSQLExporter::Export(*connection.context, *file_filtered);
+	auto file_filtered_export = LogicalPlanSQLExporter::Export(*connection.context, file_filtered.write());
 	REQUIRE(file_filtered_export.HasError());
 	REQUIRE(file_filtered_export.GetIssues()[0].construct ==
 	        LogicalPlanVerificationConstructIdentity::ExportFeature("file_filter_residual"));
@@ -531,15 +533,16 @@ TEST_CASE("Table SQL export distinguishes pruning hints from row filters",
 	for (const auto &sql : {"SELECT i,v FROM hinted_scan WHERE i>v AND nextval('hint_calls')>0",
 	                        "SELECT i,v FROM hinted_scan WHERE i<v"}) {
 		auto plan = OptimizeLogicalPlanExportQuery(connection, sql);
-		auto &get = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
+		auto &get = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 		auto donor = OptimizeLogicalPlanExportQuery(connection, "SELECT i,v FROM hinted_scan WHERE i>v");
-		auto &donor_get = FindLogicalPlanExportOperator(*donor, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
+		auto &donor_get =
+		    FindLogicalPlanExportOperator(donor.write(), LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 		for (const auto &entry : donor_get.table_filters.GetMultiColumnFilters()) {
 			const auto &filter = entry->Cast<ExpressionFilter>();
 			get.table_filters.PushFilter(
 			    ExpressionFilter::CreateOptionalFilter(filter.expr->Copy(), filter.GetColumnIndexes()));
 		}
-		auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+		auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 		REQUIRE(exported.IsSuccess());
 		auto generated = connection.Query(exported.GetValue().query->ToString());
 		auto fresh = connection.Query(sql);
@@ -562,7 +565,7 @@ TEST_CASE("Table SQL export preserves raw mapped comparisons over collated colum
 	connection.BeginTransaction();
 	for (bool binary : {false, true}) {
 		auto plan = OptimizeLogicalPlanExportQuery(connection, "SELECT * FROM raw_collated");
-		auto &get = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
+		auto &get = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 		REQUIRE(get.GetColumnIds()[0].GetPrimaryIndex() == 0);
 		REQUIRE(get.GetColumnIds()[1].GetPrimaryIndex() == 1);
 		auto predicate = BoundComparisonExpression::Create(
@@ -576,9 +579,9 @@ TEST_CASE("Table SQL export preserves raw mapped comparisons over collated colum
 		get.table_filters.PushFilter(std::move(filter));
 		if (binary) {
 			plan = plan->DeepCopy(*connection.context);
-			plan->ResolveOperatorTypes();
+			plan.write().ResolveOperatorTypes();
 		}
-		auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+		auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 		REQUIRE(exported.IsSuccess());
 		REQUIRE_NO_FAIL(connection.Query("SET debug_disable_optimizer=true"));
 		auto native = connection.Query(make_uniq<LogicalPlanStatement>(std::move(plan)));
@@ -605,7 +608,8 @@ TEST_CASE("Table SQL export preserves required predicates mixed with optional hi
 		for (bool binary : {false, true}) {
 			INFO("adaptive=" << adaptive << ", binary=" << binary);
 			auto plan = OptimizeLogicalPlanExportQuery(connection, "SELECT i FROM mixed_hints WHERE i>50");
-			auto &get = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
+			auto &get =
+			    FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 			REQUIRE(get.table_filters.HasFilters());
 			// Both kinds of optional hint are redundant with the mandatory predicate in the complete plan.
 			auto predicate = BoundComparisonExpression::Create(
@@ -617,15 +621,15 @@ TEST_CASE("Table SQL export preserves required predicates mixed with optional hi
 			get.table_filters.PushFilter(ProjectionIndex(0), make_uniq<ExpressionFilter>(std::move(optional)));
 			if (binary) {
 				plan = plan->DeepCopy(*connection.context);
-				plan->ResolveOperatorTypes();
+				plan.write().ResolveOperatorTypes();
 			}
 			auto &copied_get =
-			    FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
+			    FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 			const auto &filter =
 			    copied_get.table_filters.GetFilterByColumnIndex(ProjectionIndex(0)).Cast<ExpressionFilter>();
 			// The mandatory conjunct must survive both the optional wrapper and legacy serialization.
 			REQUIRE_FALSE(ExpressionFilter::IsPruningOnlyExpression(*filter.expr));
-			auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+			auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 			REQUIRE(exported.IsSuccess());
 			REQUIRE_NO_FAIL(connection.Query("SET debug_disable_optimizer=true"));
 			auto native = connection.Query(make_uniq<LogicalPlanStatement>(std::move(plan)));
@@ -658,8 +662,8 @@ TEST_CASE("Logical plan SQL export preserves secure view casts through repeated 
 
 	const string sql = "SELECT (first.b::STRUCT(c BIGINT,d BIGINT)).d FROM secret.secure_paths_twice ORDER BY second";
 	auto plan = OptimizeLogicalPlanExportQueryWithRepeatedPruning(connection, sql);
-	REQUIRE(FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_SECURE_VIEW));
-	auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+	REQUIRE(FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_SECURE_VIEW));
+	auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 	REQUIRE(exported.IsSuccess());
 	auto text = exported.GetValue().query->ToString();
 	plan.reset();
@@ -696,17 +700,17 @@ TEST_CASE("Logical plan SQL export rejects incomplete secure view metadata",
 		REQUIRE_NO_FAIL(connection.Query("CREATE SECURE VIEW secure_data AS SELECT a,b FROM source_data"));
 		connection.BeginTransaction();
 		auto plan = OptimizeLogicalPlanExportQuery(connection, "SELECT b FROM secure_data WHERE a=1");
-		auto &view =
-		    FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_SECURE_VIEW)->Cast<LogicalSecureView>();
+		auto &view = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_SECURE_VIEW)
+		                 ->Cast<LogicalSecureView>();
 		REQUIRE(view.source_filters.size() == 1);
 		REQUIRE(view.pushed_filters.size() == 1);
-		REQUIRE(LogicalPlanSQLExporter::Export(*connection.context, *plan).IsSuccess());
+		REQUIRE(LogicalPlanSQLExporter::Export(*connection.context, plan.write()).IsSuccess());
 		view.source_filters[0].reset();
-		auto missing_mapping = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+		auto missing_mapping = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 		REQUIRE(missing_mapping.HasError());
 		REQUIRE(*missing_mapping.GetIssues()[0].construct->identifier == "secure_view_filter");
 		view.source_filters.clear();
-		auto missing_predicate = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+		auto missing_predicate = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 		REQUIRE(missing_predicate.HasError());
 		REQUIRE(*missing_predicate.GetIssues()[0].construct->identifier == "secure_view_filter");
 		connection.Rollback();
@@ -717,11 +721,11 @@ TEST_CASE("Logical plan SQL export rejects incomplete secure view metadata",
 		REQUIRE_NO_FAIL(connection.Query("CREATE SECURE VIEW secure_data AS SELECT a,b FROM source_data"));
 		connection.BeginTransaction();
 		auto plan = OptimizeLogicalPlanExportQuery(connection, "SELECT b FROM secure_data");
-		auto &view =
-		    FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_SECURE_VIEW)->Cast<LogicalSecureView>();
+		auto &view = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_SECURE_VIEW)
+		                 ->Cast<LogicalSecureView>();
 		REQUIRE_FALSE(view.output_expressions.empty());
 		view.output_expressions.pop_back();
-		auto result = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+		auto result = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 		RequirePlanExportIssue(result, LogicalPlanVerificationIssueCode::UNSUPPORTED_EXPORT_FEATURE,
 		                       {LogicalPlanVerificationPathRoot::LOGICAL_PLAN,
 		                        {{LogicalPlanVerificationPathComponentType::OPERATOR_CHILD, 0}}});
@@ -737,8 +741,8 @@ TEST_CASE("Resolved subtree export preserves its original plan", "[sql_export][l
 	connection.BeginTransaction();
 	auto plan = OptimizeLogicalPlanExportQuery(
 	    connection, "WITH q AS MATERIALIZED (SELECT i FROM range(3) t(i)) SELECT i+1 FROM q");
-	REQUIRE(LogicalPlanVerifier::VerifyAlways(*plan).IsSuccess());
-	auto source = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET);
+	REQUIRE(LogicalPlanVerifier::VerifyAlways(plan.write()).IsSuccess());
+	auto source = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET);
 	REQUIRE(source);
 	auto &get = source->Cast<LogicalGet>();
 	auto original_owner = plan.get();
@@ -764,7 +768,7 @@ TEST_CASE("Resolved subtree export preserves its original plan", "[sql_export][l
 		for (idx_t repeat = 0; repeat < 2; repeat++) {
 			vector<LogicalPlanSQLExportReplacement> replacements;
 			replacements.push_back({get, relation()});
-			auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements);
+			auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements);
 			REQUIRE(exported.IsSuccess());
 			auto result = connection.Query(exported.GetValue().query->ToString());
 			REQUIRE_NO_FAIL(*result);
@@ -781,51 +785,56 @@ TEST_CASE("Resolved subtree export preserves its original plan", "[sql_export][l
 		replacement.fields.clear();
 		vector<LogicalPlanSQLExportReplacement> replacements;
 		replacements.push_back({get, std::move(replacement)});
-		RequirePlanExportIssue(LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements),
-		                       LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT);
+		RequirePlanExportIssue(
+		    LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements),
+		    LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT);
 	}
 	SECTION("wrong type") {
 		auto replacement = relation();
 		replacement.fields[0].type = LogicalType::INTEGER;
 		vector<LogicalPlanSQLExportReplacement> replacements;
 		replacements.push_back({get, std::move(replacement)});
-		RequirePlanExportIssue(LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements),
-		                       LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT);
+		RequirePlanExportIssue(
+		    LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements),
+		    LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT);
 	}
 	SECTION("duplicate boundary") {
 		vector<LogicalPlanSQLExportReplacement> replacements;
 		replacements.push_back({get, relation()});
 		replacements.push_back({get, relation()});
-		RequirePlanExportIssue(LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements),
-		                       LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT);
+		RequirePlanExportIssue(
+		    LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements),
+		    LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT);
 	}
 	SECTION("overlapping boundaries") {
 		auto root_relation = relation();
 		root_relation.fields[0].source_binding = original_bindings[0];
 		vector<LogicalPlanSQLExportReplacement> replacements;
-		replacements.push_back({*plan, std::move(root_relation)});
+		replacements.push_back({plan.write(), std::move(root_relation)});
 		replacements.push_back({get, relation()});
-		RequirePlanExportIssue(LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements),
-		                       LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT);
+		RequirePlanExportIssue(
+		    LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements),
+		    LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT);
 	}
 	SECTION("foreign boundary") {
 		auto other = OptimizeLogicalPlanExportQuery(connection, "SELECT i FROM range(4) t(i)");
-		REQUIRE(LogicalPlanVerifier::VerifyAlways(*other).IsSuccess());
-		auto other_get = FindLogicalPlanExportOperator(*other, LogicalOperatorType::LOGICAL_GET);
+		REQUIRE(LogicalPlanVerifier::VerifyAlways(other.write()).IsSuccess());
+		auto other_get = FindLogicalPlanExportOperator(other.write(), LogicalOperatorType::LOGICAL_GET);
 		REQUIRE(other_get);
 		auto replacement = relation();
 		replacement.fields[0].source_binding = other_get->GetColumnBindings()[0];
 		vector<LogicalPlanSQLExportReplacement> replacements;
 		replacements.push_back({*other_get, std::move(replacement)});
-		RequirePlanExportIssue(LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements),
-		                       LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT);
+		RequirePlanExportIssue(
+		    LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements),
+		    LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT);
 	}
 	SECTION("read-only verification never repairs unresolved types") {
-		plan->types.clear();
-		REQUIRE(LogicalPlanVerifier::VerifyResolvedBindings(*plan).HasError());
+		plan.write().types.clear();
+		REQUIRE(LogicalPlanVerifier::VerifyResolvedBindings(plan.write()).HasError());
 		REQUIRE(plan->types.empty());
-		plan->types = original_types;
-		REQUIRE(LogicalPlanVerifier::VerifyResolvedBindings(*plan).IsSuccess());
+		plan.write().types = original_types;
+		REQUIRE(LogicalPlanVerifier::VerifyResolvedBindings(plan.write()).IsSuccess());
 	}
 	REQUIRE(plan.get() == original_owner);
 	REQUIRE(get.bind_data.get() == original_bind_data);
@@ -840,7 +849,7 @@ static LogicalOperatorPtr BindResolvedReplacementPlan(Connection &connection, co
 	parser.ParseQuery(sql);
 	Planner planner(*connection.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	REQUIRE(LogicalPlanVerifier::VerifyAlways(*planner.plan).IsSuccess());
+	REQUIRE(LogicalPlanVerifier::VerifyAlways(planner.plan.write()).IsSuccess());
 	return std::move(planner.plan);
 }
 
@@ -887,15 +896,15 @@ TEST_CASE("Source replacement materialization is selected per boundary",
 	connection.BeginTransaction();
 	auto plan =
 	    BindResolvedReplacementPlan(connection, "SELECT a.i,a.i,b.i FROM range(3) a(i),range(1) b(i) ORDER BY a.i");
-	auto cross = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_CROSS_PRODUCT);
+	auto cross = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_CROSS_PRODUCT);
 	REQUIRE(cross);
 	vector<LogicalPlanSQLExportReplacement> replacements;
 	replacements.push_back(
-	    {*cross->children[0],
-	     ReplacementRelation(connection, *cross->children[0], "SELECT nextval('source_calls') FROM range(3)"),
+	    {cross->children[0].write(),
+	     ReplacementRelation(connection, cross->children[0].write(), "SELECT nextval('source_calls') FROM range(3)"),
 	     CTEMaterialize::CTE_MATERIALIZE_ALWAYS});
 	replacements.push_back(
-	    {*cross->children[1], ReplacementRelation(connection, *cross->children[1], "SELECT 42::BIGINT")});
+	    {cross->children[1].write(), ReplacementRelation(connection, cross->children[1].write(), "SELECT 42::BIGINT")});
 	idx_t expected_materialized = 1;
 	SECTION("explicit single evaluation") {
 	}
@@ -903,7 +912,7 @@ TEST_CASE("Source replacement materialization is selected per boundary",
 		replacements[0].materialized = CTEMaterialize::CTE_MATERIALIZE_DEFAULT;
 		expected_materialized = 0;
 	}
-	auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements);
+	auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements);
 	REQUIRE(exported.IsSuccess());
 	auto &definitions = exported.GetValue().query->cte_map.map;
 	REQUIRE(definitions.size() == 2);
@@ -914,7 +923,7 @@ TEST_CASE("Source replacement materialization is selected per boundary",
 	}
 	REQUIRE(materialized == expected_materialized);
 	REQUIRE(default_policy == 2 - expected_materialized);
-	RequireReplacementResult(connection, *plan, replacements,
+	RequireReplacementResult(connection, plan.write(), replacements,
 	                         "VALUES (1::BIGINT,1::BIGINT,42::BIGINT),(2,2,42),(3,3,42)");
 	auto calls = connection.Query("SELECT currval('source_calls')");
 	REQUIRE_NO_FAIL(*calls);
@@ -944,7 +953,7 @@ TEST_CASE("Source replacement policy preserves optimizer and user CTE choices",
 		nested_cte = true;
 	}
 	auto plan = BindResolvedReplacementPlan(connection, query);
-	auto boundary = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET);
+	auto boundary = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_GET);
 	REQUIRE(boundary);
 	for (auto policy : {CTEMaterialize::CTE_MATERIALIZE_ALWAYS, CTEMaterialize::CTE_MATERIALIZE_DEFAULT,
 	                    CTEMaterialize::CTE_MATERIALIZE_NEVER}) {
@@ -952,23 +961,23 @@ TEST_CASE("Source replacement policy preserves optimizer and user CTE choices",
 		auto source_sql = nested_cte ? "WITH r AS MATERIALIZED (SELECT i FROM source_values) SELECT i FROM r"
 		                             : "SELECT i FROM source_values";
 		replacements.push_back({*boundary, ReplacementRelation(connection, *boundary, source_sql), policy});
-		auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements);
+		auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements);
 		REQUIRE(exported.IsSuccess());
 		auto optimized = OptimizeLogicalPlanExportQuery(connection, exported.GetValue().query->ToString());
 		if (!empty) {
 			bool expect_materialized = policy == CTEMaterialize::CTE_MATERIALIZE_ALWAYS || user_cte || nested_cte;
-			REQUIRE(bool(FindLogicalPlanExportOperator(*optimized, LogicalOperatorType::LOGICAL_MATERIALIZED_CTE)) ==
-			        expect_materialized);
+			REQUIRE(bool(FindLogicalPlanExportOperator(
+			            optimized.write(), LogicalOperatorType::LOGICAL_MATERIALIZED_CTE)) == expect_materialized);
 			if (!expect_materialized) {
-				auto get = FindLogicalPlanExportOperator(*optimized, LogicalOperatorType::LOGICAL_GET);
+				auto get = FindLogicalPlanExportOperator(optimized.write(), LogicalOperatorType::LOGICAL_GET);
 				REQUIRE(get);
 				REQUIRE(get->Cast<LogicalGet>().table_filters.HasFilters());
 			}
 		} else if (policy != CTEMaterialize::CTE_MATERIALIZE_ALWAYS) {
-			REQUIRE(FindLogicalPlanExportOperator(*optimized, LogicalOperatorType::LOGICAL_EMPTY_RESULT));
-			REQUIRE_FALSE(FindLogicalPlanExportOperator(*optimized, LogicalOperatorType::LOGICAL_GET));
+			REQUIRE(FindLogicalPlanExportOperator(optimized.write(), LogicalOperatorType::LOGICAL_EMPTY_RESULT));
+			REQUIRE_FALSE(FindLogicalPlanExportOperator(optimized.write(), LogicalOperatorType::LOGICAL_GET));
 		}
-		RequireReplacementResult(connection, *plan, replacements, query);
+		RequireReplacementResult(connection, plan.write(), replacements, query);
 	}
 	connection.Rollback();
 }
@@ -995,14 +1004,14 @@ TEST_CASE("Resolved replacements take precedence over CTE producer shortcuts",
 		recursive = true;
 	}
 	auto plan = BindResolvedReplacementPlan(connection, query);
-	auto cte = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_MATERIALIZED_CTE);
+	auto cte = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_MATERIALIZED_CTE);
 	REQUIRE(cte);
 	auto boundary = recursive ? FindLogicalPlanExportOperator(*cte, LogicalOperatorType::LOGICAL_RECURSIVE_CTE)
-	                          : optional_ptr<LogicalOperator>(cte->children[0].get());
+	                          : optional_ptr<LogicalOperator>(cte->children[0].get_mut());
 	REQUIRE(boundary);
 	if (!recursive) {
 		REQUIRE(boundary->type == LogicalOperatorType::LOGICAL_PROJECTION);
-		auto fields = LogicalPlanSQLExportHelpers::CreateFields(*boundary->children[0], {});
+		auto fields = LogicalPlanSQLExportHelpers::CreateFields(boundary->children[0].write(), {});
 		REQUIRE(fields.IsSuccess());
 		REQUIRE(
 		    LogicalPlanSQLExportHelpers::IsIdentityProjection(boundary->Cast<LogicalProjection>(), fields.GetValue()));
@@ -1011,7 +1020,7 @@ TEST_CASE("Resolved replacements take precedence over CTE producer shortcuts",
 	replacements.push_back({*boundary, ReplacementRelation(connection, *boundary, replacement_sql)});
 	auto original_sql = replacements[0].relation.query->ToString();
 	for (idx_t repeat = 0; repeat < 2; repeat++) {
-		RequireReplacementResult(connection, *plan, replacements, expected_sql);
+		RequireReplacementResult(connection, plan.write(), replacements, expected_sql);
 		REQUIRE(replacements[0].relation.query->ToString() == original_sql);
 	}
 	connection.Rollback();
@@ -1023,19 +1032,19 @@ TEST_CASE("Aggregate recovery does not inspect a replaced projection",
 	Connection connection(db);
 	connection.BeginTransaction();
 	auto plan = BindResolvedReplacementPlan(connection, "SELECT sum(x) FROM (SELECT 1 AS x FROM range(3)) t");
-	auto aggregate = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY);
+	auto aggregate = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY);
 	REQUIRE(aggregate);
-	auto &boundary = *aggregate->children[0];
+	auto &boundary = aggregate->children[0].write();
 	REQUIRE(boundary.type == LogicalOperatorType::LOGICAL_PROJECTION);
-	auto ordinary = LogicalPlanSQLExporter::Export(*connection.context, *plan);
-	auto unchanged = LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, {});
+	auto ordinary = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
+	auto unchanged = LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), {});
 	REQUIRE(ordinary.IsSuccess());
 	REQUIRE(unchanged.IsSuccess());
 	REQUIRE(ordinary.GetValue().query->ToString() == unchanged.GetValue().query->ToString());
-	RequireReplacementResult(connection, *plan, {}, "SELECT sum(x) FROM (SELECT 1 AS x FROM range(3)) t");
+	RequireReplacementResult(connection, plan.write(), {}, "SELECT sum(x) FROM (SELECT 1 AS x FROM range(3)) t");
 	vector<LogicalPlanSQLExportReplacement> replacements;
 	replacements.push_back({boundary, ReplacementRelation(connection, boundary, "SELECT 42::INTEGER AS x")});
-	RequireReplacementResult(connection, *plan, replacements, "SELECT sum(42::INTEGER)");
+	RequireReplacementResult(connection, plan.write(), replacements, "SELECT sum(42::INTEGER)");
 	connection.Rollback();
 }
 
@@ -1049,7 +1058,7 @@ TEST_CASE("Generated source names do not capture replacement catalog references"
 	connection.BeginTransaction();
 	auto plan = BindResolvedReplacementPlan(connection,
 	                                        "SELECT a.i,b.i FROM range(1) a(i), range(1) b(i) ORDER BY b.i NULLS LAST");
-	auto cross = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_CROSS_PRODUCT);
+	auto cross = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_CROSS_PRODUCT);
 	REQUIRE(cross);
 	for (auto sql : {"SELECT c0 FROM __export_source", "SELECT c0 FROM __EXPORT_SOURCE",
 	                 "SELECT (SELECT max(c0) FROM __export_source) AS c0 "
@@ -1061,15 +1070,17 @@ TEST_CASE("Generated source names do not capture replacement catalog references"
 	                 "SELECT c0 FROM __export_source UNION ALL SELECT c0 FROM r0 WHERE false"}) {
 		CAPTURE(sql);
 		vector<LogicalPlanSQLExportReplacement> replacements;
+		replacements.push_back({cross->children[0].write(),
+		                        ReplacementRelation(connection, cross->children[0].write(), "SELECT 1::BIGINT")});
 		replacements.push_back(
-		    {*cross->children[0], ReplacementRelation(connection, *cross->children[0], "SELECT 1::BIGINT")});
-		replacements.push_back({*cross->children[1], ReplacementRelation(connection, *cross->children[1], sql)});
-		RequireReplacementResult(connection, *plan, replacements,
+		    {cross->children[1].write(), ReplacementRelation(connection, cross->children[1].write(), sql)});
+		RequireReplacementResult(connection, plan.write(), replacements,
 		                         "SELECT 1::BIGINT,c0 FROM __export_source ORDER BY c0 NULLS LAST");
 	}
 	vector<LogicalPlanSQLExportReplacement> root_replacement;
-	root_replacement.push_back({*plan, ReplacementRelation(connection, *plan, "SELECT 7::BIGINT,8::BIGINT")});
-	RequireReplacementResult(connection, *plan, root_replacement, "SELECT 7::BIGINT,8::BIGINT");
+	root_replacement.push_back(
+	    {plan.write(), ReplacementRelation(connection, plan.write(), "SELECT 7::BIGINT,8::BIGINT")});
+	RequireReplacementResult(connection, plan.write(), root_replacement, "SELECT 7::BIGINT,8::BIGINT");
 	connection.Rollback();
 }
 
@@ -1080,17 +1091,17 @@ TEST_CASE("Generated source names do not capture exported plan references",
 	REQUIRE_NO_FAIL(connection.Query("CREATE TABLE capture_target(c0 BIGINT); INSERT INTO capture_target VALUES (7)"));
 	connection.BeginTransaction();
 	auto plan = BindResolvedReplacementPlan(connection, "SELECT a.i, c0 FROM range(1) a(i), capture_target");
-	auto cross = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_CROSS_PRODUCT);
+	auto cross = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_CROSS_PRODUCT);
 	REQUIRE(cross);
 	optional_ptr<LogicalGet> table_get;
 	optional_ptr<LogicalOperator> replaced;
 	for (auto &child : cross->children) {
-		auto get = FindLogicalPlanExportOperator(*child, LogicalOperatorType::LOGICAL_GET);
+		auto get = FindLogicalPlanExportOperator(child.write(), LogicalOperatorType::LOGICAL_GET);
 		REQUIRE(get);
 		if (get->Cast<LogicalGet>().GetTable()) {
 			table_get = get->Cast<LogicalGet>();
 		} else {
-			replaced = child.get();
+			replaced = child.get_mut();
 		}
 	}
 	REQUIRE(table_get);
@@ -1103,7 +1114,7 @@ TEST_CASE("Generated source names do not capture exported plan references",
 			reference->SetTable(Identifier("__export_source"));
 			return {std::move(reference), {}};
 		};
-		auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements);
+		auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements);
 		RequirePlanExportIssue(exported, LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT);
 	}
 	SECTION("a non-colliding callback reference binds past the generated names") {
@@ -1112,7 +1123,7 @@ TEST_CASE("Generated source names do not capture exported plan references",
 			reference->SetTable(Identifier("capture_target"));
 			return {std::move(reference), {}};
 		};
-		RequireReplacementResult(connection, *plan, replacements, "SELECT 1::BIGINT AS i, 7::BIGINT AS c0");
+		RequireReplacementResult(connection, plan.write(), replacements, "SELECT 1::BIGINT AS i, 7::BIGINT AS c0");
 	}
 	connection.Rollback();
 }
@@ -1124,13 +1135,13 @@ TEST_CASE("Resolved subtree export rejects a plan with a detached child",
 	connection.BeginTransaction();
 	auto plan = BindResolvedReplacementPlan(connection, "SELECT i + 1 FROM range(3) t(i)");
 	REQUIRE_FALSE(plan->children.empty());
-	auto detached = std::move(plan->children[0]);
-	auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, {});
+	auto detached = std::move(plan.write().children[0]);
+	auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), {});
 	REQUIRE(exported.HasError());
 	REQUIRE(exported.GetIssues()[0].code == LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT);
 	REQUIRE(StringUtil::Contains(exported.GetIssues()[0].message, "is null"));
-	plan->children[0] = std::move(detached);
-	REQUIRE(LogicalPlanVerifier::VerifyResolvedBindings(*plan).IsSuccess());
+	plan.write().children[0] = std::move(detached);
+	REQUIRE(LogicalPlanVerifier::VerifyResolvedBindings(plan.write()).IsSuccess());
 	connection.Rollback();
 }
 
@@ -1140,9 +1151,9 @@ TEST_CASE("Window ordinality fusion respects replacement boundaries",
 	Connection connection(db);
 	connection.BeginTransaction();
 	auto plan = OptimizeLogicalPlanExportQuery(connection, "SELECT * FROM range(3) WITH ORDINALITY");
-	auto window = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_WINDOW);
+	auto window = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_WINDOW);
 	REQUIRE(window);
-	auto &boundary = *window->children[0];
+	auto &boundary = window->children[0].write();
 	REQUIRE(boundary.type == LogicalOperatorType::LOGICAL_GET);
 	auto &get = boundary.Cast<LogicalGet>();
 	REQUIRE(get.source_ordinality == OrdinalityType::WITH_ORDINALITY);
@@ -1150,7 +1161,7 @@ TEST_CASE("Window ordinality fusion respects replacement boundaries",
 	vector<LogicalPlanSQLExportReplacement> replacements;
 	replacements.push_back(
 	    {boundary, ReplacementRelation(connection, boundary, "SELECT 10::BIGINT UNION ALL SELECT 20::BIGINT")});
-	auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements);
+	auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements);
 	REQUIRE(exported.IsSuccess());
 	auto sql = exported.GetValue().query->ToString();
 	INFO(sql);
@@ -1174,11 +1185,11 @@ TEST_CASE("Replacement name reservation accepts a SELECT without a FROM node",
 	Connection connection(db);
 	connection.BeginTransaction();
 	auto plan = BindResolvedReplacementPlan(connection, "SELECT 1::BIGINT");
-	auto relation = ReplacementRelation(connection, *plan, "SELECT 42::BIGINT");
+	auto relation = ReplacementRelation(connection, plan.write(), "SELECT 42::BIGINT");
 	relation.query->Cast<SelectNode>().from_table.reset();
 	vector<LogicalPlanSQLExportReplacement> replacements;
-	replacements.push_back({*plan, std::move(relation)});
-	RequireReplacementResult(connection, *plan, replacements, "SELECT 42::BIGINT");
+	replacements.push_back({plan.write(), std::move(relation)});
+	RequireReplacementResult(connection, plan.write(), replacements, "SELECT 42::BIGINT");
 	REQUIRE_FALSE(replacements[0].relation.query->Cast<SelectNode>().from_table);
 	connection.Rollback();
 }
@@ -1189,16 +1200,16 @@ TEST_CASE("LIMIT reconstruction respects replacement boundaries",
 	Connection connection(db);
 	connection.BeginTransaction();
 	auto plan = BindResolvedReplacementPlan(connection, "SELECT i FROM range(3) t(i) LIMIT (SELECT 2::BIGINT)");
-	auto limit = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_LIMIT);
+	auto limit = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_LIMIT);
 	REQUIRE(limit);
-	auto &input = *limit->children[0];
+	auto &input = limit->children[0].write();
 	REQUIRE(input.type == LogicalOperatorType::LOGICAL_PROJECTION);
 	SECTION("row-stream projection cannot supply an independent SQL limit") {
 		REQUIRE(input.types.size() == 2);
 		vector<LogicalPlanSQLExportReplacement> replacements;
 		replacements.push_back(
 		    {input, ReplacementRelation(connection, input, "SELECT i,1::BIGINT AS n FROM range(3) t(i)")});
-		auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements);
+		auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements);
 		if (exported.IsSuccess()) {
 			auto sql = exported.GetValue().query->ToString();
 			auto actual = connection.Query(sql);
@@ -1218,11 +1229,11 @@ TEST_CASE("LIMIT reconstruction respects replacement boundaries",
 	SECTION("independent scalar source remains replaceable") {
 		auto cross = FindLogicalPlanExportOperator(input, LogicalOperatorType::LOGICAL_CROSS_PRODUCT);
 		REQUIRE(cross);
-		auto &scalar = *cross->children[1];
+		auto &scalar = cross->children[1].write();
 		REQUIRE(scalar.types == vector<LogicalType> {LogicalType::BIGINT});
 		vector<LogicalPlanSQLExportReplacement> replacements;
 		replacements.push_back({scalar, ReplacementRelation(connection, scalar, "SELECT 1::BIGINT")});
-		RequireReplacementResult(connection, *plan, replacements, "SELECT 0::BIGINT");
+		RequireReplacementResult(connection, plan.write(), replacements, "SELECT 0::BIGINT");
 	}
 	connection.Rollback();
 }
@@ -1235,15 +1246,15 @@ TEST_CASE("Scalar projections preserve replacement dummy cardinality",
 	Connection connection(db);
 	connection.BeginTransaction();
 	auto plan = BindResolvedReplacementPlan(connection, "SELECT 42::INTEGER, NULL::VARCHAR");
-	auto dummy = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_DUMMY_SCAN);
+	auto dummy = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_DUMMY_SCAN);
 	REQUIRE(dummy);
-	RequireReplacementResult(connection, *plan, {}, "SELECT 42::INTEGER, NULL::VARCHAR");
+	RequireReplacementResult(connection, plan.write(), {}, "SELECT 42::INTEGER, NULL::VARCHAR");
 	for (auto count : {0, 1, 3}) {
 		auto rows = std::to_string(count);
 		vector<LogicalPlanSQLExportReplacement> replacements;
 		replacements.push_back(
 		    {*dummy, ReplacementRelation(connection, *dummy, "SELECT NULL::INTEGER FROM range(" + rows + ")")});
-		RequireReplacementResult(connection, *plan, replacements,
+		RequireReplacementResult(connection, plan.write(), replacements,
 		                         "SELECT 42::INTEGER, NULL::VARCHAR FROM range(" + rows + ")");
 	}
 	connection.Rollback();
@@ -1255,15 +1266,16 @@ TEST_CASE("VALUES preserves replacement dummy cardinality", "[sql_export][logica
 	Connection connection(db);
 	connection.BeginTransaction();
 	auto plan = BindResolvedReplacementPlan(connection, "VALUES (42::INTEGER), (42::INTEGER)");
-	auto dummy = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_DUMMY_SCAN);
+	auto dummy = FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_DUMMY_SCAN);
 	REQUIRE(dummy);
-	RequireReplacementResult(connection, *plan, {}, "VALUES (42::INTEGER), (42::INTEGER)");
+	RequireReplacementResult(connection, plan.write(), {}, "VALUES (42::INTEGER), (42::INTEGER)");
 	for (auto count : {0, 1, 3}) {
 		auto rows = std::to_string(count);
 		vector<LogicalPlanSQLExportReplacement> replacements;
 		replacements.push_back(
 		    {*dummy, ReplacementRelation(connection, *dummy, "SELECT NULL::INTEGER FROM range(" + rows + ")")});
-		RequireReplacementResult(connection, *plan, replacements, "SELECT 42::INTEGER FROM range(" + rows + " * 2)");
+		RequireReplacementResult(connection, plan.write(), replacements,
+		                         "SELECT 42::INTEGER FROM range(" + rows + " * 2)");
 	}
 	connection.Rollback();
 }

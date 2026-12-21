@@ -39,7 +39,7 @@ void FilterPushdown::ExtractFilterBindings(const Expression &expr, vector<Column
 
 LogicalOperatorPtr FilterPushdown::PushdownAggregate(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY);
-	auto &aggr = op->Cast<LogicalAggregate>();
+	auto &aggr = op.write().Cast<LogicalAggregate>();
 
 	// pushdown into AGGREGATE and GROUP BY
 	// we cannot push expressions that refer to the aggregate
@@ -52,7 +52,7 @@ LogicalOperatorPtr FilterPushdown::PushdownAggregate(LogicalOperatorPtr op) {
 	auto aggregate_filter = filter_extractor.Extract(aggregate_indices);
 	if (aggregate_filter && child_pushdown.AddFilter(std::move(aggregate_filter)) == FilterResult::UNSATISFIABLE) {
 		// An empty input still produces the scalar aggregate's one output row.
-		op->children[0] = make_uniq<LogicalEmptyResult>(std::move(op->children[0]));
+		op.write().children[0] = make_uniq<LogicalEmptyResult>(std::move(op.write().children[0]));
 		return PushFinalFilters(std::move(op));
 	}
 	for (idx_t i = 0; i < filters.size(); i++) {
@@ -113,7 +113,7 @@ LogicalOperatorPtr FilterPushdown::PushdownAggregate(LogicalOperatorPtr op) {
 	}
 	child_pushdown.GenerateFilters();
 
-	op->children[0] = child_pushdown.Rewrite(std::move(op->children[0]));
+	op.write().children[0] = child_pushdown.Rewrite(std::move(op.write().children[0]));
 	return PushFinalFilters(std::move(op));
 }
 

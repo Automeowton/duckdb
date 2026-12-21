@@ -44,7 +44,7 @@ void JoinElimination::OptimizeChild(LogicalOperator &op, idx_t child_idx, JoinEl
 
 void JoinElimination::OptimizeJoin(LogicalOperatorPtr &op) {
 	while (true) {
-		auto &join = *op;
+		auto &join = op.write();
 		// the pipelines of the two sides inherit the references of the operators above
 		auto left_child = CreateChildren();
 		auto right_child = CreateChildren();
@@ -111,7 +111,7 @@ void JoinElimination::OptimizeOperator(LogicalOperatorPtr &op_ptr, bool replacea
 		return;
 	}
 	// only the children of `op` are replaced from here on
-	auto &op = *op_ptr;
+	auto &op = op_ptr.write();
 
 	VisitOperatorExpressions(op);
 
@@ -146,7 +146,7 @@ void JoinElimination::OptimizeOperator(LogicalOperatorPtr &op_ptr, bool replacea
 }
 
 LogicalOperatorPtr JoinElimination::Optimize(LogicalOperatorPtr op) {
-	effects = make_shared_ptr<RemovedSubtreeEffects>(*op);
+	effects = make_shared_ptr<RemovedSubtreeEffects>(op.write());
 	OptimizeOperator(op, false);
 	return op;
 }
@@ -156,7 +156,7 @@ bool JoinElimination::RemovedJoin() const {
 }
 
 bool JoinElimination::TryEliminateJoin(LogicalOperatorPtr &op) {
-	auto &join = op->Cast<LogicalComparisonJoin>();
+	auto &join = op.write().Cast<LogicalComparisonJoin>();
 	idx_t inner_idx = 1;
 	idx_t outer_idx = 0;
 	switch (join.join_type) {
@@ -184,7 +184,7 @@ bool JoinElimination::TryEliminateJoin(LogicalOperatorPtr &op) {
 	// a join condition or an inner side with a volatile expression (nextval, random) stays, whatever is known about
 	// the join: it has an effect of its own. So does an inner side that modifies data or that reads a materialized
 	// CTE with such a definition
-	if (AnyVolatile(join) || effects->HasEffect(*join.children[inner_idx])) {
+	if (AnyVolatile(join) || effects->HasEffect(join.children[inner_idx].write())) {
 		return false;
 	}
 
@@ -200,7 +200,7 @@ bool JoinElimination::TryEliminateJoin(LogicalOperatorPtr &op) {
 		// and so does a filter on the inner side, pushed into a scan or not: it only removes inner rows.
 		// The plan below this join is not rewritten any more, so the unique sets are inferred on a stable plan
 		RelationProperties properties(DistinctnessPropagation::UNARY_OPERATORS_AND_JOINS);
-		is_removable = properties.HasAtMostOneMatch(*join.children[inner_idx], join.conditions, inner_idx);
+		is_removable = properties.HasAtMostOneMatch(join.children[inner_idx].write(), join.conditions, inner_idx);
 	}
 	if (is_removable) {
 		op = LogicalJoin::PromoteJoinSide(std::move(join.children[outer_idx]), std::move(outer_projection_map));

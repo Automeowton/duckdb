@@ -79,7 +79,7 @@ static bool CanOptimizeDomains(const LogicalOperator &op) {
 void DuplicateEliminatedDomainOptimizer::Optimize(LogicalOperatorPtr &op) {
 	// Implicit bitstring bounds depend on statistics, including those propagated through CTE references.
 	if (CanOptimizeDomains(*op)) {
-		analysis.Initialize(*op);
+		analysis.Initialize(op.write());
 		RewritePlan(op);
 	}
 }
@@ -140,12 +140,12 @@ bool DuplicateEliminatedDomainOptimizer::OptimizeConsumer(LogicalOperatorPtr &op
 
 void DuplicateEliminatedDomainOptimizer::RewriteOperator(LogicalOperatorPtr &op,
                                                          BindingReplacementGraph &replacements) {
-	analysis.Refresh(*op);
+	analysis.Refresh(op.write());
 	// Consumer rewrites preserve this node, possibly below a new parent.
-	auto &original = *op;
+	auto &original = op.write();
 	if (OptimizeConsumer(op, replacements)) {
 		analysis.Invalidate(original);
-		analysis.Refresh(*op);
+		analysis.Refresh(op.write());
 	}
 	analysis.LeaveOperator(original);
 }

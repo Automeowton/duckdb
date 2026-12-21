@@ -654,7 +654,7 @@ static optional_ptr<LogicalOperatorPtr> FindCopySource(LogicalOperatorPtr &op, C
 	    op->Cast<LogicalColumnDataGet>().collection.get() == &copy_source) {
 		return op;
 	}
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		auto source = FindCopySource(child, copy_source);
 		if (source) {
 			return source;

@@ -30,25 +30,25 @@ static unique_ptr<LogicalProjection> CreatePrunableProjection(TableIndex table_i
 
 static void ResolveTypes(LogicalOperator &op) {
 	for (auto &child : op.children) {
-		ResolveTypes(*child);
+		ResolveTypes(child.write());
 	}
 	op.ResolveOperatorTypes();
 }
 
 static void ApplyColumnPruning(Connection &connection, LogicalOperatorPtr &plan) {
 	connection.BeginTransaction();
-	ResolveTypes(*plan);
+	ResolveTypes(plan.write());
 	ColumnBindingResolver initial_resolver(true);
-	REQUIRE_NOTHROW(initial_resolver.VisitOperator(*plan));
+	REQUIRE_NOTHROW(initial_resolver.VisitOperator(plan.write()));
 	{
 		auto binder = Binder::CreateBinder(*connection.context);
 		Optimizer optimizer(*binder, *connection.context);
 		RemoveUnusedColumns remove_unused(optimizer);
 		remove_unused.VisitOperator(plan);
 	}
-	plan->ResolveOperatorTypes();
+	plan.write().ResolveOperatorTypes();
 	ColumnBindingResolver resolver(true);
-	REQUIRE_NOTHROW(resolver.VisitOperator(*plan));
+	REQUIRE_NOTHROW(resolver.VisitOperator(plan.write()));
 	connection.Rollback();
 }
 
@@ -66,7 +66,7 @@ static optional_ptr<LogicalOperator> FindUnusedColumnsOperator(LogicalOperator &
 		return op;
 	}
 	for (auto &child : op.children) {
-		auto result = FindUnusedColumnsOperator(*child, type);
+		auto result = FindUnusedColumnsOperator(child.write(), type);
 		if (result) {
 			return result;
 		}
@@ -283,17 +283,17 @@ TEST_CASE("Recursive CTE pruning does not reapply projection map replacements", 
 		)
 		SELECT b FROM t
 	)");
-	auto recursive = FindUnusedColumnsOperator(*plan, LogicalOperatorType::LOGICAL_RECURSIVE_CTE);
+	auto recursive = FindUnusedColumnsOperator(plan.write(), LogicalOperatorType::LOGICAL_RECURSIVE_CTE);
 	REQUIRE(recursive);
-	auto filter = FindUnusedColumnsOperator(*recursive->children[1], LogicalOperatorType::LOGICAL_FILTER);
+	auto filter = FindUnusedColumnsOperator(recursive->children[1].write(), LogicalOperatorType::LOGICAL_FILTER);
 	REQUIRE(filter);
 	auto &filter_ref = filter->Cast<LogicalFilter>();
 	REQUIRE(filter_ref.children[0]->GetColumnBindings().size() == 3);
 	filter_ref.projection_map = {ProjectionIndex(2)};
 
-	ResolveTypes(*plan);
+	ResolveTypes(plan.write());
 	ColumnBindingResolver initial_resolver(true);
-	REQUIRE_NOTHROW(initial_resolver.VisitOperator(*plan));
+	REQUIRE_NOTHROW(initial_resolver.VisitOperator(plan.write()));
 	{
 		auto binder = Binder::CreateBinder(*connection.context);
 		Optimizer optimizer(*binder, *connection.context);
@@ -301,9 +301,9 @@ TEST_CASE("Recursive CTE pruning does not reapply projection map replacements", 
 		remove_unused.VisitOperator(plan);
 	}
 
-	plan->ResolveOperatorTypes();
+	plan.write().ResolveOperatorTypes();
 	ColumnBindingResolver resolver(true);
-	REQUIRE_NOTHROW(resolver.VisitOperator(*plan));
+	REQUIRE_NOTHROW(resolver.VisitOperator(plan.write()));
 	REQUIRE(filter_ref.projection_map == vector<ProjectionIndex> {ProjectionIndex(1)});
 	REQUIRE(filter_ref.children[0]->GetColumnBindings().size() == 2);
 
@@ -324,17 +324,17 @@ TEST_CASE("Recursive CTE pruning distinguishes removed projection map entries fr
 		)
 		SELECT b FROM t
 	)");
-	auto recursive = FindUnusedColumnsOperator(*plan, LogicalOperatorType::LOGICAL_RECURSIVE_CTE);
+	auto recursive = FindUnusedColumnsOperator(plan.write(), LogicalOperatorType::LOGICAL_RECURSIVE_CTE);
 	REQUIRE(recursive);
-	auto filter = FindUnusedColumnsOperator(*recursive->children[1], LogicalOperatorType::LOGICAL_FILTER);
+	auto filter = FindUnusedColumnsOperator(recursive->children[1].write(), LogicalOperatorType::LOGICAL_FILTER);
 	REQUIRE(filter);
 	auto &filter_ref = filter->Cast<LogicalFilter>();
 	REQUIRE(filter_ref.children[0]->GetColumnBindings().size() == 3);
 	filter_ref.projection_map = {ProjectionIndex(1), ProjectionIndex(2)};
 
-	ResolveTypes(*plan);
+	ResolveTypes(plan.write());
 	ColumnBindingResolver initial_resolver(true);
-	REQUIRE_NOTHROW(initial_resolver.VisitOperator(*plan));
+	REQUIRE_NOTHROW(initial_resolver.VisitOperator(plan.write()));
 	{
 		auto binder = Binder::CreateBinder(*connection.context);
 		Optimizer optimizer(*binder, *connection.context);
@@ -342,9 +342,9 @@ TEST_CASE("Recursive CTE pruning distinguishes removed projection map entries fr
 		remove_unused.VisitOperator(plan);
 	}
 
-	plan->ResolveOperatorTypes();
+	plan.write().ResolveOperatorTypes();
 	ColumnBindingResolver resolver(true);
-	REQUIRE_NOTHROW(resolver.VisitOperator(*plan));
+	REQUIRE_NOTHROW(resolver.VisitOperator(plan.write()));
 	REQUIRE(filter_ref.projection_map == vector<ProjectionIndex> {ProjectionIndex(1)});
 	REQUIRE(filter_ref.children[0]->GetColumnBindings().size() == 2);
 

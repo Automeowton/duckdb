@@ -727,15 +727,15 @@ BoundStatement Binder::ExpandRowTriggers(QueryNode &node, vector<unique_ptr<Pars
 
 	Identifier trigger_cte_name(string(TRIGGER_BODY_CTE_PREFIX) + "row_" + uuid_suffix);
 	auto trigger_cte_idx = GenerateTableIndex();
-	auto outer_query = std::move(bound.plan->children[1]);
+	auto outer_query = std::move(bound.plan.write().children[1]);
 
 	auto trigger_mat_cte =
 	    make_uniq<LogicalMaterializedCTE>(trigger_cte_name, trigger_cte_idx, col_types.size(), std::move(trigger_plan),
 	                                      std::move(outer_query), CTEMaterialize::CTE_MATERIALIZE_DEFAULT);
 	trigger_mat_cte->ResolveOperatorTypes();
 
-	bound.plan->children[1] = std::move(trigger_mat_cte);
-	bound.plan->ResolveOperatorTypes();
+	bound.plan.write().children[1] = std::move(trigger_mat_cte);
+	bound.plan.write().ResolveOperatorTypes();
 
 	auto &properties = GetStatementProperties();
 	properties.return_type = StatementReturnType::CHANGED_ROWS;

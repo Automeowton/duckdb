@@ -120,19 +120,19 @@ static CompositionProperties OutputProperties(LogicalOperator &op, const ColumnB
 		if (op.type == LogicalOperatorType::LOGICAL_PROJECTION) {
 			auto &expression = *SemanticInput(*op.expressions[i]);
 			if (expression.GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
-				return OutputProperties(*op.children[0], expression.Cast<BoundColumnRefExpression>().Binding());
+				return OutputProperties(op.children[0].write(), expression.Cast<BoundColumnRefExpression>().Binding());
 			}
-			return {SafeExpression(expression, *op.children[0]), false, expression.IsVolatile()};
+			return {SafeExpression(expression, op.children[0].write()), false, expression.IsVolatile()};
 		}
 		if (op.type == LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
 			auto &aggregate = op.Cast<LogicalAggregate>();
 			if (i < aggregate.groups.size()) {
-				return {SafeExpression(*aggregate.groups[i], *op.children[0]), false,
+				return {SafeExpression(*aggregate.groups[i], op.children[0].write()), false,
 				        aggregate.groups[i]->IsVolatile()};
 			}
 			i -= aggregate.groups.size();
 			if (i < aggregate.expressions.size()) {
-				return {SafeExpression(*aggregate.expressions[i], *op.children[0]), true,
+				return {SafeExpression(*aggregate.expressions[i], op.children[0].write()), true,
 				        aggregate.expressions[i]->IsVolatile()};
 			}
 			return {};
@@ -142,7 +142,7 @@ static CompositionProperties OutputProperties(LogicalOperator &op, const ColumnB
 		}
 		if (op.children.size() == 1 &&
 		    (op.type == LogicalOperatorType::LOGICAL_FILTER || op.type == LogicalOperatorType::LOGICAL_ORDER_BY)) {
-			return OutputProperties(*op.children[0], binding);
+			return OutputProperties(op.children[0].write(), binding);
 		}
 		return {};
 	}
@@ -172,7 +172,7 @@ static bool HasStageBarrier(LogicalOperator &op) {
 				return true;
 			}
 		}
-		return HasStageBarrier(*op.children[0]);
+		return HasStageBarrier(op.children[0].write());
 	}
 	return op.type != LogicalOperatorType::LOGICAL_GET && op.type != LogicalOperatorType::LOGICAL_FILTER &&
 	       op.type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY;
@@ -180,7 +180,7 @@ static bool HasStageBarrier(LogicalOperator &op) {
 
 static bool HasAggregateStage(LogicalOperator &op) {
 	if (op.type == LogicalOperatorType::LOGICAL_PROJECTION) {
-		return HasAggregateStage(*op.children[0]);
+		return HasAggregateStage(op.children[0].write());
 	}
 	return op.type == LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY;
 }
@@ -198,7 +198,7 @@ optional_ptr<const SelectNode> LogicalPlanSQLExportHelpers::ComposeInput(Logical
 	auto source = CompositionScope(*child.relation.query);
 	if (!source || !source->modifiers.empty() || !source->groups.group_expressions.empty() ||
 	    !source->groups.grouping_sets.empty() || op.children[0]->type != LogicalOperatorType::LOGICAL_PROJECTION ||
-	    HasStageBarrier(*op.children[0]) || HasAggregateStage(*op.children[0])) {
+	    HasStageBarrier(op.children[0].write()) || HasAggregateStage(op.children[0].write())) {
 		return nullptr;
 	}
 	column_binding_map_t<idx_t> uses;
@@ -230,7 +230,7 @@ optional_ptr<const SelectNode> LogicalPlanSQLExportHelpers::ComposeInput(Logical
 			continue;
 		}
 		auto binding = child.relation.fields[i].source_binding;
-		auto properties = OutputProperties(*op.children[0], binding);
+		auto properties = OutputProperties(op.children[0].write(), binding);
 		if (!properties.safe || properties.aggregate || uses[binding] > 1) {
 			return nullptr;
 		}
@@ -254,7 +254,7 @@ bool LogicalPlanSQLExportHelpers::ComposeProjection(LogicalProjection &projectio
 		MoveScope(select, *source);
 		return true;
 	}
-	if (!source->modifiers.empty() || HasStageBarrier(*projection.children[0])) {
+	if (!source->modifiers.empty() || HasStageBarrier(projection.children[0].write())) {
 		return false;
 	}
 	column_binding_map_t<idx_t> uses;
@@ -275,7 +275,7 @@ bool LogicalPlanSQLExportHelpers::ComposeProjection(LogicalProjection &projectio
 	bool retains_aggregate = !source->groups.group_expressions.empty() || !source->groups.grouping_sets.empty();
 	for (idx_t i = 0; i < child.relation.fields.size(); i++) {
 		auto binding = child.relation.fields[i].source_binding;
-		auto properties = OutputProperties(*projection.children[0], binding);
+		auto properties = OutputProperties(projection.children[0].write(), binding);
 		auto count = uses[binding];
 		auto &item = *source->select_list[i];
 		if (!IsLeaf(item) && (count || !IsCollatedLeaf(item))) {
@@ -294,7 +294,7 @@ bool LogicalPlanSQLExportHelpers::ComposeProjection(LogicalProjection &projectio
 		old_size += ExpressionSize(item);
 	}
 	// A global aggregate must still produce one row for empty input.
-	if (HasAggregateStage(*projection.children[0]) && !retains_aggregate) {
+	if (HasAggregateStage(projection.children[0].write()) && !retains_aggregate) {
 		return false;
 	}
 	vector<unique_ptr<ParsedExpression>> composed;
@@ -325,9 +325,9 @@ bool LogicalPlanSQLExportHelpers::ComposeOrder(LogicalOperator &op, LogicalPlanS
                                                SelectNode &select, const BoundExpressionSQLExportContext &context,
                                                const LogicalPlanVerificationPath &path) {
 	auto source = CompositionScope(*child.relation.query);
-	if (!source || !source->modifiers.empty() || HasStageBarrier(*op.children[0]) ||
+	if (!source || !source->modifiers.empty() || HasStageBarrier(op.children[0].write()) ||
 	    select.select_list.size() != source->select_list.size() ||
-	    (op.type == LogicalOperatorType::LOGICAL_TOP_N && HasAggregateStage(*op.children[0]))) {
+	    (op.type == LogicalOperatorType::LOGICAL_TOP_N && HasAggregateStage(op.children[0].write()))) {
 		return false;
 	}
 	for (idx_t i = 0; i < child.relation.fields.size(); i++) {
@@ -335,7 +335,7 @@ bool LogicalPlanSQLExportHelpers::ComposeOrder(LogicalOperator &op, LogicalPlanS
 			return false;
 		}
 		if (op.type == LogicalOperatorType::LOGICAL_TOP_N &&
-		    !OutputProperties(*op.children[0], child.relation.fields[i].source_binding).safe) {
+		    !OutputProperties(op.children[0].write(), child.relation.fields[i].source_binding).safe) {
 			return false;
 		}
 	}
@@ -357,7 +357,7 @@ bool LogicalPlanSQLExportHelpers::ComposeOrder(LogicalOperator &op, LogicalPlanS
 		// Literal order keys are positional or require order_by_non_integer_literal.
 		if (replacement == state.substitutions.end() ||
 		    replacement->second.get().GetExpressionClass() != ExpressionClass::COLUMN_REF ||
-		    !OutputProperties(*op.children[0], column.Binding()).safe) {
+		    !OutputProperties(op.children[0].write(), column.Binding()).safe) {
 			return false;
 		}
 		auto exported = state.Export(expressions[i], PlanExpressionPath(path, i));

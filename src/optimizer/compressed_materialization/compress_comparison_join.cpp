@@ -114,14 +114,14 @@ bool CompressedMaterialization::TryCompressVariantComparisonJoinKey(JoinConditio
 }
 
 void CompressedMaterialization::CompressComparisonJoin(LogicalOperatorPtr &op) {
-	auto &join = op->Cast<LogicalComparisonJoin>();
+	auto &join = op.write().Cast<LogicalComparisonJoin>();
 	if (join.join_type == JoinType::MARK) {
 		// Tricky to get bindings right. RHS binding stays the same even though it changes type. Skip for now
 		return;
 	}
 
-	auto &left_child = *join.children[0];
-	auto &right_child = *join.children[1];
+	auto &left_child = join.children[0].write();
+	auto &right_child = join.children[1].write();
 
 #ifndef DEBUG
 	// In debug mode, we always apply compressed materialization to joins regardless of cardinalities,
@@ -236,7 +236,7 @@ void CompressedMaterialization::CompressComparisonJoin(LogicalOperatorPtr &op) {
 	}
 
 	// Create info for compression
-	CompressedMaterializationInfo info(*op, {0, 1}, referenced_bindings);
+	CompressedMaterializationInfo info(op.write(), {0, 1}, referenced_bindings);
 
 	const auto bindings_out = join.GetColumnBindings();
 	const auto &types = join.types;
@@ -256,7 +256,7 @@ void CompressedMaterialization::UpdateComparisonJoinStats(LogicalOperatorPtr &op
 	}
 
 	// Update join stats if compressed
-	auto &compressed_join = op->children[0]->Cast<LogicalComparisonJoin>();
+	auto &compressed_join = op.write().children[0].write().Cast<LogicalComparisonJoin>();
 	for (idx_t condition_idx = 0; condition_idx < compressed_join.conditions.size(); condition_idx++) {
 		auto &condition = compressed_join.conditions[condition_idx];
 		if (!condition.IsComparison() || condition.GetLHS().GetExpressionType() != ExpressionType::BOUND_COLUMN_REF ||

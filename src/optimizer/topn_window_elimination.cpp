@@ -141,7 +141,7 @@ LHSColumnInfo GetLHSColumnInfo(const LogicalOperatorPtr &op, idx_t column_id) {
 	result.type = op->types[column_id];
 	result.binding = bindings[column_id];
 
-	reference<LogicalOperator> current_op = *op;
+	reference<const LogicalOperator> current_op = *op;
 	auto get_binding = result.binding;
 
 	if (op.get()->type != LogicalOperatorType::LOGICAL_GET) {
@@ -195,32 +195,32 @@ LogicalOperatorPtr TopNWindowElimination::Optimize(LogicalOperatorPtr op) {
 	ColumnBindingReplacer replacer;
 	op = OptimizeInternal(std::move(op), replacer);
 	if (!replacer.replacement_bindings.empty()) {
-		replacer.VisitOperator(*op);
+		replacer.VisitOperator(op.write());
 	}
 	return op;
 }
 
 LogicalOperatorPtr TopNWindowElimination::OptimizeInternal(LogicalOperatorPtr op, ColumnBindingReplacer &replacer) {
-	const auto limit = CanOptimize(*op, context);
+	const auto limit = CanOptimize(op.write(), context);
 	if (!limit.IsValid()) {
 		// Traverse through query plan to find grouped top-n pattern
 		if (op->children.size() > 1) {
 			// If an operator has multiple children, we do not want them to overwrite each other's stop operator.
 			// Thus, first update only the column binding in op, then set op as the new stop operator.
-			for (auto &child : op->children) {
+			for (auto &child : op.write().children) {
 				ColumnBindingReplacer r2;
 				child = OptimizeInternal(std::move(child), r2);
 
 				if (!r2.replacement_bindings.empty()) {
-					r2.VisitOperator(*op);
+					r2.VisitOperator(op.write());
 					replacer.replacement_bindings.insert(replacer.replacement_bindings.end(),
 					                                     r2.replacement_bindings.begin(),
 					                                     r2.replacement_bindings.end());
-					replacer.stop_operator = op;
+					replacer.stop_operator = op.get_mut();
 				}
 			}
 		} else if (!op->children.empty()) {
-			op->children[0] = OptimizeInternal(std::move(op->children[0]), replacer);
+			op.write().children[0] = OptimizeInternal(std::move(op.write().children[0]), replacer);
 		}
 
 		return op;
@@ -229,10 +229,10 @@ LogicalOperatorPtr TopNWindowElimination::OptimizeInternal(LogicalOperatorPtr op
 	}
 
 	// We have made sure that this is an operator sequence of filter -> N optional projections -> window
-	auto &filter = op->Cast<LogicalFilter>();
-	reference<LogicalOperator> child = *filter.children[0];
+	auto &filter = op.write().Cast<LogicalFilter>();
+	reference<LogicalOperator> child = filter.children[0].write();
 	while (child.get().type == LogicalOperatorType::LOGICAL_PROJECTION) {
-		child = *child.get().children[0];
+		child = child.get().children[0].write();
 	}
 	D_ASSERT(child.get().type == LogicalOperatorType::LOGICAL_WINDOW);
 	auto &window = child.get().Cast<LogicalWindow>();
@@ -241,12 +241,12 @@ LogicalOperatorPtr TopNWindowElimination::OptimizeInternal(LogicalOperatorPtr op
 	ColumnBindingReplacer child_replacer;
 	window.children[0] = OptimizeInternal(std::move(window.children[0]), child_replacer);
 	if (!child_replacer.replacement_bindings.empty()) {
-		child_replacer.VisitOperator(*op);
+		child_replacer.VisitOperator(op.write());
 		replacer.replacement_bindings.insert(replacer.replacement_bindings.end(),
 		                                     child_replacer.replacement_bindings.begin(),
 		                                     child_replacer.replacement_bindings.end());
 	}
-	child = *filter.children[0];
+	child = filter.children[0].write();
 
 	// Get bindings and types from filter to use in top-most operator later
 	// the types are not necessarily resolved at this point (e.g., after previous optimizers changed the plan)
@@ -294,7 +294,7 @@ LogicalOperatorPtr TopNWindowElimination::OptimizeInternal(LogicalOperatorPtr op
 	op = UpdateTopmostBindings(window_idx, std::move(op), topmost_types, group_projection_idxs, topmost_bindings,
 	                           new_bindings, replacer, params);
 
-	replacer.stop_operator = op.get();
+	replacer.stop_operator = op.get_mut();
 
 	// Preserve the post-rewrite pruning used before late-materialized INNER reconstruction was introduced. A plan
 	// with active positional projection maps cannot safely be pruned a second time if a selected binding disappears.
@@ -612,7 +612,7 @@ optional_idx TopNWindowElimination::CanOptimize(LogicalOperator &op, ClientConte
 	}
 	auto column_references = ColumnReferenceExtractor::GetReferences(&left);
 
-	reference<LogicalOperator> child = *filter.children[0];
+	reference<LogicalOperator> child = filter.children[0].write();
 	while (child.get().type == LogicalOperatorType::LOGICAL_PROJECTION) {
 		auto &projection = child.get().Cast<LogicalProjection>();
 		if (column_references.size() != 1) {
@@ -630,7 +630,7 @@ optional_idx TopNWindowElimination::CanOptimize(LogicalOperator &op, ClientConte
 		column_references =
 		    ColumnReferenceExtractor::GetReferences(&projection.expressions[current_column_ref.column_index]);
 
-		child = *child.get().children[0];
+		child = child.get().children[0].write();
 	}
 
 	if (column_references.size() != 1) {
@@ -715,7 +715,7 @@ vector<ExpressionPtr> TopNWindowElimination::GenerateAggregatePayload(const vect
 	vector<ExpressionPtr> aggregate_args;
 	aggregate_args.reserve(bindings.size());
 
-	window.children[0]->ResolveOperatorTypes();
+	window.children[0].write().ResolveOperatorTypes();
 	const auto &window_child_types = window.children[0]->types;
 	const auto window_child_bindings = window.children[0]->GetColumnBindings();
 	auto &window_expr = window.expressions[0].write().Cast<BoundWindowExpression>();
@@ -797,7 +797,7 @@ bool TopNWindowElimination::TraverseProjectionBindings(const vector<ColumnBindin
 			}
 			new_binding = column_references.begin()->first;
 		}
-		op = *op.get().children[0];
+		op = op.get().children[0].write();
 	}
 
 	return true;
@@ -899,7 +899,7 @@ LogicalOperatorPtr TopNWindowElimination::UpdateTopmostBindings(
 	//	To fix this, we have to inject another projection using the new bindings.
 	replacer.replacement_bindings.reserve(new_bindings.size());
 	ColumnBindingTyper original(new_bindings);
-	original.VisitOperator(*op);
+	original.VisitOperator(op.write());
 	const auto proj_table = optimizer.binder.GenerateTableIndex();
 	vector<ExpressionPtr> proj_exprs;
 	for (idx_t i = 0; i < topmost_bindings.size(); ++i) {
@@ -981,7 +981,7 @@ bool TopNWindowElimination::CanUseLateMaterialization(LogicalWindow &window, vec
 		}
 	}
 
-	reference<LogicalOperator> op = *window.children[0];
+	reference<LogicalOperator> op = window.children[0].write();
 	// Only a single cast per column can be re-applied, so a cast chain over several projections is not recreatable
 	vector<bool> column_is_cast(projections.size(), false);
 
@@ -1014,11 +1014,11 @@ bool TopNWindowElimination::CanUseLateMaterialization(LogicalWindow &window, vec
 					return false;
 				}
 			}
-			op = *op.get().children[0];
+			op = op.get().children[0].write();
 			break;
 		}
 		case LogicalOperatorType::LOGICAL_FILTER: {
-			op = *op.get().children[0];
+			op = op.get().children[0].write();
 			break;
 		}
 		case LogicalOperatorType::LOGICAL_COMPARISON_JOIN: {
@@ -1097,9 +1097,9 @@ bool TopNWindowElimination::CanUseLateMaterialization(LogicalWindow &window, vec
 			}
 
 			if (all_right_replaceable) {
-				op = *op.get().children[0];
+				op = op.get().children[0].write();
 			} else {
-				op = *op.get().children[1];
+				op = op.get().children[1].write();
 			}
 			break;
 		}
@@ -1285,8 +1285,8 @@ LogicalOperatorPtr TopNWindowElimination::ConstructLHS(LogicalGet &rhs, vector<P
 LogicalOperatorPtr TopNWindowElimination::ConstructJoin(LogicalOperatorPtr lhs, LogicalOperatorPtr rhs,
                                                         const idx_t aggregate_offset,
                                                         const TopNWindowEliminationParameters &params) {
-	lhs->ResolveOperatorTypes();
-	rhs->ResolveOperatorTypes();
+	lhs.write().ResolveOperatorTypes();
+	rhs.write().ResolveOperatorTypes();
 
 	// NOTE: the RHS is deliberately not pruned here. Running RemoveUnusedColumns on it before the join exists
 	// leaves the operators below referencing columns it removed, which trips debug_verify_column_bindings.

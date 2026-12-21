@@ -8,12 +8,12 @@
 
 #pragma once
 
-#include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/common/cow_ptr.hpp"
 
 namespace duckdb {
 class LogicalOperator;
 
-//! The owning pointer of a logical operator
-using LogicalOperatorPtr = unique_ptr<LogicalOperator>;
+//! The owning pointer of a logical operator: operators are shared between owners and copied on write
+using LogicalOperatorPtr = cow_ptr<LogicalOperator>;
 
 } // namespace duckdb

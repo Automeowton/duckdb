@@ -52,7 +52,7 @@ static ExpressionPtr RewritePredicate(ExpressionPtr expr, const LogicalProjectio
 
 LogicalOperatorPtr FilterPullup::PullupProjection(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_PROJECTION);
-	auto &proj = op->Cast<LogicalProjection>();
+	auto &proj = op.write().Cast<LogicalProjection>();
 	// Pulling filters above a projection can evaluate its expressions on additional rows.
 	for (auto &expr : proj.expressions) {
 		if (expr->CanThrow() || expr->IsVolatile()) {
@@ -60,7 +60,7 @@ LogicalOperatorPtr FilterPullup::PullupProjection(LogicalOperatorPtr op) {
 		}
 	}
 
-	op->children[0] = Rewrite(std::move(op->children[0]));
+	op.write().children[0] = Rewrite(std::move(op.write().children[0]));
 	if (filters_expr_pullup.empty()) {
 		return op;
 	}

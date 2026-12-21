@@ -32,7 +32,7 @@ static void ResolveDomainTypes(LogicalOperator &op) {
 	vector<reference<LogicalOperator>> pending {op};
 	for (idx_t index = 0; index < pending.size(); index++) {
 		for (auto &child : pending[index].get().children) {
-			pending.push_back(*child);
+			pending.push_back(child.write());
 		}
 	}
 	for (auto entry = pending.rbegin(); entry != pending.rend(); ++entry) {
@@ -47,7 +47,7 @@ static optional_idx GroupKeyIndex(LogicalAggregate &aggregate, idx_t key, const 
 	    !aggregate.groups[key]->GetReturnType().EqualsIncludingCollation(type)) {
 		return {};
 	}
-	return analysis.ReferenceIndex(*aggregate.groups[key], *aggregate.children[0]);
+	return analysis.ReferenceIndex(*aggregate.groups[key], aggregate.children[0].write());
 }
 
 //! Trace output positions to the complete grouping key.
@@ -67,7 +67,7 @@ optional<AggregateKeyMatch> DomainAggregate::Match(LogicalOperator &op, vector<i
 		auto origin = analysis.ResolveBinding(bindings[key]);
 		key = origin.column_index.GetIndex();
 		if (origin.table_index != candidate->group_index || key >= keys.size() || matched[key] ||
-		    !analysis.ReferenceIndex(*candidate->groups[key], *candidate->children[0]).IsValid()) {
+		    !analysis.ReferenceIndex(*candidate->groups[key], candidate->children[0].write()).IsValid()) {
 			return {};
 		}
 		matched[key] = true;
@@ -104,7 +104,7 @@ static bool CopyFixedKeys(LogicalOperator &op, idx_t key, const LogicalType &typ
 		switch (current->type) {
 		case LogicalOperatorType::LOGICAL_PROJECTION: {
 			auto &expression = *current->expressions[key];
-			auto index = analysis.ReferenceIndex(expression, *current->children[0]);
+			auto index = analysis.ReferenceIndex(expression, current->children[0].write());
 			if (!index.IsValid()) {
 				auto count = analysis.Get(*current->children[0]).fixed_rows;
 				return count.IsValid() && (count.GetIndex() == 0 || AppendFixedKey(rows, expression, type));
@@ -113,7 +113,7 @@ static bool CopyFixedKeys(LogicalOperator &op, idx_t key, const LogicalType &typ
 			break;
 		}
 		case LogicalOperatorType::LOGICAL_FILTER: {
-			auto index = analysis.BindingIndex(*current->children[0], analysis.Bindings(*current)[key]);
+			auto index = analysis.BindingIndex(current->children[0].write(), analysis.Bindings(*current)[key]);
 			if (!index.IsValid()) {
 				return false;
 			}
@@ -143,7 +143,7 @@ static bool CopyFixedKeys(LogicalOperator &op, idx_t key, const LogicalType &typ
 		default:
 			return false;
 		}
-		current = *current->children[0];
+		current = current->children[0].write();
 	}
 }
 
@@ -156,7 +156,7 @@ static bool CopyExactFixedKeys(LogicalOperator &op, idx_t key, const LogicalType
 		switch (current->type) {
 		case LogicalOperatorType::LOGICAL_PROJECTION: {
 			auto &expression = *current->expressions[key];
-			index = analysis.ReferenceIndex(expression, *current->children[0], type);
+			index = analysis.ReferenceIndex(expression, current->children[0].write(), type);
 			if (!index.IsValid()) {
 				return current->children[0]->type == LogicalOperatorType::LOGICAL_DUMMY_SCAN &&
 				       AppendFixedKey(rows, expression, type);
@@ -171,7 +171,7 @@ static bool CopyExactFixedKeys(LogicalOperator &op, idx_t key, const LogicalType
 			if (current->Cast<LogicalJoin>().join_type != JoinType::LEFT) {
 				return false;
 			}
-			index = analysis.BindingIndex(*current->children[0], analysis.Bindings(*current)[key]);
+			index = analysis.BindingIndex(current->children[0].write(), analysis.Bindings(*current)[key]);
 			break;
 		}
 		case LogicalOperatorType::LOGICAL_EXPRESSION_GET:
@@ -184,7 +184,7 @@ static bool CopyExactFixedKeys(LogicalOperator &op, idx_t key, const LogicalType
 			return false;
 		}
 		key = index.GetIndex();
-		current = *current->children[0];
+		current = current->children[0].write();
 	}
 }
 
@@ -233,9 +233,9 @@ static bool FixedRestrictionContainsDemand(const DomainRestriction &existing, Lo
 		return false;
 	}
 	auto &condition = existing.GetCondition(0);
-	auto key = analysis.ReferenceIndex(condition.GetRHS(), *restriction->children[1]).GetIndex();
+	auto key = analysis.ReferenceIndex(condition.GetRHS(), restriction->children[1].write()).GetIndex();
 	vector<vector<ExpressionPtr>> original_rows;
-	if (!CopyExactFixedKeys(*restriction->children[1], key, condition.GetRHS().GetReturnType(), original_rows,
+	if (!CopyExactFixedKeys(restriction->children[1].write(), key, condition.GetRHS().GetReturnType(), original_rows,
 	                        analysis)) {
 		return false;
 	}
@@ -253,14 +253,14 @@ static bool FixedRestrictionContainsDemand(const DomainRestriction &existing, Lo
 
 static optional<RelationStats> EstimateDomainProducer(LogicalAggregate &domain, const RelationStats &source,
                                                       DomainAnalysis &analysis) {
-	auto rebound = RelationStatisticsHelper::RebindOutputStats(source, *domain.children[0]);
+	auto rebound = RelationStatisticsHelper::RebindOutputStats(source, domain.children[0].write());
 	if (!rebound) {
 		return {};
 	}
 	auto &extractor = analysis.Statistics();
 	auto result = RelationStatisticsHelper::ExtractAggregationStats(domain, *rebound, extractor);
 	// Keep shared producer facts, but discard facts keyed by the temporary proposal.
-	extractor.Invalidate(*domain.children[0]);
+	extractor.Invalidate(domain.children[0].write());
 	return result;
 }
 
@@ -357,7 +357,7 @@ static optional<RuntimeDomainSource> FindRuntimeDomainSource(LogicalOperator &de
 		if (!owner || !analysis.Get(*input.row_source).can_change_readers) {
 			return {};
 		}
-		return RuntimeDomainSource {*owner->children[0], owner, key->column_index.GetIndex()};
+		return RuntimeDomainSource {owner->children[0].write(), owner.get(), key->column_index.GetIndex()};
 	}
 	if (!input.can_change_readers) {
 		return {};
@@ -423,17 +423,17 @@ static BindingReplacementGraph MaterializeRuntimeDomain(Optimizer &optimizer, co
                                                         LogicalOperatorPtr &op, idx_t demand_side,
                                                         const LogicalCTERef &domain) {
 	BindingReplacementGraph replacements;
-	auto definition = std::move(op->children[demand_side]);
-	auto &reference = op->children[demand_side];
+	auto definition = std::move(op.write().children[demand_side]);
+	auto &reference = op.write().children[demand_side];
 	reference = make_uniq<LogicalCTERef>(optimizer.binder.GenerateTableIndex(), domain.cte_index, domain.chunk_types,
 	                                     domain.bound_columns);
-	reference->ResolveOperatorTypesFromChildren();
-	ColumnBindingRewrite::ReplaceOutputBindings(reference, analysis.Bindings(*definition), replacements);
-	ColumnBindingRewrite::ApplyToOperatorBindings(*op, replacements);
+	reference.write().ResolveOperatorTypesFromChildren();
+	ColumnBindingRewrite::ReplaceOutputBindings(reference, analysis.Bindings(definition.write()), replacements);
+	ColumnBindingRewrite::ApplyToOperatorBindings(op.write(), replacements);
 	op =
 	    make_uniq<LogicalMaterializedCTE>("domain_source", domain.cte_index, domain.chunk_types.size(),
 	                                      std::move(definition), std::move(op), CTEMaterialize::CTE_MATERIALIZE_ALWAYS);
-	op->ResolveOperatorTypesFromChildren();
+	op.write().ResolveOperatorTypesFromChildren();
 	return replacements;
 }
 
@@ -441,8 +441,8 @@ bool DuplicateEliminatedDomainOptimizer::TryOptimizeRuntimeDomain(LogicalOperato
                                                                   idx_t aggregate_side, idx_t demand_index,
                                                                   ExpressionType comparison,
                                                                   BindingReplacementGraph &replacements) {
-	auto &join = op->Cast<LogicalComparisonJoin>();
-	auto &demand = *join.children[1 - aggregate_side];
+	auto &join = op.write().Cast<LogicalComparisonJoin>();
+	auto &demand = join.children[1 - aggregate_side].write();
 	if (!analysis.Get(demand).visible_references || !analysis.Get(aggregate).visible_references) {
 		return false;
 	}
@@ -463,7 +463,7 @@ bool DuplicateEliminatedDomainOptimizer::TryOptimizeRuntimeDomain(LogicalOperato
 	optional_ptr<LogicalCTERef> new_reader;
 	if (producer->kind == DomainProducerKind::MATERIALIZED_DEMAND &&
 	    producer->choice.restriction != RestrictionAction::REMOVE) {
-		new_reader = producer->plan->children[0]->Cast<LogicalCTERef>();
+		new_reader = producer->plan->children[0].write().Cast<LogicalCTERef>();
 	}
 	consumer.Apply(optimizer, *producer);
 	if (new_reader) {
@@ -475,28 +475,28 @@ bool DuplicateEliminatedDomainOptimizer::TryOptimizeRuntimeDomain(LogicalOperato
 bool DuplicateEliminatedDomainOptimizer::TryOptimizeDomain(LogicalOperatorPtr &op, idx_t aggregate_side,
                                                            idx_t condition_index,
                                                            BindingReplacementGraph &replacements) {
-	auto &join = op->Cast<LogicalComparisonJoin>();
+	auto &join = op.write().Cast<LogicalComparisonJoin>();
 	auto &condition = join.conditions[condition_index];
 	auto &aggregate_key = aggregate_side == 0 ? condition.GetLHS() : condition.GetRHS();
 	auto &demand_key = aggregate_side == 0 ? condition.GetRHS() : condition.GetLHS();
-	auto aggregate_index = analysis.ReferenceIndex(aggregate_key, *join.children[aggregate_side]);
-	auto demand_index = analysis.ReferenceIndex(demand_key, *join.children[1 - aggregate_side]);
+	auto aggregate_index = analysis.ReferenceIndex(aggregate_key, join.children[aggregate_side].write());
+	auto demand_index = analysis.ReferenceIndex(demand_key, join.children[1 - aggregate_side].write());
 	if (!aggregate_index.IsValid() || !demand_index.IsValid() ||
 	    !aggregate_key.GetReturnType().EqualsIncludingCollation(demand_key.GetReturnType())) {
 		return false;
 	}
-	auto match = DomainAggregate::Match(*join.children[aggregate_side], {aggregate_index.GetIndex()}, analysis);
+	auto match = DomainAggregate::Match(join.children[aggregate_side].write(), {aggregate_index.GetIndex()}, analysis);
 	if (!match) {
 		return false;
 	}
 	auto &aggregate = match->aggregate.get();
 	vector<vector<ExpressionPtr>> rows;
-	if (!CopyFixedKeys(*join.children[1 - aggregate_side], demand_index.GetIndex(), demand_key.GetReturnType(), rows,
-	                   analysis)) {
+	if (!CopyFixedKeys(join.children[1 - aggregate_side].write(), demand_index.GetIndex(), demand_key.GetReturnType(),
+	                   rows, analysis)) {
 		auto changed = TryOptimizeRuntimeDomain(op, aggregate, aggregate_side, demand_index.GetIndex(),
 		                                        condition.GetComparisonType(), replacements);
 		if (changed) {
-			analysis.InvalidateProjectionPath(*join.children[aggregate_side], aggregate);
+			analysis.InvalidateProjectionPath(join.children[aggregate_side].write(), aggregate);
 		}
 		return changed;
 	}
@@ -521,7 +521,7 @@ bool DuplicateEliminatedDomainOptimizer::TryOptimizeDomain(LogicalOperatorPtr &o
 		return false;
 	}
 	consumer.Apply(optimizer, producer);
-	analysis.InvalidateProjectionPath(*join.children[aggregate_side], aggregate);
+	analysis.InvalidateProjectionPath(join.children[aggregate_side].write(), aggregate);
 	return true;
 }
 

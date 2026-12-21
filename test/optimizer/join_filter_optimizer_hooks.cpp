@@ -25,7 +25,7 @@ struct JoinFilterHookTest : OptimizerExtensionInfo {
 			}
 		}
 		for (auto &child : op.children) {
-			Inspect(*child, info);
+			Inspect(child.write(), info);
 		}
 	}
 
@@ -33,7 +33,7 @@ struct JoinFilterHookTest : OptimizerExtensionInfo {
 		auto &info = static_cast<JoinFilterHookTest &>(*input.info);
 		info.join_filters = 0;
 		info.cte_alternatives = 0;
-		Inspect(*plan, info);
+		Inspect(plan.write(), info);
 	}
 };
 

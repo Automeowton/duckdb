@@ -44,9 +44,9 @@ optional_ptr<DomainStatistics::Entry> DomainStatistics::Dependency(Entry &entry,
 	auto &op = entry.op.get();
 	optional_ptr<LogicalOperator> dependency;
 	if (index < op.children.size()) {
-		dependency = *op.children[index];
+		dependency = op.children[index].write();
 	} else if (entry.owner) {
-		dependency = *entry.owner->children[0];
+		dependency = entry.owner->children[0].write();
 	}
 	if (!dependency) {
 		return nullptr;
@@ -96,11 +96,11 @@ optional_ptr<LogicalOperator> DomainStatistics::Definition(const LogicalCTERef &
 	auto found = entries.find(reference);
 	if (found != entries.end()) {
 		auto owner = found->second.owner;
-		return owner && owner->type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE ? owner->children[0].get()
+		return owner && owner->type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE ? owner->children[0].get_mut()
 		                                                                             : nullptr;
 	}
 	auto owner = analysis.FindMaterializedOwner(reference.cte_index);
-	return owner ? owner->children[0].get() : nullptr;
+	return owner ? owner->children[0].get_mut() : nullptr;
 }
 
 void DomainStatistics::Invalidate(LogicalOperator &op) {

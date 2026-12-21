@@ -37,14 +37,14 @@ bool LimitPushdown::CanOptimize(duckdb::LogicalOperator &op) {
 }
 
 LogicalOperatorPtr LimitPushdown::Optimize(LogicalOperatorPtr op) {
-	if (CanOptimize(*op)) {
-		auto projection = std::move(op->children[0]);
-		op->children[0] = std::move(projection->children[0]);
-		projection->SetEstimatedCardinality(op->estimated_cardinality);
-		projection->children[0] = std::move(op);
-		swap(projection, op);
+	if (CanOptimize(op.write())) {
+		auto projection = std::move(op.write().children[0]);
+		op.write().children[0] = std::move(projection.write().children[0]);
+		projection.write().SetEstimatedCardinality(op->estimated_cardinality);
+		projection.write().children[0] = std::move(op);
+		std::swap(projection, op);
 	}
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		child = Optimize(std::move(child));
 	}
 	return op;

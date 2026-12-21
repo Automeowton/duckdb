@@ -117,7 +117,7 @@ static void SetJSONCopyQueryColumns(LogicalCopyToFile &copy, LogicalProjection &
                                     const vector<Identifier> &original_column_names) {
 	// The rewrite binds the query as the only child of its projection
 	D_ASSERT(projection.children.size() == 1);
-	auto &query = *projection.children[0];
+	auto &query = projection.children[0].write();
 	query.ResolveOperatorTypes();
 	auto query_types = query.types;
 	vector<Identifier> query_names;
@@ -159,11 +159,11 @@ static void BindJSONCopyToJSONFunction(Binder &binder, BoundStatement &bound, co
 	if (!bound.plan || bound.plan->type != LogicalOperatorType::LOGICAL_COPY_TO_FILE) {
 		throw InternalException("Expected JSON COPY rewrite to bind to a LogicalCopyToFile");
 	}
-	auto &copy = bound.plan->Cast<LogicalCopyToFile>();
+	auto &copy = bound.plan.write().Cast<LogicalCopyToFile>();
 	if (copy.children.empty() || copy.children[0]->type != LogicalOperatorType::LOGICAL_PROJECTION) {
 		throw InternalException("Expected JSON COPY rewrite to bind a top-level projection");
 	}
-	auto &projection = copy.children[0]->Cast<LogicalProjection>();
+	auto &projection = copy.children[0].write().Cast<LogicalProjection>();
 	if (projection.expressions.empty()) {
 		throw InternalException("Expected JSON COPY rewrite projection to contain a JSON payload expression");
 	}

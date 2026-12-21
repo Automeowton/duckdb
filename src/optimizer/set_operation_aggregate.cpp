@@ -202,7 +202,7 @@ optional_idx DistinctCountEstimator::EstimateColumn(LogicalOperator &op, const C
 		if (binding.table_index != projection.table_index || binding.column_index >= op.expressions.size()) {
 			return optional_idx();
 		}
-		return EstimateExpression(*op.children[0], *op.expressions[binding.column_index]);
+		return EstimateExpression(op.children[0].write(), *op.expressions[binding.column_index]);
 	}
 	case LogicalOperatorType::LOGICAL_UNION: {
 		auto &setop = op.Cast<LogicalSetOperation>();
@@ -215,7 +215,7 @@ optional_idx DistinctCountEstimator::EstimateColumn(LogicalOperator &op, const C
 			if (binding.column_index >= child_bindings.size()) {
 				return optional_idx();
 			}
-			auto child_count = ColumnDistinctCount(*child, child_bindings[binding.column_index]);
+			auto child_count = ColumnDistinctCount(child.write(), child_bindings[binding.column_index]);
 			if (!child_count.IsValid()) {
 				return optional_idx();
 			}
@@ -234,7 +234,7 @@ optional_idx DistinctCountEstimator::EstimateColumn(LogicalOperator &op, const C
 		for (auto &child : op.children) {
 			for (auto &child_binding : child->GetColumnBindings()) {
 				if (child_binding == binding) {
-					return ColumnDistinctCount(*child, binding);
+					return ColumnDistinctCount(child.write(), binding);
 				}
 			}
 		}
@@ -285,7 +285,7 @@ bool SetOperationAggregate::FewGroupsOfManyRows(LogicalSetOperation &setop) {
 	if (threads <= 1) {
 		return false;
 	}
-	auto &left = *setop.children[0];
+	auto &left = setop.children[0].write();
 	DistinctCountEstimator estimator(context);
 	optional_idx groups = 1;
 	for (auto &binding : left.GetColumnBindings()) {
@@ -303,8 +303,8 @@ bool SetOperationAggregate::FewGroupsOfManyRows(LogicalSetOperation &setop) {
 //! and those without a match are its result
 bool SetOperationAggregate::OneSideMuchSmaller(LogicalSetOperation &setop) {
 	auto &context = optimizer.context;
-	auto build_rows = setop.children[0]->EstimateCardinality(context);
-	auto probe_rows = setop.children[1]->EstimateCardinality(context);
+	auto build_rows = setop.children[0].write().EstimateCardinality(context);
+	auto probe_rows = setop.children[1].write().EstimateCardinality(context);
 	if (setop.type == LogicalOperatorType::LOGICAL_INTERSECT && probe_rows < build_rows) {
 		std::swap(build_rows, probe_rows);
 	}
@@ -314,7 +314,7 @@ bool SetOperationAggregate::OneSideMuchSmaller(LogicalSetOperation &setop) {
 //! The columns of a child followed by its side markers: in_left is TRUE for the rows of the left child and NULL for
 //! the rows of the right one, in_right the reverse
 LogicalOperatorPtr SetOperationAggregate::AddSideMarkers(LogicalOperatorPtr child, bool is_left) {
-	child->ResolveOperatorTypes();
+	child.write().ResolveOperatorTypes();
 	auto bindings = child->GetColumnBindings();
 	vector<ExpressionPtr> select_list;
 	for (idx_t i = 0; i < bindings.size(); i++) {
@@ -450,13 +450,13 @@ LogicalOperatorPtr SetOperationAggregate::CreateAggregate(LogicalSetOperation &s
 }
 
 LogicalOperatorPtr SetOperationAggregate::Optimize(LogicalOperatorPtr op) {
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		child = Optimize(std::move(child));
 	}
 	if (op->type != LogicalOperatorType::LOGICAL_EXCEPT && op->type != LogicalOperatorType::LOGICAL_INTERSECT) {
 		return op;
 	}
-	auto &setop = op->Cast<LogicalSetOperation>();
+	auto &setop = op.write().Cast<LogicalSetOperation>();
 	LogicalOperatorPtr result;
 	if (CanUseAggregate(setop)) {
 		result = CreateAggregate(setop);
@@ -466,7 +466,7 @@ LogicalOperatorPtr SetOperationAggregate::Optimize(LogicalOperatorPtr op) {
 		                                         setop.setop_all, std::move(setop.children[0]),
 		                                         std::move(setop.children[1]), setop.correlated_column_count);
 	}
-	result->ResolveOperatorTypes();
+	result.write().ResolveOperatorTypes();
 	return result;
 }
 

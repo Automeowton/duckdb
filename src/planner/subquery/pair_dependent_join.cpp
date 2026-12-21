@@ -21,7 +21,7 @@ LogicalOperatorPtr RecursiveDependentJoinPlanner::PlanPairDependentLateralJoin(
 	auto filter = make_uniq<LogicalFilter>(std::move(condition));
 	filter->AddChild(std::move(right));
 	right = std::move(filter);
-	auto correlated_columns = LateralBinder::InsertLateralScope(*right, left_bindings);
+	auto correlated_columns = LateralBinder::InsertLateralScope(right.write(), left_bindings);
 	if (correlated_columns.empty()) {
 		throw InternalException("Pair-dependent join condition did not produce lateral correlations");
 	}
@@ -66,15 +66,15 @@ bool RecursiveDependentJoinPlanner::CanRewritePairDependentJoinCondition(Logical
 	}
 	unordered_set<TableIndex> left_bindings;
 	unordered_set<TableIndex> right_bindings;
-	LogicalJoin::GetTableReferences(*op.children[0], left_bindings);
-	LogicalJoin::GetTableReferences(*op.children[1], right_bindings);
+	LogicalJoin::GetTableReferences(op.children[0].write(), left_bindings);
+	LogicalJoin::GetTableReferences(op.children[1].write(), right_bindings);
 	return HasPairDependentSubquery(*join.condition, left_bindings, right_bindings);
 }
 
 static LogicalOperatorPtr RestoreJoinOutput(Binder &binder, LogicalOperatorPtr plan,
                                             const vector<ColumnBinding> &expected_bindings,
                                             BindingReplacementGraph &replacements) {
-	plan->ResolveOperatorTypes();
+	plan.write().ResolveOperatorTypes();
 	auto output = ColumnBindingLayout(plan->GetColumnBindings(), "normalized pair-dependent join output");
 	if (output.HasSameLayout(expected_bindings)) {
 		return plan;
@@ -96,7 +96,7 @@ static LogicalOperatorPtr RestoreJoinOutput(Binder &binder, LogicalOperatorPtr p
 
 bool RecursiveDependentJoinPlanner::TryRewritePairDependentJoinCondition(Binder &binder, LogicalOperatorPtr &op,
                                                                          BindingReplacementGraph &replacements) {
-	if (!op || !CanRewritePairDependentJoinCondition(*op)) {
+	if (!op || !CanRewritePairDependentJoinCondition(op.write())) {
 		return false;
 	}
 
@@ -105,19 +105,19 @@ bool RecursiveDependentJoinPlanner::TryRewritePairDependentJoinCondition(Binder 
 	auto expected_bindings = op->GetColumnBindings();
 	unordered_set<TableIndex> left_bindings;
 	unordered_set<TableIndex> right_bindings;
-	LogicalJoin::GetTableReferences(*op->children[0], left_bindings);
-	LogicalJoin::GetTableReferences(*op->children[1], right_bindings);
+	LogicalJoin::GetTableReferences(op.write().children[0].write(), left_bindings);
+	LogicalJoin::GetTableReferences(op.write().children[1].write(), right_bindings);
 	if (join_type == JoinType::OUTER) {
-		op->children[0]->ResolveOperatorTypes();
-		op->children[1]->ResolveOperatorTypes();
+		op.write().children[0].write().ResolveOperatorTypes();
+		op.write().children[1].write().ResolveOperatorTypes();
 		if (op->children[0]->GetColumnBindings().empty() || op->children[1]->GetColumnBindings().empty()) {
 			return false;
 		}
 	}
 
-	auto condition = std::move(join.condition);
-	auto left = std::move(op->children[0]);
-	auto right = std::move(op->children[1]);
+	auto condition = std::move(op.write().Cast<LogicalAnyJoin>().condition);
+	auto left = std::move(op.write().children[0]);
+	auto right = std::move(op.write().children[1]);
 
 	switch (join_type) {
 	case JoinType::LEFT:

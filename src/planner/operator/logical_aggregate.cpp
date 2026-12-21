@@ -53,7 +53,7 @@ bool LogicalAggregate::KeysAreUnique(LogicalOperator &op, vector<ColumnBinding> 
 		default:
 			return false;
 		}
-		current = *node.children[0];
+		current = node.children[0].write();
 	}
 	auto &aggregate = current.get().Cast<LogicalAggregate>();
 	if (!aggregate.grouping_functions.empty() || aggregate.grouping_sets.size() > 1) {

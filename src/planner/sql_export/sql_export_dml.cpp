@@ -93,7 +93,7 @@ static LogicalPlanSQLExportResult ExportInsertNode(LogicalInsert &op, LogicalPla
 	if (fields.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(fields);
 	}
-	auto child = context.Export(*op.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto child = context.Export(op.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return child;
 	}
@@ -144,7 +144,7 @@ static LogicalPlanSQLExportResult ExportDeleteNode(LogicalDelete &op, LogicalPla
 		return LogicalPlanSQLExportResult::Failure(
 		    {UnsupportedDML(path, "dml_row_id", "The deleted row-id column was not found in the plan")});
 	}
-	auto child = context.ExportChild(*op.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto child = context.ExportChild(op.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(child);
 	}
@@ -193,7 +193,7 @@ static LogicalPlanSQLExportResult ExportUpdateNode(LogicalUpdate &op, LogicalPla
 	}
 	// Keep the table's own name reserved so the generated source alias cannot capture it.
 	context.NextRelationAlias(op.table.name);
-	auto child = context.ExportChild(*op.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto child = context.ExportChild(op.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(child);
 	}
@@ -255,7 +255,7 @@ static LogicalPlanSQLExportResult ExportMergeNode(LogicalMergeInto &op, LogicalP
 	}
 	// Keep the table's own name reserved so the generated source alias cannot capture it.
 	context.NextRelationAlias(op.table.name);
-	auto child = context.ExportChild(*op.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto child = context.ExportChild(op.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(child);
 	}
@@ -436,10 +436,11 @@ LogicalPlanSQLExportResult LogicalMergeInto::ToSQL(LogicalPlanSQLExportContext &
 //! An identity projection over a data-modifying body only forwards its columns under new bindings.
 static bool IsIdentityProjectionOverDML(LogicalOperator &op) {
 	if (op.type != LogicalOperatorType::LOGICAL_PROJECTION || op.children.size() != 1 ||
-	    !SQLExportDMLHelpers::MatchDMLBody(*op.children[0])) {
+	    !SQLExportDMLHelpers::MatchDMLBody(op.children[0].write())) {
 		return false;
 	}
-	auto child_fields = LogicalPlanSQLExportHelpers::CreateFields(*op.children[0], LogicalPlanVerificationPath());
+	auto child_fields =
+	    LogicalPlanSQLExportHelpers::CreateFields(op.children[0].write(), LogicalPlanVerificationPath());
 	return child_fields.IsSuccess() &&
 	       LogicalPlanSQLExportHelpers::IsIdentityProjection(op.Cast<LogicalProjection>(), child_fields.GetValue());
 }
@@ -465,8 +466,8 @@ bool SQLExportDMLHelpers::ContainsReplacedBoundary(const LogicalPlanSQLExportCon
 		}
 		auto &node = current.get();
 		if (node.type == LogicalOperatorType::LOGICAL_PROJECTION && node.children.size() == 1 &&
-		    MatchDMLBody(*node.children[0])) {
-			current = *node.children[0];
+		    MatchDMLBody(node.children[0].write())) {
+			current = node.children[0].write();
 			continue;
 		}
 		return false;
@@ -498,7 +499,8 @@ LogicalPlanSQLExportResult SQLExportDMLHelpers::ExportBody(LogicalPlanSQLExportC
 			return LogicalPlanSQLExportResult::Failure(fields);
 		}
 		LogicalPlanSQLExportContext::AncestorScope projection_scope(context, op);
-		auto exported = ExportBody(context, *op.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+		auto exported =
+		    ExportBody(context, op.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 		if (exported.HasError()) {
 			return exported;
 		}
@@ -618,7 +620,7 @@ LogicalPlanSQLExportResult SQLExportDMLHelpers::ExportReturning(LogicalPlanSQLEx
 	if (fields.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(fields);
 	}
-	auto &op = *root.children[0];
+	auto &op = root.children[0].write();
 	auto child_path = LogicalPlanSQLExportHelpers::PlanChildPath(path, 0);
 	LogicalPlanSQLExportContext::AncestorScope root_scope(context, root);
 	LogicalPlanSQLExportContext::AncestorScope op_scope(context, op);

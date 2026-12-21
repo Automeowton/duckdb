@@ -14,7 +14,7 @@ namespace duckdb {
 
 class WindowJoinPushdown {
 public:
-	static bool CanOptimize(const LogicalOperator &op);
+	static bool CanOptimize(LogicalOperator &op);
 
 public:
 	LogicalOperatorPtr Optimize(LogicalOperatorPtr op);

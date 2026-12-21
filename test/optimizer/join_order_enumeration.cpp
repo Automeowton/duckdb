@@ -104,7 +104,7 @@ TEST_CASE("Join reconstruction preserves selected branching and deep plans", "[o
 		Planner planner(*connection.context);
 		planner.CreatePlan(std::move(parser.statements[0]));
 		auto bindings = planner.plan->GetColumnBindings();
-		auto &root = *planner.plan->children[0];
+		auto &root = planner.plan.write().children[0].write();
 		JoinOrderOptimizer optimizer(*connection.context);
 		QueryGraphManager graph(*connection.context);
 		REQUIRE(graph.Build(optimizer, root));
@@ -158,7 +158,7 @@ TEST_CASE("Join reconstruction preserves selected branching and deep plans", "[o
 			reference<LogicalOperator> op;
 			reference<DPJoinNode> plan;
 		};
-		vector<ExpectedNode> pending {{*result.op->children[0], *plans.at(level[0])}};
+		vector<ExpectedNode> pending {{result.op.write().children[0].write(), *plans.at(level[0])}};
 		idx_t leaf_count = 0;
 		while (!pending.empty()) {
 			auto entry = pending.back();
@@ -174,8 +174,8 @@ TEST_CASE("Join reconstruction preserves selected branching and deep plans", "[o
 			}
 			REQUIRE(op.type == LogicalOperatorType::LOGICAL_CROSS_PRODUCT);
 			REQUIRE(op.children.size() == 2);
-			pending.push_back({*op.children[0], *plans.at(node.left_set)});
-			pending.push_back({*op.children[1], *plans.at(node.right_set)});
+			pending.push_back({op.children[0].write(), *plans.at(node.left_set)});
+			pending.push_back({op.children[1].write(), *plans.at(node.right_set)});
 		}
 		REQUIRE(leaf_count == relation_count);
 	}
@@ -211,9 +211,9 @@ TEST_CASE("Connected hypergraphs can require original cross products", "[optimiz
 		Optimizer optimizer(*planner.binder, *connection.context);
 		FilterPushdown pushdown(optimizer);
 		auto plan = pushdown.Rewrite(std::move(planner.plan));
-		optional_ptr<LogicalOperator> root = plan.get();
+		optional_ptr<LogicalOperator> root = plan.get_mut();
 		while (root->children.size() == 1) {
-			root = root->children[0].get();
+			root = root->children[0].get_mut();
 		}
 		JoinOrderOptimizer join_optimizer(*connection.context);
 		QueryGraphManager graph(*connection.context);
@@ -250,9 +250,9 @@ TEST_CASE("Equivalent LEFT candidates share logical estimates in both cache orde
 	Optimizer optimizer(*planner.binder, *connection.context);
 	FilterPushdown pushdown(optimizer);
 	auto plan = pushdown.Rewrite(std::move(planner.plan));
-	optional_ptr<LogicalOperator> root = plan.get();
+	optional_ptr<LogicalOperator> root = plan.get_mut();
 	while (root->children.size() == 1) {
-		root = root->children[0].get();
+		root = root->children[0].get_mut();
 	}
 	JoinOrderOptimizer join_optimizer(*connection.context);
 	QueryGraphManager graph(*connection.context);
@@ -404,7 +404,7 @@ TEST_CASE("Scalar cross-product planning matches exhaustive costs", "[optimizer]
 				plan = plan ? LogicalCrossProduct::Create(std::move(plan), std::move(input)) : std::move(input);
 			}
 			QueryGraphManager graph(*connection.context);
-			REQUIRE(graph.Build(optimizer, *plan));
+			REQUIRE(graph.Build(optimizer, plan.write()));
 			REQUIRE(graph.relation_manager.NumRelations() == cardinalities.size());
 			CardinalityEstimator estimator(graph);
 			CostModel costs(estimator);
@@ -460,9 +460,9 @@ TEST_CASE("Equivalent mixed join plans share estimates and the cheapest plan sur
 		planner.CreatePlan(std::move(parser.statements[0]));
 		JoinOrderOptimizer optimizer(*connection.context);
 		QueryGraphManager graph(*connection.context);
-		optional_ptr<LogicalOperator> logical_root = planner.plan.get();
+		optional_ptr<LogicalOperator> logical_root = planner.plan.get_mut();
 		while (logical_root->children.size() == 1) {
-			logical_root = logical_root->children[0].get();
+			logical_root = logical_root->children[0].get_mut();
 		}
 		REQUIRE(graph.Build(optimizer, *logical_root));
 		REQUIRE(graph.relation_manager.NumRelations() == 3);
@@ -521,9 +521,9 @@ TEST_CASE("Selected costs remain current across exact and approximate enumeratio
 			planner.CreatePlan(std::move(parser.statements[0]));
 			JoinOrderOptimizer optimizer(*connection.context);
 			QueryGraphManager graph(*connection.context);
-			optional_ptr<LogicalOperator> logical_root = planner.plan.get();
+			optional_ptr<LogicalOperator> logical_root = planner.plan.get_mut();
 			while (logical_root->children.size() == 1) {
-				logical_root = logical_root->children[0].get();
+				logical_root = logical_root->children[0].get_mut();
 			}
 			REQUIRE(graph.Build(optimizer, *logical_root));
 			CardinalityEstimator estimator(graph);

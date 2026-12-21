@@ -99,10 +99,10 @@ TEST_CASE("CSV initialization only expands the file count it needs", "[api][mult
 	auto plan = TestExtractPlan(con, "SELECT i FROM read_csv('" + path +
 	                                     "', auto_detect=false, header=true, columns={'i':'INTEGER'}, store_rejects=" +
 	                                     string(store_rejects ? "true" : "false") + ")");
-	optional_ptr<LogicalOperator> op = plan.get();
+	optional_ptr<LogicalOperator> op = plan.get_mut();
 	while (op->type != LogicalOperatorType::LOGICAL_GET) {
 		REQUIRE(op->children.size() == 1);
-		op = op->children[0].get();
+		op = op->children[0].get_mut();
 	}
 	auto &bind_data = op->Cast<LogicalGet>().bind_data.write().Cast<MultiFileBindData>();
 	REQUIRE(bind_data.initial_reader);

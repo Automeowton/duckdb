@@ -78,7 +78,7 @@ TEST_CASE("Maintained operator types are verified before they can be repaired",
 		                       ExceptionMatches(ExceptionType::INTERNAL, Catch::Contains("Stale output types")));
 		REQUIRE(projection->children[0]->types.empty());
 #endif
-		projection->children[0]->ResolveOperatorTypesFromChildren();
+		projection->children[0].write().ResolveOperatorTypesFromChildren();
 		REQUIRE_NOTHROW(projection->VerifyOperatorTypes());
 	}
 }
@@ -420,7 +420,7 @@ TEST_CASE("Logical plan verification reports exact binding and type paths", "[lo
 TEST_CASE("Logical plan verification structures malformed expression bindings", "[logical_plan_verification]") {
 	auto VerifyInvalidBinding = [](LogicalOperatorPtr plan, const LogicalPlanVerificationPath &expected_path,
 	                               const ColumnBinding &expected_binding) {
-		auto result = LogicalPlanVerifier::VerifyAlways(*plan);
+		auto result = LogicalPlanVerifier::VerifyAlways(plan.write());
 		REQUIRE(result.IsValid());
 		REQUIRE(result.GetIssues().size() == 1);
 		auto &issue = result.GetIssues()[0];
@@ -1074,8 +1074,8 @@ static LogicalOperatorPtr MultipleIssuePlan(const string &left_alias, const stri
 TEST_CASE("Logical plan verification results have deterministic structural identity", "[logical_plan_verification]") {
 	auto first_plan = MultipleIssuePlan("first_left", "first_right");
 	auto second_plan = MultipleIssuePlan("second_left", "second_right");
-	auto first = LogicalPlanVerifier::VerifyAlways(*first_plan);
-	auto second = LogicalPlanVerifier::VerifyAlways(*second_plan);
+	auto first = LogicalPlanVerifier::VerifyAlways(first_plan.write());
+	auto second = LogicalPlanVerifier::VerifyAlways(second_plan.write());
 
 	REQUIRE(first.IsValid());
 	REQUIRE(second.IsValid());

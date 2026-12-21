@@ -86,7 +86,7 @@ bool LegacyRuntimeFilterTargets(LogicalAggregate &aggregate, bool cross_secure_v
 	vector<JoinFilterPushdownBinding> columns;
 	columns.push_back(std::move(column));
 	vector<PushdownFilterTarget> targets;
-	JoinFilterPushdownOptimizer::GetPushdownFilterTargets(*aggregate.children[0], columns, targets,
+	JoinFilterPushdownOptimizer::GetPushdownFilterTargets(aggregate.children[0].write(), columns, targets,
 	                                                      EqualityPropagation::ENABLED, cross_secure_views);
 	return !targets.empty();
 }

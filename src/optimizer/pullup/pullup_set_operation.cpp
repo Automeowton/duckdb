@@ -26,11 +26,11 @@ LogicalOperatorPtr FilterPullup::PullupSetOperation(LogicalOperatorPtr op) {
 	if (!context) {
 		return FinishPullup(std::move(op));
 	}
-	auto &setop = op->Cast<LogicalSetOperation>();
+	auto &setop = op.write().Cast<LogicalSetOperation>();
 	FilterPullup left_pullup(context, true);
 	FilterPullup right_pullup(context, op->type == LogicalOperatorType::LOGICAL_INTERSECT);
-	op->children[0] = left_pullup.Rewrite(std::move(op->children[0]));
-	op->children[1] = right_pullup.Rewrite(std::move(op->children[1]));
+	op.write().children[0] = left_pullup.Rewrite(std::move(op.write().children[0]));
+	op.write().children[1] = right_pullup.Rewrite(std::move(op.write().children[1]));
 	auto comparisons = setop.GetComparisons(*context);
 	vector<reference<const Expression>> left_keys, right_keys;
 	for (auto &comparison : comparisons) {
@@ -59,8 +59,8 @@ LogicalOperatorPtr FilterPullup::PullupSetOperation(LogicalOperatorPtr op) {
 			constraints.push_back(std::move(copy));
 		}
 	}
-	op->children[0] = GeneratePullupFilter(std::move(op->children[0]), left_pullup.filters_expr_pullup);
-	op->children[1] = GeneratePullupFilter(std::move(op->children[1]), right_pullup.filters_expr_pullup);
+	op.write().children[0] = GeneratePullupFilter(std::move(op.write().children[0]), left_pullup.filters_expr_pullup);
+	op.write().children[1] = GeneratePullupFilter(std::move(op.write().children[1]), right_pullup.filters_expr_pullup);
 	auto bindings = op->children[0]->GetColumnBindings();
 	for (auto &filter : constraints) {
 		filter = BindSetConstraint(std::move(filter), setop, bindings);
@@ -72,14 +72,14 @@ LogicalOperatorPtr FilterPullup::PullupUnion(LogicalOperatorPtr op) {
 	if (!can_pullup) {
 		return FinishPullup(std::move(op));
 	}
-	auto &setop = op->Cast<LogicalSetOperation>();
+	auto &setop = op.write().Cast<LogicalSetOperation>();
 	vector<ExpressionPtr> common;
 	for (idx_t child_idx = 0; child_idx < op->children.size(); child_idx++) {
-		auto &child = op->children[child_idx];
+		auto &child = op.write().children[child_idx];
 		FilterPullup child_pullup(context, true);
 		child = child_pullup.Rewrite(std::move(child));
 		auto bindings = child->GetColumnBindings();
-		child->ResolveOperatorTypes();
+		child.write().ResolveOperatorTypes();
 		vector<ExpressionPtr> key_expressions;
 		vector<reference<const Expression>> keys;
 		for (idx_t i = 0; i < bindings.size(); i++) {

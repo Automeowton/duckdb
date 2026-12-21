@@ -112,7 +112,7 @@ void LogicalUpdate::RewriteInPlaceUpdates(LogicalOperator &update_op) {
 				    proj.expressions[target_binding.column_index]->Cast<BoundColumnRefExpression>().Binding();
 
 				// Traverse the child.
-				stack.push_back(proj.children.back());
+				stack.push_back(current.write().children.back());
 			}
 		} break;
 		case LogicalOperatorType::LOGICAL_GET: {
@@ -128,7 +128,7 @@ void LogicalUpdate::RewriteInPlaceUpdates(LogicalOperator &update_op) {
 		} break;
 		default: {
 			// Otherwise, this is some random operator. Traverse all children!
-			for (auto &child : current->children) {
+			for (auto &child : current.write().children) {
 				stack.emplace_back(child);
 			}
 		}
@@ -140,7 +140,7 @@ void LogicalUpdate::RewriteInPlaceUpdates(LogicalOperator &update_op) {
 		throw InternalException("Could not find the expected GET operator in the LogicalUpdate operator children");
 	}
 
-	auto &get = get_op->get()->Cast<LogicalGet>();
+	auto &get = get_op->write().Cast<LogicalGet>();
 
 	// Now, we need to update the GET operator to include ALL the other columns.
 	physical_index_set_t all_columns;
@@ -178,7 +178,7 @@ void LogicalUpdate::RewriteInPlaceUpdates(LogicalOperator &update_op) {
 			auto prev_tbl_idx = get.GetTableIndex().back();
 
 			for (int64_t i = UnsafeNumericCast<int64_t>(projections.size()) - 1; i >= 0; i--) {
-				auto &proj = projections[UnsafeNumericCast<idx_t>(i)].get()->Cast<LogicalProjection>();
+				auto &proj = projections[UnsafeNumericCast<idx_t>(i)].get().write().Cast<LogicalProjection>();
 
 				if (i == 0) {
 					// This is the last projection, push the new columns next-to-last so that rowid remains last

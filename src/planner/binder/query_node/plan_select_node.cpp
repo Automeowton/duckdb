@@ -141,10 +141,10 @@ bool Binder::DebugAggregateStateExportVerify(BoundSelectNode &statement, Logical
 static idx_t PlanRowPresence(Binder &binder, LogicalOperator &root, LogicalOperatorPtr &input,
                              const reference_map_t<LogicalOperator, ColumnBinding> &row_presence) {
 	idx_t found = 0;
-	for (auto &child : input->children) {
+	for (auto &child : input.write().children) {
 		found += PlanRowPresence(binder, root, child, row_presence);
 	}
-	auto marker = row_presence.find(*input);
+	auto marker = row_presence.find(input.write());
 	if (marker == row_presence.end()) {
 		return found;
 	}
@@ -298,8 +298,8 @@ LogicalOperatorPtr Binder::CreatePlan(BoundSelectNode &statement) {
 	}
 	if (!statement.row_presence.empty()) {
 		idx_t found = 0;
-		for (auto &child : root->children) {
-			found += PlanRowPresence(*this, *root, child, statement.row_presence);
+		for (auto &child : root.write().children) {
+			found += PlanRowPresence(*this, root.write(), child, statement.row_presence);
 		}
 		if (found != statement.row_presence.size()) {
 			throw InternalException("Could not locate all inputs for qualified COUNT in the completed plan");

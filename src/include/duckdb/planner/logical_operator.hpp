@@ -42,7 +42,7 @@ public:
 	virtual ~LogicalOperator();
 
 protected:
-	//! Copies an operator: the copy shares the expressions and has copies of the children
+	//! Copies an operator: the copy shares the children and the expressions
 	LogicalOperator(const LogicalOperator &other);
 
 public:
@@ -105,7 +105,7 @@ public:
 	virtual void Serialize(Serializer &serializer) const;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
-	//! Copies this operator: the copy shares the expressions and has copies of the children.
+	//! Copies this operator: the copy shares the children and the expressions.
 	//! Throws for the operators that do not support it.
 	virtual unique_ptr<LogicalOperator> Copy() const;
 	//! Copies this operator and everything below it by serializing and deserializing it

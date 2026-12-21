@@ -287,7 +287,7 @@ private:
 				AddNullOperatorChild(op, child_path, child_index);
 				continue;
 			}
-			IndexOperator(*op.children[child_index], child_path);
+			IndexOperator(op.children[child_index].write(), child_path);
 		}
 	}
 };
@@ -344,7 +344,7 @@ bool LogicalPlanVerifier::ResolveOperatorTypes(LogicalOperator &op, LogicalPlanV
 			children_resolved = false;
 			continue;
 		}
-		if (!ResolveOperatorTypes(*child, verification_state, resolution)) {
+		if (!ResolveOperatorTypes(child.write(), verification_state, resolution)) {
 			children_resolved = false;
 		}
 	}
@@ -431,7 +431,7 @@ void LogicalPlanVerifier::VerifyColumnBindings(LogicalOperator &op, LogicalPlanV
 	}
 	for (auto &child : op.children) {
 		if (child) {
-			VerifyColumnBindings(*child, verification_state);
+			VerifyColumnBindings(child.write(), verification_state);
 		}
 	}
 }
@@ -440,7 +440,7 @@ static void VerifyTableIndexes(LogicalOperator &op, LogicalPlanVerificationState
                                unordered_map<TableIndex, LogicalPlanVerificationPath> &seen_indexes) {
 	for (auto &child : op.children) {
 		if (child) {
-			VerifyTableIndexes(*child, verification_state, seen_indexes);
+			VerifyTableIndexes(child.write(), verification_state, seen_indexes);
 		}
 	}
 	if (verification_state.HasNullSlots(op)) {

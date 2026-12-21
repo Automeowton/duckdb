@@ -6,7 +6,7 @@ LogicalEmptyResult::LogicalEmptyResult(LogicalOperatorPtr op)
     : LogicalOperator(LogicalOperatorType::LOGICAL_EMPTY_RESULT) {
 	this->bindings = op->GetColumnBindings();
 
-	op->ResolveOperatorTypes();
+	op.write().ResolveOperatorTypes();
 	this->return_types = op->types;
 }
 

@@ -94,7 +94,7 @@ static unique_ptr<FunctionData> JsonSerializePlanBind(BindScalarFunctionInput &i
 
 static bool OperatorSupportsSerialization(LogicalOperator &op, string &operator_name) {
 	for (auto &child : op.children) {
-		if (!OperatorSupportsSerialization(*child, operator_name)) {
+		if (!OperatorSupportsSerialization(child.write(), operator_name)) {
 			return false;
 		}
 	}
@@ -146,12 +146,12 @@ static void JsonSerializePlanFunction(DataChunk &args, ExpressionState &state, V
 				}
 
 				ColumnBindingResolver resolver;
-				LogicalPlanVerifier::Verify(context, *plan);
-				plan->ResolveOperatorTypes();
-				resolver.VisitOperator(*plan);
+				LogicalPlanVerifier::Verify(context, plan.write());
+				plan.write().ResolveOperatorTypes();
+				resolver.VisitOperator(plan.write());
 
 				string operator_name;
-				if (!OperatorSupportsSerialization(*plan, operator_name)) {
+				if (!OperatorSupportsSerialization(plan.write(), operator_name)) {
 					throw InvalidInputException("Operator '%s' does not support serialization", operator_name);
 				}
 

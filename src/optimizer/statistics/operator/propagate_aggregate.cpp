@@ -293,7 +293,7 @@ bool TryGetGroupDomainBound(LogicalAggregate &aggr, optional_ptr<const CTEDefini
 	// Even if every key is an alias, the domain product cannot be smaller than the smallest bound.
 	if (can_tighten && column_refs >= 2) {
 		RelationProperties properties(DistinctnessPropagation::UNARY_OPERATORS_AND_JOINS, nullptr, cte_scope);
-		for (auto merge : properties.GetDirectColumnAliases(*aggr.children[0], aggr.groups)) {
+		for (auto merge : properties.GetDirectColumnAliases(aggr.children[0].write(), aggr.groups)) {
 			bounds[merge.representative] = MinValue(bounds[merge.representative], bounds[merge.alias]);
 			bounds[merge.alias] = 1;
 		}
@@ -434,7 +434,7 @@ void StatisticsPropagator::TryExecuteAggregates(LogicalAggregate &aggr, LogicalO
 	}
 
 	// skip any projections
-	reference<LogicalOperator> child_ref = *aggr.children[0];
+	reference<LogicalOperator> child_ref = aggr.children[0].write();
 	while (child_ref.get().type == LogicalOperatorType::LOGICAL_PROJECTION) {
 		for (auto &column_info : min_max_columns) {
 			auto &proj = child_ref.get().Cast<LogicalProjection>();
@@ -449,7 +449,7 @@ void StatisticsPropagator::TryExecuteAggregates(LogicalAggregate &aggr, LogicalO
 			column_info.binding = projection_info.binding;
 			column_info.input_type = projection_info.input_type;
 		}
-		child_ref = *child_ref.get().children[0];
+		child_ref = child_ref.get().children[0].write();
 	}
 
 	if (child_ref.get().type != LogicalOperatorType::LOGICAL_GET) {

@@ -45,7 +45,7 @@ LogicalOperatorPtr EmptyResultPullup::PullUpEmptyJoinChildren(LogicalOperatorPtr
 	case JoinType::ANTI: {
 		if (op->children[1]->type == LogicalOperatorType::LOGICAL_EMPTY_RESULT &&
 		    op->type != LogicalOperatorType::LOGICAL_EXCEPT) {
-			op = std::move(op->children[0]);
+			op = std::move(op.write().children[0]);
 			break;
 		}
 		if (op->children[0]->type == LogicalOperatorType::LOGICAL_EMPTY_RESULT) {
@@ -69,7 +69,7 @@ LogicalOperatorPtr EmptyResultPullup::PullUpEmptyJoinChildren(LogicalOperatorPtr
 
 LogicalOperatorPtr EmptyResultPullup::Optimize(LogicalOperatorPtr op) {
 	for (idx_t i = 0; i < op->children.size(); i++) {
-		op->children[i] = Optimize(std::move(op->children[i]));
+		op.write().children[i] = Optimize(std::move(op.write().children[i]));
 	}
 	switch (op->type) {
 	case LogicalOperatorType::LOGICAL_PROJECTION:

@@ -44,9 +44,9 @@ public:
 		if (aggregate) {
 			auto plan = TestExtractPlan(con, "SELECT i::VARCHAR k, " + aggregate_expression +
 			                                     " FROM range(10) t(i) GROUP BY k");
-			optional_ptr<LogicalOperator> aggr = plan.get();
+			optional_ptr<LogicalOperator> aggr = plan.get_mut();
 			while (aggr->type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
-				aggr = aggr->children[0].get();
+				aggr = aggr->children[0].get_mut();
 			}
 			aggregates.push_back(aggr->expressions[0]->Copy());
 			if (configure_aggregate) {

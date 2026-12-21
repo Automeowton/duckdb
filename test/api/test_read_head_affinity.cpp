@@ -129,10 +129,10 @@ TEST_CASE("Parquet scan jobs preserve resident placement through the multi-file 
 
 	con.BeginTransaction();
 	auto plan = TestExtractPlan(con, "SELECT i FROM read_parquet('" + path + "')");
-	auto op = plan.get();
+	auto op = plan.get_mut();
 	while (op->type != LogicalOperatorType::LOGICAL_GET) {
 		REQUIRE(op->children.size() == 1);
-		op = op->children[0].get();
+		op = op->children[0].get_mut();
 	}
 	auto &bind_data = op->Cast<LogicalGet>().bind_data.write().Cast<MultiFileBindData>();
 	auto reader = bind_data.initial_reader;

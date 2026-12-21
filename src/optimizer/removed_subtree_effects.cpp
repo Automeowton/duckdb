@@ -18,7 +18,7 @@ void RemovedSubtreeEffects::CollectDefinitions(LogicalOperator &op) {
 		recursive_ctes.insert(op.Cast<LogicalCTE>().table_index);
 	}
 	for (auto &child : op.children) {
-		CollectDefinitions(*child);
+		CollectDefinitions(child.write());
 	}
 }
 
@@ -33,7 +33,7 @@ bool RemovedSubtreeEffects::DefinitionHasEffect(TableIndex cte_index) {
 		return true;
 	}
 	// Materialized CTE definitions cannot reference themselves.
-	const bool has_effect = HasEffect(*cte->second.get().children[0]);
+	const bool has_effect = HasEffect(cte->second.get().children[0].write());
 	definition_has_effect.emplace(cte_index, has_effect);
 	return has_effect;
 }
@@ -67,7 +67,7 @@ bool RemovedSubtreeEffects::HasEffect(LogicalOperator &subtree) {
 		break;
 	}
 	for (auto &child : subtree.children) {
-		if (HasEffect(*child)) {
+		if (HasEffect(child.write())) {
 			return true;
 		}
 	}

@@ -51,7 +51,7 @@ TEST_CASE("SQL export inlines plain join sources without alias capture", "[sql_e
 				return input.ExportQuery(std::move(parser.statements[0]->Cast<SelectStatement>().node), path);
 			};
 			for (auto &child : plan->children) {
-				child->Cast<SQLExportExtensionOperator>().export_sql = export_source;
+				child.write().Cast<SQLExportExtensionOperator>().export_sql = export_source;
 			}
 			auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
 			INFO((exported.HasError() ? exported.GetIssues()[0].message : string()));

@@ -21,7 +21,7 @@ static bool HasConstantBehindVolatile(const vector<ExpressionPtr> &expressions) 
 
 LogicalOperatorPtr FilterPushdown::PushdownFilter(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_FILTER);
-	auto &filter = op->Cast<LogicalFilter>();
+	auto &filter = op.write().Cast<LogicalFilter>();
 	if (filter.HasProjectionMap()) {
 		if (!filter.expressions.empty()) {
 			return FinishPushdown(std::move(op));
@@ -35,7 +35,7 @@ LogicalOperatorPtr FilterPushdown::PushdownFilter(LogicalOperatorPtr op) {
 			filters.erase_at(i--);
 		}
 		// Preserve the output layout and the evaluation boundary of unsafe predicates.
-		RewriteChild(*op, 0);
+		RewriteChild(op.write(), 0);
 		return AddLogicalFilter(std::move(op), std::move(remain_expressions));
 	}
 	if (HasConstantBehindVolatile(filter.expressions)) {

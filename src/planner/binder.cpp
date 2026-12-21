@@ -267,7 +267,7 @@ optional_ptr<LogicalGet> Binder::GetPassthroughTableFunctionGet(LogicalOperator 
 		if (current->type != LogicalOperatorType::LOGICAL_PROJECTION || current->children.size() != 1) {
 			return nullptr;
 		}
-		current = current->children[0].get();
+		current = current->children[0].get_mut();
 	}
 }
 

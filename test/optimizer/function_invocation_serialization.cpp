@@ -193,7 +193,7 @@ TEST_CASE("Current list serialization preserves bound ordering across repeated c
 		Planner planner(*connection.context);
 		planner.CreatePlan(std::move(parser.statements[0]));
 		if (optimize) {
-			planner.plan->ResolveOperatorTypes();
+			planner.plan.write().ResolveOperatorTypes();
 			Optimizer optimizer(*planner.binder, *connection.context);
 			planner.plan = optimizer.Optimize(std::move(planner.plan));
 		}
@@ -203,7 +203,7 @@ TEST_CASE("Current list serialization preserves bound ordering across repeated c
 		for (idx_t copy = 0; copy < 2; copy++) {
 			plan = plan->DeepCopy(*connection.context);
 		}
-		plan->ResolveOperatorTypes();
+		plan.write().ResolveOperatorTypes();
 		auto actual = connection.Query(make_uniq<LogicalPlanStatement>(std::move(plan)));
 		RequireSameValues(*expected, *actual);
 	}
@@ -215,10 +215,10 @@ static LogicalOperatorPtr PlanAndOptimize(Connection &connection, const string &
 	parser.ParseQuery(sql);
 	Planner planner(*connection.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	planner.plan->ResolveOperatorTypes();
+	planner.plan.write().ResolveOperatorTypes();
 	Optimizer optimizer(*planner.binder, *connection.context);
 	auto plan = optimizer.Optimize(std::move(planner.plan));
-	plan->ResolveOperatorTypes();
+	plan.write().ResolveOperatorTypes();
 	return plan;
 }
 
@@ -237,7 +237,7 @@ static void CheckCompressionOrigins(ClientContext &context, LogicalOperator &pla
 		    });
 	});
 	for (auto &child : plan.children) {
-		CheckCompressionOrigins(context, *child, seen);
+		CheckCompressionOrigins(context, child.write(), seen);
 	}
 }
 
@@ -253,7 +253,7 @@ TEST_CASE("Compressed materialization functions retain their identity across cop
 	     {"SELECT i, count(*) FROM compression_input GROUP BY i",
 	      "SELECT s, count(*) FROM compression_input GROUP BY s", "SELECT upper(s) FROM compression_input"}) {
 		auto plan = PlanAndOptimize(connection, sql);
-		CheckCompressionOrigins(*connection.context, *plan, seen);
+		CheckCompressionOrigins(*connection.context, plan.write(), seen);
 	}
 	for (auto found : seen) {
 		REQUIRE(found);
@@ -266,7 +266,7 @@ static optional_ptr<LogicalSecureView> FindSecureView(LogicalOperator &op) {
 		return op.Cast<LogicalSecureView>();
 	}
 	for (auto &child : op.children) {
-		auto view = FindSecureView(*child);
+		auto view = FindSecureView(child.write());
 		if (view) {
 			return view;
 		}
@@ -284,7 +284,7 @@ TEST_CASE("Secure-view caller predicates retain source positions across pruning 
 	connection.BeginTransaction();
 	auto plan = PlanAndOptimize(connection, "SELECT p FROM filter_view WHERE i=1 ORDER BY p");
 	for (idx_t copy = 0; copy < 2; copy++) {
-		auto view = FindSecureView(*plan);
+		auto view = FindSecureView(plan.write());
 		REQUIRE(view);
 		REQUIRE(view->source_filters.size() == 1);
 		REQUIRE(view->source_filters.size() == view->pushed_filters.size());
@@ -298,7 +298,7 @@ TEST_CASE("Secure-view caller predicates retain source positions across pruning 
 		    });
 		REQUIRE(references == 1);
 		plan = plan->DeepCopy(*connection.context);
-		plan->ResolveOperatorTypes();
+		plan.write().ResolveOperatorTypes();
 	}
 	REQUIRE_NO_FAIL(connection.Query("SET debug_disable_optimizer=true"));
 	auto result = connection.Query(make_uniq<LogicalPlanStatement>(std::move(plan)));
@@ -317,8 +317,8 @@ TEST_CASE("Secure-view source positions survive window column pruning", "[serial
 		parser.ParseQuery("SELECT row_number() OVER (), rank() OVER ()");
 		Planner planner(*connection.context);
 		planner.CreatePlan(std::move(parser.statements[0]));
-		planner.plan->ResolveOperatorTypes();
-		auto window = std::move(planner.plan->children[0]);
+		planner.plan.write().ResolveOperatorTypes();
+		auto window = std::move(planner.plan.write().children[0]);
 		REQUIRE(window->type == LogicalOperatorType::LOGICAL_WINDOW);
 		REQUIRE(window->expressions.size() == 2);
 		auto bindings = window->GetColumnBindings();
@@ -328,14 +328,14 @@ TEST_CASE("Secure-view source positions survive window column pruning", "[serial
 		outputs.push_back(make_uniq<BoundColumnRefExpression>(types[source_position], bindings[source_position]));
 		LogicalOperatorPtr plan =
 		    make_uniq<LogicalProjection>(planner.binder->GenerateTableIndex(), std::move(outputs));
-		plan->children.push_back(make_uniq<LogicalSecureView>(
+		plan.write().children.push_back(make_uniq<LogicalSecureView>(
 		    "window_view", QualifiedName("memory", "main", "window_view"), types, nullptr, std::move(window)));
 		Optimizer optimizer(*planner.binder, *connection.context);
 		RemoveUnusedColumns remove(optimizer);
 		remove.VisitOperator(plan);
-		plan->ResolveOperatorTypes();
+		plan.write().ResolveOperatorTypes();
 		for (idx_t copy = 0; copy < 2; copy++) {
-			auto view = FindSecureView(*plan);
+			auto view = FindSecureView(plan.write());
 			REQUIRE(view);
 			REQUIRE(view->children[0]->type == LogicalOperatorType::LOGICAL_WINDOW);
 			REQUIRE(view->children[0]->expressions.size() == 1);
@@ -351,7 +351,7 @@ TEST_CASE("Secure-view source positions survive window column pruning", "[serial
 			}
 			REQUIRE(matches == 1);
 			plan = plan->DeepCopy(*connection.context);
-			plan->ResolveOperatorTypes();
+			plan.write().ResolveOperatorTypes();
 		}
 	}
 	connection.Rollback();
@@ -422,7 +422,7 @@ TEST_CASE("Nested function qualification survives plan copies", "[serialization]
 	planner.CreatePlan(std::move(parser.statements[0]));
 	auto copy = planner.plan->DeepCopy(context);
 	copy = copy->DeepCopy(context);
-	copy->ResolveOperatorTypes();
+	copy.write().ResolveOperatorTypes();
 	auto expected = connection.Query(sql);
 	auto actual = connection.Query(make_uniq<LogicalPlanStatement>(std::move(copy)));
 	REQUIRE_NO_FAIL(*expected);
@@ -446,13 +446,13 @@ TEST_CASE("Custom scan serialization retains invocation inputs", "[serialization
 			REQUIRE(get.named_parameters.at("filename") == Value::BOOLEAN(true));
 		}
 		for (auto &child : op.children) {
-			check(*child);
+			check(child.write());
 		}
 	};
-	check(*plan);
+	check(plan.write());
 	for (idx_t i = 0; i < 2; i++) {
 		plan = plan->DeepCopy(*connection.context);
-		check(*plan);
+		check(plan.write());
 	}
 	connection.Rollback();
 }
@@ -503,7 +503,7 @@ static LogicalGet &FindGet(LogicalOperator &op) {
 		return op.Cast<LogicalGet>();
 	}
 	REQUIRE(op.children.size() == 1);
-	return FindGet(*op.children[0]);
+	return FindGet(op.children[0].write());
 }
 
 } // namespace
@@ -551,7 +551,7 @@ TEST_CASE("Table function overloads selected by named arguments survive serializ
 		parser.ParseQuery(test_case.sql);
 		Planner planner(context);
 		planner.CreatePlan(std::move(parser.statements[0]));
-		auto &get = FindGet(*planner.plan);
+		auto &get = FindGet(planner.plan.write());
 		REQUIRE(get.returned_types == vector<LogicalType> {test_case.type});
 
 		MemoryStream stream(Allocator::Get(context));
@@ -575,7 +575,7 @@ TEST_CASE("Table function overloads selected by named arguments survive serializ
 	SerializationOptions options;
 	options.storage_compatibility = StorageCompatibility::FromString("v1.5.0");
 	MemoryStream stream(Allocator::Get(context));
-	REQUIRE_THROWS_WITH(BinarySerializer::Serialize(FindGet(*planner.plan), stream, options),
+	REQUIRE_THROWS_WITH(BinarySerializer::Serialize(FindGet(planner.plan.write()), stream, options),
 	                    Catch::Matchers::Contains("required keyword-only parameter"));
 	connection.Rollback();
 }
@@ -604,7 +604,7 @@ TEST_CASE("Table function options survive plans written for older versions", "[s
 	parser.ParseQuery("SELECT * FROM keyword_scan('a', opt := 1.5)");
 	Planner planner(context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &get = FindGet(*planner.plan);
+	auto &get = FindGet(planner.plan.write());
 
 	for (const auto &version : {"v1.3.0", "v1.4.0", "v1.5.0"}) {
 		CAPTURE(version);
@@ -724,7 +724,7 @@ TEST_CASE("Table function defaults survive serialization", "[serialization][func
 		parser.ParseQuery(test_case.sql);
 		Planner planner(context);
 		planner.CreatePlan(std::move(parser.statements[0]));
-		auto &get = FindGet(*planner.plan);
+		auto &get = FindGet(planner.plan.write());
 		REQUIRE(Value::NotDistinctFrom(get.named_parameters.at("opt"), test_case.value));
 		if (test_case.drop_option) {
 			get.named_parameters.clear();
@@ -801,7 +801,7 @@ TEST_CASE("Plans stay readable when an aggregate or window function changes its 
 
 		bound_parameter_map_t parameters;
 		auto plan = BinaryDeserializer::Deserialize<LogicalOperator>(stream, *reader.context, parameters);
-		plan->ResolveOperatorTypes();
+		plan.write().ResolveOperatorTypes();
 		auto actual = reader.Query(make_uniq<LogicalPlanStatement>(std::move(plan)));
 		auto expected = reader.Query(test_case.expected);
 		REQUIRE_NO_FAIL(*expected);

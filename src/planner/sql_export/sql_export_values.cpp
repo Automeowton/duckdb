@@ -201,7 +201,7 @@ static bool HasChunkSensitiveConsumer(ClientContext &context, LogicalOperator &o
 		return true;
 	}
 	for (auto &child : op.children) {
-		if (HasChunkSensitiveConsumer(context, *child, single_join_errors, order_required)) {
+		if (HasChunkSensitiveConsumer(context, child.write(), single_join_errors, order_required)) {
 			return true;
 		}
 	}
@@ -334,7 +334,8 @@ LogicalPlanSQLExportResult LogicalExpressionGet::ExportSQLInput(LogicalPlanSQLEx
 		return LogicalPlanSQLExportResult::Failure({LogicalPlanSQLExportHelpers::PlanUnsupportedFeature(
 		    path, "values_expression_evaluation", "VALUES with input requires nonvolatile, nonthrowing expressions")});
 	}
-	auto child = export_context.ExportChild(*get.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto child =
+	    export_context.ExportChild(get.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(child);
 	}

@@ -171,7 +171,7 @@ BoundStatement Binder::Bind(ExpressionListRef &expr) {
 	bind_context.AddGenericBinding(bind_index, expr.alias, result.names, result.types);
 
 	// values list, first plan any subqueries in the list
-	auto root = make_uniq_base<LogicalOperator, LogicalDummyScan>(GenerateTableIndex());
+	LogicalOperatorPtr root = make_uniq<LogicalDummyScan>(GenerateTableIndex());
 	for (auto &expr_list : values) {
 		for (auto &expr : expr_list) {
 			PlanSubqueries(expr, root);

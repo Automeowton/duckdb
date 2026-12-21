@@ -115,8 +115,8 @@ public:
 	void VisitOperator(LogicalOperator &op) override {
 		if (op.type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE) {
 			// the references, below the second child, are visited before the definition they read
-			VisitOperator(*op.children[1]);
-			VisitOperator(*op.children[0]);
+			VisitOperator(op.children[1].write());
+			VisitOperator(op.children[0].write());
 			return;
 		}
 		if (op.type == LogicalOperatorType::LOGICAL_PROJECTION && readers.count(op) > 0) {
@@ -248,7 +248,7 @@ public:
 		}
 		reference_map_t<LogicalOperator, vector<TableIndex>> readers;
 		for (auto &candidate : candidates) {
-			auto &projection = *candidate.slot.get();
+			auto &projection = candidate.slot.get().write();
 			if (candidate.cte) {
 				readers[projection] = cte_references[candidate.cte->table_index];
 			} else {
@@ -256,10 +256,10 @@ public:
 			}
 		}
 		LiveBindings live(readers);
-		live.VisitOperator(*plan);
+		live.VisitOperator(plan.write());
 		// deepest first: a rewrite replaces what is below its projection, never what is above it
 		for (idx_t i = candidates.size(); i-- > 0;) {
-			auto &projection = *candidates[i].slot.get();
+			auto &projection = candidates[i].slot.get().write();
 			vector<bool> read(projection.expressions.size(), false);
 			for (idx_t k = 0; k < read.size(); k++) {
 				read[k] = live.IsRead(projection, k);
@@ -271,7 +271,7 @@ public:
 private:
 	//! `ignores`: whether the parent of `slot` gives the same result over its rows with or without repeats
 	void Walk(LogicalOperatorPtr &slot, bool ignores) {
-		auto &op = *slot;
+		auto &op = slot.write();
 		switch (op.type) {
 		case LogicalOperatorType::LOGICAL_PROJECTION:
 			if (ignores) {
@@ -329,7 +329,7 @@ private:
 				if (definition_ignores) {
 					candidates.push_back(Candidate {definition, &cte});
 				}
-				Walk(definition->children[0], definition_ignores && !AnyVolatile(definition->expressions));
+				Walk(definition.write().children[0], definition_ignores && !AnyVolatile(definition->expressions));
 			} else {
 				Walk(definition, definition_ignores);
 			}
@@ -353,7 +353,7 @@ private:
 	//! Rewrites the self-join below `projection` when it is one; `read[k]`: whether column k is read above
 	bool Rewrite(LogicalProjection &projection, const vector<bool> &read) {
 		vector<reference<const Expression>> predicates;
-		reference<LogicalOperator> op = *projection.children[0];
+		reference<LogicalOperator> op = projection.children[0].write();
 		while (op.get().type == LogicalOperatorType::LOGICAL_FILTER) {
 			auto &filter = op.get().Cast<LogicalFilter>();
 			if (filter.HasProjectionMap()) {
@@ -362,7 +362,7 @@ private:
 			for (auto &expr : filter.expressions) {
 				SplitConjunctions(*expr, predicates);
 			}
-			op = *op.get().children[0];
+			op = op.get().children[0].write();
 		}
 		vector<reference<const JoinCondition>> conditions;
 		if (op.get().type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
@@ -384,8 +384,8 @@ private:
 		    join.children[1]->type != LogicalOperatorType::LOGICAL_GET) {
 			return false;
 		}
-		auto &left = join.children[0]->Cast<LogicalGet>();
-		auto &right = join.children[1]->Cast<LogicalGet>();
+		auto &left = join.children[0].write().Cast<LogicalGet>();
+		auto &right = join.children[1].write().Cast<LogicalGet>();
 		if (!SameRelation(left, right)) {
 			return false;
 		}

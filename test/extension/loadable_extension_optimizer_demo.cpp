@@ -40,7 +40,7 @@ public:
 			return get.function.GetName() == "parquet_scan";
 		}
 		for (auto &child : op.children) {
-			if (HasParquetScan(*child)) {
+			if (HasParquetScan(child.write())) {
 				return true;
 			}
 		}
@@ -69,7 +69,7 @@ public:
 	}
 
 	static void WaggleOptimizeFunction(OptimizerExtensionInput &input, duckdb::LogicalOperatorPtr &plan) {
-		if (!HasParquetScan(*plan)) {
+		if (!HasParquetScan(plan.write())) {
 			return;
 		}
 		// rpc

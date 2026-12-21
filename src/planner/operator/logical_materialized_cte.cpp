@@ -8,7 +8,7 @@ void CTEFilterDependency::Clear(LogicalOperator &op) {
 		op.Cast<LogicalMaterializedCTE>().filter_dependency.reset();
 	}
 	for (auto &child : op.children) {
-		Clear(*child);
+		Clear(child.write());
 	}
 }
 

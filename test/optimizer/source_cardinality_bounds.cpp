@@ -17,7 +17,7 @@ LogicalGet &BoundSource(LogicalOperator &op) {
 		return op.Cast<LogicalGet>();
 	}
 	REQUIRE(op.children.size() == 1);
-	return BoundSource(*op.children[0]);
+	return BoundSource(op.children[0].write());
 }
 
 } // namespace
@@ -35,7 +35,7 @@ TEST_CASE("Parquet row bounds survive consuming the initial reader", "[optimizer
 	Parser parser(*con.context);
 	parser.ParseQuery("SELECT * FROM read_parquet('" + path + "')");
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &get = BoundSource(*planner.plan);
+	auto &get = BoundSource(planner.plan.write());
 	auto &bind_data = get.bind_data.write().Cast<MultiFileBindData>();
 	REQUIRE(bind_data.initial_reader);
 	bind_data.initial_reader.reset();

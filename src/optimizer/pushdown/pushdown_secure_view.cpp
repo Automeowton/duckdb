@@ -34,12 +34,12 @@ LogicalOperatorPtr FilterPushdown::PushdownSecureView(LogicalOperatorPtr op) {
 	// cannot be observed from the outside. Expressions that can throw an error or have side effects are wrapped in
 	// a barrier: those are never pushed past an operator inside the view that removes rows, and are always
 	// evaluated after the filters they end up next to.
-	auto &secure_view = op->Cast<LogicalSecureView>();
+	auto &secure_view = op.write().Cast<LogicalSecureView>();
 	// freeze the cardinality estimate of the view before anything is pushed into it - otherwise the estimate of the
 	// boundary node reports what the statistics of the view contents say about the caller's predicate. Views whose
 	// statistics are exposed anyway do not need this - the caller can derive the same estimate above the boundary
 	if (!filters.empty() && !secure_view.propagate_statistics && !op->has_estimated_cardinality) {
-		op->SetEstimatedCardinality(op->children[0]->EstimateCardinality(optimizer.GetContext()));
+		op.write().SetEstimatedCardinality(op.write().children[0].write().EstimateCardinality(optimizer.GetContext()));
 	}
 
 	auto child_pushdown = CreateChildPushdown();
@@ -67,7 +67,7 @@ LogicalOperatorPtr FilterPushdown::PushdownSecureView(LogicalOperatorPtr op) {
 
 	// note that the boundary node is always kept in place, even if the child collapses into an empty result - the
 	// plan outside the view must not depend on anything the optimizer learns about the contents of the view
-	op->children[0] = child_pushdown.Rewrite(std::move(op->children[0]));
+	op.write().children[0] = child_pushdown.Rewrite(std::move(op.write().children[0]));
 	return op;
 }
 

@@ -77,7 +77,8 @@ static optional<RelationStats> ExtractAggregationStatsInternal(LogicalAggregate 
 		if (has_multiple_grouping_sets) {
 			if (grouping_set.empty()) {
 				grouping_sets_cardinality += CardinalityValue(1);
-			} else if (aggregate.children.size() == 1 && properties.IsDistinctOn(*aggregate.children[0], set_keys)) {
+			} else if (aggregate.children.size() == 1 &&
+			           properties.IsDistinctOn(aggregate.children[0].write(), set_keys)) {
 				grouping_sets_cardinality += child_stats.cardinality;
 			} else {
 				grouping_sets_cardinality +=
@@ -116,8 +117,8 @@ static optional<RelationStats> ExtractAggregationStatsInternal(LogicalAggregate 
 		for (auto &group : aggregate.groups) {
 			groups.push_back(positions.at(group->Cast<BoundColumnRefExpression>().Binding()));
 		}
-		result.cardinality = RelationStatisticsHelper::EstimateGroupCardinality(*aggregate.children[0], child_stats,
-		                                                                        std::move(groups), extractor);
+		result.cardinality = RelationStatisticsHelper::EstimateGroupCardinality(
+		    aggregate.children[0].write(), child_stats, std::move(groups), extractor);
 	} else {
 		result.cardinality =
 		    aggregate.groups.empty()
@@ -126,7 +127,7 @@ static optional<RelationStats> ExtractAggregationStatsInternal(LogicalAggregate 
 	}
 	bool has_unique_groups = false;
 	if (preserves_group_evidence && !aggregate.groups.empty() && aggregate.children.size() == 1) {
-		has_unique_groups = properties.IsDistinctOn(*aggregate.children[0], aggregate.groups);
+		has_unique_groups = properties.IsDistinctOn(aggregate.children[0].write(), aggregate.groups);
 		if (has_unique_groups) {
 			result.cardinality = child_stats.cardinality;
 		}

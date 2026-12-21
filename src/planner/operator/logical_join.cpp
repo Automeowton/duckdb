@@ -84,7 +84,7 @@ void LogicalJoin::ResolveTypes() {
 	}
 }
 
-void LogicalJoin::GetTableReferences(LogicalOperator &op, unordered_set<TableIndex> &bindings) {
+void LogicalJoin::GetTableReferences(const LogicalOperator &op, unordered_set<TableIndex> &bindings) {
 	auto column_bindings = op.GetColumnBindings();
 	for (auto binding : column_bindings) {
 		bindings.insert(binding.table_index);

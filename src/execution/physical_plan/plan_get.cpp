@@ -24,7 +24,7 @@ static unique_ptr<TableFilterSet> MoveTableFilters(LogicalGet &get) {
 PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalGet &op) {
 	auto column_ids = op.GetColumnIds();
 	if (!op.children.empty()) {
-		reference<PhysicalOperator> child = ResolveAndPlan(*op.children[0]);
+		reference<PhysicalOperator> child = ResolveAndPlan(op.children[0].write());
 		auto &child_types = child.get().types;
 
 		// this is for table producing functions that consume subquery results

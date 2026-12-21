@@ -62,7 +62,7 @@ private:
 	};
 
 	vector<InputKey> GetChildren(const InputKey &input);
-	const JoinSources &GetJoinSources(LogicalComparisonJoin &join);
+	const JoinSources &GetJoinSources(const LogicalComparisonJoin &join);
 	DomainScanSource GetCandidate(const InputKey &input);
 
 private:

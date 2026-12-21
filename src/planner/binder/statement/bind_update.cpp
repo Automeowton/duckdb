@@ -185,11 +185,11 @@ BoundStatement Binder::BindNode(UpdateQueryNode &node) {
 		bound_crossproduct.left = std::move(bound_table);
 		bound_crossproduct.right = from_binder->Bind(*node.from_table);
 		root = CreatePlan(bound_crossproduct);
-		get = &root->children[0]->Cast<LogicalGet>();
+		get = &root.write().children[0].write().Cast<LogicalGet>();
 		bind_context.AddContext(std::move(from_binder->bind_context));
 	} else {
 		root = std::move(bound_table.plan);
-		get = &root->Cast<LogicalGet>();
+		get = &root.write().Cast<LogicalGet>();
 	}
 
 	GetStatementProperties().RegisterDBModify(table.catalog, context, DatabaseModificationType::UPDATE_DATA);
@@ -227,21 +227,21 @@ BoundStatement Binder::BindNode(UpdateQueryNode &node) {
 	auto proj_tmp = BindUpdateSet(*update, std::move(root), *node.set_info, table, update->bound_defaults,
 	                              update->columns, node.prioritize_table_when_binding);
 	D_ASSERT(proj_tmp->type == LogicalOperatorType::LOGICAL_PROJECTION);
-	auto proj = unique_ptr_cast<LogicalOperator, LogicalProjection>(std::move(proj_tmp));
+	auto &proj = proj_tmp.write().Cast<LogicalProjection>();
 
 	// bind any extra columns necessary for CHECK constraints or indexes
-	table.BindUpdateConstraints(*this, *get, *proj, *update, context);
+	table.BindUpdateConstraints(*this, *get, proj, *update, context);
 
 	// capture the pre-update (OLD) row image before rowid so rowid stays the final input column
 	if (update->capture_old_rows) {
-		BindOldRowCapture(table, *get, *proj, *update);
+		BindOldRowCapture(table, *get, proj, *update);
 	}
 
 	// finally bind the row id column and add them to the projection list
-	BindRowIdColumns(table, *get, proj->expressions);
+	BindRowIdColumns(table, *get, proj.expressions);
 
 	// set the projection as child of the update node and finalize the result
-	update->AddChild(std::move(proj));
+	update->AddChild(std::move(proj_tmp));
 
 	auto update_table_index = GenerateTableIndex();
 	update->table_index = update_table_index;
@@ -257,7 +257,7 @@ BoundStatement Binder::BindNode(UpdateQueryNode &node) {
 			// alias can rename them. Public RETURNING (bound above) references only the NEW image, so its semantics
 			// are unchanged.
 			auto &old_capture_names = global_binder_state->trigger_old_capture_cte_names.at(node);
-			auto &proj = returning_result.plan->Cast<LogicalProjection>();
+			auto &proj = returning_result.plan.write().Cast<LogicalProjection>();
 			auto new_column_count = table.GetTypes().size();
 			idx_t physical_index = 0;
 			for (auto &column : table.GetColumns().Physical()) {

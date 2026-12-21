@@ -11,7 +11,7 @@
 namespace duckdb {
 
 LogicalOperatorPtr FilterPushdown::PushdownRecursiveCTE(LogicalOperatorPtr op) {
-	auto &cte = op->Cast<LogicalRecursiveCTE>();
+	auto &cte = op.write().Cast<LogicalRecursiveCTE>();
 	if (filters.empty()) {
 		return FinishPushdown(std::move(op));
 	}

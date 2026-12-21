@@ -62,7 +62,7 @@ bool MarkJoinSimplifier::TrySimplifyConstantInput(LogicalOperatorPtr &op, Bindin
 		return false;
 	}
 
-	auto &join = op->Cast<LogicalComparisonJoin>();
+	auto &join = op.write().Cast<LogicalComparisonJoin>();
 	if (join.join_type != JoinType::MARK || join.HasArbitraryConditions() || join.conditions.size() != 1 ||
 	    !IsConstantInputComparisonOptimizable(join.conditions[0])) {
 		return false;
@@ -170,8 +170,8 @@ static bool JoinConditionsCannotBeNull(NotNullExpressionAnalyzer &analyzer, Logi
 		    condition.GetComparisonType() == ExpressionType::COMPARE_NOT_DISTINCT_FROM) {
 			continue;
 		}
-		if (!ComparisonInputIsNotNull(analyzer, *join.children[0], condition.GetLHS()) ||
-		    !ComparisonInputIsNotNull(analyzer, *join.children[1], condition.GetRHS())) {
+		if (!ComparisonInputIsNotNull(analyzer, join.children[0].write(), condition.GetLHS()) ||
+		    !ComparisonInputIsNotNull(analyzer, join.children[1].write(), condition.GetRHS())) {
 			return false;
 		}
 	}
@@ -269,8 +269,8 @@ static void SimplifyNullSafeSemiJoinConditions(NotNullExpressionAnalyzer &analyz
 		if (condition.GetLHS().GetReturnType().id() == LogicalTypeId::UNION) {
 			continue;
 		}
-		if (analyzer.IsNotNull(*join.children[0], condition.GetLHS()) ||
-		    analyzer.IsNotNull(*join.children[1], condition.GetRHS())) {
+		if (analyzer.IsNotNull(join.children[0].write(), condition.GetLHS()) ||
+		    analyzer.IsNotNull(join.children[1].write(), condition.GetRHS())) {
 			condition.SetComparisonType(ExpressionType::COMPARE_EQUAL);
 		}
 	}
@@ -280,7 +280,7 @@ static void ApplyMarkJoinConversion(Optimizer &optimizer, LogicalOperatorPtr &op
                                     const column_binding_map_t<Value> &marker_values,
                                     NotNullExpressionAnalyzer &nullability, BindingReplacementGraph &replacements,
                                     const std::function<void(LogicalOperatorPtr &)> &rewrite_join) {
-	auto &filter = op->Cast<LogicalFilter>();
+	auto &filter = op.write().Cast<LogicalFilter>();
 	auto &original = *filter.children[0];
 	const auto old_bindings = original.GetColumnBindings();
 	vector<ExpressionPtr> expressions;
@@ -297,7 +297,7 @@ static void ApplyMarkJoinConversion(Optimizer &optimizer, LogicalOperatorPtr &op
 	filter.expressions.erase_at(predicate_index);
 	auto &child = filter.children[0];
 	rewrite_join(child);
-	auto &join = child->Cast<LogicalComparisonJoin>();
+	auto &join = child.write().Cast<LogicalComparisonJoin>();
 	D_ASSERT(join.join_type == JoinType::SEMI || join.join_type == JoinType::ANTI);
 	join.ResolveOperatorTypesFromChildren();
 	projection->children.push_back(std::move(child));
@@ -315,11 +315,11 @@ static void ApplyMarkJoinConversion(Optimizer &optimizer, LogicalOperatorPtr &op
 
 bool MarkJoinSimplifier::TrySimplify(LogicalOperatorPtr &op, NotNullExpressionAnalyzer &nullability,
                                      BindingReplacementGraph &replacements) {
-	auto &filter = op->Cast<LogicalFilter>();
+	auto &filter = op.write().Cast<LogicalFilter>();
 	if (filter.children[0]->type != LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		return false;
 	}
-	auto &join = filter.children[0]->Cast<LogicalComparisonJoin>();
+	auto &join = filter.children[0].write().Cast<LogicalComparisonJoin>();
 	if (join.join_type != JoinType::MARK || !join.duplicate_eliminated_columns.empty()) {
 		// Retain unresolved correlation and DELIM semantics (issue #22267).
 		return false;
@@ -355,7 +355,7 @@ bool MarkJoinSimplifier::TrySimplify(LogicalOperatorPtr &op, NotNullExpressionAn
 		}
 		ApplyMarkJoinConversion(optimizer, op, i, {{marker, Value::BOOLEAN(target_type == JoinType::SEMI)}},
 		                        nullability, replacements, [&](LogicalOperatorPtr &child) {
-			                        auto &converted_join = child->Cast<LogicalComparisonJoin>();
+			                        auto &converted_join = child.write().Cast<LogicalComparisonJoin>();
 			                        converted_join.join_type = target_type;
 			                        converted_join.mark_index = TableIndex();
 			                        converted_join.mark_types.clear();
@@ -499,7 +499,7 @@ static bool SameMarkJoinKeys(const LogicalComparisonJoin &join, const LogicalCom
 bool MarkJoinSimplifier::TrySimplifyDisjunction(LogicalOperatorPtr &op, NotNullExpressionAnalyzer &nullability,
                                                 const vector<reference<LogicalOperator>> &ancestors,
                                                 BindingReplacementGraph &replacements) {
-	auto &filter = op->Cast<LogicalFilter>();
+	auto &filter = op.write().Cast<LogicalFilter>();
 	for (idx_t predicate_index = 0; predicate_index < filter.expressions.size(); predicate_index++) {
 		auto &predicate = *filter.expressions[predicate_index];
 		if (predicate.GetExpressionType() != ExpressionType::CONJUNCTION_OR) {
@@ -512,7 +512,7 @@ bool MarkJoinSimplifier::TrySimplifyDisjunction(LogicalOperatorPtr &op, NotNullE
 		}
 		vector<reference<LogicalComparisonJoin>> joins;
 		auto remaining = markers;
-		optional_ptr<LogicalOperator> probe = filter.children[0].get();
+		optional_ptr<LogicalOperator> probe = filter.children[0].get_mut();
 		while (probe->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 			auto &join = probe->Cast<LogicalComparisonJoin>();
 			if (join.join_type != JoinType::MARK || !join.duplicate_eliminated_columns.empty() ||
@@ -522,7 +522,7 @@ bool MarkJoinSimplifier::TrySimplifyDisjunction(LogicalOperatorPtr &op, NotNullE
 				break;
 			}
 			joins.push_back(join);
-			probe = join.children[0].get();
+			probe = join.children[0].get_mut();
 			if (remaining.empty()) {
 				break;
 			}
@@ -591,7 +591,7 @@ private:
 		} else if (op->type == LogicalOperatorType::LOGICAL_FILTER &&
 		           (simplifier.TrySimplify(op, nullability, replacements) ||
 		            simplifier.TrySimplifyDisjunction(op, nullability, ancestors, replacements))) {
-			auto &filter = op->Cast<LogicalFilter>();
+			auto &filter = op.write().Cast<LogicalFilter>();
 			if (filter.expressions.empty() && !filter.HasProjectionMap()) {
 				op = std::move(filter.children[0]);
 			}
@@ -606,12 +606,12 @@ private:
 };
 
 void MarkJoinSimplifier::OptimizeConstantInput(LogicalOperatorPtr &plan) {
-	RewriteState state(*this, *plan, true);
+	RewriteState state(*this, plan.write(), true);
 	state.RewritePlan(plan);
 }
 
 void MarkJoinSimplifier::Optimize(LogicalOperatorPtr &plan) {
-	RewriteState state(*this, *plan, false);
+	RewriteState state(*this, plan.write(), false);
 	state.RewritePlan(plan);
 }
 

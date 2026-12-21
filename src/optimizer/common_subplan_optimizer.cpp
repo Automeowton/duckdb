@@ -33,10 +33,10 @@ GetExpandedColumnBindings(LogicalOperator &op, optional_ptr<vector<reference<Log
 	case LogicalOperatorType::LOGICAL_ORDER_BY:
 	case LogicalOperatorType::LOGICAL_LIMIT:
 	case LogicalOperatorType::LOGICAL_TOP_N:
-		return GetExpandedColumnBindings(*op.children[0], scans, expression_sources);
+		return GetExpandedColumnBindings(op.children[0].write(), scans, expression_sources);
 	case LogicalOperatorType::LOGICAL_WINDOW:
 	case LogicalOperatorType::LOGICAL_UNNEST: {
-		auto bindings = GetExpandedColumnBindings(*op.children[0], scans, expression_sources);
+		auto bindings = GetExpandedColumnBindings(op.children[0].write(), scans, expression_sources);
 		const auto table_index = op.GetTableIndex()[0];
 		for (auto col_idx : ProjectionIndex::GetIndexes(op.expressions.size())) {
 			bindings.emplace_back(table_index, col_idx);
@@ -48,9 +48,9 @@ GetExpandedColumnBindings(LogicalOperator &op, optional_ptr<vector<reference<Log
 	case LogicalOperatorType::LOGICAL_COMPARISON_JOIN: {
 		auto &join = op.Cast<LogicalJoin>();
 		if (join.join_type == JoinType::RIGHT_SEMI || join.join_type == JoinType::RIGHT_ANTI) {
-			return GetExpandedColumnBindings(*op.children[1], scans, expression_sources);
+			return GetExpandedColumnBindings(op.children[1].write(), scans, expression_sources);
 		}
-		auto left_bindings = GetExpandedColumnBindings(*op.children[0], scans, expression_sources);
+		auto left_bindings = GetExpandedColumnBindings(op.children[0].write(), scans, expression_sources);
 		if (join.join_type == JoinType::SEMI || join.join_type == JoinType::ANTI) {
 			return left_bindings;
 		}
@@ -58,14 +58,14 @@ GetExpandedColumnBindings(LogicalOperator &op, optional_ptr<vector<reference<Log
 			left_bindings.emplace_back(join.mark_index, ProjectionIndex(0));
 			return left_bindings;
 		}
-		auto right_bindings = GetExpandedColumnBindings(*op.children[1], scans, expression_sources);
+		auto right_bindings = GetExpandedColumnBindings(op.children[1].write(), scans, expression_sources);
 		left_bindings.insert(left_bindings.end(), right_bindings.begin(), right_bindings.end());
 		return left_bindings;
 	}
 	case LogicalOperatorType::LOGICAL_CROSS_PRODUCT:
 	case LogicalOperatorType::LOGICAL_POSITIONAL_JOIN: {
-		auto left_bindings = GetExpandedColumnBindings(*op.children[0], scans, expression_sources);
-		auto right_bindings = GetExpandedColumnBindings(*op.children[1], scans, expression_sources);
+		auto left_bindings = GetExpandedColumnBindings(op.children[0].write(), scans, expression_sources);
+		auto right_bindings = GetExpandedColumnBindings(op.children[1].write(), scans, expression_sources);
 		left_bindings.insert(left_bindings.end(), right_bindings.begin(), right_bindings.end());
 		return left_bindings;
 	}
@@ -228,8 +228,8 @@ private:
 			D_ASSERT(optional_filter_bindings.empty());
 
 			// Store temporary mapping
-			for (const auto &child_op : op.children) {
-				for (const auto &child_cb : GetExpandedColumnBindings(*child_op)) {
+			for (auto &child_op : op.children) {
+				for (const auto &child_cb : GetExpandedColumnBindings(child_op.write())) {
 					const auto &original = child_cb.table_index;
 					auto it = to_canonical_table_index.find(original);
 					if (it != to_canonical_table_index.end()) {
@@ -910,7 +910,7 @@ public:
 	void VisitOperator(LogicalOperator &op) override {
 		if (op.type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE &&
 		    op.Cast<LogicalMaterializedCTE>().table_index >= first_cte_index) {
-			VisitOperator(*op.children[1]);
+			VisitOperator(op.children[1].write());
 			VisitOperatorBindings(op);
 			return;
 		}
@@ -949,7 +949,7 @@ private:
 
 		LogicalOperatorPtr &GetNextChild() {
 			D_ASSERT(child_index < op->children.size());
-			return op->children[child_index++];
+			return op.write().children[child_index++];
 		};
 
 		LogicalOperatorPtr &op;
@@ -1041,7 +1041,7 @@ private:
 	void CollectCommonSubplans(reference<LogicalOperatorPtr> root, subplan_stats_map_t &subplan_stats) {
 		// Find first operator with more than 1 child
 		while (root.get()->children.size() == 1) {
-			root = root.get()->children[0];
+			root = root.get().write().children[0];
 		}
 
 		// Recurse through query plan using stack-based recursion
@@ -1088,7 +1088,7 @@ private:
 
 						// Add new subplan
 						SubplanInfo subplan_info(state.allocator, current.op, std::move(canonical_table_indices),
-						                         GetCanonicalBindings(*current.op));
+						                         GetCanonicalBindings(current.op.write()));
 						subplans.emplace(*signature, std::move(subplan_info));
 					} else {
 						auto &info = it->second;
@@ -1101,7 +1101,7 @@ private:
 						RegisterExpressionBindings(current.op);
 
 						// Add subplan to existing
-						info.subplans.push_back({current.op, GetCanonicalBindings(*current.op)});
+						info.subplans.push_back({current.op, GetCanonicalBindings(current.op.write())});
 						info.lowest_common_ancestor = LowestCommonAncestor(info.lowest_common_ancestor, current.op);
 					}
 				}
@@ -1206,7 +1206,7 @@ public:
 			for (idx_t subplan_idx = 0; subplan_idx < subplan_info.subplans.size(); subplan_idx++) {
 				auto &subplan = subplan_info.subplans[subplan_idx];
 				// Earlier extractions can introduce new CTE readers within this subplan.
-				subplan.op.get()->ResolveOperatorTypes();
+				subplan.op.get().write().ResolveOperatorTypes();
 				old_bindings[subplan_idx] = subplan.op.get()->GetColumnBindings();
 				old_types[subplan_idx] = subplan.op.get()->types;
 				for (auto &cb : subplan.canonical_bindings) {
@@ -1218,7 +1218,7 @@ public:
 				}
 			}
 
-			auto available_bindings = GetAvailableBindings(*primary_subplan.op.get());
+			auto available_bindings = GetAvailableBindings(primary_subplan.op.get().write());
 			vector<ColumnBinding> materialized_output_bindings;
 			materialized_output_bindings.reserve(required_canonical_bindings.size());
 			column_binding_map_t<idx_t> cte_binding_index;
@@ -1227,8 +1227,8 @@ public:
 				cte_binding_index.emplace(cb, i);
 				materialized_output_bindings.push_back(available_bindings.Expose(cb));
 			}
-			ClearProjectionMaps(*primary_subplan.op.get());
-			primary_subplan.op.get()->ResolveOperatorTypes();
+			ClearProjectionMaps(primary_subplan.op.get().write());
+			primary_subplan.op.get().write().ResolveOperatorTypes();
 
 			const auto materialized_bindings = primary_subplan.op.get()->GetColumnBindings();
 			column_binding_map_t<idx_t> materialized_binding_index;
@@ -1272,7 +1272,7 @@ public:
 				const auto cte_ref_index = optimizer.binder.GenerateTableIndex();
 				cte_refs.emplace_back(make_uniq<LogicalCTERef>(cte_ref_index, cte_index, types, col_names));
 				if (subplan.op.get()->has_estimated_cardinality) {
-					cte_refs.back()->SetEstimatedCardinality(subplan.op.get()->estimated_cardinality);
+					cte_refs.back().write().SetEstimatedCardinality(subplan.op.get()->estimated_cardinality);
 				}
 				auto new_bindings = cte_refs.back()->GetColumnBindings();
 				if (needs_projection[subplan_idx]) {
@@ -1333,12 +1333,12 @@ public:
 		// the remaining consumer expressions after every extraction.
 		if (!pending_replacements.Empty()) {
 			CommonSubplanBindingRewriter rewriter(pending_replacements, first_cte_index);
-			rewriter.VisitOperator(*op);
+			rewriter.VisitOperator(op.write());
 		}
 	}
 
 private:
-	bool CanExpandExpressionOutputs(const LogicalOperator &op) {
+	bool CanExpandExpressionOutputs(LogicalOperator &op) {
 		switch (op.type) {
 		case LogicalOperatorType::LOGICAL_PROJECTION:
 			break;
@@ -1364,7 +1364,7 @@ private:
 			}
 		}
 		unordered_map<TableIndex, TableIndex> input_tables;
-		for (const auto &binding : GetExpandedColumnBindings(*op.children[0])) {
+		for (const auto &binding : GetExpandedColumnBindings(op.children[0].write())) {
 			const auto canonical_table_index = to_canonical_table_index.at(binding.table_index);
 			auto entry = input_tables.emplace(canonical_table_index, binding.table_index);
 			if (!entry.second && entry.first->second != binding.table_index) {
@@ -1376,7 +1376,7 @@ private:
 	}
 
 	void RegisterExpressionBindings(LogicalOperatorPtr &op) {
-		if (!CanExpandExpressionOutputs(*op)) {
+		if (!CanExpandExpressionOutputs(op.write())) {
 			return;
 		}
 		const auto output_table_index = GetExpressionOutputTableIndex(*op);
@@ -1406,7 +1406,7 @@ private:
 
 	optional_ptr<const PlanSignature> CreatePlanSignature(LogicalOperatorPtr &op) {
 		vector<reference<const PlanSignature>> child_signatures;
-		for (auto &child : op->children) {
+		for (auto &child : op.write().children) {
 			auto it = operator_infos.find(child);
 			D_ASSERT(it != operator_infos.end());
 			if (!it->second.signature) {
@@ -1433,14 +1433,14 @@ private:
 		default:
 			break;
 		}
-		if (CanExpandExpressionOutputs(*op)) {
+		if (CanExpandExpressionOutputs(op.write())) {
 			// Match the row domain separately from the expandable expression outputs.
-			auto expressions = std::move(op->expressions);
-			auto signature = PlanSignature::Create(state, *op, std::move(child_signatures), positional_inputs);
-			op->expressions = std::move(expressions);
+			auto expressions = std::move(op.write().expressions);
+			auto signature = PlanSignature::Create(state, op.write(), std::move(child_signatures), positional_inputs);
+			op.write().expressions = std::move(expressions);
 			return signature;
 		}
-		return PlanSignature::Create(state, *op, std::move(child_signatures), positional_inputs);
+		return PlanSignature::Create(state, op.write(), std::move(child_signatures), positional_inputs);
 	}
 
 	arena_vector<ColumnBinding> GetCanonicalBindings(LogicalOperator &op) {
@@ -1529,8 +1529,8 @@ private:
 			if (expressions == canonical_expressions.end()) {
 				continue;
 			}
-			auto source = make_uniq<SubplanBindings::ExpressionSource>(op, expressions->second,
-			                                                           GetAvailableBindings(*op.get().children[0]));
+			auto source = make_uniq<SubplanBindings::ExpressionSource>(
+			    op, expressions->second, GetAvailableBindings(op.get().children[0].write()));
 			auto entry = result.expression_sources.emplace(table_index->second, std::move(source));
 			if (!entry.second) {
 				entry.first->second.reset();
@@ -1550,7 +1550,7 @@ private:
 		idx_t primary_subplan_binding_count = 0;
 		for (idx_t subplan_idx = 0; subplan_idx < subplan_info.subplans.size(); subplan_idx++) {
 			auto &subplan = subplan_info.subplans[subplan_idx];
-			const auto available_bindings = GetAvailableBindings(*subplan.op.get());
+			const auto available_bindings = GetAvailableBindings(subplan.op.get().write());
 			bool contains_required_bindings = true;
 			for (auto &cb : required_bindings) {
 				if (!available_bindings.Contains(cb)) {
@@ -1593,7 +1593,7 @@ private:
 			break;
 		}
 		for (auto &child : op.children) {
-			ClearProjectionMaps(*child);
+			ClearProjectionMaps(child.write());
 		}
 	}
 
@@ -1717,8 +1717,8 @@ class CommonJoinFilters {
 			}
 			auto varying_scan = differing_scan;
 			for (idx_t i = 0; i < primary.scans.size(); i++) {
-				auto &left = primary.scans[i].get()->Cast<LogicalGet>();
-				auto &right = candidate.scans[i].get()->Cast<LogicalGet>();
+				auto &left = primary.scans[i].get().write().Cast<LogicalGet>();
+				auto &right = candidate.scans[i].get().write().Cast<LogicalGet>();
 				if (left.GetColumnIds() != right.GetColumnIds()) {
 					return false;
 				}
@@ -1777,13 +1777,13 @@ private:
 		if (traverse) {
 			bool safe = true;
 			LogicalOperatorVisitor::EnumerateExpressions(
-			    *op, [&](ExpressionPtr *expr) { safe &= CanShareSubplanExpression(**expr); });
+			    *op, [&](const ExpressionPtr *expr) { safe &= CanShareSubplanExpression(**expr); });
 			if (!safe) {
 				return nullptr;
 			}
 		}
 		vector<reference<const PlanSignature>> children;
-		for (auto &child : op->children) {
+		for (auto &child : op.write().children) {
 			auto signature = Signature(child, candidate, traverse);
 			if (!signature) {
 				return nullptr;
@@ -1791,12 +1791,12 @@ private:
 			children.emplace_back(*signature);
 		}
 		auto create = [&]() {
-			return PlanSignature::Create(state, *op, std::move(children));
+			return PlanSignature::Create(state, op.write(), std::move(children));
 		};
 		if (!movable || op->type != LogicalOperatorType::LOGICAL_GET) {
 			return create();
 		}
-		auto &get = op->Cast<LogicalGet>();
+		auto &get = op.write().Cast<LogicalGet>();
 		if (!get.children.empty() || get.dynamic_filters || get.extra_info.sample_options ||
 		    get.has_pushed_projection) {
 			return create();
@@ -1825,7 +1825,7 @@ private:
 			}
 			return;
 		}
-		for (auto &child : op->children) {
+		for (auto &child : op.write().children) {
 			FindCandidates(child);
 		}
 	}
@@ -1853,7 +1853,7 @@ private:
 			return;
 		}
 		for (auto &child : op.children) {
-			ExposeFilterColumns(*child);
+			ExposeFilterColumns(child.write());
 		}
 	}
 
@@ -1880,7 +1880,7 @@ private:
 		vector<ExpressionPtr> predicates;
 		vector<TableIndex> table_indexes;
 		for (Candidate &candidate : group) {
-			auto &get = candidate.scans[differing_scan.GetIndex()].get()->Cast<LogicalGet>();
+			auto &get = candidate.scans[differing_scan.GetIndex()].get().write().Cast<LogicalGet>();
 			predicates.push_back(ScanPredicate(get));
 			table_indexes.push_back(get.table_index);
 		}
@@ -1890,7 +1890,7 @@ private:
 			const auto old_cardinality = op->estimated_cardinality;
 			const auto old_bindings = op->GetColumnBindings();
 			auto &scan = candidate.scans[differing_scan.GetIndex()].get();
-			auto &get = scan->Cast<LogicalGet>();
+			auto &get = scan.write().Cast<LogicalGet>();
 			vector<ExpressionPtr> disjuncts;
 			for (idx_t j = 0; j < predicates.size(); j++) {
 				ExpressionPtr predicate = predicates[j];
@@ -1908,8 +1908,8 @@ private:
 			    BoundConjunctionExpression::Create(ExpressionType::CONJUNCTION_OR, std::move(disjuncts)));
 			guard->children.push_back(std::move(scan));
 			scan = std::move(guard);
-			ExposeFilterColumns(*op);
-			op->SetEstimatedCardinality(cardinality);
+			ExposeFilterColumns(op.write());
+			op.write().SetEstimatedCardinality(cardinality);
 			auto new_bindings = op->GetColumnBindings();
 			auto residual = make_uniq<LogicalFilter>(predicates[i]);
 			for (auto &binding : old_bindings) {

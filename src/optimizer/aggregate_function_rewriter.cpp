@@ -28,7 +28,7 @@ namespace duckdb {
 
 static void RewriteAggregateCallbacks(Optimizer &optimizer, LogicalOperatorPtr &op) {
 	if (op->type == LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
-		auto &aggregate_op = op->Cast<LogicalAggregate>();
+		auto &aggregate_op = op.write().Cast<LogicalAggregate>();
 		for (auto &expr : aggregate_op.expressions) {
 			auto &aggregate = expr->Cast<BoundAggregateExpression>();
 			AggregateRewriteInput input(optimizer, aggregate_op, aggregate);
@@ -39,7 +39,7 @@ static void RewriteAggregateCallbacks(Optimizer &optimizer, LogicalOperatorPtr &
 			expr = std::move(rewrite);
 		}
 	}
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		RewriteAggregateCallbacks(optimizer, child);
 	}
 }
@@ -130,13 +130,13 @@ public:
 		auto op = &root;
 		while (op->type == LogicalOperatorType::LOGICAL_PROJECTION || op->type == LogicalOperatorType::LOGICAL_FILTER) {
 			consumers.emplace_back(*op);
-			op = op->children[0].get();
+			op = op->children[0].get_mut();
 		}
 		if (op->type == LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY && !consumers.empty()) {
 			InspectConsumers(op->Cast<LogicalAggregate>(), consumers);
 		}
 		for (auto &child : op->children) {
-			PrepareRewrites(*child);
+			PrepareRewrites(child.write());
 		}
 	}
 
@@ -364,7 +364,7 @@ public:
 			if (input.GetExpressionClass() == ExpressionClass::BOUND_CONSTANT) {
 				return !input.Cast<BoundConstantExpression>().GetValue().IsNull();
 			}
-			return nullability.IsNotNull(*aggr.children[0], input);
+			return nullability.IsNotNull(aggr.children[0].write(), input);
 		};
 		const auto can_share_count =
 		    !optimizer.OptimizerDisabled(OptimizerType::STATISTICS_PROPAGATION) && is_not_null(*child);
@@ -934,7 +934,7 @@ private:
 		    (sum_type == LogicalTypeId::HUGEINT || sum_type == LogicalTypeId::UHUGEINT)) {
 			return CaseToFilterKind::SCALED_COUNT;
 		}
-		if (IsNotNull(*aggr.children[0], value)) {
+		if (IsNotNull(aggr.children[0].write(), value)) {
 			return CaseToFilterKind::COALESCED_SUM;
 		}
 		return CaseToFilterKind::NULLABLE_SUM;
@@ -1071,7 +1071,7 @@ public:
 		if (op->type == LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
 			RewriteAggregates(op);
 		}
-		VisitOperator(*op);
+		VisitOperator(op.write());
 	}
 
 	void VisitOperator(LogicalOperator &op) override {
@@ -1136,7 +1136,7 @@ private:
 	}
 
 	void RewriteAggregates(LogicalOperatorPtr &op) {
-		auto &aggr = op->Cast<LogicalAggregate>();
+		auto &aggr = op.write().Cast<LogicalAggregate>();
 		if (rule && rule->ShouldSkip(aggr)) {
 			return;
 		}
@@ -1276,13 +1276,13 @@ AggregateFunctionRewriter::~AggregateFunctionRewriter() {
 void AggregateFunctionRewriter::Optimize(LogicalOperatorPtr &op) {
 	RewriteAggregateCallbacks(optimizer, op);
 	DistinctListLengthRule lengths(optimizer);
-	lengths.PrepareRewrites(*op);
+	lengths.PrepareRewrites(op.write());
 	if (lengths.HasRewrites()) {
 		AggregateFunctionRewriterInternal rewriter(optimizer, lengths);
 		rewriter.Optimize(op);
 	}
 	vector<unique_ptr<AggregateRewriteRule>> rules;
-	rules.push_back(make_uniq<AvgRewriteRule>(optimizer, *op));
+	rules.push_back(make_uniq<AvgRewriteRule>(optimizer, op.write()));
 	rules.push_back(make_uniq<SumRewriteRule>(optimizer));
 	rules.push_back(make_uniq<ListRewriteRule>(optimizer));
 	// Run each rule as an independent pass so that transformations by an earlier rule affect later rules
@@ -1293,7 +1293,7 @@ void AggregateFunctionRewriter::Optimize(LogicalOperatorPtr &op) {
 }
 
 void AggregateFunctionRewriter::RewriteCaseToFilter(LogicalOperatorPtr &op, bool use_statistics) {
-	CaseToFilterRule rule(optimizer, *op, use_statistics);
+	CaseToFilterRule rule(optimizer, op.write(), use_statistics);
 	AggregateFunctionRewriterInternal rewriter(optimizer, rule);
 	rewriter.Optimize(op);
 }

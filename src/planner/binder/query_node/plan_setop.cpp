@@ -36,9 +36,9 @@ LogicalOperatorPtr Binder::CastLogicalOperatorToTypes(const vector<LogicalType> 
 			if (source_types[i] != target_types[i]) {
 				// differing types, have to add a cast
 				auto cur_alias = node->expressions[i]->GetAlias();
-				node->expressions[i] =
-				    BoundCastExpression::AddCastToType(context, std::move(node->expressions[i]), target_types[i]);
-				node->expressions[i].write().SetAlias(std::move(cur_alias));
+				auto &expression = op.write().expressions[i];
+				expression = BoundCastExpression::AddCastToType(context, std::move(expression), target_types[i]);
+				expression.write().SetAlias(std::move(cur_alias));
 			}
 		}
 		return op;

@@ -137,7 +137,7 @@ LogicalOperatorPtr Binder::BindCopyDatabaseData(Catalog &source_catalog, const I
 		vector<vector<ExpressionPtr>> expressions;
 		expressions.push_back(std::move(expression_list));
 		result = make_uniq<LogicalExpressionGet>(GenerateTableIndex(), std::move(result_types), std::move(expressions));
-		result->children.push_back(make_uniq<LogicalDummyScan>(GenerateTableIndex()));
+		result.write().children.push_back(make_uniq<LogicalDummyScan>(GenerateTableIndex()));
 	} else {
 		// use UNION ALL to combine the individual copy statements into a single node
 		result = UnionOperators(std::move(insert_nodes));

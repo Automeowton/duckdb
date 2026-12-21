@@ -98,7 +98,7 @@ void GuaranteedFilterSearch::Collect(LogicalOperator &op, const BoundColumnRefEx
 		for (auto &expr : op.expressions) {
 			AddColumnFilters(*expr, column, result);
 		}
-		Collect(*op.children[0], column, result);
+		Collect(op.children[0].write(), column, result);
 		break;
 	case LogicalOperatorType::LOGICAL_PROJECTION: {
 		auto &projection = op.Cast<LogicalProjection>();
@@ -107,7 +107,7 @@ void GuaranteedFilterSearch::Collect(LogicalOperator &op, const BoundColumnRefEx
 		}
 		auto source = PlainColumn(*op.expressions[binding.column_index.GetIndex()]);
 		if (source) {
-			FollowColumn(*op.children[0], *source, column, result);
+			FollowColumn(op.children[0].write(), *source, column, result);
 		}
 		break;
 	}
@@ -120,7 +120,7 @@ void GuaranteedFilterSearch::Collect(LogicalOperator &op, const BoundColumnRefEx
 		}
 		auto source = PlainColumn(*aggregate.groups[binding.column_index.GetIndex()]);
 		if (source) {
-			FollowColumn(*op.children[0], *source, column, result);
+			FollowColumn(op.children[0].write(), *source, column, result);
 		}
 		break;
 	}
@@ -142,8 +142,8 @@ void GuaranteedFilterSearch::Collect(LogicalOperator &op, const BoundColumnRefEx
 		break;
 	case LogicalOperatorType::LOGICAL_CROSS_PRODUCT:
 		for (auto &child : op.children) {
-			if (HasBinding(*child, binding)) {
-				Collect(*child, column, result);
+			if (HasBinding(child.write(), binding)) {
+				Collect(child.write(), column, result);
 				break;
 			}
 		}
@@ -154,8 +154,8 @@ void GuaranteedFilterSearch::Collect(LogicalOperator &op, const BoundColumnRefEx
 	case LogicalOperatorType::LOGICAL_DISTINCT:
 	case LogicalOperatorType::LOGICAL_WINDOW:
 		// rows are removed, reordered or kept, the columns of the child pass through under their own bindings
-		if (op.children.size() == 1 && HasBinding(*op.children[0], binding)) {
-			Collect(*op.children[0], column, result);
+		if (op.children.size() == 1 && HasBinding(op.children[0].write(), binding)) {
+			Collect(op.children[0].write(), column, result);
 		}
 		break;
 	default:
@@ -172,7 +172,7 @@ void GuaranteedFilterSearch::CollectJoinFilters(LogicalComparisonJoin &join, con
 	auto &binding = column.Binding();
 	optional_idx side;
 	for (idx_t child_idx = 0; child_idx < 2; child_idx++) {
-		if (HasBinding(*join.children[child_idx], binding)) {
+		if (HasBinding(join.children[child_idx].write(), binding)) {
 			side = child_idx;
 			break;
 		}
@@ -201,12 +201,12 @@ void GuaranteedFilterSearch::CollectJoinFilters(LogicalComparisonJoin &join, con
 	default:
 		return;
 	}
-	Collect(*join.children[side_idx], column, result);
+	Collect(join.children[side_idx].write(), column, result);
 	if (join.join_type != JoinType::INNER) {
 		return;
 	}
 	// INNER join rows also satisfy constraints implied by equalities with the other side.
-	auto &other_child = *join.children[1 - side_idx];
+	auto &other_child = join.children[1 - side_idx].write();
 	vector<ExpressionPtr> other_filters;
 	for (auto &condition : join.conditions) {
 		if (!IsEquality(condition)) {
@@ -243,9 +243,9 @@ vector<ExpressionPtr> FilterPushdown::GenerateJoinFilters(LogicalComparisonJoin 
 			continue;
 		}
 		auto right_key = PlainColumn(condition.GetRHS());
-		if (right_key && HasBinding(*join.children[1], right_key->Binding())) {
+		if (right_key && HasBinding(join.children[1].write(), right_key->Binding())) {
 			GuaranteedFilterSearch search;
-			search.Collect(*join.children[1], *right_key, right_filters);
+			search.Collect(join.children[1].write(), *right_key, right_filters);
 		}
 	}
 

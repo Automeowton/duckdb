@@ -372,7 +372,7 @@ TEST_CASE("Native scans fully admit unary and mapped expressions", "[optimizer][
 	parser.ParseQuery(unary ? "SELECT greatest(a,0)>1 FROM binding_inputs" : "SELECT a<b FROM binding_inputs");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto &get = projection.children[0]->Cast<LogicalGet>();
 	vector<ProjectionIndex> columns {ProjectionIndex(0)};
 	if (!unary) {
@@ -399,7 +399,7 @@ TEST_CASE("Native scans fully admit unary and mapped expressions", "[optimizer][
 		REQUIRE(ExpressionFilter::CheckExpressionStatistics(*con.context, *filter.Cast<ExpressionFilter>().expr,
 		                                                    stats) == FilterPropagateResult::FILTER_ALWAYS_FALSE);
 	}
-	plan->ResolveOperatorTypes();
+	plan.write().ResolveOperatorTypes();
 	auto result = con.Query(make_uniq<LogicalPlanStatement>(std::move(plan)));
 	REQUIRE_NO_FAIL(*result);
 	REQUIRE(result->RowCount() == 2);
@@ -599,7 +599,7 @@ TEST_CASE("Historical rowid filter keys resolve before scan binding validation",
 	parser.ParseQuery("SELECT a, rowid FROM legacy_rowid_filter");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &get = planner.plan->children[0]->Cast<LogicalGet>();
+	auto &get = planner.plan.write().children[0].write().Cast<LogicalGet>();
 	get.SetColumnIds({ColumnIndex(0), ColumnIndex(COLUMN_IDENTIFIER_ROW_ID)});
 
 	struct HistoricalFilters {
@@ -850,7 +850,7 @@ TEST_CASE("Unary filters and mapped hints validate scan inputs before consumptio
 	parser.ParseQuery("SELECT * FROM filter_inputs");
 	Planner planner(context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &get = planner.plan->children[0]->Cast<LogicalGet>();
+	auto &get = planner.plan.write().children[0].write().Cast<LogicalGet>();
 	auto type = invalid == "type" ? LogicalType::INTEGER : LogicalType::DOUBLE;
 	auto value = invalid == "type" ? Value::INTEGER(42) : Value::DOUBLE(42);
 	auto column = make_uniq<BoundReferenceExpression>(type, 0ULL);
@@ -863,7 +863,7 @@ TEST_CASE("Unary filters and mapped hints validate scan inputs before consumptio
 		get.table_filters.PushFilter(ProjectionIndex(invalid == "range" ? 2 : 0),
 		                             make_uniq<ExpressionFilter>(std::move(predicate)));
 	}
-	planner.plan->ResolveOperatorTypes();
+	planner.plan.write().ResolveOperatorTypes();
 	auto consume = [&]() {
 		if (boundary == "supplied") {
 			LogicalPlanStatement statement(std::move(planner.plan));
@@ -953,10 +953,10 @@ TEST_CASE("VARIANT SQL filters retain their bound comparison semantics after res
 	planner.CreatePlan(std::move(parser.statements[0]));
 	Optimizer optimizer(*planner.binder, context);
 	auto plan = optimizer.Optimize(std::move(planner.plan));
-	optional_ptr<LogicalOperator> op = plan.get();
+	optional_ptr<LogicalOperator> op = plan.get_mut();
 	while (op->type != LogicalOperatorType::LOGICAL_GET) {
 		REQUIRE(op->children.size() == 1);
-		op = op->children[0].get();
+		op = op->children[0].get_mut();
 	}
 	REQUIRE(op->Cast<LogicalGet>().table_filters.HasFilters());
 	SerializationOptions options;
@@ -966,7 +966,7 @@ TEST_CASE("VARIANT SQL filters retain their bound comparison semantics after res
 	stream.Rewind();
 	bound_parameter_map_t parameters;
 	auto restored = BinaryDeserializer::Deserialize<LogicalOperator>(stream, context, parameters);
-	restored->ResolveOperatorTypes();
+	restored.write().ResolveOperatorTypes();
 	auto result = con.Query(make_uniq<LogicalPlanStatement>(std::move(restored)));
 	REQUIRE_NO_FAIL(*result);
 	REQUIRE(result->ColumnCount() == 1);
@@ -1071,9 +1071,9 @@ TEST_CASE("Whole-table pruning callbacks discharge only their own predicate", "[
 	parser.ParseQuery("SELECT " + predicate + "," + sibling + " FROM prune_proof");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	ProjectionIndex column(0);
 	get.table_filters.PushFilter(ProjectionIndex(0), make_uniq<ExpressionFilter>(ExpressionFilter::ToScanExpression(
 	                                                     std::move(projection.expressions[0]), get,
@@ -1117,9 +1117,9 @@ TEST_CASE("Speculative scan folds do not report installed expression removals", 
 	parser.ParseQuery("SELECT COALESCE(a,0)<a+2147483647 FROM scratch_removals");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	ProjectionIndex column(0);
 	auto predicate = ExpressionFilter::ToScanExpression(std::move(projection.expressions[0]), get,
 	                                                    array_ptr<const ProjectionIndex>(&column, 1));
@@ -1152,9 +1152,9 @@ TEST_CASE("Unary scan predicates specialize arithmetic on the original input bou
 	parser.ParseQuery("SELECT " + left + "+1<2 FROM safe_arithmetic");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	if (accepted) {
 		get.function.pushdown_expression = [](ClientContext &, const LogicalGet &get, Expression &expression) {
 			REQUIRE_FALSE(expression.CanThrow());
@@ -1237,9 +1237,9 @@ TEST_CASE("Unary scan specialization retains children outside its proof", "[opti
 	                           : "SELECT scan_parent(scan_child(a))<2 FROM callback_inputs");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	get.function.pushdown_expression = [](ClientContext &, const LogicalGet &get, Expression &expression) {
 		return get.GetExpressionColumn(expression).IsValid();
 	};
@@ -1279,9 +1279,9 @@ TEST_CASE("Unary statistics rewrites install the reader accepted expression", "[
 	parser.ParseQuery("SELECT CASE WHEN a IS NULL THEN 100 ELSE a END < 2 FROM callback_rewrite");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	auto callback_info = make_shared_ptr<ReaderRewriteInfo>();
 	callback_info->protected_output = protected_output;
 	get.function.function_info = callback_info;
@@ -1347,9 +1347,9 @@ TEST_CASE("Verification leaves scan expressions as they are", "[optimizer][stati
 	parser.ParseQuery("SELECT CASE WHEN a IS NULL THEN 100 ELSE a END < 2 FROM verification_rewrite");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
+	auto &projection = planner.plan.write().Cast<LogicalProjection>();
 	auto root = std::move(projection.children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	auto callback_info = make_shared_ptr<VerificationRewriteInfo>();
 	callback_info->accept = true;
 	get.function.function_info = callback_info;

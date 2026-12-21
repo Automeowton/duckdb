@@ -151,7 +151,7 @@ bool LogicalSubtreeIsRepeatable(LogicalOperator &op) {
 		return false;
 	}
 	for (auto &child : op.children) {
-		if (!LogicalSubtreeIsRepeatable(*child)) {
+		if (!LogicalSubtreeIsRepeatable(child.write())) {
 			return false;
 		}
 	}

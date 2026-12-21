@@ -31,7 +31,7 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalMate
 	// the operator emits whatever the query referencing the CTE emits
 	const auto previous_scope = cte_scope;
 	CTEDefinitionScope outer(previous_scope);
-	CTEDefinitionScope consumer_scope(outer, op.table_index, *op.children[0]);
+	CTEDefinitionScope consumer_scope(outer, op.table_index, op.children[0].write());
 	cte_scope = consumer_scope;
 	auto result = PropagateStatistics(op.children[1]);
 	cte_scope = previous_scope;

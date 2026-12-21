@@ -8,8 +8,8 @@ namespace duckdb {
 PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalPositionalJoin &op) {
 	D_ASSERT(op.children.size() == 2);
 
-	auto &left = CreatePlanRecursive(*op.children[0]);
-	auto &right = CreatePlanRecursive(*op.children[1]);
+	auto &left = CreatePlanRecursive(op.children[0].write());
+	auto &right = CreatePlanRecursive(op.children[1].write());
 	if (PhysicalPositionalScan::IsSupportedInput(left) && PhysicalPositionalScan::IsSupportedInput(right)) {
 		return Make<PhysicalPositionalScan>(op.types, left, right);
 	}

@@ -1136,7 +1136,7 @@ BoundStatement Binder::Bind(CreateStatement &stmt) {
 				query = std::move(proj);
 			}
 
-			result.plan->AddChild(std::move(query));
+			result.plan.write().AddChild(std::move(query));
 		} else {
 			SetCatalogLookupCallback(dependency_callback);
 			// Bind the underlying type

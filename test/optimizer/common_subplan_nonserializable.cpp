@@ -172,12 +172,12 @@ TEST_CASE("Catalog-backed scans honor their declared stability", "[optimizer]") 
 	REQUIRE_NO_FAIL(con.Query("CREATE TABLE t (k INTEGER)"));
 	auto plan = TestExtractPlan(con, "SELECT k FROM t");
 	REQUIRE(plan->children.size() == 1);
-	auto &scan = plan->children[0]->Cast<LogicalGet>();
+	auto &scan = plan.write().children[0].write().Cast<LogicalGet>();
 	REQUIRE(scan.GetTable());
-	REQUIRE(LogicalSubtreeIsRepeatable(*plan));
+	REQUIRE(LogicalSubtreeIsRepeatable(plan.write()));
 	scan.table_filters.PushFilter(ProjectionIndex(0),
 	                              ExpressionFilter::CreateComparisonFilter(ExpressionType::COMPARE_EQUAL, Value(42)));
-	REQUIRE(LogicalSubtreeIsRepeatable(*plan));
+	REQUIRE(LogicalSubtreeIsRepeatable(plan.write()));
 	SECTION("Volatile scan") {
 		scan.function.stability = FunctionStability::VOLATILE;
 	}
@@ -185,9 +185,9 @@ TEST_CASE("Catalog-backed scans honor their declared stability", "[optimizer]") 
 		auto predicate = TestExtractPlan(con, "SELECT random() < 0.5");
 		REQUIRE(predicate->expressions.size() == 1);
 		scan.table_filters.PushFilter(ProjectionIndex(0),
-		                              make_uniq<ExpressionFilter>(std::move(predicate->expressions[0])));
+		                              make_uniq<ExpressionFilter>(std::move(predicate.write().expressions[0])));
 	}
-	REQUIRE_FALSE(LogicalSubtreeIsRepeatable(*plan));
+	REQUIRE_FALSE(LogicalSubtreeIsRepeatable(plan.write()));
 }
 
 // SQL cannot register the stability declaration or make an opaque scan return a different value

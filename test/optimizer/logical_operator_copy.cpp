@@ -26,12 +26,12 @@ void RequireCopiedOperator(const LogicalOperator &original, const LogicalOperato
 	REQUIRE(original.GetTableIndex() == copy.GetTableIndex());
 	REQUIRE(original.expressions.size() == copy.expressions.size());
 	for (idx_t i = 0; i < original.expressions.size(); i++) {
-		// the copy shares the expressions
-		REQUIRE(original.expressions[i].get() == copy.expressions[i].get());
+		REQUIRE(original.expressions[i].shares_with(copy.expressions[i]));
 	}
+	// the copy is a copy of one operator: it shares the children
 	REQUIRE(original.children.size() == copy.children.size());
 	for (idx_t i = 0; i < original.children.size(); i++) {
-		RequireCopiedOperator(*original.children[i], *copy.children[i]);
+		REQUIRE(original.children[i].shares_with(copy.children[i]));
 	}
 }
 
@@ -56,6 +56,9 @@ void RequireCopiedPlan(ClientContext &context, const LogicalOperator &plan) {
 		REQUIRE(TrySerializePlan(context, *copy, copy_bytes));
 		REQUIRE(original_bytes == copy_bytes);
 	}
+	for (auto &child : plan.children) {
+		RequireCopiedPlan(context, *child);
+	}
 }
 
 void CopyPlansOfQuery(Connection &con, const string &sql) {
@@ -72,7 +75,7 @@ void CopyPlansOfQuery(Connection &con, const string &sql) {
 
 	Optimizer optimizer(*planner.binder, *con.context);
 	plan = optimizer.Optimize(std::move(plan));
-	plan->ResolveOperatorTypes();
+	plan.write().ResolveOperatorTypes();
 	RequireCopiedPlan(*con.context, *plan);
 	con.context->transaction.Commit();
 }
@@ -149,4 +152,42 @@ TEST_CASE("Logical operators that cannot be copied throw", "[optimizer][logical_
 	auto copy = referencing.Copy();
 	REQUIRE(copy->Cast<LogicalColumnDataGet>().collection.get() == &collection);
 	RequireCopiedOperator(referencing, *copy);
+}
+
+TEST_CASE("Writing to a shared logical operator copies only that operator", "[optimizer][logical_operator_copy]") {
+	DuckDB db;
+	Connection con(db);
+	REQUIRE_NO_FAIL(con.Query("CREATE TABLE t (i INTEGER, j INTEGER)"));
+
+	Parser parser(*con.context);
+	parser.ParseQuery("SELECT i + 1 FROM t WHERE j = 3");
+	con.context->transaction.BeginTransaction();
+	Planner planner(*con.context);
+	planner.CreatePlan(std::move(parser.statements[0]));
+	auto plan = std::move(planner.plan);
+	REQUIRE(plan->children.size() == 1);
+	REQUIRE_FALSE(plan.is_shared());
+
+	// an unshared operator is written in place
+	auto original = plan.get();
+	plan.write().SetEstimatedCardinality(1);
+	REQUIRE(plan.get() == original);
+
+	auto snapshot = plan;
+	auto snapshot_text = snapshot->ToString();
+	REQUIRE(plan.is_shared());
+
+	plan.write().SetEstimatedCardinality(2);
+	REQUIRE_FALSE(plan.shares_with(snapshot));
+	REQUIRE(snapshot.get() == original);
+	REQUIRE(snapshot->estimated_cardinality == 1);
+	REQUIRE(plan->estimated_cardinality == 2);
+	// the copy still shares the child with the snapshot
+	REQUIRE(plan->children[0].shares_with(snapshot->children[0]));
+
+	plan.write().children[0].write().SetEstimatedCardinality(3);
+	REQUIRE_FALSE(plan->children[0].shares_with(snapshot->children[0]));
+	REQUIRE(plan->children[0]->estimated_cardinality == 3);
+	REQUIRE(snapshot->ToString() == snapshot_text);
+	con.context->transaction.Commit();
 }

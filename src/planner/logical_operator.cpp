@@ -28,12 +28,8 @@ LogicalOperator::LogicalOperator(LogicalOperatorType type, vector<ExpressionPtr>
 }
 
 LogicalOperator::LogicalOperator(const LogicalOperator &other)
-    : type(other.type), expressions(other.expressions), types(other.types),
+    : type(other.type), children(other.children), expressions(other.expressions), types(other.types),
       estimated_cardinality(other.estimated_cardinality), has_estimated_cardinality(other.has_estimated_cardinality) {
-	children.reserve(other.children.size());
-	for (auto &child : other.children) {
-		children.push_back(child->Copy());
-	}
 }
 
 LogicalOperator::~LogicalOperator() {
@@ -182,7 +178,7 @@ void LogicalOperator::ResolveOperatorTypes() {
 	types.clear();
 	// first resolve child types
 	for (auto &child : children) {
-		child->ResolveOperatorTypes();
+		child.write().ResolveOperatorTypes();
 	}
 	ResolveOperatorTypesFromChildren();
 }
@@ -195,7 +191,7 @@ void LogicalOperator::ResolveOperatorTypesFromChildren() {
 
 void LogicalOperator::VerifyOperatorTypes() {
 	for (auto &child : children) {
-		child->VerifyOperatorTypes();
+		child.write().VerifyOperatorTypes();
 	}
 	auto original_types = std::move(types);
 	types.clear();
@@ -341,7 +337,7 @@ idx_t LogicalOperator::EstimateCardinality(ClientContext &context) {
 	}
 	idx_t max_cardinality = 0;
 	for (auto &child : children) {
-		max_cardinality = MaxValue(child->EstimateCardinality(context), max_cardinality);
+		max_cardinality = MaxValue(child.write().EstimateCardinality(context), max_cardinality);
 	}
 	has_estimated_cardinality = true;
 	estimated_cardinality = max_cardinality;

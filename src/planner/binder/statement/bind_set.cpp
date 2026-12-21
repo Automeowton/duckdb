@@ -36,7 +36,7 @@ BoundStatement Binder::Bind(SetVariableStatement &stmt) {
 	}
 	result.plan = make_uniq<LogicalSet>(stmt.name, std::move(value), stmt.scope);
 	if (op) {
-		result.plan->children.push_back(std::move(op));
+		result.plan.write().children.push_back(std::move(op));
 	}
 	auto &properties = GetStatementProperties();
 	properties.return_type = StatementReturnType::NOTHING;

@@ -94,7 +94,7 @@ bool StatisticsPropagator::HandleJoinAlwaysMatches(LogicalJoin &join, LogicalOpe
 		limit->SetEstimatedCardinality(1);
 		limit->AddChild(std::move(join.children[1]));
 		auto cross_product = LogicalCrossProduct::Create(std::move(join.children[0]), std::move(limit));
-		cross_product->SetEstimatedCardinality(join.estimated_cardinality);
+		cross_product.write().SetEstimatedCardinality(join.estimated_cardinality);
 		node_ptr = LogicalJoin::PromoteJoinSide(std::move(cross_product), std::move(projection_map));
 		return true;
 	}
@@ -108,7 +108,7 @@ bool StatisticsPropagator::HandleJoinAlwaysMatches(LogicalJoin &join, LogicalOpe
 			                    left_count);
 		}
 		auto cross_product = LogicalCrossProduct::Create(std::move(join.children[0]), std::move(join.children[1]));
-		cross_product->SetEstimatedCardinality(join.estimated_cardinality);
+		cross_product.write().SetEstimatedCardinality(join.estimated_cardinality);
 		node_ptr = LogicalJoin::PromoteJoinSide(std::move(cross_product), std::move(projection_map));
 		return true;
 	}
@@ -567,13 +567,13 @@ void StatisticsPropagator::CreateFilterFromJoinStats(LogicalOperatorPtr &child, 
 	child = std::move(filter);
 
 	for (auto &filter_expr : filter_exprs) {
-		child->expressions.emplace_back(std::move(filter_expr));
+		child.write().expressions.emplace_back(std::move(filter_expr));
 	}
 
 	FilterPushdown filter_pushdown(optimizer);
 	child = filter_pushdown.Rewrite(std::move(child));
 	// Filter pushdown can introduce operators below an already propagated child.
-	child->ResolveOperatorTypes();
+	child.write().ResolveOperatorTypes();
 	PropagateExpression(expr);
 }
 

@@ -10,7 +10,7 @@ void LogicalExtensionOperator::ResolveColumnBindings(ColumnBindingResolver &res,
 	// general case
 	// first visit the children of this operator
 	for (auto &child : children) {
-		res.VisitOperator(*child);
+		res.VisitOperator(child.write());
 	}
 	// now visit the expressions of this operator to resolve any bound column references
 	for (auto &expression : expressions) {

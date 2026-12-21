@@ -12,9 +12,9 @@ LogicalOperatorDeepCopy::LogicalOperatorDeepCopy(Binder &binder, optional_ptr<bo
 
 LogicalOperatorPtr LogicalOperatorDeepCopy::DeepCopy(const LogicalOperatorPtr &op) {
 	auto copy = op->DeepCopy(binder.context);
-	VisitOperator(*copy);
+	VisitOperator(copy.write());
 	TableBindingReplacer replacer(table_idx_replacements, parameter_data);
-	replacer.VisitOperator(*copy);
+	replacer.VisitOperator(copy.write());
 	return copy;
 }
 
@@ -88,7 +88,7 @@ void LogicalOperatorDeepCopy::VisitOperator(LogicalOperator &op) {
 	// Because we are changing table bindings, VisitOperatorChildren will clear projection maps
 	// Therefore, the recursion is implemented here to avoid that
 	for (auto &child : op.children) {
-		VisitOperator(*child);
+		VisitOperator(child.write());
 	}
 
 	switch (op.type) {
@@ -270,7 +270,7 @@ void TableBindingReplacer::VisitOperator(LogicalOperator &op) {
 	// Because we are changing table bindings, VisitOperatorChildren will clear projection maps
 	// Therefore, the recursion is implemented here to avoid that
 	for (auto &child : op.children) {
-		VisitOperator(*child);
+		VisitOperator(child.write());
 	}
 	VisitOperatorExpressions(op);
 }

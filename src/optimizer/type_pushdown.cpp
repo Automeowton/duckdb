@@ -60,7 +60,7 @@ void FindGetsAndProjections(LogicalOperator &op, Analyses &analyses, Projections
 			break;
 		}
 
-		LogicalGet *get = nullptr;
+		const LogicalGet *get = nullptr;
 
 		// queries with LIMIT may include a STREAMING_LIMIT between PROJECTION and GET.
 		// See test/optimizer/pushdown/scalar_function_pushdown_limit.test
@@ -83,7 +83,7 @@ void FindGetsAndProjections(LogicalOperator &op, Analyses &analyses, Projections
 	}
 
 	for (auto &child : op.children) {
-		FindGetsAndProjections(*child, analyses, projections);
+		FindGetsAndProjections(child.write(), analyses, projections);
 	}
 }
 

@@ -12,7 +12,7 @@
 namespace duckdb {
 
 LogicalOperatorPtr ExpressionHeuristics::Rewrite(LogicalOperatorPtr op) {
-	VisitOperator(*op);
+	VisitOperator(op.write());
 	return op;
 }
 

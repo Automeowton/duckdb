@@ -46,7 +46,7 @@ CompressedMaterializationInfo::CompressedMaterializationInfo(LogicalOperator &op
     : child_idxs(std::move(child_idxs_p)) {
 	child_info.reserve(child_idxs.size());
 	for (const auto &child_idx : child_idxs) {
-		child_info.emplace_back(*op.children[child_idx], referenced_bindings);
+		child_info.emplace_back(op.children[child_idx].write(), referenced_bindings);
 	}
 }
 
@@ -374,9 +374,9 @@ void CompressedMaterialization::RebindAncestors(ColumnBindingReplacer &replacer)
 			continue;
 		}
 		if (ancestor_op.get() == ancestors.back().get().get()) {
-			replacer.VisitOperatorBindings(*ancestor_op);
+			replacer.VisitOperatorBindings(ancestor_op.write());
 		} else {
-			parent_replacer.VisitOperatorBindings(*ancestor_op);
+			parent_replacer.VisitOperatorBindings(ancestor_op.write());
 		}
 	}
 }
@@ -440,7 +440,7 @@ void CompressedMaterialization::UpdateBindingInfo(CompressedMaterializationInfo 
 }
 
 void CompressedMaterialization::Compress(LogicalOperatorPtr &op, optional_idx input_max_cardinality) {
-	if (TopN::CanOptimize(*op)) { // Let's not mess with the TopN optimizer
+	if (TopN::CanOptimize(op.write())) { // Let's not mess with the TopN optimizer
 		return;
 	}
 
@@ -460,7 +460,7 @@ void CompressedMaterialization::Compress(LogicalOperatorPtr &op, optional_idx in
 }
 
 void CompressedMaterialization::CreateProjections(LogicalOperatorPtr &op, CompressedMaterializationInfo &info) {
-	auto &materializing_op = *op;
+	auto &materializing_op = op.write();
 
 	bool compressed_anything = false;
 	for (idx_t i = 0; i < info.child_idxs.size(); i++) {
@@ -544,7 +544,7 @@ void CompressedMaterialization::CreateCompressProjection(LogicalOperatorPtr &chi
 	}
 
 	// Make sure we stop at the compress operator when replacing bindings
-	replacer.stop_operator = child_op.get();
+	replacer.stop_operator = child_op.get_mut();
 
 	// Make the plan consistent again
 	RebindAncestors(replacer);
@@ -581,7 +581,7 @@ ExpressionPtr CompressedMaterialization::CreateRestoreExpression(ExpressionPtr i
 void CompressedMaterialization::CreateDecompressProjection(LogicalOperatorPtr &op,
                                                            CompressedMaterializationInfo &info) {
 	const auto bindings = op->GetColumnBindings();
-	op->ResolveOperatorTypesFromChildren();
+	op.write().ResolveOperatorTypesFromChildren();
 	const auto &types = op->types;
 
 	// Create decompress expressions for everything we compressed
@@ -611,7 +611,7 @@ void CompressedMaterialization::CreateDecompressProjection(LogicalOperatorPtr &o
 
 	// Check if we're placing a projection on top of the root
 	if (RefersToSameObject(*op->children[0], *root)) {
-		root = op;
+		root = op.get_mut();
 		return;
 	}
 
@@ -645,7 +645,7 @@ void CompressedMaterialization::CreateDecompressProjection(LogicalOperatorPtr &o
 	}
 
 	// Make sure we skip the decompress operator when replacing bindings
-	replacer.stop_operator = op.get();
+	replacer.stop_operator = op.get_mut();
 
 	// Make the plan consistent again
 	RebindAncestors(replacer);

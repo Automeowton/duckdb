@@ -6,7 +6,7 @@ namespace duckdb {
 
 PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalUnnest &op) {
 	D_ASSERT(op.children.size() == 1);
-	auto &plan = CreatePlanRecursive(*op.children[0]);
+	auto &plan = CreatePlanRecursive(op.children[0].write());
 	auto &unnest = Make<PhysicalUnnest>(op.types, std::move(op.expressions), op.estimated_cardinality);
 	unnest.children.push_back(plan);
 	return unnest;

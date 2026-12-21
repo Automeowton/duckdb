@@ -52,7 +52,7 @@ LogicalOperatorPtr FilterPullup::PullupWindow(LogicalOperatorPtr op) {
 		return FinishPullup(std::move(op));
 	}
 	FilterPullup child_pullup(context, true);
-	op->children[0] = child_pullup.Rewrite(std::move(op->children[0]));
+	op.write().children[0] = child_pullup.Rewrite(std::move(op.write().children[0]));
 	vector<ExpressionPtr> constraints;
 	for (auto &filter : child_pullup.filters_expr_pullup) {
 		if (FilterCombiner::IsKeyConstraint(*filter, keys)) {
@@ -60,7 +60,7 @@ LogicalOperatorPtr FilterPullup::PullupWindow(LogicalOperatorPtr op) {
 		}
 	}
 	// Keep partition membership and the rows evaluated by window arguments and frames unchanged.
-	op->children[0] = GeneratePullupFilter(std::move(op->children[0]), child_pullup.filters_expr_pullup);
+	op.write().children[0] = GeneratePullupFilter(std::move(op.write().children[0]), child_pullup.filters_expr_pullup);
 	return ReturnConstraints(std::move(op), std::move(constraints));
 }
 
@@ -115,7 +115,7 @@ LogicalOperatorPtr FilterPullup::PullupAggregate(LogicalOperatorPtr op) {
 		return FinishPullup(std::move(op));
 	}
 	FilterPullup child_pullup(context, true);
-	op->children[0] = child_pullup.Rewrite(std::move(op->children[0]));
+	op.write().children[0] = child_pullup.Rewrite(std::move(op.write().children[0]));
 	vector<ExpressionPtr> constraints;
 	for (auto &filter : child_pullup.filters_expr_pullup) {
 		if (!FilterCombiner::IsKeyConstraint(*filter, keys)) {
@@ -126,7 +126,7 @@ LogicalOperatorPtr FilterPullup::PullupAggregate(LogicalOperatorPtr op) {
 		RewriteGroupConstraint(*copy, aggregate.group_index, outputs);
 		constraints.push_back(std::move(copy));
 	}
-	op->children[0] = GeneratePullupFilter(std::move(op->children[0]), child_pullup.filters_expr_pullup);
+	op.write().children[0] = GeneratePullupFilter(std::move(op.write().children[0]), child_pullup.filters_expr_pullup);
 	return ReturnConstraints(std::move(op), std::move(constraints));
 }
 

@@ -42,7 +42,7 @@ public:
 	}
 
 	PhysicalOperator &CreatePlan(ClientContext &, PhysicalPlanGenerator &planner) override {
-		auto &child = planner.CreatePlan(*children[0]);
+		auto &child = planner.CreatePlan(children[0].write());
 		vector<ExpressionPtr> projection;
 		projection.push_back(make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 0));
 		for (auto &expression : physical_expressions) {
@@ -108,9 +108,9 @@ TEST_CASE("Logical plan SQL export copies owned chunk data and selected columns"
 			LogicalOperatorPtr plan = std::move(get);
 			if (binary) {
 				plan = plan->DeepCopy(*connection.context);
-				plan->ResolveOperatorTypes();
+				plan.write().ResolveOperatorTypes();
 			}
-			auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+			auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 			REQUIRE(exported.IsSuccess());
 			auto text = exported.GetValue().query->ToString();
 			auto statement = make_uniq<SelectStatement>();
@@ -181,16 +181,16 @@ TEST_CASE("Owned chunk export preserves observable execution groups",
 			connection.BeginTransaction();
 			auto plan = OptimizeLogicalPlanExportQuery(
 			    connection, "SELECT x,sql_export_values_next(),sql_export_values_peek() FROM chunk_export_input");
-			auto &projection = plan->Cast<LogicalProjection>();
+			auto &projection = plan.write().Cast<LogicalProjection>();
 			auto table_index = projection.children[0]->Cast<LogicalGet>().table_index;
 			projection.children[0] = make_uniq<LogicalColumnDataGet>(
 			    table_index, vector<LogicalType> {LogicalType::BIGINT}, std::move(collection));
-			plan->ResolveOperatorTypes();
-			auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+			plan.write().ResolveOperatorTypes();
+			auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 			if (combined && count == 1) {
 				REQUIRE(exported.HasError());
 				plan = OrderValues(std::move(plan));
-				auto ordered = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+				auto ordered = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 				REQUIRE(ordered.HasError());
 				REQUIRE(*ordered.GetIssues()[0].construct ==
 				        LogicalPlanVerificationConstructIdentity::ExportFeature("chunk_consumer_evaluation"));
@@ -241,19 +241,19 @@ TEST_CASE("Owned chunk SQL export retains delivered rows before conversion error
 		collection->Combine(*second);
 		connection.BeginTransaction();
 		auto plan = OptimizeLogicalPlanExportQuery(connection, "SELECT x::INTEGER FROM chunk_input");
-		auto &projection = plan->Cast<LogicalProjection>();
+		auto &projection = plan.write().Cast<LogicalProjection>();
 		auto table_index = projection.children[0]->Cast<LogicalGet>().table_index;
 		projection.children[0] = make_uniq<LogicalColumnDataGet>(
 		    table_index, vector<LogicalType> {LogicalType::VARCHAR}, std::move(collection));
-		plan->ResolveOperatorTypes();
-		auto pure = LogicalPlanSQLExporter::Export(*connection.context, *projection.children[0]);
+		plan.write().ResolveOperatorTypes();
+		auto pure = LogicalPlanSQLExporter::Export(*connection.context, projection.children[0].write());
 		REQUIRE(pure.IsSuccess());
 		auto pure_result = connection.Query(pure.GetValue().query->ToString());
 		REQUIRE_NO_FAIL(*pure_result);
 		REQUIRE(pure_result->RowCount() == count * 2);
 		REQUIRE(pure_result->Collection().GetValue(0, count - 1) == Value("1"));
 		REQUIRE(pure_result->Collection().GetValue(0, count) == Value("bad"));
-		auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+		auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 		if (count == STANDARD_VECTOR_SIZE) {
 			REQUIRE(exported.IsSuccess());
 		} else {
@@ -331,7 +331,7 @@ TEST_CASE("Owned chunk SQL export requires an explicit consumer evaluation contr
 		connection.BeginTransaction();
 		auto seed =
 		    OptimizeLogicalPlanExportQuery(connection, "SELECT sql_export_values_next(),sql_export_values_peek()");
-		auto op = make_uniq<SQLExportOpaqueProjection>(std::move(seed->expressions));
+		auto op = make_uniq<SQLExportOpaqueProjection>(std::move(seed.write().expressions));
 		op->children.push_back(make_uniq<LogicalColumnDataGet>(
 		    TableIndex(2000), vector<LogicalType> {LogicalType::BIGINT}, std::move(collection)));
 		op->ResolveOperatorTypes();
@@ -339,7 +339,8 @@ TEST_CASE("Owned chunk SQL export requires an explicit consumer evaluation contr
 		idx_t callbacks = 0;
 		op->export_sql = [&](SQLExportExtensionOperator &input, LogicalPlanSQLExportContext &context,
 		                     const LogicalPlanVerificationPath &path) -> PlanExportResult {
-			auto child = context.ExportChild(*input.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+			auto child =
+			    context.ExportChild(input.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 			if (child.HasError()) {
 				return PlanExportResult::Failure(child.GetIssues());
 			}
@@ -519,7 +520,7 @@ TEST_CASE("Owned chunk SQL export preserves selected rows after a cross product"
 			                                    std::move(left)),
 			    make_uniq<LogicalColumnDataGet>(TableIndex(1002), vector<LogicalType> {LogicalType::BIGINT},
 			                                    right->TakeCollection()));
-			plan->ResolveOperatorTypes();
+			plan.write().ResolveOperatorTypes();
 			if (consumer == 2) {
 				plan = OrderValues(std::move(plan));
 			}
@@ -527,9 +528,9 @@ TEST_CASE("Owned chunk SQL export preserves selected rows after a cross product"
 				auto limit = make_uniq<LogicalLimit>(BoundLimitNode::ConstantValue(2), BoundLimitNode());
 				limit->children.push_back(std::move(plan));
 				plan = std::move(limit);
-				plan->ResolveOperatorTypes();
+				plan.write().ResolveOperatorTypes();
 			}
-			auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+			auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 			bool sensitive = combined && consumer == 1;
 			if (sensitive) {
 				REQUIRE(exported.HasError());

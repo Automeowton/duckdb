@@ -207,11 +207,11 @@ LogicalOperatorPtr LogicalOperator::Deserialize(Deserializer &deserializer) {
 		throw SerializationException("Unsupported type for deserialization of LogicalOperator!");
 	}
 	deserializer.Unset<LogicalOperatorType>();
-	result->children = std::move(children);
+	result.write().children = std::move(children);
 	if (type == LogicalOperatorType::LOGICAL_UPDATE) {
-		LogicalUpdate::RewriteInPlaceUpdates(*result);
+		LogicalUpdate::RewriteInPlaceUpdates(result.write());
 	} else if (type == LogicalOperatorType::LOGICAL_GET) {
-		auto &get = result->Cast<LogicalGet>();
+		auto &get = result.write().Cast<LogicalGet>();
 		if (!get.RebindTableFilters(deserializer.Get<ClientContext &>())) {
 			throw SerializationException("Table function %s rejected a serialized multi-column row filter", get.function.GetName());
 		}

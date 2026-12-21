@@ -7,7 +7,7 @@
 namespace duckdb {
 
 void LogicalOperatorVisitor::VisitOperator(LogicalOperatorPtr &op) {
-	VisitOperator(*op);
+	VisitOperator(op.write());
 }
 
 void LogicalOperatorVisitor::VisitOperator(LogicalOperator &op) {

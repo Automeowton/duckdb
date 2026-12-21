@@ -87,7 +87,7 @@ void FilterPushdown::PushdownBarrierFilters(LogicalGet &get, vector<unique_ptr<F
 
 LogicalOperatorPtr FilterPushdown::PushdownGet(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_GET);
-	auto &get = op->Cast<LogicalGet>();
+	auto &get = op.write().Cast<LogicalGet>();
 
 	for (auto &filter : filters) {
 		NormalizeColumnRefAliases(filter->filter, get);

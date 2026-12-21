@@ -14,8 +14,8 @@ LogicalOperatorPtr FilterPullup::PullupFromLeft(LogicalOperatorPtr op) {
 	FilterPullup left_pullup(context, true);
 	FilterPullup right_pullup(context, false);
 
-	op->children[0] = left_pullup.Rewrite(std::move(op->children[0]));
-	op->children[1] = right_pullup.Rewrite(std::move(op->children[1]));
+	op.write().children[0] = left_pullup.Rewrite(std::move(op.write().children[0]));
+	op.write().children[1] = right_pullup.Rewrite(std::move(op.write().children[1]));
 
 	vector<ExpressionPtr> constraints;
 	for (auto &filter : left_pullup.filters_expr_pullup) {
@@ -23,7 +23,7 @@ LogicalOperatorPtr FilterPullup::PullupFromLeft(LogicalOperatorPtr op) {
 			constraints.push_back(filter);
 		}
 	}
-	op->children[0] = GeneratePullupFilter(std::move(op->children[0]), left_pullup.filters_expr_pullup);
+	op.write().children[0] = GeneratePullupFilter(std::move(op.write().children[0]), left_pullup.filters_expr_pullup);
 	return ReturnConstraints(std::move(op), std::move(constraints));
 }
 

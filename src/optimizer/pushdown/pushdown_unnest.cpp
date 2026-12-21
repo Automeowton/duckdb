@@ -41,7 +41,7 @@ LogicalOperatorPtr FilterPushdown::PushdownUnnest(LogicalOperatorPtr op) {
 	}
 	child_pushdown.GenerateFilters();
 	// now push into children
-	op->children[0] = child_pushdown.Rewrite(std::move(op->children[0]));
+	op.write().children[0] = child_pushdown.Rewrite(std::move(op.write().children[0]));
 	if (op->children[0]->type == LogicalOperatorType::LOGICAL_EMPTY_RESULT) {
 		// child returns an empty result: generate an empty result here too
 		return make_uniq<LogicalEmptyResult>(std::move(op));

@@ -241,7 +241,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalWindow &op) {
 	D_ASSERT(op.children.size() == 1);
 
 	//	Extract the UCCs for simplifications
-	auto &child = *op.children[0];
+	auto &child = op.children[0].write();
 	const auto uccs = ApplyFunctionalDependencies::GetUniqueColumnCombinations(child);
 	const auto bindings = child.GetColumnBindings();
 

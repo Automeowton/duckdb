@@ -404,7 +404,7 @@ static BranchResult CreateRewriteBranch(Optimizer &optimizer, LogicalAggregate &
 		}
 	}
 
-	input->ResolveOperatorTypes();
+	input.write().ResolveOperatorTypes();
 	auto input_types = input->types;
 	auto input_bindings = input->GetColumnBindings();
 	auto input_names = AggregateRewriteHelper::GenerateColumnNames("__aggregate_rewrite_input", input_types.size());
@@ -686,7 +686,7 @@ bool MultiStageAggregateRewriter::TryRewrite(LogicalOperatorPtr &op) {
 	if (op->type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY || op->children.size() != 1) {
 		return false;
 	}
-	auto &aggr = op->Cast<LogicalAggregate>();
+	auto &aggr = op.write().Cast<LogicalAggregate>();
 	if (aggr.grouping_sets.size() > 1 || aggr.expressions.empty()) {
 		return false;
 	}
@@ -737,7 +737,7 @@ bool MultiStageAggregateRewriter::TryRewrite(LogicalOperatorPtr &op) {
 		return false;
 	}
 
-	AggregateRewriteHelper::StageVolatileAggregateInputs(optimizer, aggr, op->children[0]);
+	AggregateRewriteHelper::StageVolatileAggregateInputs(optimizer, aggr, op.write().children[0]);
 	AggregateFilterExtractor filter_extractor(optimizer, aggr);
 
 	vector<DistinctAggregateSet> distinct_sets;
@@ -806,13 +806,13 @@ bool MultiStageAggregateRewriter::TryRewrite(LogicalOperatorPtr &op) {
 	vector<ColumnBinding> input_bindings;
 	TableIndex cte_index;
 	if (needs_cte) {
-		op->children[0]->ResolveOperatorTypes();
+		op.write().children[0].write().ResolveOperatorTypes();
 		input_types = op->children[0]->types;
 		input_names = AggregateRewriteHelper::GenerateColumnNames("__aggregate_input", input_types.size());
 		input_bindings = op->children[0]->GetColumnBindings();
 		cte_index = optimizer.binder.GenerateTableIndex();
-		op->children[0] =
-		    LogicalProjection::CreateIdentity(optimizer.binder.GenerateTableIndex(), std::move(op->children[0]));
+		op.write().children[0] =
+		    LogicalProjection::CreateIdentity(optimizer.binder.GenerateTableIndex(), std::move(op.write().children[0]));
 	}
 
 	vector<BranchResult> branches;
@@ -820,7 +820,7 @@ bool MultiStageAggregateRewriter::TryRewrite(LogicalOperatorPtr &op) {
 	auto CreateBranchInput = [&](column_binding_map_t<ColumnBinding> &input_replacements, ExpressionPtr input_filter) {
 		LogicalOperatorPtr input;
 		if (!needs_cte) {
-			input = std::move(op->children[0]);
+			input = std::move(op.write().children[0]);
 		} else {
 			input = AggregateRewriteHelper::CreateCTERef(optimizer, cte_index, input_types, input_names, input_bindings,
 			                                             input_replacements);
@@ -892,23 +892,23 @@ bool MultiStageAggregateRewriter::TryRewrite(LogicalOperatorPtr &op) {
 	}
 
 	LogicalOperatorPtr result = make_uniq<LogicalProjection>(final_projection_index, std::move(projection_expressions));
-	result->children.push_back(std::move(joined));
+	result.write().children.push_back(std::move(joined));
 	if (aggr.has_estimated_cardinality) {
-		result->SetEstimatedCardinality(aggr.estimated_cardinality);
+		result.write().SetEstimatedCardinality(aggr.estimated_cardinality);
 	}
 
 	if (needs_cte) {
 		// DEFAULT keeps the shared input eligible for direct streaming fan-out during CTE planning.
 		auto cte_name = Identifier(StringUtil::Format("__aggregate_cte_%llu", cte_index.index));
 		result = make_uniq<LogicalMaterializedCTE>(std::move(cte_name), cte_index, input_types.size(),
-		                                           std::move(op->children[0]), std::move(result),
+		                                           std::move(op.write().children[0]), std::move(result),
 		                                           CTEMaterialize::CTE_MATERIALIZE_DEFAULT);
 		if (aggr.has_estimated_cardinality) {
-			result->SetEstimatedCardinality(aggr.estimated_cardinality);
+			result.write().SetEstimatedCardinality(aggr.estimated_cardinality);
 		}
 	}
 
-	result->ResolveOperatorTypes();
+	result.write().ResolveOperatorTypes();
 	op = std::move(result);
 	changed = true;
 	return true;

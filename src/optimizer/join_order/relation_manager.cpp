@@ -339,7 +339,7 @@ bool RelationManager::ExtractJoinRelationsForEstimation(RelationStatsExtractor &
 				return false;
 			}
 			filter_operators.push_back(current);
-			pending.push_back({*current.children[0], nullptr, false});
+			pending.push_back({current.children[0].write(), nullptr, false});
 			continue;
 		}
 		auto is_inner = current.type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN &&
@@ -354,8 +354,8 @@ bool RelationManager::ExtractJoinRelationsForEstimation(RelationStatsExtractor &
 			if (is_inner || is_left) {
 				filter_operators.push_back(current);
 			}
-			pending.push_back({*current.children[1], &current, is_left});
-			pending.push_back({*current.children[0], &current, false});
+			pending.push_back({current.children[1].write(), &current, is_left});
+			pending.push_back({current.children[0].write(), &current, false});
 			continue;
 		}
 		auto stats = extractor.Extract(current);
@@ -390,7 +390,7 @@ optional<RelationStats> RelationManager::AlignStatsWithRelationRoot(LogicalOpera
 			return {};
 		}
 		wrappers.push_back(root);
-		current = *root.children[0];
+		current = root.children[0].write();
 	}
 	while (!wrappers.empty()) {
 		vector<reference<const RelationStats>> children {stats};
@@ -726,10 +726,10 @@ bool RelationManager::ExtractJoinRelation(JoinOrderOptimizer &optimizer, Pending
 		auto child_optimizer = optimizer.CreateChildOptimizer();
 		OptimizeChild(child_optimizer, join, 1, &child_stats);
 		// child_stats already describes the optimized root, including its FILTERs.
-		if (!RegisterRelation(*join.children[1], join, std::move(child_stats))) {
+		if (!RegisterRelation(join.children[1].write(), join, std::move(child_stats))) {
 			return false;
 		}
-		join.children[1]->SetEstimatedCardinality(relations.back()->stats.GetCardinalityForPlan());
+		join.children[1].write().SetEstimatedCardinality(relations.back()->stats.GetCardinalityForPlan());
 		return true;
 	}
 	auto &input_op = relation.op;
@@ -760,7 +760,7 @@ bool RelationManager::ExtractJoinRelation(JoinOrderOptimizer &optimizer, Pending
 				has_throwing_predicate |= expression->CanThrow();
 			}
 		}
-		op = op->children[0].get();
+		op = op->children[0].get_mut();
 	}
 	// stacked filters are re-applied in this order: keep the lower (earlier evaluated) filters first
 	std::reverse(unary_filters.begin(), unary_filters.end());
@@ -885,13 +885,13 @@ bool RelationManager::ExtractJoinRelation(JoinOrderOptimizer &optimizer, Pending
 		// then optimize/register the RHS, just as for the recursive traversal.
 		auto separate_rhs = join.join_type == JoinType::SEMI || join.join_type == JoinType::ANTI ||
 		                    join.join_type == JoinType::LEFT || join.join_type == JoinType::MARK;
-		pending_relations.push_back({*op->children[1], op, separate_rhs, has_throwing_predicate});
-		pending_relations.push_back({*op->children[0], op, false, has_throwing_predicate});
+		pending_relations.push_back({op->children[1].write(), op, separate_rhs, has_throwing_predicate});
+		pending_relations.push_back({op->children[0].write(), op, false, has_throwing_predicate});
 		return true;
 	}
 	case LogicalOperatorType::LOGICAL_CROSS_PRODUCT: {
-		pending_relations.push_back({*op->children[1], op, false, has_throwing_predicate});
-		pending_relations.push_back({*op->children[0], op, false, has_throwing_predicate});
+		pending_relations.push_back({op->children[1].write(), op, false, has_throwing_predicate});
+		pending_relations.push_back({op->children[0].write(), op, false, has_throwing_predicate});
 		return true;
 	}
 	case LogicalOperatorType::LOGICAL_DUMMY_SCAN: {
@@ -975,7 +975,7 @@ bool RelationManager::ExtractJoinRelation(JoinOrderOptimizer &optimizer, Pending
 		}
 		optional_ptr<LogicalOperator> definition;
 		if (op->type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE) {
-			definition = *op->children[0];
+			definition = op->children[0].write();
 		}
 		rhs_optimizer.AddMaterializedCTEStats(table_index, std::move(lhs_stats), definition);
 		if (op->type == LogicalOperatorType::LOGICAL_RECURSIVE_CTE) {
@@ -1246,7 +1246,7 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 		if (join.join_type != JoinType::MARK) {
 			continue;
 		}
-		auto rhs = operator_relations.at(*join.children[1]);
+		auto rhs = operator_relations.at(join.children[1].write());
 		unordered_set<RelationIndex> dependencies {rhs};
 		for (auto &condition : join.conditions) {
 			ExtractBindings(condition.GetLHS(), dependencies);
@@ -1329,8 +1329,8 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 			case JoinType::ANTI: {
 				column_binding_set_t semantic_left_bindings;
 				column_binding_set_t semantic_right_bindings;
-				GetColumnBindingsFromOperator(*join.children[0], semantic_left_bindings);
-				GetColumnBindingsFromOperator(*join.children[1], semantic_right_bindings);
+				GetColumnBindingsFromOperator(join.children[0].write(), semantic_left_bindings);
+				GetColumnBindingsFromOperator(join.children[1].write(), semantic_right_bindings);
 				auto conditions = normalize_conditions(join, semantic_left_bindings, semantic_right_bindings);
 				auto semantic_sets = get_semantic_sets(conditions, semantic_left_bindings, semantic_right_bindings);
 				auto left_set = semantic_sets.first;
@@ -1377,8 +1377,8 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 				// is the nullable RHS side, without expanding left_set to every relation in the actual left child.
 				column_binding_set_t semantic_left_bindings;
 				column_binding_set_t semantic_right_bindings;
-				GetColumnBindingsFromOperator(*join.children[0], semantic_left_bindings);
-				GetColumnBindingsFromOperator(*join.children[1], semantic_right_bindings);
+				GetColumnBindingsFromOperator(join.children[0].write(), semantic_left_bindings);
+				GetColumnBindingsFromOperator(join.children[1].write(), semantic_right_bindings);
 				auto conditions = normalize_conditions(join, semantic_left_bindings, semantic_right_bindings);
 				auto semantic_sets = get_semantic_sets(conditions, semantic_left_bindings, semantic_right_bindings);
 				auto full_left_set = semantic_sets.first;
@@ -1498,7 +1498,7 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 			return {set_manager.GetJoinRelation(relation_entry->second), {}};
 		}
 		if (current.children.size() == 1) {
-			return extract_operator_tree(*current.children[0]);
+			return extract_operator_tree(current.children[0].write());
 		}
 		// The preceding extraction owns the region boundary, including read-only estimation.
 		if (current.children.size() != 2 ||
@@ -1507,8 +1507,8 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 			                        EnumUtil::ToChars(current.type));
 		}
 
-		auto left = extract_operator_tree(*current.children[0]);
-		auto right = extract_operator_tree(*current.children[1]);
+		auto left = extract_operator_tree(current.children[0].write());
+		auto right = extract_operator_tree(current.children[1].write());
 		JoinOrderOperatorType operator_type;
 		if (current.type == LogicalOperatorType::LOGICAL_CROSS_PRODUCT) {
 			operator_type = JoinOrderOperatorType::CROSS_PRODUCT;
@@ -1560,7 +1560,7 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 		if (operator_type == JoinOrderOperatorType::LEFT) {
 			auto &proofs = published_properties ? *published_properties : properties;
 			descriptor->right_matches_at_most_one =
-			    proofs.HasAtMostOneMatch(*current.children[1], descriptor->conditions, 1);
+			    proofs.HasAtMostOneMatch(current.children[1].write(), descriptor->conditions, 1);
 		}
 		if (operator_type == JoinOrderOperatorType::MARK) {
 			auto &join = current.Cast<LogicalComparisonJoin>();

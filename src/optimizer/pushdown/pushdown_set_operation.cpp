@@ -60,7 +60,7 @@ static bool KeepsEqualRowsTogether(const Expression &filter, const vector<JoinCo
 LogicalOperatorPtr FilterPushdown::PushdownSetOperation(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_UNION || op->type == LogicalOperatorType::LOGICAL_EXCEPT ||
 	         op->type == LogicalOperatorType::LOGICAL_INTERSECT);
-	auto &setop = op->Cast<LogicalSetOperation>();
+	auto &setop = op.write().Cast<LogicalSetOperation>();
 
 	if (op->type != LogicalOperatorType::LOGICAL_UNION) {
 		vector<unique_ptr<Filter>> remaining_filters;
@@ -95,14 +95,14 @@ LogicalOperatorPtr FilterPushdown::PushdownSetOperation(LogicalOperatorPtr op) {
 			    [&](ExpressionPtr right_filter) { right_pushdown.AddFilter(std::move(right_filter)); });
 			right_pushdown.GenerateFilters();
 		}
-		op->children[0] = left_pushdown.Rewrite(std::move(op->children[0]));
-		op->children[1] = right_pushdown.Rewrite(std::move(op->children[1]));
+		op.write().children[0] = left_pushdown.Rewrite(std::move(op.write().children[0]));
+		op.write().children[1] = right_pushdown.Rewrite(std::move(op.write().children[1]));
 		filters = std::move(remaining_filters);
 	}
 
 	for (idx_t child_idx = 0; child_idx < op->children.size() && op->type == LogicalOperatorType::LOGICAL_UNION;
 	     child_idx++) {
-		auto &child = op->children[child_idx];
+		auto &child = op.write().children[child_idx];
 		auto child_bindings = child->GetColumnBindings();
 
 		auto child_pushdown = CreateChildPushdown();
@@ -142,7 +142,7 @@ LogicalOperatorPtr FilterPushdown::PushdownSetOperation(LogicalOperatorPtr op) {
 		// for UNION (ALL) - delete all empty children and return
 		for (idx_t i = 0; i < op->children.size(); i++) {
 			if (op->children[i]->type == LogicalOperatorType::LOGICAL_EMPTY_RESULT) {
-				op->children.erase(op->children.begin() + static_cast<int64_t>(i));
+				op.write().children.erase(op->children.begin() + static_cast<int64_t>(i));
 				i--;
 			}
 		}
@@ -167,9 +167,9 @@ LogicalOperatorPtr FilterPushdown::PushdownSetOperation(LogicalOperatorPtr op) {
 		case LogicalOperatorType::LOGICAL_EXCEPT:
 			if (op->children[0]->type == LogicalOperatorType::LOGICAL_PROJECTION) {
 				// union or except with empty right child: return left child
-				auto &projection = op->children[0]->Cast<LogicalProjection>();
+				auto &projection = op.write().children[0].write().Cast<LogicalProjection>();
 				projection.table_index = setop.table_index;
-				return PushFinalFilters(std::move(op->children[0]));
+				return PushFinalFilters(std::move(op.write().children[0]));
 			}
 			break;
 		case LogicalOperatorType::LOGICAL_INTERSECT:

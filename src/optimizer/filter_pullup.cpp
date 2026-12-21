@@ -37,7 +37,7 @@ LogicalOperatorPtr FilterPullup::Rewrite(LogicalOperatorPtr op) {
 		return PullupWindow(std::move(op));
 	case LogicalOperatorType::LOGICAL_ORDER_BY: {
 		// we can just pull directly through these operations without any rewriting
-		op->children[0] = Rewrite(std::move(op->children[0]));
+		op.write().children[0] = Rewrite(std::move(op.write().children[0]));
 		return op;
 	}
 	default:
@@ -92,8 +92,8 @@ LogicalOperatorPtr FilterPullup::PullupSemiJoin(LogicalOperatorPtr op) {
 	D_ASSERT(join.join_type == JoinType::SEMI);
 	FilterPullup left_pullup(context, true);
 	FilterPullup right_pullup(context, true);
-	op->children[0] = left_pullup.Rewrite(std::move(op->children[0]));
-	op->children[1] = right_pullup.Rewrite(std::move(op->children[1]));
+	op.write().children[0] = left_pullup.Rewrite(std::move(op.write().children[0]));
+	op.write().children[1] = right_pullup.Rewrite(std::move(op.write().children[1]));
 
 	auto &left_filters = left_pullup.filters_expr_pullup;
 	if (!right_pullup.filters_expr_pullup.empty()) {
@@ -105,7 +105,8 @@ LogicalOperatorPtr FilterPullup::PullupSemiJoin(LogicalOperatorPtr op) {
 		FilterCombiner::GenerateJoinFilters(
 		    join.conditions, right_filters, JoinSide::LEFT,
 		    [&](ExpressionPtr left_filter) { left_filters.push_back(std::move(left_filter)); });
-		op->children[1] = GeneratePullupFilter(std::move(op->children[1]), right_pullup.filters_expr_pullup);
+		op.write().children[1] =
+		    GeneratePullupFilter(std::move(op.write().children[1]), right_pullup.filters_expr_pullup);
 	}
 	vector<ExpressionPtr> constraints;
 	for (auto &filter : left_filters) {
@@ -113,7 +114,7 @@ LogicalOperatorPtr FilterPullup::PullupSemiJoin(LogicalOperatorPtr op) {
 			constraints.push_back(filter);
 		}
 	}
-	op->children[0] = GeneratePullupFilter(std::move(op->children[0]), left_filters);
+	op.write().children[0] = GeneratePullupFilter(std::move(op.write().children[0]), left_filters);
 	return ReturnConstraints(std::move(op), std::move(constraints));
 }
 
@@ -129,8 +130,8 @@ LogicalOperatorPtr FilterPullup::PullupInnerJoin(LogicalOperatorPtr op) {
 	op = PullupBothSide(std::move(op));
 	vector<ExpressionPtr> expressions;
 	if (op->type == LogicalOperatorType::LOGICAL_FILTER) {
-		expressions = std::move(op->expressions);
-		op = std::move(op->children[0]);
+		expressions = std::move(op.write().expressions);
+		op = std::move(op.write().children[0]);
 	} else if (!can_pullup) {
 		return op; // No filters from below, and we can't pullup, stop.
 	}
@@ -138,14 +139,14 @@ LogicalOperatorPtr FilterPullup::PullupInnerJoin(LogicalOperatorPtr op) {
 	// Also extract the filters of the joins
 	switch (op->type) {
 	case LogicalOperatorType::LOGICAL_COMPARISON_JOIN: {
-		auto &comp_join = op->Cast<LogicalComparisonJoin>();
+		auto &comp_join = op.write().Cast<LogicalComparisonJoin>();
 		for (auto &cond : comp_join.conditions) {
 			expressions.push_back(JoinCondition::CreateExpression(std::move(cond)));
 		}
 		break;
 	}
 	case LogicalOperatorType::LOGICAL_ANY_JOIN: {
-		auto &any_join = op->Cast<LogicalAnyJoin>();
+		auto &any_join = op.write().Cast<LogicalAnyJoin>();
 		expressions.push_back(std::move(any_join.condition));
 		break;
 	}
@@ -154,7 +155,7 @@ LogicalOperatorPtr FilterPullup::PullupInnerJoin(LogicalOperatorPtr op) {
 	}
 
 	// Convert to cross product
-	op = make_uniq<LogicalCrossProduct>(std::move(op->children[0]), std::move(op->children[1]));
+	op = make_uniq<LogicalCrossProduct>(std::move(op.write().children[0]), std::move(op.write().children[1]));
 	if (can_pullup) {
 		for (auto &expr : expressions) {
 			filters_expr_pullup.push_back(std::move(expr));
@@ -188,7 +189,7 @@ LogicalOperatorPtr FilterPullup::FinishPullup(LogicalOperatorPtr op) {
 	// unhandled type, first perform filter pushdown in its children
 	for (idx_t i = 0; i < op->children.size(); i++) {
 		FilterPullup pullup(context);
-		op->children[i] = pullup.Rewrite(std::move(op->children[i]));
+		op.write().children[i] = pullup.Rewrite(std::move(op.write().children[i]));
 	}
 	// now pull up any existing filters
 	if (filters_expr_pullup.empty()) {

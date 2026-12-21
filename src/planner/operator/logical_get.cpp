@@ -451,7 +451,7 @@ NodeStatistics LogicalGet::EstimateSourceStatistics(ClientContext &context) {
 	}
 	if (!result.has_estimated_cardinality) {
 		result.has_estimated_cardinality = true;
-		result.estimated_cardinality = children.empty() ? 1 : children[0]->EstimateCardinality(context);
+		result.estimated_cardinality = children.empty() ? 1 : children[0].write().EstimateCardinality(context);
 	}
 	return result;
 }

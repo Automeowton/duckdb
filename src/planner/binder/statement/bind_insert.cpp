@@ -178,7 +178,7 @@ LogicalOperatorPtr Binder::ResolveInputProjection(LogicalInsert &insert,
 				child = child_projection.expressions[column_ref.Binding().column_index];
 			});
 		}
-		root = std::move(child_projection.children[0]);
+		root = std::move(root.write().children[0]);
 	}
 
 	auto projection = make_uniq<LogicalProjection>(GenerateTableIndex(), std::move(select_list));

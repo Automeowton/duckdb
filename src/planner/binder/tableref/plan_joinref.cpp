@@ -74,7 +74,7 @@ static void PushFilterToChild(LogicalOperatorPtr &child, ExpressionPtr &expr) {
 		child = std::move(filter);
 	}
 
-	auto &filter = child->Cast<LogicalFilter>();
+	auto &filter = child.write().Cast<LogicalFilter>();
 	filter.expressions.push_back(std::move(expr));
 }
 
@@ -220,8 +220,8 @@ void LogicalComparisonJoin::ExtractJoinConditions(ClientContext &context, JoinTy
                                                   vector<ExpressionPtr> &expressions,
                                                   vector<JoinCondition> &conditions) {
 	unordered_set<TableIndex> left_bindings, right_bindings;
-	LogicalJoin::GetTableReferences(*left_child, left_bindings);
-	LogicalJoin::GetTableReferences(*right_child, right_bindings);
+	LogicalJoin::GetTableReferences(left_child.write(), left_bindings);
+	LogicalJoin::GetTableReferences(right_child.write(), right_bindings);
 	return ExtractJoinConditions(context, type, ref_type, left_child, right_child, left_bindings, right_bindings,
 	                             expressions, conditions);
 }
@@ -357,8 +357,8 @@ static bool IsDependentCondition(const Expression &expr) {
 static ExpressionPtr PushSingleSideConjuncts(JoinType type, JoinRefType ref_type, LogicalOperatorPtr &left_child,
                                              LogicalOperatorPtr &right_child, ExpressionPtr condition) {
 	unordered_set<TableIndex> left_bindings, right_bindings;
-	LogicalJoin::GetTableReferences(*left_child, left_bindings);
-	LogicalJoin::GetTableReferences(*right_child, right_bindings);
+	LogicalJoin::GetTableReferences(left_child.write(), left_bindings);
+	LogicalJoin::GetTableReferences(right_child.write(), right_bindings);
 
 	vector<ExpressionPtr> expressions;
 	expressions.push_back(std::move(condition));
@@ -427,7 +427,7 @@ LogicalOperatorPtr Binder::CreatePlan(BoundJoinRef &ref) {
 	// If the current join does not have correlations between left and right, then the right bindings
 	// have depth 1 too high and can be reduced by 1 throughout
 	if (!ref.lateral && !ref.correlated_columns.empty()) {
-		LateralBinder::ReduceExpressionDepth(*right, ref.correlated_columns);
+		LateralBinder::ReduceExpressionDepth(right.write(), ref.correlated_columns);
 	}
 
 	if (ref.lateral) {
@@ -488,9 +488,9 @@ LogicalOperatorPtr Binder::CreatePlan(BoundJoinRef &ref) {
 	                                                std::move(ref.condition));
 	optional_ptr<LogicalOperator> join;
 	if (result->type == LogicalOperatorType::LOGICAL_FILTER) {
-		join = result->children[0].get();
+		join = result.write().children[0].get_mut();
 	} else {
-		join = result.get();
+		join = result.get_mut();
 	}
 
 	if (ref.type == JoinType::MARK) {

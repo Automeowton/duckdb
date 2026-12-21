@@ -110,11 +110,11 @@ template <class Collect, class Replace>
 LogicalOperatorPtr PushdownOptimize(ClientContext &context, LogicalOperatorPtr op) {
 	Analyses analyses;
 	Projections projections;
-	FindGetsAndProjections(*op, analyses, projections);
+	FindGetsAndProjections(op.write(), analyses, projections);
 	if (analyses.empty()) {
 		return op;
 	}
-	Collect(analyses, projections).VisitOperator(*op);
+	Collect(analyses, projections).VisitOperator(op.write());
 
 	bool any_pushed = false;
 	for (auto &[_, analysis] : analyses) {
@@ -139,7 +139,7 @@ LogicalOperatorPtr PushdownOptimize(ClientContext &context, LogicalOperatorPtr o
 	}
 
 	if (any_pushed) {
-		Replace(analyses, projections).VisitOperator(*op);
+		Replace(analyses, projections).VisitOperator(op.write());
 	}
 	return op;
 }

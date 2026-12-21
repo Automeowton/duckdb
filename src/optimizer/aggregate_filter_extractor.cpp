@@ -93,8 +93,8 @@ ExpressionPtr AggregateFilterExtractor::Extract(const vector<idx_t> &aggregate_i
 		return nullptr;
 	}
 	if (!can_filter_input.has_value()) {
-		RemovedSubtreeEffects effects(*aggr.children[0]);
-		can_filter_input = !effects.HasEffect(*aggr.children[0]);
+		RemovedSubtreeEffects effects(aggr.children[0].write());
+		can_filter_input = !effects.HasEffect(aggr.children[0].write());
 	}
 	if (!can_filter_input.value()) {
 		return nullptr;

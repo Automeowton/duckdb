@@ -483,7 +483,7 @@ static bool PerformDelimOnType(const LogicalType &type) {
 }
 
 static bool PerformDuplicateElimination(Binder &binder, CorrelatedColumns &correlated_columns,
-                                        optional_ptr<LogicalOperator> dependent_plan = nullptr) {
+                                        optional_ptr<const LogicalOperator> dependent_plan = nullptr) {
 	bool perform_delim = !dependent_plan || !HasVolatileExpressionsIgnoringError(*dependent_plan);
 	if (perform_delim && !Settings::Get<EnableOptimizerSetting>(binder.context)) {
 		// if optimizations are disabled we always do a delim join
@@ -627,8 +627,8 @@ static ExpressionPtr PlanCorrelatedSubquery(Binder &binder, BoundSubqueryExpress
 static JoinSide GetCurrentJoinSide(LogicalJoin &join, const Expression &expr) {
 	unordered_set<TableIndex> left_bindings;
 	unordered_set<TableIndex> right_bindings;
-	LogicalJoin::GetTableReferences(*join.children[0], left_bindings);
-	LogicalJoin::GetTableReferences(*join.children[1], right_bindings);
+	LogicalJoin::GetTableReferences(join.children[0].write(), left_bindings);
+	LogicalJoin::GetTableReferences(join.children[1].write(), right_bindings);
 	return JoinSide::GetCurrentJoinSide(expr, left_bindings, right_bindings);
 }
 
@@ -723,7 +723,7 @@ static void CollectDummyScanBindings(LogicalOperator &op, column_binding_set_t &
 		}
 	}
 	for (auto &child : op.children) {
-		CollectDummyScanBindings(*child, bindings);
+		CollectDummyScanBindings(child.write(), bindings);
 	}
 }
 
@@ -733,7 +733,7 @@ BindingReplacementGraph RecursiveDependentJoinPlanner::NormalizeJoinConditionOpe
 	    op->type != LogicalOperatorType::LOGICAL_ASOF_JOIN) {
 		return result;
 	}
-	auto &join = op->Cast<LogicalComparisonJoin>();
+	auto &join = op.write().Cast<LogicalComparisonJoin>();
 	for (idx_t side = 0; side < 2; side++) {
 		// a comparison condition operand evaluates in its owning child's scope, but ownership
 		// does not imply permission to evaluate eagerly: joins may skip either operand entirely
@@ -754,8 +754,8 @@ BindingReplacementGraph RecursiveDependentJoinPlanner::NormalizeJoinConditionOpe
 		if (operands.empty()) {
 			continue;
 		}
-		auto &child = op->children[side];
-		child->ResolveOperatorTypes();
+		auto &child = op.write().children[side];
+		child.write().ResolveOperatorTypes();
 		auto child_bindings = child->GetColumnBindings();
 		auto child_types = child->types;
 		auto projection_index = binder.GenerateTableIndex();
@@ -763,7 +763,7 @@ BindingReplacementGraph RecursiveDependentJoinPlanner::NormalizeJoinConditionOpe
 		expressions.reserve(child_bindings.size() + operands.size());
 		// flattening replaces a dummy scan by the delim scan, so its column is forwarded as the NULL it emits
 		column_binding_set_t dummy_bindings;
-		CollectDummyScanBindings(*child, dummy_bindings);
+		CollectDummyScanBindings(child.write(), dummy_bindings);
 		for (idx_t i = 0; i < child_bindings.size(); i++) {
 			if (dummy_bindings.find(child_bindings[i]) != dummy_bindings.end()) {
 				expressions.push_back(make_uniq<BoundConstantExpression>(Value(child_types[i])));
@@ -800,7 +800,7 @@ BindingReplacementGraph RecursiveDependentJoinPlanner::NormalizeJoinConditionOpe
 			result.Add(child_bindings[i], new_binding);
 		}
 		replacer.BuildIndex();
-		replacer.VisitOperatorBindings(*op);
+		replacer.VisitOperatorBindings(op.write());
 
 		// the hoisted columns are internal to the condition and must not join the output
 		if (JoinSideContributesOutput(join.join_type, side)) {
@@ -826,7 +826,7 @@ void RecursiveDependentJoinPlanner::PlanJoinChildFilters(LogicalOperator &op) {
 		if (child->type != LogicalOperatorType::LOGICAL_FILTER) {
 			continue;
 		}
-		auto &filter = child->Cast<LogicalFilter>();
+		auto &filter = child.write().Cast<LogicalFilter>();
 		D_ASSERT(filter.children.size() == 1);
 		for (auto &expr : filter.expressions) {
 			binder.PlanSubqueries(expr, filter.children[0]);
@@ -903,7 +903,7 @@ static BindingReplacementGraph PlanLateralUnnest(Binder &binder, LogicalOperator
 	if (op->type != LogicalOperatorType::LOGICAL_DEPENDENT_JOIN) {
 		return replacements;
 	}
-	auto &join = op->Cast<LogicalDependentJoin>();
+	auto &join = op.write().Cast<LogicalDependentJoin>();
 	if (join.join_type != JoinType::INNER || join.any_join ||
 	    Optimizer::OptimizerDisabled(binder.context, OptimizerType::UNNEST_REWRITER)) {
 		return replacements;
@@ -925,7 +925,7 @@ static BindingReplacementGraph PlanLateralUnnest(Binder &binder, LogicalOperator
 	bool has_projection = false;
 	bool can_throw = false;
 	idx_t operator_count = 0;
-	reference<LogicalOperator> current = *join.children[1];
+	reference<LogicalOperator> current = join.children[1].write();
 	while (current.get().type != LogicalOperatorType::LOGICAL_DUMMY_SCAN) {
 		reference<LogicalOperator> expression_operator = current;
 		switch (current.get().type) {
@@ -946,7 +946,7 @@ static BindingReplacementGraph PlanLateralUnnest(Binder &binder, LogicalOperator
 			}
 			has_unnest = true;
 			// the list is computed in the projection below the function, which becomes part of the UNNEST
-			expression_operator = *current.get().children[0];
+			expression_operator = current.get().children[0].write();
 			break;
 		default:
 			return replacements;
@@ -960,7 +960,7 @@ static BindingReplacementGraph PlanLateralUnnest(Binder &binder, LogicalOperator
 			can_throw = can_throw || expr->CanThrow();
 		}
 		operator_count++;
-		current = *expression_operator.get().children[0];
+		current = expression_operator.get().children[0].write();
 	}
 	if (!has_unnest) {
 		return replacements;
@@ -981,14 +981,14 @@ static BindingReplacementGraph PlanLateralUnnest(Binder &binder, LogicalOperator
 	auto operators = vector<LogicalOperatorPtr>::WithCapacity(operator_count);
 	auto right = std::move(join.children[1]);
 	for (idx_t i = 0; i < operator_count; i++) {
-		auto child = std::move(right->children[0]);
+		auto child = std::move(right.write().children[0]);
 		operators.push_back(std::move(right));
 		right = std::move(child);
 	}
 
 	// rebuild the right side over the left side, bottom-up
 	auto result = std::move(join.children[0]);
-	result->ResolveOperatorTypes();
+	result.write().ResolveOperatorTypes();
 	const auto left_types = result->types;
 	auto left_bindings = original_bindings;
 	while (!operators.empty()) {
@@ -996,7 +996,7 @@ static BindingReplacementGraph PlanLateralUnnest(Binder &binder, LogicalOperator
 		operators.pop_back();
 		if (right_operator->type == LogicalOperatorType::LOGICAL_GET) {
 			auto &get = right_operator->Cast<LogicalGet>();
-			auto list = std::move(right->expressions[0]);
+			auto list = std::move(right.write().expressions[0]);
 			BindToLateralInput(list, left_columns, left_bindings, 1);
 			auto unnest_expr = make_uniq<BoundUnnestExpression>(get.returned_types[0]);
 			unnest_expr->ChildMutable() = BoundCastExpression::AddArrayCastToList(binder.context, std::move(list));
@@ -1006,12 +1006,12 @@ static BindingReplacementGraph PlanLateralUnnest(Binder &binder, LogicalOperator
 			result = std::move(unnest);
 			continue;
 		}
-		for (auto &expr : right_operator->expressions) {
+		for (auto &expr : right_operator.write().expressions) {
 			BindToLateralInput(expr, left_columns, left_bindings, 1);
 		}
-		right_operator->children[0] = std::move(result);
+		right_operator.write().children[0] = std::move(result);
 		if (right_operator->type == LogicalOperatorType::LOGICAL_PROJECTION) {
-			auto &projection = right_operator->Cast<LogicalProjection>();
+			auto &projection = right_operator.write().Cast<LogicalProjection>();
 			for (idx_t i = 0; i < left_bindings.size(); i++) {
 				auto left_column = make_uniq<BoundColumnRefExpression>(left_types[i], left_bindings[i]);
 				auto column_index = ColumnBinding::PushExpression(projection.expressions, std::move(left_column));
@@ -1037,7 +1037,7 @@ static BindingReplacementGraph PlanLateralUnnest(Binder &binder, LogicalOperator
 }
 
 BindingReplacementGraph RecursiveDependentJoinPlanner::PlanOperator(LogicalOperatorPtr &op_ptr) {
-	PlanJoinChildFilters(*op_ptr);
+	PlanJoinChildFilters(op_ptr.write());
 	if (op_ptr->type == LogicalOperatorType::LOGICAL_ANY_JOIN &&
 	    op_ptr->Cast<LogicalAnyJoin>().condition->HasSubquery()) {
 		return PlanAnyJoinCondition(op_ptr);
@@ -1049,16 +1049,16 @@ BindingReplacementGraph RecursiveDependentJoinPlanner::PlanOperator(LogicalOpera
 		if (op_ptr->type == LogicalOperatorType::LOGICAL_RECURSIVE_CTE ||
 		    op_ptr->type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE) {
 			auto &rec_cte = op_ptr->Cast<LogicalCTE>();
-			binder.recursive_ctes[rec_cte.table_index] = op_ptr.get();
+			binder.recursive_ctes[rec_cte.table_index] = op_ptr.get_mut();
 		}
 		if (HasJoinConditionExpressions(op_ptr->type)) {
-			PlanJoinExpressions(*op_ptr);
+			PlanJoinExpressions(op_ptr.write());
 		} else {
 			for (idx_t i = 0; i < op_ptr->children.size(); i++) {
-				root = std::move(op_ptr->children[i]);
+				root = std::move(op_ptr.write().children[i]);
 				D_ASSERT(root);
-				VisitOperatorExpressions(*op_ptr);
-				op_ptr->children[i] = std::move(root);
+				VisitOperatorExpressions(op_ptr.write());
+				op_ptr.write().children[i] = std::move(root);
 			}
 		}
 
@@ -1100,7 +1100,7 @@ BindingReplacementGraph RecursiveDependentJoinPlanner::PlanAnyJoinCondition(Logi
 		return operator_replacements;
 	}
 
-	auto &join = op_ptr->Cast<LogicalAnyJoin>();
+	auto &join = op_ptr.write().Cast<LogicalAnyJoin>();
 	D_ASSERT(join.condition);
 	PlanJoinSubqueries(join, join.condition, JoinSide::LEFT);
 	for (idx_t child_index = 0; child_index < join.children.size(); child_index++) {

@@ -77,7 +77,7 @@ static void GetComparedBindings(LogicalOperator &op, column_binding_set_t &bindi
 		break;
 	}
 	for (auto &child : op.children) {
-		GetComparedBindings(*child, bindings);
+		GetComparedBindings(child.write(), bindings);
 	}
 }
 
@@ -133,8 +133,8 @@ static void AddSourceBindings(LogicalOperator &op, column_binding_set_t &binding
 	case LogicalOperatorType::LOGICAL_MATERIALIZED_CTE: {
 		// the references to the CTE are in the query that uses it: trace that before the definition
 		cte_bindings[op.Cast<LogicalMaterializedCTE>().table_index] = op.children[0]->GetColumnBindings();
-		AddSourceBindings(*op.children[1], bindings, cte_bindings);
-		AddSourceBindings(*op.children[0], bindings, cte_bindings);
+		AddSourceBindings(op.children[1].write(), bindings, cte_bindings);
+		AddSourceBindings(op.children[0].write(), bindings, cte_bindings);
 		return;
 	}
 	case LogicalOperatorType::LOGICAL_CTE_REF: {
@@ -155,7 +155,7 @@ static void AddSourceBindings(LogicalOperator &op, column_binding_set_t &binding
 		break;
 	}
 	for (auto &child : op.children) {
-		AddSourceBindings(*child, bindings, cte_bindings);
+		AddSourceBindings(child.write(), bindings, cte_bindings);
 	}
 }
 
@@ -175,7 +175,7 @@ static bool ScansAllNullBinding(ClientContext &context, LogicalOperator &op, con
 		}
 	}
 	for (auto &child : op.children) {
-		if (ScansAllNullBinding(context, *child, bindings)) {
+		if (ScansAllNullBinding(context, child.write(), bindings)) {
 			return true;
 		}
 	}
@@ -202,7 +202,7 @@ bool FilterStatisticsOptimizer::Optimize(LogicalOperatorPtr &plan) {
 	}
 	// a comparison with a column that holds only NULLs never passes: propagating the statistics here removes
 	// the filters and joins on it before the join order is chosen
-	if (!HasMultiBindingFilter(*plan) && !ComparesAllNullColumn(*plan)) {
+	if (!HasMultiBindingFilter(*plan) && !ComparesAllNullColumn(plan.write())) {
 		return false;
 	}
 

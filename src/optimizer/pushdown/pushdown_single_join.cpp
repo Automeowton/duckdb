@@ -21,8 +21,8 @@ LogicalOperatorPtr FilterPushdown::PushdownSingleJoin(LogicalOperatorPtr op, uno
 			i--;
 		}
 	}
-	left_pushdown.RewriteChild(*op, 0);
-	right_pushdown.RewriteChild(*op, 1);
+	left_pushdown.RewriteChild(op.write(), 0);
+	right_pushdown.RewriteChild(op.write(), 1);
 	return PushFinalFilters(std::move(op));
 }
 

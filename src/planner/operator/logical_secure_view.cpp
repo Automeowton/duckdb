@@ -77,7 +77,7 @@ void LogicalSecureView::AnalyzeStatistics(LogicalOperator &plan) {
 		plan.Cast<LogicalSecureView>().propagate_statistics = EmitsAllRows(*plan.children[0]);
 	}
 	for (auto &child : plan.children) {
-		AnalyzeStatistics(*child);
+		AnalyzeStatistics(child.write());
 	}
 }
 
@@ -93,7 +93,7 @@ idx_t LogicalSecureView::EstimateCardinality(ClientContext &context) {
 	}
 	if (!propagate_statistics) {
 		// the estimate of the child changes as filters are pushed into the view - never remember it here
-		return children[0]->EstimateCardinality(context);
+		return children[0].write().EstimateCardinality(context);
 	}
 	return LogicalOperator::EstimateCardinality(context);
 }

@@ -146,7 +146,7 @@ void CTEInlining::TryInlining(LogicalOperatorPtr &op) {
 	}
 
 	// traverse children first, so we can inline the deepest CTEs first
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		TryInlining(child);
 	}
 
@@ -159,7 +159,7 @@ void CTEInlining::TryInlining(LogicalOperatorPtr &op) {
 				return;
 			}
 			// this CTE is not referenced, we can remove it
-			op = std::move(op->children[1]);
+			op = std::move(op.write().children[1]);
 			return;
 		}
 		if (cte.children[0]->HasSideEffects()) {
@@ -179,9 +179,9 @@ void CTEInlining::TryInlining(LogicalOperatorPtr &op) {
 		}
 		if (ref_count == 1) {
 			// this CTE is only referenced once, we can inline it directly without copying
-			bool success = Inline(op->children[1], *op, false);
+			bool success = Inline(op.write().children[1], op.write(), false);
 			if (success) {
-				op = std::move(op->children[1]);
+				op = std::move(op.write().children[1]);
 			}
 			return;
 		}
@@ -189,15 +189,15 @@ void CTEInlining::TryInlining(LogicalOperatorPtr &op) {
 			if (cte.materialize == CTEMaterialize::CTE_MATERIALIZE_NEVER) {
 				// this CTE is referenced multiple times, but we are not allowed to materialize it
 				// we have to inline it if possible
-				bool success = Inline(op->children[1], *op, true);
+				bool success = Inline(op.write().children[1], op.write(), true);
 				if (success) {
-					op = std::move(op->children[1]);
+					op = std::move(op.write().children[1]);
 				}
 				return;
 			}
 			// check if we can inline this CTE
 			PreventInlining prevent_inlining;
-			prevent_inlining.VisitOperator(*op->children[0]);
+			prevent_inlining.VisitOperator(op.write().children[0].write());
 
 			if (prevent_inlining.prevent_inlining) {
 				// we cannot inline this CTE, we have to keep it materialized
@@ -228,9 +228,9 @@ void CTEInlining::TryInlining(LogicalOperatorPtr &op) {
 			// and if so, we try to inline the CTE definition.
 			if (is_cheap_to_inline || ContainsLimit(*op->children[1])) {
 				// this CTE is referenced multiple times and has a limit, we want to inline it
-				bool success = Inline(op->children[1], *op, true);
+				bool success = Inline(op.write().children[1], op.write(), true);
 				if (success) {
-					op = std::move(op->children[1]);
+					op = std::move(op.write().children[1]);
 				}
 				return;
 			}
@@ -263,7 +263,7 @@ bool CTEInlining::Inline(LogicalOperatorPtr &op, LogicalOperator &materialized_c
 		return true;
 	} else {
 		bool success = true;
-		for (auto &child : op->children) {
+		for (auto &child : op.write().children) {
 			success &= Inline(child, materialized_cte, requires_copy);
 		}
 		return success;

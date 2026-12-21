@@ -10,7 +10,7 @@ LogicalProjection::LogicalProjection(TableIndex table_index, vector<ExpressionPt
 }
 
 unique_ptr<LogicalProjection> LogicalProjection::CreateIdentity(TableIndex table_index, LogicalOperatorPtr child) {
-	child->ResolveOperatorTypes();
+	child.write().ResolveOperatorTypes();
 	auto bindings = child->GetColumnBindings();
 	vector<ExpressionPtr> expressions;
 	expressions.reserve(bindings.size());

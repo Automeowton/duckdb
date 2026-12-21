@@ -22,9 +22,9 @@
     ],
     "finalize_deserialization": [
       "if (type == LogicalOperatorType::LOGICAL_UPDATE) {",
-      "\tLogicalUpdate::RewriteInPlaceUpdates(*result);",
+      "\tLogicalUpdate::RewriteInPlaceUpdates(result.write());",
       "} else if (type == LogicalOperatorType::LOGICAL_GET) {",
-      "\tauto &get = result->Cast<LogicalGet>();",
+      "\tauto &get = result.write().Cast<LogicalGet>();",
       "\tif (!get.RebindTableFilters(deserializer.Get<ClientContext &>())) {",
       "\t\tthrow SerializationException(\"Table function %s rejected a serialized multi-column row filter\", get.function.GetName());",
       "\t}",

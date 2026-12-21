@@ -44,17 +44,17 @@ LogicalOperatorPtr InClauseRewriter::Rewrite(LogicalOperatorPtr op) {
 	switch (op->type) {
 	case LogicalOperatorType::LOGICAL_PROJECTION:
 	case LogicalOperatorType::LOGICAL_FILTER: {
-		current_op = op.get();
-		root = std::move(op->children[0]);
-		VisitOperatorExpressions(*op);
-		op->children[0] = std::move(root);
+		current_op = op.get_mut();
+		root = std::move(op.write().children[0]);
+		VisitOperatorExpressions(op.write());
+		op.write().children[0] = std::move(root);
 		break;
 	}
 	default:
 		break;
 	}
 
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		child = Rewrite(std::move(child));
 	}
 	return op;

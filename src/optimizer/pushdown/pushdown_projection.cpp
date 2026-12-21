@@ -114,7 +114,7 @@ static void AddPassThroughColumns(ExpressionPtr &expr, TableIndex lower_table_in
 }
 
 LogicalOperatorPtr FilterPushdown::SplitProjection(LogicalOperatorPtr op, vector<ExpressionPtr> split_expressions) {
-	auto &proj = op->Cast<LogicalProjection>();
+	auto &proj = op.write().Cast<LogicalProjection>();
 	vector<bool> referenced_projections(proj.expressions.size(), false);
 	for (auto &expr : split_expressions) {
 		CollectReferencedProjections(proj, *expr, referenced_projections);
@@ -158,14 +158,14 @@ LogicalOperatorPtr FilterPushdown::SplitProjection(LogicalOperatorPtr op, vector
 	if (op->children[0]->has_estimated_cardinality) {
 		lower_projection->SetEstimatedCardinality(op->children[0]->estimated_cardinality);
 	}
-	lower_projection->children.push_back(std::move(op->children[0]));
-	op->children[0] = AddLogicalFilter(std::move(lower_projection), std::move(split_expressions));
+	lower_projection->children.push_back(std::move(op.write().children[0]));
+	op.write().children[0] = AddLogicalFilter(std::move(lower_projection), std::move(split_expressions));
 	return op;
 }
 
 LogicalOperatorPtr FilterPushdown::PushdownProjection(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_PROJECTION);
-	auto &proj = op->Cast<LogicalProjection>();
+	auto &proj = op.write().Cast<LogicalProjection>();
 	// push filter through logical projection
 	// all the BoundColumnRefExpressions in the filter should refer to the LogicalProjection
 	// we can rewrite them by replacing those references with the expression of the LogicalProjection node
@@ -212,7 +212,7 @@ LogicalOperatorPtr FilterPushdown::PushdownProjection(LogicalOperatorPtr op) {
 	}
 	child_pushdown.GenerateFilters();
 	// now push into children
-	op->children[0] = child_pushdown.Rewrite(std::move(op->children[0]));
+	op.write().children[0] = child_pushdown.Rewrite(std::move(op.write().children[0]));
 	if (op->children[0]->type == LogicalOperatorType::LOGICAL_EMPTY_RESULT) {
 		// child returns an empty result: generate an empty result here too
 		return make_uniq<LogicalEmptyResult>(std::move(op));

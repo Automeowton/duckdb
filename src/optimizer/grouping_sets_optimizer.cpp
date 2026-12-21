@@ -123,13 +123,13 @@ static bool FindCascade(const vector<GroupingSet> &grouping_sets, vector<Groupin
 }
 
 bool GroupingSetsOptimizer::TryExpandGroupingSets(LogicalOperatorPtr &op) {
-	auto &aggr = op->Cast<LogicalAggregate>();
+	auto &aggr = op.write().Cast<LogicalAggregate>();
 	const idx_t group_count = aggr.groups.size();
 	const idx_t aggregate_count = aggr.expressions.size();
 
-	AggregateRewriteHelper::StageVolatileAggregateInputs(optimizer, aggr, op->children[0]);
+	AggregateRewriteHelper::StageVolatileAggregateInputs(optimizer, aggr, op.write().children[0]);
 
-	op->children[0]->ResolveOperatorTypes();
+	op.write().children[0].write().ResolveOperatorTypes();
 	auto input_types = op->children[0]->types;
 	auto input_names = AggregateRewriteHelper::GenerateColumnNames("__grouping_sets_input", input_types.size());
 	auto input_bindings = op->children[0]->GetColumnBindings();
@@ -200,15 +200,16 @@ bool GroupingSetsOptimizer::TryExpandGroupingSets(LogicalOperatorPtr &op) {
 	LogicalOperatorPtr result = make_uniq<LogicalSetOperation>(union_index, column_count, std::move(branches),
 	                                                           LogicalOperatorType::LOGICAL_UNION, true);
 	if (aggr.has_estimated_cardinality) {
-		result->SetEstimatedCardinality(aggr.estimated_cardinality);
+		result.write().SetEstimatedCardinality(aggr.estimated_cardinality);
 	}
 
 	auto cte_name = Identifier(StringUtil::Format("__grouping_sets_input_cte_%llu", cte_index.index));
-	auto input = LogicalProjection::CreateIdentity(optimizer.binder.GenerateTableIndex(), std::move(op->children[0]));
+	auto input =
+	    LogicalProjection::CreateIdentity(optimizer.binder.GenerateTableIndex(), std::move(op.write().children[0]));
 	result = make_uniq<LogicalMaterializedCTE>(std::move(cte_name), cte_index, input_types.size(), std::move(input),
 	                                           std::move(result), CTEMaterialize::CTE_MATERIALIZE_DEFAULT);
 	if (aggr.has_estimated_cardinality) {
-		result->SetEstimatedCardinality(aggr.estimated_cardinality);
+		result.write().SetEstimatedCardinality(aggr.estimated_cardinality);
 	}
 
 	for (idx_t group_idx = 0; group_idx < group_count; group_idx++) {
@@ -224,7 +225,7 @@ bool GroupingSetsOptimizer::TryExpandGroupingSets(LogicalOperatorPtr &op) {
 		    ColumnBinding(union_index, ProjectionIndex(group_count + aggregate_count + grouping_idx));
 	}
 
-	result->ResolveOperatorTypes();
+	result.write().ResolveOperatorTypes();
 	op = std::move(result);
 	return true;
 }
@@ -233,7 +234,7 @@ bool GroupingSetsOptimizer::TryRewriteGroupingSets(LogicalOperatorPtr &op) {
 	if (op->type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY || op->children.size() != 1) {
 		return false;
 	}
-	auto &aggr = op->Cast<LogicalAggregate>();
+	auto &aggr = op.write().Cast<LogicalAggregate>();
 	if (aggr.grouping_sets.size() < 2 || aggr.expressions.empty()) {
 		// the rewrite is only beneficial when multiple grouping sets are computed
 		return false;
@@ -426,7 +427,7 @@ bool GroupingSetsOptimizer::TryRewriteGroupingSets(LogicalOperatorPtr &op) {
 	LogicalOperatorPtr result = make_uniq<LogicalSetOperation>(union_index, column_count, std::move(branches),
 	                                                           LogicalOperatorType::LOGICAL_UNION, true);
 	if (aggr.has_estimated_cardinality) {
-		result->SetEstimatedCardinality(aggr.estimated_cardinality);
+		result.write().SetEstimatedCardinality(aggr.estimated_cardinality);
 	}
 
 	// wrap the result in the materialized CTEs, finest level outermost so that coarser levels can reference it
@@ -462,7 +463,7 @@ bool GroupingSetsOptimizer::TryRewriteGroupingSets(LogicalOperatorPtr &op) {
 		    ColumnBinding(union_index, ProjectionIndex(group_count + aggregate_count + grouping_idx));
 	}
 
-	result->ResolveOperatorTypes();
+	result.write().ResolveOperatorTypes();
 	op = std::move(result);
 	return true;
 }

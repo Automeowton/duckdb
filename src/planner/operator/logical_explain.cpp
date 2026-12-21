@@ -29,7 +29,7 @@ LogicalOperatorPtr LogicalExplain::CreateSQLResult(ClientContext &context, Table
 		options.output_names = sql_output_names;
 		break;
 	}
-	auto exported = LogicalPlanSQLExporter::Export(context, *children[0], options);
+	auto exported = LogicalPlanSQLExporter::Export(context, children[0].write(), options);
 	if (exported.HasError()) {
 		auto &issue = exported.GetIssues()[0];
 		auto message = "EXPLAIN (SQL) cannot render this query: " + issue.message;

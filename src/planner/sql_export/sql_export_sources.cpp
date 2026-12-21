@@ -414,7 +414,8 @@ LogicalPlanSQLExportResult LogicalGet::ExportSQLSource(LogicalPlanSQLExportConte
 	}
 	unique_ptr<TableRef> input;
 	if (!get.children.empty()) {
-		auto child = export_context.ExportChild(*get.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+		auto child =
+		    export_context.ExportChild(get.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 		if (child.HasError()) {
 			return LogicalPlanSQLExportResult::Failure(child);
 		}

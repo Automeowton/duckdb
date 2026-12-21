@@ -34,7 +34,7 @@ JoinSimplification::~JoinSimplification() {
 
 void JoinSimplification::Optimize(LogicalOperatorPtr &plan) {
 	if (join_to_semi_join) {
-		join_to_semi_join->Initialize(*plan);
+		join_to_semi_join->Initialize(plan.write());
 	}
 	VisitOperator(plan);
 }
@@ -400,7 +400,7 @@ void JoinSimplification::VisitComparisonJoin(LogicalComparisonJoin &join, Logica
 	switch (join.join_type) {
 	case JoinType::INNER:
 	case JoinType::SEMI:
-		VisitInnerOrSemiJoin(join, *op_ptr);
+		VisitInnerOrSemiJoin(join, op_ptr.write());
 		return;
 	case JoinType::LEFT:
 	case JoinType::RIGHT:
@@ -413,7 +413,7 @@ void JoinSimplification::VisitComparisonJoin(LogicalComparisonJoin &join, Logica
 	bool left;
 	bool right;
 	JoinSidesIgnoreDuplicates(join.join_type, parent.ignores_duplicates, left, right);
-	VisitJoinChildren(*op_ptr, left, right, false);
+	VisitJoinChildren(op_ptr.write(), left, right, false);
 }
 
 void JoinSimplification::VisitInnerOrSemiJoin(LogicalComparisonJoin &join, LogicalOperator &op) {
@@ -435,13 +435,13 @@ void JoinSimplification::VisitInnerOrSemiJoin(LogicalComparisonJoin &join, Logic
 }
 
 void JoinSimplification::VisitOuterJoin(LogicalComparisonJoin &join, LogicalOperatorPtr &op_ptr) {
-	auto &op = *op_ptr;
+	auto &op = op_ptr.write();
 	bool left;
 	bool right;
 	if (SimplifiesOuterJoins() && TryConvertLeftToAntiJoin(join)) {
 		auto right_bindings = GetRightBindings(join);
 		AddRequiredColumns(join.conditions);
-		EraseNullRequiredColumns(*join.children[1]);
+		EraseNullRequiredColumns(join.children[1].write());
 		JoinSidesIgnoreDuplicates(join.join_type, parent.ignores_duplicates, left, right);
 		VisitJoinChildren(op, left, right, true);
 		// only operators above the join see the right side as NULL, not the right child itself
@@ -461,10 +461,10 @@ void JoinSimplification::VisitOuterJoin(LogicalComparisonJoin &join, LogicalOper
 	// NULL values in the NULL-extended side can be introduced by this join itself,
 	// so columns of that side are not guaranteed to be NULL below the join
 	if (join.join_type == JoinType::LEFT || join.join_type == JoinType::OUTER) {
-		EraseNullRequiredColumns(*join.children[1]);
+		EraseNullRequiredColumns(join.children[1].write());
 	}
 	if (join.join_type == JoinType::RIGHT || join.join_type == JoinType::OUTER) {
-		EraseNullRequiredColumns(*join.children[0]);
+		EraseNullRequiredColumns(join.children[0].write());
 	}
 	JoinSidesIgnoreDuplicates(join.join_type, parent.ignores_duplicates, left, right);
 	VisitJoinChildren(op, left, right, true);
@@ -583,7 +583,7 @@ void JoinSimplification::VisitOperator(LogicalOperatorPtr &op_ptr) {
 		       join_to_semi_join->RewriteRegion(op_ptr, parent.ignores_duplicates, parent.read_tables)) {
 		}
 	}
-	auto &op = *op_ptr;
+	auto &op = op_ptr.write();
 	InitializeRequiredColumns(op);
 
 	switch (op.type) {

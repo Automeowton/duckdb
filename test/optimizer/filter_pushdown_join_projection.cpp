@@ -27,12 +27,12 @@ TEST_CASE("Inner join pushdown preserves projected columns when the join disappe
 	                  " FROM (VALUES (1, 'left'), (0, 'rejected')) l(i,s) CROSS JOIN (VALUES (3)) r(i)");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &project = *planner.plan;
+	auto &project = planner.plan.write();
 	REQUIRE(project.type == LogicalOperatorType::LOGICAL_PROJECTION);
 	REQUIRE(project.children[0]->type == LogicalOperatorType::LOGICAL_CROSS_PRODUCT);
 	auto join = make_uniq<LogicalAnyJoin>(JoinType::INNER);
 	join->condition = std::move(project.expressions[3]);
-	join->children = std::move(project.children[0]->children);
+	join->children = std::move(project.children[0].write().children);
 	join->left_projection_map = {ProjectionIndex(1), ProjectionIndex(0)};
 	join->ResolveOperatorTypes();
 	const auto bindings = join->GetColumnBindings();
@@ -41,7 +41,7 @@ TEST_CASE("Inner join pushdown preserves projected columns when the join disappe
 	Optimizer optimizer(*planner.binder, *con.context);
 	FilterPushdown pushdown(optimizer);
 	auto rewritten = pushdown.Rewrite(std::move(join));
-	rewritten->ResolveOperatorTypes();
+	rewritten.write().ResolveOperatorTypes();
 	CAPTURE(rewritten->GetName(), LogicalOperator::ColumnBindingsToString(rewritten->GetColumnBindings()),
 	        LogicalOperator::ColumnBindingsToString(bindings));
 	CHECK(rewritten->GetColumnBindings() == bindings);

@@ -25,7 +25,7 @@ optional_ptr<LogicalOperator> FindLogicalPlanExportOperator(LogicalOperator &op,
 		if (!child) {
 			continue;
 		}
-		auto result = FindLogicalPlanExportOperator(*child, type);
+		auto result = FindLogicalPlanExportOperator(child.write(), type);
 		if (result) {
 			return result;
 		}

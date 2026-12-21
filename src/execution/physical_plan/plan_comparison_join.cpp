@@ -176,10 +176,10 @@ static vector<ExpressionPtr> CreateRecursiveKeyProbeNormalizers(ClientContext &c
 PhysicalOperator &PhysicalPlanGenerator::PlanComparisonJoin(LogicalComparisonJoin &op) {
 	// now visit the children
 	D_ASSERT(op.children.size() == 2);
-	idx_t lhs_cardinality = op.children[0]->EstimateCardinality(context);
-	idx_t rhs_cardinality = op.children[1]->EstimateCardinality(context);
-	auto &left = CreatePlanRecursive(*op.children[0]);
-	auto &right = CreatePlanRecursive(*op.children[1]);
+	idx_t lhs_cardinality = op.children[0].write().EstimateCardinality(context);
+	idx_t rhs_cardinality = op.children[1].write().EstimateCardinality(context);
+	auto &left = CreatePlanRecursive(op.children[0].write());
+	auto &right = CreatePlanRecursive(op.children[1].write());
 	left.estimated_cardinality = lhs_cardinality;
 	right.estimated_cardinality = rhs_cardinality;
 	auto left_state = FindDirectRecursiveStateScan(left, recursive_cte_planning);

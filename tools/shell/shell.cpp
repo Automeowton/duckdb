@@ -3620,7 +3620,7 @@ static void CollectScanEstimates(duckdb::ClientContext &context, duckdb::Logical
 		scans.push_back(std::move(scan));
 	}
 	for (auto &child : op.children) {
-		CollectScanEstimates(context, *child, scans);
+		CollectScanEstimates(context, child.write(), scans);
 	}
 }
 
@@ -3672,8 +3672,8 @@ void ShellState::PrintQueryEstimate(const duckdb::SQLStatement &statement) {
 			planner.CreatePlan(statement.Copy());
 			duckdb::Optimizer optimizer(*planner.binder, context);
 			auto plan = optimizer.Optimize(std::move(planner.plan));
-			CollectScanEstimates(context, *plan, scans);
-			rows_returned = plan->EstimateCardinality(context);
+			CollectScanEstimates(context, plan.write(), scans);
+			rows_returned = plan.write().EstimateCardinality(context);
 		});
 		if (scans.empty()) {
 			// e.g. a plain CREATE TABLE - not worth a line
