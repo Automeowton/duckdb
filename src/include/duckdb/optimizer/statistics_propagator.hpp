@@ -33,7 +33,9 @@ class TableFilter;
 struct BoundOrderByNode;
 struct FunctionStatisticsInput;
 
-enum class StatisticsPropagationMode : uint8_t { FILTER_SIMPLIFICATION, FULL };
+//! FILTER_SIMPLIFICATION and FULL optimize the plan with the propagated statistics.
+//! VERIFY leaves the plan as it is and attaches the statistics to its expressions, where execution verifies them.
+enum class StatisticsPropagationMode : uint8_t { FILTER_SIMPLIFICATION, FULL, VERIFY };
 
 //! Suspends attaching verification statistics to propagated expressions for the lifetime of the guard
 struct VerificationStatsGuard {
@@ -181,7 +183,8 @@ private:
 	ScanFilterAnalysis AnalyzeScanFilter(LogicalGet &get, const ExpressionFilter &filter,
 	                                     array_ptr<const ProjectionIndex> columns);
 	bool PruneSafeScanFilters(LogicalGet &get, bool &can_skip_evaluation);
-	bool AttachScanFilterVerification(LogicalGet &get);
+	//! Attach verification statistics to the scan filters that propagation leaves as they are
+	void AttachScanFilterVerification(LogicalGet &get);
 
 	//! Add cardinalities together (i.e. new max is stats.max + new_stats.max): used for union
 	void AddCardinalities(unique_ptr<NodeStatistics> &stats, NodeStatistics &new_stats);
@@ -218,6 +221,10 @@ private:
 	void TryExecuteAggregates(LogicalAggregate &op, unique_ptr<LogicalOperator> &node_ptr);
 	void ReplaceWithEmptyResult(unique_ptr<LogicalOperator> &node);
 
+	//! Whether the propagated statistics are used to change the plan
+	bool ChangesPlan() const {
+		return mode != StatisticsPropagationMode::VERIFY;
+	}
 	//! Whether an expression can be removed from the plan without an observable effect
 	static bool IsRemovable(const Expression &expr);
 	bool ExpressionIsConstant(const Expression &expr, const Value &val);

@@ -16,29 +16,28 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalWind
 	for (auto &window_expr : window.expressions) {
 		auto &over_expr = window_expr.write().Cast<BoundWindowExpression>();
 		// statistics can be propagated more than once: replace the statistics of an earlier run
-		over_expr.PartitionsStatsMutable().clear();
-		over_expr.ExprStatsMutable().clear();
+		vector<unique_ptr<BaseStatistics>> partition_stats;
 		for (auto &expr : over_expr.PartitionsMutable()) {
-			over_expr.PartitionsStatsMutable().push_back(PropagateExpression(expr));
+			partition_stats.push_back(PropagateExpression(expr));
 		}
 		for (auto &bound_order : over_expr.OrderByMutable()) {
-			bound_order.stats = PropagateExpression(bound_order.expression);
+			auto order_stats = PropagateExpression(bound_order.expression);
+			if (ChangesPlan()) {
+				bound_order.stats = std::move(order_stats);
+			}
 		}
-
-		if (over_expr.StartExpr()) {
-			over_expr.ExprStatsMutable().push_back(PropagateExpression(over_expr.StartExprMutable()));
-		} else {
-			over_expr.ExprStatsMutable().push_back(nullptr);
-		}
-
-		if (over_expr.EndExpr()) {
-			over_expr.ExprStatsMutable().push_back(PropagateExpression(over_expr.EndExprMutable()));
-		} else {
-			over_expr.ExprStatsMutable().push_back(nullptr);
-		}
-
+		vector<unique_ptr<BaseStatistics>> expr_stats;
+		expr_stats.push_back(over_expr.StartExpr() ? PropagateExpression(over_expr.StartExprMutable()) : nullptr);
+		expr_stats.push_back(over_expr.EndExpr() ? PropagateExpression(over_expr.EndExprMutable()) : nullptr);
 		for (auto &bound_order : over_expr.ArgOrdersMutable()) {
-			bound_order.stats = PropagateExpression(bound_order.expression);
+			auto order_stats = PropagateExpression(bound_order.expression);
+			if (ChangesPlan()) {
+				bound_order.stats = std::move(order_stats);
+			}
+		}
+		if (ChangesPlan()) {
+			over_expr.PartitionsStatsMutable() = std::move(partition_stats);
+			over_expr.ExprStatsMutable() = std::move(expr_stats);
 		}
 
 		// Aggregate window functions need their statistics callback invoked so that
@@ -56,7 +55,7 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalWind
 				}
 			}
 			auto &aggregate = *over_expr.AggregateFunctionMutable();
-			if (aggregate.HasStatsOptimizeCallback()) {
+			if (ChangesPlan() && aggregate.HasStatsOptimizeCallback()) {
 				// The callbacks take a BoundAggregateExpression; a window aggregate has none, so
 				// synthesise one over the same function, children and bind data. The optimize callback may
 				// replace all of them (count becomes count_star and drops its children), so write them back.

@@ -678,6 +678,14 @@ unique_ptr<LogicalOperator> Optimizer::Optimize(unique_ptr<LogicalOperator> plan
 		});
 	}
 
+	if (Settings::Get<DebugVerifyStatsSetting>(context) && !OptimizerDisabled(OptimizerType::STATISTICS_PROPAGATION) &&
+	    !plan->CTEContainsDML()) {
+		// attach the statistics of the final plan to its expressions, where execution verifies them
+		StatisticsPropagator propagator(*this, plan, StatisticsPropagationMode::VERIFY);
+		propagator.PropagateStatistics(plan);
+		Verify(*plan);
+	}
+
 	Planner::VerifyPlan(context, plan);
 
 	return std::move(plan);

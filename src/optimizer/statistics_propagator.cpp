@@ -40,6 +40,9 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpressionStatistics(
 }
 
 void StatisticsPropagator::ReplaceWithEmptyResult(unique_ptr<LogicalOperator> &node) {
+	if (!ChangesPlan()) {
+		return;
+	}
 	node = make_uniq<LogicalEmptyResult>(std::move(node));
 	// A parent may retain this replacement as an already propagated child.
 	node->ResolveOperatorTypesFromChildren();
@@ -172,6 +175,9 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalCopy
 	if (op.children.empty()) {
 		return stats;
 	}
+	if (!ChangesPlan()) {
+		return stats;
+	}
 	auto bindings = op.children[0]->GetColumnBindings();
 	if (op.partition_output) {
 		// the partition column statistics let the partitioned write pick its partitioning scheme
@@ -231,7 +237,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(ExpressionP
 #endif
 	auto stats = PropagateExpression(expr.write(), expr);
 	D_ASSERT(expr->GetReturnType() != return_type || expr->GetReturnType().EqualsIncludingCollation(return_type));
-	if (attach_verification_stats && stats && Settings::Get<DebugVerifyStatsSetting>(context)) {
+	if (attach_verification_stats && stats && mode == StatisticsPropagationMode::VERIFY) {
 		expr.write().SetVerificationStats(stats->ToUnique());
 	}
 	return stats;

@@ -12,7 +12,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(BoundAggreg
 		auto filter_stats = PropagateExpression(filter);
 		if (filter_stats && filter_stats->GetType().id() == LogicalTypeId::BOOLEAN && !filter_stats->CanHaveNull() &&
 		    filter_stats->GetStatsType() == StatisticsType::NUMERIC_STATS && NumericStats::HasMinMax(*filter_stats) &&
-		    BooleanValue::Get(NumericStats::Min(*filter_stats))) {
+		    BooleanValue::Get(NumericStats::Min(*filter_stats)) && ChangesPlan()) {
 			filter.reset();
 			// the columns that only the filter read can be pruned from the scan
 			removed_expressions = true;
@@ -40,7 +40,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateAggregate(ExpressionPt
 		AggregateStatisticsInput input(aggr, stats, node_stats.get());
 		result = function.GetStatsPropagateCallback()(context, input);
 	}
-	if (function.HasStatsOptimizeCallback()) {
+	if (ChangesPlan() && function.HasStatsOptimizeCallback()) {
 		AggregateStatsOptimizeInput input(expr_ptr, stats, node_stats.get());
 		const idx_t child_count = aggr.GetChildren().size();
 		auto replacement = function.GetStatsOptimizeCallback()(context, input);

@@ -296,7 +296,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(BoundFuncti
 	} else {
 		result = PropagateMonotoneBounds(context, func, stats);
 	}
-	if (func.Function().HasStatsOptimizeCallback()) {
+	if (ChangesPlan() && func.Function().HasStatsOptimizeCallback()) {
 		FunctionStatsOptimizeInput input(expr_ptr, stats);
 		auto replacement = func.Function().GetStatsOptimizeCallback()(context, input);
 		if (replacement) {

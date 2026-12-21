@@ -6944,11 +6944,12 @@ namespace {
 template <>
 struct EnumStringInfo<StatisticsPropagationMode> {
 	static constexpr const char *NAME = "StatisticsPropagationMode";
-	static constexpr uint32_t COUNT = 2;
+	static constexpr uint32_t COUNT = 3;
 	static const StringUtil::EnumStringLiteral *Values() {
 	static constexpr StringUtil::EnumStringLiteral values[] {
 		{ static_cast<uint32_t>(StatisticsPropagationMode::FILTER_SIMPLIFICATION), "FILTER_SIMPLIFICATION" },
-		{ static_cast<uint32_t>(StatisticsPropagationMode::FULL), "FULL" }
+		{ static_cast<uint32_t>(StatisticsPropagationMode::FULL), "FULL" },
+		{ static_cast<uint32_t>(StatisticsPropagationMode::VERIFY), "VERIFY" }
 	};
 	return values;
 	}

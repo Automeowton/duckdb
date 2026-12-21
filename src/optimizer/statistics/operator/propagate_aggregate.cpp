@@ -566,7 +566,9 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalAggr
 	}
 
 	// handle the groups: simply propagate statistics and assign the stats to the group binding
-	aggr.group_stats.resize(aggr.groups.size());
+	if (ChangesPlan()) {
+		aggr.group_stats.resize(aggr.groups.size());
+	}
 	// with multiple grouping sets a key appearing in several sets is emitted once per set
 	const bool group_rows_can_repeat = aggr.grouping_sets.size() > 1;
 	for (idx_t group_idx = 0; group_idx < aggr.groups.size(); group_idx++) {
@@ -577,7 +579,9 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalAggr
 		if (stats && group_rows_can_repeat) {
 			stats->ResetAdditiveStatistics();
 		}
-		aggr.group_stats[group_idx] = stats ? stats->ToUnique() : nullptr;
+		if (ChangesPlan()) {
+			aggr.group_stats[group_idx] = stats ? stats->ToUnique() : nullptr;
+		}
 		if (!stats) {
 			continue;
 		}
@@ -624,12 +628,16 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalAggr
 			}
 		}
 	}
-	aggr.distinct_validity = distinct_validity;
+	if (ChangesPlan()) {
+		aggr.distinct_validity = distinct_validity;
+	}
 
 	const auto is_ungrouped = aggr.groups.empty();
 	const auto grouping_set_count = MaxValue<idx_t>(1, aggr.grouping_sets.size());
-	// after we propagate statistics - try to directly execute aggregates using statistics
-	TryExecuteAggregates(aggr, node_ptr);
+	if (ChangesPlan()) {
+		// after we propagate statistics - try to directly execute aggregates using statistics
+		TryExecuteAggregates(aggr, node_ptr);
+	}
 
 	if (is_ungrouped) {
 		// Each empty grouping set returns one row, even over empty input.

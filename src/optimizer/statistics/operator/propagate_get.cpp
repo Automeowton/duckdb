@@ -543,8 +543,7 @@ bool StatisticsPropagator::PruneSafeScanFilters(LogicalGet &get, bool &can_skip_
 	return impossible && can_skip_evaluation;
 }
 
-bool StatisticsPropagator::AttachScanFilterVerification(LogicalGet &get) {
-	bool installed_rewrite = false;
+void StatisticsPropagator::AttachScanFilterVerification(LogicalGet &get) {
 	scan_filter_replacements_t bindings;
 	get.table_filters.VisitFilters([&](const TableFilter &entry, array_ptr<const ProjectionIndex> columns) {
 		const auto &filter = entry.Cast<ExpressionFilter>();
@@ -563,23 +562,15 @@ bool StatisticsPropagator::AttachScanFilterVerification(LogicalGet &get) {
 			}
 			StageScanFilterReplacement(
 			    filter, make_uniq<ExpressionFilter>(std::move(verified), std::move(retained_columns)), bindings);
-			return;
-		}
-		if (!filter.expr->CanThrow()) {
-			auto replacement = TryRewriteScanFilter(context, get, filter, columns, std::move(logical));
-			installed_rewrite |= replacement && (!SameScanInputs(columns, *replacement) ||
-			                                     !HasSameExpressionOccurrences(*replacement->expr, *filter.expr));
-			StageScanFilterReplacement(filter, std::move(replacement), bindings);
 		}
 	});
 	get.table_filters.ReplaceFilters(bindings);
-	return installed_rewrite;
 }
 
 unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalGet &get,
                                                                      unique_ptr<LogicalOperator> &node_ptr) {
 	node_stats = get.function.cardinality ? get.function.cardinality(context, get.bind_data.get()) : nullptr;
-	const bool verify_stats = get.table_filters.HasFilters() && Settings::Get<DebugVerifyStatsSetting>(context);
+	const bool verify_stats = get.table_filters.HasFilters() && !ChangesPlan();
 	column_binding_map_t<unique_ptr<BaseStatistics>> input_statistics;
 	for (idx_t i = 0; i < get.GetColumnIds().size(); i++) {
 		auto &column = get.GetColumnIndex(ProjectionIndex(i));
@@ -600,6 +591,20 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalGet 
 	}
 	get.table_filters.Verify(get);
 	VerificationStatsGuard narrowing_guard(attach_verification_stats);
+	if (verify_stats) {
+		// the filters stay as they are: narrow the statistics by them
+		get.table_filters.VisitFilters([&](const TableFilter &entry, array_ptr<const ProjectionIndex> columns) {
+			unique_ptr<ExpressionFilter> replacement;
+			PropagateTableFilter(get, entry.Cast<ExpressionFilter>(), columns, replacement);
+		});
+		// the filters are evaluated on the scanned rows: their verification statistics are derived from the
+		// statistics before any filter narrowed them
+		StatisticsPropagator verifier(optimizer, node_ptr, mode);
+		verifier.statistics_map = std::move(input_statistics);
+		verifier.attach_verification_stats = narrowing_guard.previous;
+		verifier.AttachScanFilterVerification(get);
+		return std::move(node_stats);
+	}
 	bool can_skip_evaluation;
 	bool impossible = PruneSafeScanFilters(get, can_skip_evaluation);
 	scan_filter_replacements_t bindings;
@@ -622,13 +627,6 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalGet 
 	if (impossible) {
 		ReplaceWithEmptyResult(node_ptr);
 		return make_uniq<NodeStatistics>(0U, 0U);
-	}
-	if (verify_stats) {
-		// Only installed verification rewrites can require another unused-column pass; scratch folds cannot.
-		StatisticsPropagator verifier(optimizer, node_ptr, mode);
-		verifier.statistics_map = std::move(input_statistics);
-		verifier.attach_verification_stats = narrowing_guard.previous;
-		removed_expressions |= verifier.AttachScanFilterVerification(get);
 	}
 	return std::move(node_stats);
 }

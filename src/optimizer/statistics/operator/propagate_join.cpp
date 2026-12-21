@@ -18,6 +18,9 @@
 namespace duckdb {
 
 bool StatisticsPropagator::HandleJoinNeverMatches(LogicalJoin &join, unique_ptr<LogicalOperator> &node_ptr) {
+	if (!ChangesPlan()) {
+		return false;
+	}
 	switch (join.join_type) {
 	case JoinType::RIGHT_SEMI:
 	case JoinType::SEMI:
@@ -68,6 +71,9 @@ static void AddProjectedColumns(vector<ProjectionIndex> &result, const vector<Pr
 }
 
 bool StatisticsPropagator::HandleJoinAlwaysMatches(LogicalJoin &join, unique_ptr<LogicalOperator> &node_ptr) {
+	if (!ChangesPlan()) {
+		return false;
+	}
 	switch (join.join_type) {
 	case JoinType::RIGHT_SEMI:
 	case JoinType::SEMI: {
@@ -170,7 +176,7 @@ void StatisticsPropagator::PropagateStatistics(LogicalComparisonJoin &join, uniq
 
 		const auto stats_left = PropagateExpression(condition.LeftReference());
 		const auto stats_right = PropagateExpression(condition.RightReference());
-		if (join.join_type != JoinType::MARK) {
+		if (join.join_type != JoinType::MARK && ChangesPlan()) {
 			// Ordinary joins reject both FALSE and NULL candidate pairs.
 			condition.SetComparisonType(SimplifyDistinctComparison(condition.GetComparisonType(), stats_left.get(),
 			                                                       stats_right.get(), ComparisonContext::JOIN));
@@ -195,9 +201,11 @@ void StatisticsPropagator::PropagateStatistics(LogicalComparisonJoin &join, uniq
 			auto prune_result = all_null
 			                        ? FilterPropagateResult::FILTER_FALSE_OR_NULL
 			                        : PropagateComparison(*stats_left, *stats_right, condition.GetComparisonType());
-			// Add stats to logical_join for perfect hash join
-			condition.SetLeftStats(stats_left->ToUnique());
-			condition.SetRightStats(stats_right->ToUnique());
+			if (ChangesPlan()) {
+				// Add stats to logical_join for perfect hash join
+				condition.SetLeftStats(stats_left->ToUnique());
+				condition.SetRightStats(stats_right->ToUnique());
+			}
 			switch (prune_result) {
 			case FilterPropagateResult::FILTER_FALSE_OR_NULL:
 			case FilterPropagateResult::FILTER_ALWAYS_FALSE:
@@ -222,6 +230,9 @@ void StatisticsPropagator::PropagateStatistics(LogicalComparisonJoin &join, uniq
 					default:
 						break;
 					}
+				}
+				if (!ChangesPlan()) {
+					break;
 				}
 				if (join.conditions.size() > 1) {
 					// there are multiple conditions: erase this condition
@@ -274,9 +285,11 @@ void StatisticsPropagator::PropagateStatistics(LogicalComparisonJoin &join, uniq
 				CreateFilterFromJoinStats(join.children[1], condition.RightReference(), *stats_right,
 				                          *updated_stats_right);
 
-				// Update join_stats when is already part of the join
-				condition.SetLeftStats(std::move(updated_stats_left));
-				condition.SetRightStats(std::move(updated_stats_right));
+				if (ChangesPlan()) {
+					// Update join_stats when is already part of the join
+					condition.SetLeftStats(std::move(updated_stats_left));
+					condition.SetRightStats(std::move(updated_stats_right));
+				}
 			} else if (stats_left && stats_right && GetFilterColumn(context, condition.GetLHS()) &&
 			           GetFilterColumn(context, condition.GetRHS())) {
 				// A side is a cast of a column: tighten copies of the side stats instead
