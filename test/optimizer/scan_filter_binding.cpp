@@ -1331,13 +1331,12 @@ TEST_CASE("Unary statistics rewrites install the reader accepted expression", "[
 	con.Rollback();
 }
 
-TEST_CASE("Verification reports only installed scan expression removals", "[optimizer][statistics]") {
+TEST_CASE("Verification leaves scan expressions as they are", "[optimizer][statistics]") {
 	struct VerificationRewriteInfo : TableFunctionInfo {
 		idx_t calls = 0;
 		bool accept = false;
 	};
 	const bool verify = GENERATE(false, true);
-	const bool accept_verification_rewrite = GENERATE(false, true);
 	DuckDB db;
 	Connection con(db);
 	REQUIRE_NO_FAIL(con.Query("CREATE TABLE verification_rewrite(a INTEGER)"));
@@ -1352,7 +1351,7 @@ TEST_CASE("Verification reports only installed scan expression removals", "[opti
 	auto root = std::move(projection.children[0]);
 	auto &get = root->Cast<LogicalGet>();
 	auto callback_info = make_shared_ptr<VerificationRewriteInfo>();
-	callback_info->accept = accept_verification_rewrite;
+	callback_info->accept = true;
 	get.function.function_info = callback_info;
 	get.function.pushdown_expression = [](ClientContext &, const LogicalGet &get, Expression &expression) {
 		auto &info = get.function.function_info->Cast<VerificationRewriteInfo>();
@@ -1378,12 +1377,18 @@ TEST_CASE("Verification reports only installed scan expression removals", "[opti
 	StatisticsPropagator stats(optimizer, root);
 	stats.PropagateStatistics(root);
 	REQUIRE(root->type == LogicalOperatorType::LOGICAL_GET);
-	REQUIRE(callback_info->calls == (verify ? 2 : 1));
+	if (verify) {
+		StatisticsPropagator verification(optimizer, root, StatisticsPropagationMode::VERIFY);
+		verification.PropagateStatistics(root);
+		REQUIRE(root->type == LogicalOperatorType::LOGICAL_GET);
+		REQUIRE_FALSE(verification.HasRemovedExpressions());
+	}
+	// the provider is not asked again: verification installs no rewrite
+	REQUIRE(callback_info->calls == 1);
 	const auto &expression = *get.table_filters.GetFilterByColumnIndex(column).Cast<ExpressionFilter>().expr;
-	const bool installed = verify && accept_verification_rewrite;
 	const auto &left = BoundComparisonExpression::Left(expression.Cast<BoundFunctionExpression>());
-	REQUIRE(left.GetExpressionClass() == (installed ? ExpressionClass::BOUND_CASE : ExpressionClass::BOUND_OPERATOR));
-	REQUIRE(stats.HasRemovedExpressions() == installed);
+	REQUIRE(left.GetExpressionClass() == ExpressionClass::BOUND_OPERATOR);
+	REQUIRE_FALSE(stats.HasRemovedExpressions());
 	DataChunk input;
 	input.Initialize(*con.context, {LogicalType::INTEGER});
 	input.data[0].Append(Value::INTEGER(0));

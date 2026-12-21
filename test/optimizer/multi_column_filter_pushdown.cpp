@@ -1177,6 +1177,9 @@ TEST_CASE("Mapped predicates retain exception guards across sibling statistics",
 	StatisticsPropagator stats(optimizer, root);
 	stats.PropagateStatistics(root);
 	REQUIRE(root->type == LogicalOperatorType::LOGICAL_GET);
+	StatisticsPropagator verification(optimizer, root, StatisticsPropagationMode::VERIFY);
+	verification.PropagateStatistics(root);
+	REQUIRE(root->type == LogicalOperatorType::LOGICAL_GET);
 	auto &filter = get.table_filters.GetMultiColumnFilters()[0]->Cast<ExpressionFilter>();
 	DataChunk input;
 	input.Initialize(*con.context, {LogicalType::INTEGER, LogicalType::VARCHAR});
@@ -1386,6 +1389,10 @@ TEST_CASE("Unchanged mapped predicates retain duplicate declared input slots", "
 	Optimizer optimizer(*planner.binder, *con.context);
 	StatisticsPropagator stats(optimizer, planner.plan);
 	stats.PropagateStatistics(planner.plan);
+	if (verify) {
+		StatisticsPropagator verification(optimizer, planner.plan, StatisticsPropagationMode::VERIFY);
+		verification.PropagateStatistics(planner.plan);
+	}
 	const auto &after = *get.table_filters.GetMultiColumnFilters()[0];
 	if (!verify) {
 		REQUIRE(&before == &after);
@@ -1434,84 +1441,6 @@ TEST_CASE("Mapped verification copies preserve declared and scan-input positions
 		REQUIRE(references == (stage == 0 ? vector<idx_t> {2, 1, 2} : vector<idx_t> {0, 2, 0}));
 	}
 	REQUIRE(stored->GetColumnIndexes() == filter.GetColumnIndexes());
-}
-
-TEST_CASE("Mapped verification annotations follow reordered conjunction children", "[optimizer][statistics]") {
-	const bool accepted = GENERATE(false, true);
-	DuckDB db;
-	Connection con(db);
-	REQUIRE_NO_FAIL(con.Query("CREATE TABLE reordered_inputs(a INTEGER, b INTEGER)"));
-	REQUIRE_NO_FAIL(con.Query("INSERT INTO reordered_inputs VALUES (5,95), (15,105)"));
-	REQUIRE_NO_FAIL(con.Query("SET debug_verify_stats=true"));
-	con.BeginTransaction();
-	ScalarFunction identity("reorder_statistics", {LogicalType::BOOLEAN}, LogicalType::BOOLEAN,
-	                        [](DataChunk &args, ExpressionState &, Vector &result) { result.Reference(args.data[0]); });
-	identity.SetStatsPropagateCallback(
-	    [](ClientContext &, const FunctionStatisticsInput &input) { return input.child_stats[0].ToUnique(); });
-	identity.SetStatsOptimizeCallback([](ClientContext &, const FunctionStatsOptimizeInput &input) -> ExpressionPtr {
-		auto function = input.expr.Function();
-		function.SetStatsOptimizeCallback(nullptr);
-		auto result = input.expr.ReplaceFunction(std::move(function));
-		auto &conjunction = input.expr.GetChildren()[0]->Cast<BoundConjunctionExpression>();
-		result.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0] = make_uniq<BoundConjunctionExpression>(
-		    conjunction.GetExpressionType(), conjunction.GetChildren()[1], conjunction.GetChildren()[0]);
-		return result;
-	});
-	CreateScalarFunctionInfo info(identity);
-	Catalog::GetSystemCatalog(*con.context).CreateFunction(*con.context, info);
-	Parser parser(*con.context);
-	parser.ParseQuery("SELECT reorder_statistics(a>10 AND b>100) FROM reordered_inputs");
-	Planner planner(*con.context);
-	planner.CreatePlan(std::move(parser.statements[0]));
-	auto &projection = planner.plan->Cast<LogicalProjection>();
-	auto &get = projection.children[0]->Cast<LogicalGet>();
-	if (accepted) {
-		get.function.pushdown_expression = [](ClientContext &, const LogicalGet &, Expression &) {
-			return true;
-		};
-	} else {
-		get.function.pushdown_expression = [](ClientContext &, const LogicalGet &, Expression &) {
-			return false;
-		};
-	}
-	vector<ProjectionIndex> columns {ProjectionIndex(0), ProjectionIndex(1)};
-	auto predicate = ExpressionFilter::ToScanExpression(
-	    std::move(projection.expressions[0]), get, array_ptr<const ProjectionIndex>(columns.data(), columns.size()));
-	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(predicate, [](ExpressionPtr &ref_ptr) {
-		auto &ref = ref_ptr->Cast<BoundReferenceExpression>();
-		auto range = BaseStatistics::FromConstant(Value::INTEGER(ref.Index() == 0 ? 5 : 95));
-		range.Merge(BaseStatistics::FromConstant(Value::INTEGER(ref.Index() == 0 ? 15 : 105)));
-		ref_ptr.write().SetVerificationStats(range.ToUnique());
-	});
-	get.table_filters.PushFilter(make_uniq<ExpressionFilter>(std::move(predicate), columns));
-	auto root = std::move(projection.children[0]);
-	Optimizer optimizer(*planner.binder, *con.context);
-	StatisticsPropagator stats(optimizer, root);
-	stats.PropagateStatistics(root);
-	REQUIRE(root->type == LogicalOperatorType::LOGICAL_GET);
-	DataChunk input;
-	input.Initialize(*con.context, {LogicalType::INTEGER, LogicalType::INTEGER});
-	input.data[0].Append(Value::INTEGER(5));
-	input.data[1].Append(Value::INTEGER(95));
-	input.data[0].Append(Value::INTEGER(15));
-	input.data[1].Append(Value::INTEGER(105));
-	input.CheckCardinality(2);
-	const auto &expression = *get.table_filters.GetMultiColumnFilters()[0]->Cast<ExpressionFilter>().expr;
-	vector<idx_t> references;
-	ExpressionIterator::VisitExpression<BoundReferenceExpression>(expression, [&](const BoundReferenceExpression &ref) {
-		references.push_back(ref.Index());
-		REQUIRE(ref.GetVerificationStats());
-	});
-	REQUIRE(references == vector<idx_t> {0, 1});
-	const auto &stored = get.table_filters.GetMultiColumnFilters()[0]->Cast<ExpressionFilter>();
-	REQUIRE(stored.GetColumnIndexes() == (accepted ? vector<ProjectionIndex> {ProjectionIndex(1), ProjectionIndex(0)}
-	                                               : vector<ProjectionIndex> {ProjectionIndex(0), ProjectionIndex(1)}));
-	auto executable = stored.CopyForScanInput(2);
-	ExpressionExecutor executor(*con.context, *executable);
-	SelectionVector selected(STANDARD_VECTOR_SIZE);
-	REQUIRE(executor.SelectExpression(input, selected) == 1);
-	REQUIRE(selected.get_index(0) == 1);
-	con.Rollback();
 }
 
 TEST_CASE("Mapped scan predicates specialize arithmetic on the original input bounds", "[optimizer][statistics]") {

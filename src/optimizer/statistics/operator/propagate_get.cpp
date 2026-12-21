@@ -276,7 +276,7 @@ FilterPropagateResult StatisticsPropagator::PropagateTableFilter(LogicalGet &get
 			    vector<ProjectionIndex> {columns[0]});
 		}
 	}
-	if (!replacement && !logical->Equals(*filter.ToExpression(get, columns))) {
+	if (ChangesPlan() && !replacement && !logical->Equals(*filter.ToExpression(get, columns))) {
 		replacement = TryRewriteScanFilter(context, get, filter, columns, std::move(logical));
 	}
 	return prune_result;
