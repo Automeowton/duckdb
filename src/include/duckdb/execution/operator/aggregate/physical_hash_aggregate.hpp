@@ -64,12 +64,11 @@ public:
 
 public:
 	PhysicalHashAggregate(PhysicalPlan &physical_plan, ClientContext &context, vector<LogicalType> types,
-	                      vector<unique_ptr<Expression>> expressions, idx_t estimated_cardinality);
+	                      vector<ExpressionPtr> expressions, idx_t estimated_cardinality);
 	PhysicalHashAggregate(PhysicalPlan &physical_plan, ClientContext &context, vector<LogicalType> types,
-	                      vector<unique_ptr<Expression>> expressions, vector<unique_ptr<Expression>> groups,
-	                      idx_t estimated_cardinality);
+	                      vector<ExpressionPtr> expressions, vector<ExpressionPtr> groups, idx_t estimated_cardinality);
 	PhysicalHashAggregate(PhysicalPlan &physical_plan, ClientContext &context, vector<LogicalType> types,
-	                      vector<unique_ptr<Expression>> expressions, vector<unique_ptr<Expression>> groups,
+	                      vector<ExpressionPtr> expressions, vector<ExpressionPtr> groups,
 	                      vector<GroupingSet> grouping_sets, vector<unsafe_vector<ProjectionIndex>> grouping_functions,
 	                      idx_t estimated_cardinality, TupleDataValidityType group_validity,
 	                      TupleDataValidityType distinct_validity);

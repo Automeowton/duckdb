@@ -17,8 +17,8 @@
 
 using namespace duckdb;
 
-static unique_ptr<Expression> CacheFunction(ScalarFunction function, unique_ptr<FunctionData> data) {
-	vector<unique_ptr<Expression>> arguments;
+static ExpressionPtr CacheFunction(ScalarFunction function, unique_ptr<FunctionData> data) {
+	vector<ExpressionPtr> arguments;
 	arguments.push_back(make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 0));
 	return make_uniq<BoundFunctionExpression>(BoundScalarFunction(function), std::move(arguments), std::move(data));
 }
@@ -158,7 +158,7 @@ TEST_CASE("Run-weighted cached selections match expanded rows", "[filter][adapti
 		    ExpressionFilter::CreateComparisonFilter(ExpressionType::COMPARE_GREATERTHANOREQUALTO, Value::BIGINT(2000));
 		auto optional =
 		    CreateSelectivityOptionalFilterExpression(lower->expr->Copy(), LogicalType::BIGINT, threshold, vectors);
-		unique_ptr<Expression> expression;
+		ExpressionPtr expression;
 		if (order == 0) {
 			expression = std::move(optional);
 		} else {
@@ -384,7 +384,7 @@ static unique_ptr<ExpressionFilter> AdaptiveCacheFilter(bool mandatory, bool in_
 	    ExpressionFilter::CreateComparisonFilter(ExpressionType::COMPARE_GREATERTHANOREQUALTO, Value::BIGINT(2700));
 	auto upper =
 	    ExpressionFilter::CreateComparisonFilter(ExpressionType::COMPARE_LESSTHANOREQUALTO, Value::BIGINT(3000));
-	unique_ptr<Expression> optional;
+	ExpressionPtr optional;
 	if (in_filter) {
 		optional = CreateSelectivityOptionalFilterExpression(
 		    ExpressionFilter::CreateInExpression(

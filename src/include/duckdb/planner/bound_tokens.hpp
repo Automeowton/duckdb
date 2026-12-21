@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "duckdb/planner/expression_ptr.hpp"
+
 namespace duckdb {
 
 //===--------------------------------------------------------------------===//
@@ -23,8 +25,6 @@ class BoundSetOperationNode;
 //===--------------------------------------------------------------------===//
 // Expressions
 //===--------------------------------------------------------------------===//
-class Expression;
-
 class BoundAggregateExpression;
 class BoundCaseExpression;
 class BoundColumnRefExpression;

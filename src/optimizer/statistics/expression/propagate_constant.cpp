@@ -11,7 +11,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::StatisticsFromValue(const Value
 }
 
 unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(BoundConstantExpression &constant,
-                                                                     unique_ptr<Expression> &expr_ptr) {
+                                                                     ExpressionPtr &expr_ptr) {
 	return StatisticsFromValue(constant.GetValue());
 }
 

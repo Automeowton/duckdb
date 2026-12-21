@@ -629,12 +629,17 @@ static AggregateFunction NameXParameter(AggregateFunction fun) {
 	return fun;
 }
 
-unique_ptr<BaseStatistics> AveragePropagateStats(ClientContext &context, BoundAggregateExpression &expr,
-                                                 AggregateStatisticsInput &input) {
-	auto bounds = SumAccumulatorBounds::TryGet(input);
-	expr.FunctionMutable().SetErrorMode(bounds ? FunctionErrors::CANNOT_ERROR
-	                                           : FunctionErrors::CAN_THROW_RUNTIME_ERROR);
-	return nullptr;
+//! Marks an average whose HUGEINT accumulator cannot overflow as such
+unique_ptr<BoundAggregateExpression> AverageOptimize(ClientContext &context, const AggregateStatsOptimizeInput &input) {
+	auto &expr = input.expr;
+	auto bounds = SumAccumulatorBounds::TryGet(input.child_stats, input.node_stats);
+	auto errors = bounds ? FunctionErrors::CANNOT_ERROR : FunctionErrors::CAN_THROW_RUNTIME_ERROR;
+	if (expr.Function().GetErrorMode() == errors) {
+		return nullptr;
+	}
+	auto function = expr.Function();
+	function.SetErrorMode(errors);
+	return expr.ReplaceFunction(std::move(function));
 }
 
 AggregateFunction GetAverageAggregate(PhysicalType type) {
@@ -659,7 +664,7 @@ AggregateFunction GetAverageAggregate(PhysicalType type) {
 		    AggregateFunction::UnaryAggregate<AvgState<hugeint_t>, hugeint_t, double, HugeintAverageOperation>(
 		        LogicalType::HUGEINT, LogicalType::DOUBLE);
 		function.SetFallible(); // adding HUGEINT values to the HUGEINT accumulator throws on overflow
-		function.SetStatisticsCallback(AveragePropagateStats);
+		function.SetStatsOptimizeCallback(AverageOptimize);
 		return NameXParameter(std::move(function));
 	}
 	case PhysicalType::INTERVAL: {

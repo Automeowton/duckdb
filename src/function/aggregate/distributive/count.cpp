@@ -270,14 +270,13 @@ AggregateStateLayout GetCountStateType(AggregateLayoutInput &input) {
 	return AggregateStateLayout(LogicalType::BIGINT, AlignValue(function.GetStateSizeCallback()(state_input)));
 }
 
-unique_ptr<BaseStatistics> CountPropagateStats(ClientContext &context, BoundAggregateExpression &expr,
-                                               AggregateStatisticsInput &input) {
-	if (!expr.IsDistinct() && !input.child_stats[0].CanHaveNull()) {
-		// count on a column without null values: use count star
-		expr.FunctionMutable() = BoundAggregateFunction(CountStarFun::GetFunction());
-		expr.GetChildrenMutable().clear();
+unique_ptr<BoundAggregateExpression> CountOptimize(ClientContext &context, const AggregateStatsOptimizeInput &input) {
+	auto &expr = input.expr;
+	if (expr.IsDistinct() || input.child_stats[0].CanHaveNull()) {
+		return nullptr;
 	}
-	return nullptr;
+	// count on a column without null values: use count star
+	return expr.ReplaceFunction(BoundAggregateFunction(CountStarFun::GetFunction()), {}, expr.BindInfo());
 }
 
 } // namespace
@@ -293,7 +292,7 @@ AggregateFunction CountFunctionBase::GetFunction() {
 	fun.SetOrderDependent(AggregateOrderDependent::NOT_ORDER_DEPENDENT);
 	fun.SetCollationHandling(FunctionCollationHandling::PUSH_DISTINCT_COLLATIONS);
 	fun.SetStructStateExport(GetCountStateType);
-	fun.SetStatisticsCallback(CountPropagateStats);
+	fun.SetStatsOptimizeCallback(CountOptimize);
 	return fun;
 }
 

@@ -9,7 +9,7 @@
 
 using namespace duckdb;
 
-static unique_ptr<Expression> Column(TableIndex table_index) {
+static ExpressionPtr Column(TableIndex table_index) {
 	return make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, ColumnBinding(table_index, ProjectionIndex(0)));
 }
 

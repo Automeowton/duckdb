@@ -453,7 +453,7 @@ static int64_t CalendarMonthNumber(timestamp_t timestamp) {
 	return int64_t(year) * Interval::MONTHS_PER_YEAR + month;
 }
 
-static unique_ptr<BaseStatistics> DateSubMonthStatistics(ClientContext &, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> DateSubMonthStatistics(ClientContext &, const FunctionStatisticsInput &input) {
 	const auto &starts = input.child_stats[1];
 	const auto &ends = input.child_stats[2];
 	if (!NumericStats::HasMinMax(starts) || !NumericStats::HasMinMax(ends)) {
@@ -492,7 +492,7 @@ static unique_ptr<FunctionData> BindDateSub(BindScalarFunctionInput &input) {
 	switch (unit) {
 	case DatePartSpecifier::MONTH:
 		if (function.GetArguments()[1].id() == LogicalTypeId::TIMESTAMP) {
-			function.SetStatisticsCallback(DateSubMonthStatistics);
+			function.SetStatsPropagateCallback(DateSubMonthStatistics);
 		}
 		return nullptr;
 	case DatePartSpecifier::WEEK:
@@ -518,7 +518,7 @@ static unique_ptr<FunctionData> BindDateSub(BindScalarFunctionInput &input) {
 	}
 	function.SetArgProperties(1, ArgProperties().NonIncreasing());
 	function.SetArgProperties(2, ArgProperties().NonDecreasing());
-	function.SetStatisticsCallback(StatisticsPropagator::PropagateFiniteMonotoneBounds);
+	function.SetStatsPropagateCallback(StatisticsPropagator::PropagateFiniteMonotoneBounds);
 	return nullptr;
 }
 

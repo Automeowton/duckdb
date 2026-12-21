@@ -24,7 +24,7 @@ class LogicalCTERef;
 //! A deterministic expression over a single output column of a materialized CTE
 struct CTEJoinFilterKey {
 	//! Expression containing exactly one column reference
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	//! The CTE output column the expression references
 	ProjectionIndex column;
 
@@ -32,7 +32,7 @@ struct CTEJoinFilterKey {
 	hash_t Hash() const;
 	bool operator==(const CTEJoinFilterKey &other) const;
 	//! Copy of the expression with its column reference rebound
-	unique_ptr<Expression> BindExpression(const LogicalType &type, ColumnBinding binding) const;
+	ExpressionPtr BindExpression(const LogicalType &type, ColumnBinding binding) const;
 };
 
 struct CTEJoinFilter {
@@ -59,7 +59,7 @@ public:
 	//! A filter key tracked while traversing the plan, bound to the keys' current position
 	struct CTEJoinKey {
 		//! Expression containing exactly one column reference
-		unique_ptr<Expression> expression;
+		ExpressionPtr expression;
 		//! Binding of that column reference at the current operator
 		ColumnBinding binding;
 	};

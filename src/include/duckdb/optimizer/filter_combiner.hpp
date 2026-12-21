@@ -41,16 +41,16 @@ public:
 public:
 	using ExpressionValueInformation = ConstantComparison;
 
-	FilterResult AddFilter(unique_ptr<Expression> expr);
+	FilterResult AddFilter(ExpressionPtr expr);
 	//! Splits on AND and adds each conjunct
-	FilterResult AddConjuncts(unique_ptr<Expression> expr);
+	FilterResult AddConjuncts(ExpressionPtr expr);
 
 	//! Returns whether or not a set of integral values is a dense range (i.e. 1, 2, 3, 4, 5)
 	//! If this returns true - this sorts "in_list" as a side-effect
 	static bool IsDenseRange(vector<Value> &in_list);
 	static bool ContainsNull(vector<Value> &in_list);
 
-	void GenerateFilters(const std::function<void(unique_ptr<Expression> filter)> &callback);
+	void GenerateFilters(const std::function<void(ExpressionPtr filter)> &callback);
 	bool HasFilters();
 	//! Whether expression equality preserves the identity of constants within this expression.
 	static bool CanMatchExpression(const Expression &expr);
@@ -61,13 +61,12 @@ public:
 	//! Append a linear set of equalities and key constraints in projection output bindings.
 	//! lookup_output maps an exact input expression to an existing output column; source filters are retained.
 	static void GenerateProjectionFilters(
-	    ClientContext &context, const vector<unique_ptr<Expression>> &filters,
+	    ClientContext &context, const vector<ExpressionPtr> &filters,
 	    const std::function<unique_ptr<BoundColumnRefExpression>(const Expression &)> &lookup_output,
-	    vector<unique_ptr<Expression>> &result);
+	    vector<ExpressionPtr> &result);
 	//! Remove exact duplicate, non-throwing, non-volatile predicates.
-	static void DeduplicateFilters(vector<unique_ptr<Expression>> &filters);
-	void GenerateEquivalentFilters(const Expression &filter,
-	                               const std::function<void(unique_ptr<Expression> filter)> &callback);
+	static void DeduplicateFilters(vector<ExpressionPtr> &filters);
+	void GenerateEquivalentFilters(const Expression &filter, const std::function<void(ExpressionPtr filter)> &callback);
 	//! The expression that a comparison, BETWEEN or IN filter compares with constants, or nullptr for other filters.
 	//! Such a filter is false for NULL and has the same result for all values equal to that expression.
 	static optional_ptr<const Expression> GetComparedExpression(const Expression &filter);
@@ -75,46 +74,46 @@ public:
 	//! 500]. Replaces only whole keys, including in NULL tests and Boolean combinations, preserving value equality.
 	static void GenerateJoinFilters(const vector<JoinCondition> &conditions,
 	                                const vector<reference<const Expression>> &filters, JoinSide target_side,
-	                                const std::function<void(unique_ptr<Expression> filter)> &callback);
+	                                const std::function<void(ExpressionPtr filter)> &callback);
 	//! Append generated filters to the scan's existing filters.
 	void GenerateTableScanFilters(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
 	                              vector<FilterPushdownResult> &pushdown_results);
 
-	FilterPushdownResult TryPushdownGenericExpression(LogicalGet &get, Expression &expr);
+	FilterPushdownResult TryPushdownGenericExpression(LogicalGet &get, const Expression &expr);
 
 private:
-	void AddProjectionEqualities(const vector<unique_ptr<Expression>> &filters);
+	void AddProjectionEqualities(const vector<ExpressionPtr> &filters);
 	void GenerateEquivalentKeyFilters(const Expression &filter,
-	                                  const std::function<void(unique_ptr<Expression> filter)> &callback);
+	                                  const std::function<void(ExpressionPtr filter)> &callback);
 	FilterResult AddFilter(Expression &expr);
-	FilterResult AddBoundComparisonFilter(Expression &expr);
-	FilterResult AddTransitiveFilters(BoundFunctionExpression &comparison, bool is_root = true);
-	unique_ptr<Expression> FindTransitiveFilter(const Expression &expr);
-	Expression &GetNode(Expression &expr);
+	FilterResult AddBoundComparisonFilter(const Expression &expr);
+	FilterResult AddTransitiveFilters(const BoundFunctionExpression &comparison, bool is_root = true);
+	ExpressionPtr FindTransitiveFilter(const Expression &expr);
+	Expression &GetNode(const Expression &expr);
 	idx_t GetEquivalenceSet(Expression &expr);
 
 	FilterPushdownResult TryPushdownConstantFilter(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
 	                                               column_t column_id, vector<ExpressionValueInformation> &info_list);
 	FilterPushdownResult TryPushdownExpression(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
-	                                           Expression &expr);
+	                                           const Expression &expr);
 	FilterPushdownResult TryPushdownPrefixFilter(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
-	                                             Expression &expr);
+	                                             const Expression &expr);
 	FilterPushdownResult TryPushdownLikeFilter(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
-	                                           Expression &expr);
+	                                           const Expression &expr);
 	FilterPushdownResult TryPushdownInFilter(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
-	                                         Expression &expr);
+	                                         const Expression &expr);
 	FilterPushdownResult TryPushdownOrClause(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
-	                                         Expression &expr);
+	                                         const Expression &expr);
 	FilterPushdownResult TryPushdownTemporalCastFilter(TableFilterSet &table_filters,
-	                                                   const vector<ColumnIndex> &column_ids, Expression &expr);
+	                                                   const vector<ColumnIndex> &column_ids, const Expression &expr);
 	void TryPushdownRelaxedFilter(TableFilterSet &table_filters, const vector<ColumnIndex> &column_ids,
 	                              vector<FilterPushdownResult> &pushdown_results, column_t expr_id,
 	                              vector<ExpressionValueInformation> &info_list);
 
 private:
-	vector<unique_ptr<Expression>> remaining_filters;
+	vector<ExpressionPtr> remaining_filters;
 
-	expression_map_t<unique_ptr<Expression>> stored_expressions;
+	expression_map_t<ExpressionPtr> stored_expressions;
 	expression_map_t<idx_t> equivalence_set_map;
 	map<idx_t, vector<ExpressionValueInformation>> constant_values;
 	map<idx_t, vector<reference<Expression>>> equivalence_map;

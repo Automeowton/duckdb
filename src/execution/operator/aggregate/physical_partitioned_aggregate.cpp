@@ -7,8 +7,8 @@ namespace duckdb {
 
 PhysicalPartitionedAggregate::PhysicalPartitionedAggregate(PhysicalPlan &physical_plan, ClientContext &context,
                                                            vector<LogicalType> types,
-                                                           vector<unique_ptr<Expression>> aggregates_p,
-                                                           vector<unique_ptr<Expression>> groups_p,
+                                                           vector<ExpressionPtr> aggregates_p,
+                                                           vector<ExpressionPtr> groups_p,
                                                            vector<column_t> partitions_p, idx_t estimated_cardinality)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::PARTITIONED_AGGREGATE, std::move(types),
                        estimated_cardinality),

@@ -30,7 +30,9 @@ add_library_unity(
   remove_unused_columns.cpp
   runtime_filter_schedule.cpp
   scan_filter_binding.cpp
+  shared_expression_visit.cpp
   source_cardinality_bounds.cpp
+  statistics_callbacks.cpp
   unchecked_cast.cpp
   union_alls.cpp)
 

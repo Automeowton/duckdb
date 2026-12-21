@@ -70,7 +70,7 @@ TEST_CASE("Build/probe optimization preserves correlated recursive domain build 
 	REQUIRE(nested_cross);
 	auto anchor_bindings = anchor_cross->GetColumnBindings();
 	REQUIRE(anchor_bindings.size() == anchor_cross->types.size());
-	vector<unique_ptr<Expression>> projection_expressions;
+	vector<ExpressionPtr> projection_expressions;
 	for (idx_t column_idx = 0; column_idx < anchor_bindings.size(); column_idx++) {
 		projection_expressions.push_back(
 		    make_uniq<BoundColumnRefExpression>(anchor_cross->types[column_idx], anchor_bindings[column_idx]));

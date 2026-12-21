@@ -195,7 +195,7 @@ public:
 			if (children.size()) {
 				//	Only one DISTINCT is allowed (on the first argument)
 				int distincts = entry.Distinct() ? 0 : 1;
-				result += StringUtil::Join(children, children.size(), ", ", [&](const unique_ptr<BASE> &child) {
+				result += StringUtil::Join(children, children.size(), ", ", [&](const auto &child) {
 					return (distincts++ ? "" : "DISTINCT ") + child->ToString();
 				});
 			}
@@ -227,7 +227,7 @@ public:
 		if (!partitions.empty()) {
 			result += "PARTITION BY ";
 			result += StringUtil::Join(partitions, partitions.size(), ", ",
-			                           [](const unique_ptr<BASE> &partition) { return partition->ToString(); });
+			                           [](const auto &partition) { return partition->ToString(); });
 			sep = " ";
 		}
 

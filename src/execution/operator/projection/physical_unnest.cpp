@@ -15,7 +15,7 @@ namespace duckdb {
 
 class UnnestOperatorState : public OperatorState {
 public:
-	UnnestOperatorState(ClientContext &context, const vector<unique_ptr<Expression>> &select_list)
+	UnnestOperatorState(ClientContext &context, const vector<ExpressionPtr> &select_list)
 	    : current_row(0), list_position(0), first_fetch(true), input_sel(STANDARD_VECTOR_SIZE), executor(context) {
 		// for each UNNEST in the select_list, we add the child expression to the expression executor
 		// and set the return type in the list_data chunk, which will contain the evaluated expression results
@@ -56,7 +56,7 @@ public:
 	//! Reset the fields of the unnest operator state
 	void ResetState();
 	//! Prepare the input for the next unnest
-	void PrepareInput(DataChunk &input, const vector<unique_ptr<Expression>> &select_list);
+	void PrepareInput(DataChunk &input, const vector<ExpressionPtr> &select_list);
 };
 
 void UnnestOperatorState::ResetState() {
@@ -66,14 +66,14 @@ void UnnestOperatorState::ResetState() {
 }
 
 PhysicalUnnest::PhysicalUnnest(PhysicalPlan &physical_plan, vector<LogicalType> types,
-                               vector<unique_ptr<Expression>> select_list, idx_t estimated_cardinality,
+                               vector<ExpressionPtr> select_list, idx_t estimated_cardinality,
                                PhysicalOperatorType type)
     : PhysicalOperator(physical_plan, type, std::move(types), estimated_cardinality),
       select_list(std::move(select_list)) {
 	D_ASSERT(!this->select_list.empty());
 }
 
-void UnnestOperatorState::PrepareInput(DataChunk &input, const vector<unique_ptr<Expression>> &select_list) {
+void UnnestOperatorState::PrepareInput(DataChunk &input, const vector<ExpressionPtr> &select_list) {
 	list_data.Reset();
 	// execute the expressions inside each UNNEST in the select_list to get the list data
 	// execution results (lists) are kept in list_data chunk
@@ -134,13 +134,12 @@ unique_ptr<OperatorState> PhysicalUnnest::GetOperatorState(ExecutionContext &con
 }
 
 unique_ptr<OperatorState> PhysicalUnnest::GetState(ExecutionContext &context,
-                                                   const vector<unique_ptr<Expression>> &select_list) {
+                                                   const vector<ExpressionPtr> &select_list) {
 	return make_uniq<UnnestOperatorState>(context.client, select_list);
 }
 
 OperatorResultType PhysicalUnnest::ExecuteInternal(ExecutionContext &context, DataChunk &input, DataChunk &chunk,
-                                                   OperatorState &state_p,
-                                                   const vector<unique_ptr<Expression>> &select_list,
+                                                   OperatorState &state_p, const vector<ExpressionPtr> &select_list,
                                                    bool include_input) {
 	auto &state = state_p.Cast<UnnestOperatorState>();
 

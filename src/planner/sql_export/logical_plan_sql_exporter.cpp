@@ -308,7 +308,7 @@ LogicalPlanVerificationResult<unique_ptr<ParsedExpression>> LogicalPlanSQLExport
     optional_ptr<BoundExpressionSQLExportState> composition) {
 	D_ASSERT(expression_ordinal < expressions.size());
 	auto &expression = expressions[expression_ordinal].get();
-	unique_ptr<Expression> restored;
+	ExpressionPtr restored;
 	if (expression.GetExpressionClass() == ExpressionClass::BOUND_AGGREGATE && op.children.size() == 1) {
 		auto &arguments = expression.Cast<BoundAggregateExpression>().GetChildren();
 		for (idx_t i = 0; i < arguments.size(); i++) {
@@ -320,7 +320,7 @@ LogicalPlanVerificationResult<unique_ptr<ParsedExpression>> LogicalPlanSQLExport
 				if (!restored) {
 					restored = expression.Copy();
 				}
-				restored->Cast<BoundAggregateExpression>().GetChildrenMutable()[i] =
+				restored.write().Cast<BoundAggregateExpression>().GetChildrenMutable()[i] =
 				    make_uniq<BoundConstantExpression>(*value);
 			}
 		}

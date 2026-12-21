@@ -94,7 +94,7 @@ public:
 	void VisitOperator(LogicalOperator &op) override;
 	//! Update bindings owned by this operator without visiting its children
 	virtual void VisitOperatorBindings(LogicalOperator &op);
-	void VisitExpression(unique_ptr<Expression> *expression) override;
+	void VisitExpression(ExpressionPtr *expression) override;
 	//! Add binding replacements by position
 	void AddReplacements(const vector<ColumnBinding> &old_bindings, const vector<ColumnBinding> &new_bindings);
 	//! Index replacement_bindings by old_binding for O(1) lookup. Only takes effect for replacement lists that
@@ -106,7 +106,7 @@ public:
 	void Replace(ColumnBinding &binding, LogicalType &type) const;
 
 protected:
-	unique_ptr<Expression> VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *expr_ptr) override;
+	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override;
 	//! Find the applicable replacement, using the index if one was built
 	optional_ptr<const ReplacementBinding> FindReplacement(ColumnBinding binding) const;
 
@@ -127,12 +127,12 @@ private:
 class CorrelatedColumnBindingReplacer : public ColumnBindingReplacer {
 public:
 	using ColumnBindingReplacer::ColumnBindingReplacer;
+	using ColumnBindingReplacer::VisitExpression;
 
 	void VisitOperatorBindings(LogicalOperator &op) override;
 
 protected:
-	using ColumnBindingReplacer::VisitReplace;
-	unique_ptr<Expression> VisitReplace(BoundSubqueryExpression &expr, unique_ptr<Expression> *expr_ptr) override;
+	void VisitExpression(const BoundSubqueryExpression &expr) override;
 };
 
 //! Applies binding replacements together with their projection-layout invariants.

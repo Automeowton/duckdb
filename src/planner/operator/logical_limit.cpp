@@ -54,7 +54,7 @@ void LogicalLimit::WarnUnorderedOffset(ClientContext &context) {
 
 unique_ptr<LogicalOperator> LogicalLimit::CreatePartitionedLimit(Binder &binder, const BoundLimitNode &limit_val,
                                                                  const BoundLimitNode &offset_val,
-                                                                 vector<unique_ptr<Expression>> partitions,
+                                                                 vector<ExpressionPtr> partitions,
                                                                  vector<BoundOrderByNode> orders,
                                                                  unique_ptr<LogicalOperator> child) {
 	auto child_column_count = child->GetColumnBindings().size();
@@ -66,7 +66,7 @@ unique_ptr<LogicalOperator> LogicalLimit::CreatePartitionedLimit(Binder &binder,
 	auto filter = make_uniq<LogicalFilter>();
 	auto row_num_ref = make_uniq<BoundColumnRefExpression>("limit_rownum", LogicalType::BIGINT,
 	                                                       ColumnBinding(window_index, ProjectionIndex(0)));
-	unique_ptr<Expression> condition = nullptr;
+	ExpressionPtr condition = nullptr;
 
 	if (limit_val.Type() == LimitNodeType::CONSTANT_VALUE) {
 		auto last_row = limit_val.GetConstantValue();

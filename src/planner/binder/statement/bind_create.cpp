@@ -1127,7 +1127,7 @@ BoundStatement Binder::Bind(CreateStatement &stmt) {
 			}
 			if (sql_types[0].id() != LogicalType::VARCHAR) {
 				// push a projection casting to varchar
-				vector<unique_ptr<Expression>> select_list;
+				vector<ExpressionPtr> select_list;
 				auto ref = make_uniq<BoundColumnRefExpression>(sql_types[0], query->GetColumnBindings()[0]);
 				auto cast_expr = BoundCastExpression::AddCastToType(context, std::move(ref), LogicalType::VARCHAR);
 				select_list.push_back(std::move(cast_expr));

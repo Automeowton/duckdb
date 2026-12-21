@@ -12,7 +12,7 @@
 
 namespace duckdb {
 
-static unique_ptr<Expression> RenameColumnRef(const BoundColumnRefExpression &ref, Identifier alias) {
+static ExpressionPtr RenameColumnRef(const BoundColumnRefExpression &ref, Identifier alias) {
 	return make_uniq<BoundColumnRefExpression>(std::move(alias), ref.GetReturnType(), ref.Binding(), ref.Depth(),
 	                                           ref.GetQueryLocation());
 }
@@ -25,9 +25,10 @@ static unique_ptr<Expression> RenameColumnRef(const BoundColumnRefExpression &re
  * reader() will get a complex filter with "other" which doesn't exist.
  * Rename the columns back to their original names
  */
-static void NormalizeColumnRefAliases(unique_ptr<Expression> &expr, const LogicalGet &get) {
+static void NormalizeColumnRefAliases(ExpressionPtr &expr, const LogicalGet &get) {
 	const vector<ColumnIndex> &column_ids = get.GetColumnIds();
-	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(expr, [&](auto &ref, auto &slot) {
+	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(expr, [&](ExpressionPtr &slot) {
+		auto &ref = slot->Cast<BoundColumnRefExpression>();
 		const ColumnBinding &binding = ref.Binding();
 		if (binding.table_index != get.table_index || binding.column_index >= column_ids.size()) {
 			return;
@@ -117,14 +118,14 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownGet(unique_ptr<LogicalOperat
 		for (auto &filter : filters) {
 			if (filter->filter->HasParameter()) {
 				// there is a parameter in the filters! invalidate it
-				BoundParameterExpression::InvalidateRecursive(*filter->filter);
+				BoundParameterExpression::InvalidateRecursive(filter->filter.write());
 			}
 		}
 	}
 	const bool assigns_ordinality = get.ordinality_idx.IsValid();
 	if (get.function.pushdown_complex_filter && !assigns_ordinality) {
 		// for the remaining filters, check if we can push any of them into the scan as well
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.reserve(filters.size());
 		for (auto &filter : filters) {
 			expressions.push_back(std::move(filter->filter));

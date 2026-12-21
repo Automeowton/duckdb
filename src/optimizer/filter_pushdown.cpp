@@ -44,8 +44,8 @@ bool FilterPushdown::BarrierCanPassThrough(LogicalOperatorType type) {
 	}
 }
 
-vector<unique_ptr<Expression>> FilterPushdown::ExtractBarrierFilters() {
-	vector<unique_ptr<Expression>> result;
+vector<ExpressionPtr> FilterPushdown::ExtractBarrierFilters() {
+	vector<ExpressionPtr> result;
 	for (idx_t i = 0; i < filters.size(); i++) {
 		if (!filters[i]->has_barrier) {
 			continue;
@@ -174,7 +174,7 @@ FilterResult FilterPushdown::PushFilters() {
 	return FilterResult::SUCCESS;
 }
 
-FilterResult FilterPushdown::AddFilter(unique_ptr<Expression> expr) {
+FilterResult FilterPushdown::AddFilter(ExpressionPtr expr) {
 	if (PushFilters() == FilterResult::UNSATISFIABLE) {
 		return FilterResult::UNSATISFIABLE;
 	}
@@ -186,7 +186,7 @@ void FilterPushdown::GenerateFilters() {
 		D_ASSERT(!combiner.HasFilters());
 		return;
 	}
-	combiner.GenerateFilters([&](unique_ptr<Expression> filter) {
+	combiner.GenerateFilters([&](ExpressionPtr filter) {
 		auto f = make_uniq<Filter>();
 		f->filter = std::move(filter);
 		f->ExtractBindings();
@@ -195,7 +195,7 @@ void FilterPushdown::GenerateFilters() {
 }
 
 unique_ptr<LogicalOperator> FilterPushdown::AddLogicalFilter(unique_ptr<LogicalOperator> op,
-                                                             vector<unique_ptr<Expression>> expressions) {
+                                                             vector<ExpressionPtr> expressions) {
 	if (expressions.empty()) {
 		// No left expressions, so needn't to add an extra filter operator.
 		return op;
@@ -204,7 +204,7 @@ unique_ptr<LogicalOperator> FilterPushdown::AddLogicalFilter(unique_ptr<LogicalO
 	// barred expressions are evaluated after every other expression in the filter, so that they never run on rows
 	// that one of the other expressions removes
 	std::stable_partition(expressions.begin(), expressions.end(),
-	                      [](const unique_ptr<Expression> &expr) { return !ExpressionBarrier::Contains(*expr); });
+	                      [](const ExpressionPtr &expr) { return !ExpressionBarrier::Contains(*expr); });
 	auto filter = make_uniq<LogicalFilter>();
 	if (op->has_estimated_cardinality) {
 		// set the filter's estimated cardinality as the child op's.
@@ -222,7 +222,7 @@ unique_ptr<LogicalOperator> FilterPushdown::AddLogicalFilter(unique_ptr<LogicalO
 }
 
 unique_ptr<LogicalOperator> FilterPushdown::PushFinalFilters(unique_ptr<LogicalOperator> op) {
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	for (auto &f : filters) {
 		expressions.push_back(std::move(f->filter));
 	}
@@ -257,7 +257,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushFiltersIntoDelimJoin(unique_ptr<
 			}
 
 			// copy the filter
-			auto filter_copy = f.filter->Copy();
+			auto filter_copy = f.filter;
 			if (pushdown.AddFilter(std::move(filter_copy)) == FilterResult::UNSATISFIABLE) {
 				return make_uniq<LogicalEmptyResult>(std::move(op));
 			}

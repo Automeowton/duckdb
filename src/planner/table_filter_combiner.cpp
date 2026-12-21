@@ -166,7 +166,7 @@ static void CollectScanConjuncts(const Expression &expr, vector<reference<const 
 	}
 }
 
-static bool RewriteScanConjuncts(unique_ptr<Expression> &expr, reference_set_t<const Expression> &removed,
+static bool RewriteScanConjuncts(ExpressionPtr &expr, reference_set_t<const Expression> &removed,
                                  reference_set_t<const Expression> &promoted) {
 	// Consume references before destroying their source expressions.
 	if (removed.erase(*expr)) {
@@ -180,7 +180,7 @@ static bool RewriteScanConjuncts(unique_ptr<Expression> &expr, reference_set_t<c
 	if (expr->GetExpressionType() != ExpressionType::CONJUNCTION_AND) {
 		return false;
 	}
-	auto &children = expr->Cast<BoundConjunctionExpression>().GetChildrenMutable();
+	auto &children = expr.write().Cast<BoundConjunctionExpression>().GetChildrenMutable();
 	bool changed = false;
 	for (idx_t i = 0; i < children.size(); i++) {
 		changed |= RewriteScanConjuncts(children[i], removed, promoted);

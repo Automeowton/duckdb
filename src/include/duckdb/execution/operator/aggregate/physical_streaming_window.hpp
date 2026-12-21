@@ -22,12 +22,11 @@ public:
 	static bool IsStreamingFunction(ClientContext &context, BoundWindowExpression &wexpr);
 
 public:
-	PhysicalStreamingWindow(PhysicalPlan &physical_plan, vector<LogicalType> types,
-	                        vector<unique_ptr<Expression>> select_list, idx_t estimated_cardinality,
-	                        optional_idx partition_limit = optional_idx());
+	PhysicalStreamingWindow(PhysicalPlan &physical_plan, vector<LogicalType> types, vector<ExpressionPtr> select_list,
+	                        idx_t estimated_cardinality, optional_idx partition_limit = optional_idx());
 
 	//! The projection list of the WINDOW statement
-	vector<unique_ptr<Expression>> select_list;
+	vector<ExpressionPtr> select_list;
 	//! The partition size limit (if any)
 	optional_idx partition_limit;
 

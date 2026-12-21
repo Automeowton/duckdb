@@ -3,7 +3,7 @@
 
 namespace duckdb {
 
-column_t WindowSharedExpressions::RegisterExpr(const unique_ptr<Expression> &expr, Shared &shared) {
+column_t WindowSharedExpressions::RegisterExpr(const ExpressionPtr &expr, Shared &shared) {
 	auto pexpr = expr.get();
 	if (!pexpr) {
 		return DConstants::INVALID_INDEX;

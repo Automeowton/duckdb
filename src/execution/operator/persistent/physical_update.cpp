@@ -23,9 +23,8 @@
 namespace duckdb {
 
 PhysicalUpdate::PhysicalUpdate(PhysicalPlan &physical_plan, vector<LogicalType> types, DuckTableEntry &tableref,
-                               DataTable &table, vector<PhysicalIndex> columns,
-                               vector<unique_ptr<Expression>> expressions,
-                               vector<unique_ptr<Expression>> bound_defaults,
+                               DataTable &table, vector<PhysicalIndex> columns, vector<ExpressionPtr> expressions,
+                               vector<ExpressionPtr> bound_defaults,
                                vector<unique_ptr<BoundConstraint>> bound_constraints, idx_t estimated_cardinality,
                                bool return_chunk, bool capture_old_rows, vector<idx_t> old_row_columns)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::UPDATE, std::move(types), estimated_cardinality),
@@ -40,7 +39,7 @@ PhysicalUpdate::PhysicalUpdate(PhysicalPlan &physical_plan, vector<LogicalType> 
 class UpdateGlobalState : public GlobalSinkState {
 public:
 	explicit UpdateGlobalState(ClientContext &context, const vector<LogicalType> &return_types,
-	                           bool update_is_del_and_insert, const vector<unique_ptr<Expression>> &expressions)
+	                           bool update_is_del_and_insert, const vector<ExpressionPtr> &expressions)
 	    : updated_count(0), return_collection(context, return_types) {
 		if (update_is_del_and_insert) {
 			updated_rows = make_uniq<RowIdDeduplicator>(context, vector<LogicalType> {LogicalType::ROW_TYPE});
@@ -81,8 +80,8 @@ public:
 
 class UpdateLocalState : public LocalSinkState {
 public:
-	UpdateLocalState(ClientContext &context, DataTable &table, const vector<unique_ptr<Expression>> &expressions,
-	                 const vector<LogicalType> &table_types, const vector<unique_ptr<Expression>> &bound_defaults,
+	UpdateLocalState(ClientContext &context, DataTable &table, const vector<ExpressionPtr> &expressions,
+	                 const vector<LogicalType> &table_types, const vector<ExpressionPtr> &bound_defaults,
 	                 const vector<unique_ptr<BoundConstraint>> &bound_constraints, bool capture_old_rows)
 	    : table_types(table_types), bound_constraints(bound_constraints) {
 		// Only DEFAULT columns are computed into the update chunk, all other columns reference the input.

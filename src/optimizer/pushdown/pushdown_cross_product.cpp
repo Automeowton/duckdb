@@ -59,8 +59,8 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownCrossProduct(unique_ptr<Logi
 	D_ASSERT(op->children.size() > 1);
 	auto left_pushdown = CreateChildPushdown();
 	auto right_pushdown = CreateChildPushdown();
-	vector<unique_ptr<Expression>> join_expressions;
-	vector<unique_ptr<Expression>> deferred_filters;
+	vector<ExpressionPtr> join_expressions;
+	vector<ExpressionPtr> deferred_filters;
 	auto join_ref_type = JoinRefType::REGULAR;
 	switch (op->type) {
 	case LogicalOperatorType::LOGICAL_CROSS_PRODUCT:

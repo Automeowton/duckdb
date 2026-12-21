@@ -36,7 +36,7 @@ public:
 	//! input-chunk index of each captured OLD physical column, in physical table order (only when capture_old_rows)
 	vector<idx_t> old_row_columns;
 	vector<PhysicalIndex> columns;
-	vector<unique_ptr<Expression>> bound_defaults;
+	vector<ExpressionPtr> bound_defaults;
 	vector<unique_ptr<BoundConstraint>> bound_constraints;
 	bool update_is_del_and_insert;
 

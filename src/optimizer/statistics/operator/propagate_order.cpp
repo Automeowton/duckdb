@@ -11,7 +11,10 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalOrde
 
 	// then propagate to each of the order expressions
 	for (auto &bound_order : order.orders) {
-		bound_order.stats = PropagateExpression(bound_order.expression);
+		auto stats = PropagateExpression(bound_order.expression);
+		if (ChangesPlan()) {
+			bound_order.stats = std::move(stats);
+		}
 	}
 	return std::move(node_stats);
 }

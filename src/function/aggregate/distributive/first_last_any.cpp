@@ -16,14 +16,14 @@ namespace duckdb {
 namespace {
 
 template <bool LAST, bool SKIP_NULLS>
-unique_ptr<Expression> RewriteOrderedFirst(AggregateRewriteInput &input) {
+ExpressionPtr RewriteOrderedFirst(AggregateRewriteInput &input) {
 	if (!input.aggregate.GetOrderBys()) {
 		return nullptr;
 	}
 	auto aggregate = unique_ptr_cast<Expression, BoundAggregateExpression>(input.aggregate.Copy());
 
 	FunctionBinder binder(input.context);
-	vector<unique_ptr<Expression>> sort_children;
+	vector<ExpressionPtr> sort_children;
 	for (auto &order : aggregate->GetOrderBys()->orders) {
 		sort_children.emplace_back(std::move(order.expression));
 		sort_children.emplace_back(make_uniq<BoundConstantExpression>(Value(order.GetOrderModifier())));
@@ -481,7 +481,7 @@ unique_ptr<FunctionData> BindFirst(BindAggregateFunctionInput &input) {
 	function.SetDistinctDependent(AggregateDistinctDependent::NOT_DISTINCT_DEPENDENT);
 	function.SetDirectRewriteCallback(RewriteOrderedFirst<LAST, SKIP_NULLS>);
 	function.SetSingleValueIdentity(true);
-	function.SetStatisticsCallback(AggregateFunction::PropagateInputValueStats);
+	function.SetStatsPropagateCallback(AggregateFunction::PropagateInputValueStats);
 	return nullptr;
 }
 
@@ -513,7 +513,7 @@ AggregateFunction FirstFunctionGetter::GetFunction(const LogicalType &type) {
 	fun.SetName("first");
 	fun.SetDirectRewriteCallback(RewriteOrderedFirst<false, false>);
 	fun.SetSingleValueIdentity(true);
-	fun.SetStatisticsCallback(AggregateFunction::PropagateInputValueStats);
+	fun.SetStatsPropagateCallback(AggregateFunction::PropagateInputValueStats);
 	return fun;
 }
 
@@ -522,7 +522,7 @@ AggregateFunction LastFunctionGetter::GetFunction(const LogicalType &type) {
 	fun.SetName("last");
 	fun.SetDirectRewriteCallback(RewriteOrderedFirst<true, false>);
 	fun.SetSingleValueIdentity(true);
-	fun.SetStatisticsCallback(AggregateFunction::PropagateInputValueStats);
+	fun.SetStatsPropagateCallback(AggregateFunction::PropagateInputValueStats);
 	return fun;
 }
 

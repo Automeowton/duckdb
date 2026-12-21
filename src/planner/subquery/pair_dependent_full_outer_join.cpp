@@ -67,7 +67,7 @@ static void AddCurrentJoinBinding(const ColumnBinding &binding, const unordered_
 	}
 }
 
-static void CollectPairDependentBindings(Expression &expression, const unordered_set<TableIndex> &left_bindings,
+static void CollectPairDependentBindings(const Expression &expression, const unordered_set<TableIndex> &left_bindings,
                                          const unordered_set<TableIndex> &right_bindings,
                                          column_binding_set_t &left_references,
                                          column_binding_set_t &right_references) {
@@ -86,7 +86,7 @@ static void CollectPairDependentBindings(Expression &expression, const unordered
 			}
 		}
 	}
-	ExpressionIterator::EnumerateChildren(expression, [&](Expression &child) {
+	ExpressionIterator::EnumerateChildren(expression, [&](const Expression &child) {
 		CollectPairDependentBindings(child, left_bindings, right_bindings, left_references, right_references);
 	});
 }
@@ -136,7 +136,7 @@ static PairDependentDomain CreatePairDependentDomain(Binder &binder, const PairD
 	auto cte_bindings = cte_ref->GetColumnBindings();
 
 	PairDependentDomain result;
-	vector<unique_ptr<Expression>> domain_expressions;
+	vector<ExpressionPtr> domain_expressions;
 	for (auto position : side.domain_positions) {
 		result.original_bindings.push_back(side.bindings[position]);
 		result.types.push_back(side.types[position]);
@@ -144,7 +144,7 @@ static PairDependentDomain CreatePairDependentDomain(Binder &binder, const PairD
 	}
 	auto group_index = binder.GenerateTableIndex();
 	auto aggregate_index = binder.GenerateTableIndex();
-	vector<unique_ptr<Expression>> aggregates;
+	vector<ExpressionPtr> aggregates;
 	auto distinct = make_uniq<LogicalAggregate>(group_index, aggregate_index, std::move(aggregates));
 	distinct->groups = std::move(domain_expressions);
 	distinct->children.push_back(std::move(cte_ref));
@@ -188,9 +188,8 @@ static void AddMarkerCondition(vector<JoinCondition> &conditions, ColumnBinding 
 
 class PairDependentFullOuterJoinBuilder {
 public:
-	PairDependentFullOuterJoinBuilder(Binder &binder, unique_ptr<Expression> condition,
-	                                  unique_ptr<LogicalOperator> left, unique_ptr<LogicalOperator> right,
-	                                  const unordered_set<TableIndex> &left_bindings,
+	PairDependentFullOuterJoinBuilder(Binder &binder, ExpressionPtr condition, unique_ptr<LogicalOperator> left,
+	                                  unique_ptr<LogicalOperator> right, const unordered_set<TableIndex> &left_bindings,
 	                                  const unordered_set<TableIndex> &right_bindings)
 	    : binder(binder), condition(std::move(condition)), left(std::move(left)), right(std::move(right)),
 	      left_table_bindings(left_bindings), right_table_bindings(right_bindings) {
@@ -200,7 +199,7 @@ public:
 
 private:
 	Binder &binder;
-	unique_ptr<Expression> condition;
+	ExpressionPtr condition;
 	unique_ptr<LogicalOperator> left;
 	unique_ptr<LogicalOperator> right;
 	const unordered_set<TableIndex> &left_table_bindings;
@@ -258,7 +257,7 @@ PairDependentJoinPlan PairDependentFullOuterJoinBuilder::Build() {
 	auto final_join = LogicalComparisonJoin::CreateJoin(JoinType::OUTER, JoinRefType::REGULAR, std::move(left_ref.plan),
 	                                                    std::move(right_with_match), std::move(final_conditions));
 
-	vector<unique_ptr<Expression>> output_expressions;
+	vector<ExpressionPtr> output_expressions;
 	for (idx_t i = 0; i < left_ref.payload_bindings.size(); i++) {
 		output_expressions.push_back(
 		    make_uniq<BoundColumnRefExpression>(left_side.types[i], left_ref.payload_bindings[i]));
@@ -291,7 +290,7 @@ PairDependentJoinPlan PairDependentFullOuterJoinBuilder::Build() {
 	return result;
 }
 
-PairDependentJoinPlan PairDependentFullOuterJoinPlanner::Plan(Binder &binder, unique_ptr<Expression> condition,
+PairDependentJoinPlan PairDependentFullOuterJoinPlanner::Plan(Binder &binder, ExpressionPtr condition,
                                                               unique_ptr<LogicalOperator> left,
                                                               unique_ptr<LogicalOperator> right,
                                                               const unordered_set<TableIndex> &left_bindings,

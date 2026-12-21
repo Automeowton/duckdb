@@ -18,7 +18,7 @@ class TableFilterSet;
 struct ScanFilterExpression {
 	DUCKDB_API static ScanFilterExpression Bind(const TableFilterSet &filters, idx_t column_count);
 
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	vector<ProjectionIndex> inputs;
 };
 

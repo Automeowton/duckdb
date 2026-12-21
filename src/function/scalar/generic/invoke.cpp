@@ -22,7 +22,7 @@ static void PropagateLambdaProperties(BoundScalarFunction &function, const Expre
 struct LambdaInvokeData final : public LambdaFunctionData {
 	cow_ptr<Expression> lambda_expr;
 
-	explicit LambdaInvokeData(unique_ptr<Expression> lambda_expr_p) : lambda_expr(std::move(lambda_expr_p)) {
+	explicit LambdaInvokeData(ExpressionPtr lambda_expr_p) : lambda_expr(std::move(lambda_expr_p)) {
 	}
 
 	unique_ptr<FunctionData> Copy() const override {
@@ -44,8 +44,8 @@ struct LambdaInvokeData final : public LambdaFunctionData {
 
 	//! Deserializes a lambda function's bind data
 	static unique_ptr<FunctionData> Deserialize(Deserializer &deserializer, BoundScalarFunction &function) {
-		auto lambda_expr = deserializer.ReadPropertyWithExplicitDefault<unique_ptr<Expression>>(
-		    101, "lambda_expr", unique_ptr<Expression>());
+		auto lambda_expr =
+		    deserializer.ReadPropertyWithExplicitDefault<ExpressionPtr>(101, "lambda_expr", ExpressionPtr());
 		if (lambda_expr) {
 			auto &bound_lambda_expr = lambda_expr->Cast<BoundLambdaExpression>();
 			PropagateLambdaProperties(function, *bound_lambda_expr.LambdaExpr());
@@ -53,7 +53,7 @@ struct LambdaInvokeData final : public LambdaFunctionData {
 		return make_uniq<LambdaInvokeData>(std::move(lambda_expr));
 	}
 
-	unique_ptr<Expression> RecoverLambdaChild() const override {
+	ExpressionPtr RecoverLambdaChild() const override {
 		if (!lambda_expr) {
 			return nullptr;
 		}

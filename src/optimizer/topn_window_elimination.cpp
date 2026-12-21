@@ -73,7 +73,7 @@ LogicalType GetAggregateType(const unique_ptr<LogicalOperator> &op) {
 	}
 }
 
-vector<LogicalType> ExtractReturnTypes(const vector<unique_ptr<Expression>> &exprs) {
+vector<LogicalType> ExtractReturnTypes(const vector<ExpressionPtr> &exprs) {
 	vector<LogicalType> types;
 	types.reserve(exprs.size());
 	for (const auto &expr : exprs) {
@@ -307,17 +307,16 @@ unique_ptr<LogicalOperator> TopNWindowElimination::OptimizeInternal(unique_ptr<L
 	return unique_ptr<LogicalOperator>(std::move(op));
 }
 
-unique_ptr<Expression>
-TopNWindowElimination::CreateAggregateExpression(vector<unique_ptr<Expression>> aggregate_params,
-                                                 const bool requires_arg,
-                                                 const TopNWindowEliminationParameters &params) const {
+ExpressionPtr TopNWindowElimination::CreateAggregateExpression(vector<ExpressionPtr> aggregate_params,
+                                                               const bool requires_arg,
+                                                               const TopNWindowEliminationParameters &params) const {
 	FunctionBinder function_binder(context);
 
 	// If the value column can be null, we must use the nulls_last function to follow null ordering semantics
 	const bool change_to_arg = !requires_arg && params.can_be_null && params.limit > 1;
 	if (change_to_arg) {
 		// Copy value as argument
-		aggregate_params.insert(aggregate_params.begin() + 1, aggregate_params[0]->Copy());
+		aggregate_params.insert(aggregate_params.begin() + 1, aggregate_params[0]);
 	}
 
 	D_ASSERT(params.order_type == OrderType::ASCENDING || params.order_type == OrderType::DESCENDING);
@@ -331,8 +330,7 @@ TopNWindowElimination::CreateAggregateExpression(vector<unique_ptr<Expression>> 
 
 //! Whether the aggregate keeps the sign of a zero it returns: a FLOAT or DOUBLE stored as a sort key does not.
 //! Struct-packed payloads are not checked.
-bool TopNWindowElimination::AggregateKeepsZeroSign(const LogicalWindow &window,
-                                                   const vector<unique_ptr<Expression>> &payload,
+bool TopNWindowElimination::AggregateKeepsZeroSign(const LogicalWindow &window, const vector<ExpressionPtr> &payload,
                                                    const TopNWindowEliminationParameters &params) const {
 	if (payload.size() > 1) {
 		return true;
@@ -343,11 +341,11 @@ bool TopNWindowElimination::AggregateKeepsZeroSign(const LogicalWindow &window,
 		return true;
 	}
 
-	vector<unique_ptr<Expression>> aggregate_params;
+	vector<ExpressionPtr> aggregate_params;
 	if (!payload.empty()) {
-		aggregate_params.push_back(payload[0]->Copy());
+		aggregate_params.push_back(payload[0]);
 	}
-	aggregate_params.push_back(order_key->Copy());
+	aggregate_params.push_back(order_key);
 	if (params.limit > 1) {
 		aggregate_params.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(params.limit)));
 	}
@@ -357,12 +355,12 @@ bool TopNWindowElimination::AggregateKeepsZeroSign(const LogicalWindow &window,
 }
 
 unique_ptr<LogicalOperator>
-TopNWindowElimination::CreateAggregateOperator(LogicalWindow &window, vector<unique_ptr<Expression>> args,
+TopNWindowElimination::CreateAggregateOperator(LogicalWindow &window, vector<ExpressionPtr> args,
                                                const TopNWindowEliminationParameters &params) const {
-	auto &window_expr = window.expressions[0]->Cast<BoundWindowExpression>();
+	auto &window_expr = window.expressions[0].write().Cast<BoundWindowExpression>();
 	D_ASSERT(window_expr.OrderBy().size() == 1);
 
-	vector<unique_ptr<Expression>> aggregate_params;
+	vector<ExpressionPtr> aggregate_params;
 	aggregate_params.reserve(3);
 
 	const bool use_arg = !args.empty();
@@ -380,7 +378,7 @@ TopNWindowElimination::CreateAggregateOperator(LogicalWindow &window, vector<uni
 
 	auto aggregate_expr = CreateAggregateExpression(std::move(aggregate_params), use_arg, params);
 
-	vector<unique_ptr<Expression>> select_list;
+	vector<ExpressionPtr> select_list;
 	select_list.push_back(std::move(aggregate_expr));
 
 	auto aggregate = make_uniq<LogicalAggregate>(optimizer.binder.GenerateTableIndex(),
@@ -409,17 +407,16 @@ TopNWindowElimination::CreateAggregateOperator(LogicalWindow &window, vector<uni
 	return unique_ptr<LogicalOperator>(std::move(aggregate));
 }
 
-unique_ptr<Expression>
-TopNWindowElimination::CreateRowNumberGenerator(unique_ptr<Expression> aggregate_column_ref) const {
+ExpressionPtr TopNWindowElimination::CreateRowNumberGenerator(ExpressionPtr aggregate_column_ref) const {
 	// Create unnest(generate_series(1, array_length(column_ref, 1))) function to generate row ids
 	// array_length
-	vector<unique_ptr<Expression>> array_length_exprs;
+	vector<ExpressionPtr> array_length_exprs;
 	array_length_exprs.push_back(std::move(aggregate_column_ref));
 	array_length_exprs.push_back(make_uniq<BoundConstantExpression>(1));
 	auto bound_array_length_fun = BindBuiltinScalarFunction(context, "array_length", std::move(array_length_exprs));
 
 	// generate_series
-	vector<unique_ptr<Expression>> generate_series_exprs;
+	vector<ExpressionPtr> generate_series_exprs;
 	generate_series_exprs.push_back(make_uniq<BoundConstantExpression>(1));
 	generate_series_exprs.push_back(std::move(bound_array_length_fun));
 	auto bound_generate_series_fun =
@@ -430,7 +427,7 @@ TopNWindowElimination::CreateRowNumberGenerator(unique_ptr<Expression> aggregate
 	unnest_row_number_expr->SetAlias("row_number");
 	unnest_row_number_expr->ChildMutable() = std::move(bound_generate_series_fun);
 
-	return unique_ptr<Expression>(std::move(unnest_row_number_expr));
+	return ExpressionPtr(std::move(unnest_row_number_expr));
 }
 
 unique_ptr<LogicalOperator>
@@ -452,7 +449,7 @@ TopNWindowElimination::TryCreateUnnestOperator(unique_ptr<LogicalOperator> op,
 	auto aggregate_column_ref =
 	    make_uniq<BoundColumnRefExpression>(aggregate_type, aggregate_bindings[aggregate_column_idx]);
 
-	vector<unique_ptr<Expression>> unnest_exprs;
+	vector<ExpressionPtr> unnest_exprs;
 
 	auto unnest_aggregate = make_uniq<BoundUnnestExpression>(ListType::GetChildType(aggregate_type));
 	unnest_aggregate->ChildMutable() = aggregate_column_ref->Copy();
@@ -472,7 +469,7 @@ TopNWindowElimination::TryCreateUnnestOperator(unique_ptr<LogicalOperator> op,
 }
 
 void TopNWindowElimination::AddStructExtractExprs(
-    vector<unique_ptr<Expression>> &exprs, const LogicalType &struct_type,
+    vector<ExpressionPtr> &exprs, const LogicalType &struct_type,
     const unique_ptr<BoundColumnRefExpression> &aggregate_column_ref) const {
 	FunctionBinder function_binder(context);
 	// resolved once - the same overload binds for every field of the struct
@@ -482,7 +479,7 @@ void TopNWindowElimination::AddStructExtractExprs(
 	for (idx_t i = 0; i < child_types.size(); i++) {
 		const auto &alias = child_types[i].first;
 
-		vector<unique_ptr<Expression>> fun_args(2);
+		vector<ExpressionPtr> fun_args(2);
 		fun_args[0] = aggregate_column_ref->Copy();
 		fun_args[1] = make_uniq<BoundConstantExpression>(alias);
 
@@ -500,7 +497,7 @@ TopNWindowElimination::CreateProjectionOperator(unique_ptr<LogicalOperator> op,
 	const TableIndex aggregate_table_idx = GetAggregateIdx(op);
 	const auto op_column_bindings = op->GetColumnBindings();
 
-	vector<unique_ptr<Expression>> proj_exprs;
+	vector<ExpressionPtr> proj_exprs;
 	// Only project necessary group columns, but in the same order as they appear in the aggregate operator.
 	// For that, we need the group_idxs ordered by value.
 	std::set<idx_t> ordered_group_projection_idxs;
@@ -548,7 +545,7 @@ optional_idx TopNWindowElimination::CanOptimize(LogicalOperator &op, ClientConte
 		return cant_optimize;
 	}
 
-	const auto &filter = op.Cast<LogicalFilter>();
+	auto &filter = op.Cast<LogicalFilter>();
 	if (filter.expressions.size() != 1) {
 		return cant_optimize;
 	}
@@ -563,7 +560,7 @@ optional_idx TopNWindowElimination::CanOptimize(LogicalOperator &op, ClientConte
 		return cant_optimize;
 	}
 
-	auto &filter_comparison = filter.expressions[0]->Cast<BoundFunctionExpression>();
+	auto &filter_comparison = filter.expressions[0].write().Cast<BoundFunctionExpression>();
 	auto &right = BoundComparisonExpression::Right(filter_comparison);
 	if (right.GetExpressionType() != ExpressionType::VALUE_CONSTANT) {
 		return cant_optimize;
@@ -716,16 +713,16 @@ optional_idx TopNWindowElimination::CanOptimize(LogicalOperator &op, ClientConte
 	return can_optimize;
 }
 
-vector<unique_ptr<Expression>> TopNWindowElimination::GenerateAggregatePayload(const vector<ColumnBinding> &bindings,
-                                                                               const LogicalWindow &window,
-                                                                               map<idx_t, idx_t> &group_idxs) {
-	vector<unique_ptr<Expression>> aggregate_args;
+vector<ExpressionPtr> TopNWindowElimination::GenerateAggregatePayload(const vector<ColumnBinding> &bindings,
+                                                                      LogicalWindow &window,
+                                                                      map<idx_t, idx_t> &group_idxs) {
+	vector<ExpressionPtr> aggregate_args;
 	aggregate_args.reserve(bindings.size());
 
 	window.children[0]->ResolveOperatorTypes();
 	const auto &window_child_types = window.children[0]->types;
 	const auto window_child_bindings = window.children[0]->GetColumnBindings();
-	auto &window_expr = window.expressions[0]->Cast<BoundWindowExpression>();
+	auto &window_expr = window.expressions[0].write().Cast<BoundWindowExpression>();
 
 	// Remember order of group columns to recreate that order in new bindings later.
 	// A FLOAT or DOUBLE group holds both 0.0 and -0.0, so such a column is carried in the payload instead.
@@ -910,10 +907,10 @@ TopNWindowElimination::UpdateTopmostBindings(TableIndex window_idx, unique_ptr<L
 	ColumnBindingTyper original(new_bindings);
 	original.VisitOperator(*op);
 	const auto proj_table = optimizer.binder.GenerateTableIndex();
-	vector<unique_ptr<Expression>> proj_exprs;
+	vector<ExpressionPtr> proj_exprs;
 	for (idx_t i = 0; i < topmost_bindings.size(); ++i) {
 		auto &new_binding = new_bindings[i];
-		unique_ptr<Expression> proj_expr = make_uniq<BoundColumnRefExpression>(original.types[i], new_binding);
+		ExpressionPtr proj_expr = make_uniq<BoundColumnRefExpression>(original.types[i], new_binding);
 		if (original.types[i] != types[i]) {
 			proj_expr = BoundCastExpression::AddCastToType(context, std::move(proj_expr), types[i]);
 		}
@@ -933,7 +930,7 @@ TopNWindowElimination::UpdateTopmostBindings(TableIndex window_idx, unique_ptr<L
 TopNWindowEliminationParameters
 TopNWindowElimination::ExtractOptimizerParameters(const LogicalWindow &window, const LogicalFilter &filter,
                                                   const vector<ColumnBinding> &bindings,
-                                                  vector<unique_ptr<Expression>> &aggregate_payload) {
+                                                  vector<ExpressionPtr> &aggregate_payload) {
 	TopNWindowEliminationParameters params;
 
 	auto &filter_expr = filter.expressions[0]->Cast<BoundFunctionExpression>();
@@ -956,7 +953,7 @@ TopNWindowElimination::ExtractOptimizerParameters(const LogicalWindow &window, c
 	return params;
 }
 
-bool TopNWindowElimination::ExtractSingleBinding(unique_ptr<Expression> *expr, ColumnBinding &binding,
+bool TopNWindowElimination::ExtractSingleBinding(ExpressionPtr *expr, ColumnBinding &binding,
                                                  const bool require_direct_column_ref) {
 	if (require_direct_column_ref && expr->get()->GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 		return false;
@@ -969,11 +966,11 @@ bool TopNWindowElimination::ExtractSingleBinding(unique_ptr<Expression> *expr, C
 	return true;
 }
 
-bool TopNWindowElimination::CanUseLateMaterialization(const LogicalWindow &window, vector<unique_ptr<Expression>> &args,
+bool TopNWindowElimination::CanUseLateMaterialization(LogicalWindow &window, vector<ExpressionPtr> &args,
                                                       vector<ProjectionIndex> &lhs_projections,
                                                       vector<reference<LogicalOperator>> &stack,
                                                       TopNWindowEliminationParameters &params) {
-	auto &window_expr = window.expressions[0]->Cast<BoundWindowExpression>();
+	auto &window_expr = window.expressions[0].write().Cast<BoundWindowExpression>();
 	vector<ColumnBinding> projections(window_expr.Partitions().size() + args.size());
 
 	// Build a projection list for an LHS table scan to recreate the column order of an aggregate with struct packing
@@ -1159,7 +1156,7 @@ bool TopNWindowElimination::CanUseLateMaterialization(const LogicalWindow &windo
 }
 
 unique_ptr<LogicalOperator>
-TopNWindowElimination::TryPrepareLateMaterialization(const LogicalWindow &window, vector<unique_ptr<Expression>> &args,
+TopNWindowElimination::TryPrepareLateMaterialization(LogicalWindow &window, vector<ExpressionPtr> &args,
                                                      TopNWindowEliminationParameters &params) {
 	vector<ProjectionIndex> lhs_projections;
 	vector<reference<LogicalOperator>> stack;
@@ -1276,7 +1273,7 @@ unique_ptr<LogicalOperator> TopNWindowElimination::ConstructLHS(LogicalGet &rhs,
 		}
 		lhs_get->ResolveOperatorTypes();
 
-		vector<unique_ptr<Expression>> projs;
+		vector<ExpressionPtr> projs;
 		projs.reserve(projections.size());
 		const auto &column_ids = lhs_get->GetColumnIds();
 		for (auto column_idx : projections) {

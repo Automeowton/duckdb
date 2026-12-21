@@ -104,13 +104,13 @@ PhysicalHashJoin::PhysicalHashJoin(PhysicalPlan &physical_plan, LogicalOperator 
                        nullptr) {
 }
 
-void PhysicalHashJoin::ExtractResidualPredicateColumns(unique_ptr<Expression> &predicate, idx_t probe_column_count,
+void PhysicalHashJoin::ExtractResidualPredicateColumns(ExpressionPtr &predicate, idx_t probe_column_count,
                                                        vector<idx_t> &probe_column_ids,
                                                        vector<idx_t> &build_column_ids) {
 	unordered_set<idx_t> probe_cols;
 	unordered_set<idx_t> build_cols;
 
-	ExpressionIterator::EnumerateExpression(predicate, [&](unique_ptr<Expression> &expr) {
+	ExpressionIterator::EnumerateExpression(predicate, [&](ExpressionPtr &expr) {
 		if (expr->GetExpressionClass() == ExpressionClass::BOUND_REF) {
 			auto &ref = expr->Cast<BoundReferenceExpression>();
 			idx_t col_idx = ref.Index();
@@ -688,7 +688,7 @@ unique_ptr<JoinHashTable> PhysicalHashJoin::InitializeHashTable(ClientContext &c
 			info.correlated_aggregates.push_back(std::move(aggr));
 
 			auto count_fun = GetBuiltinAggregateFunction(context, CountFun::Name, {LogicalType::BIGINT});
-			vector<unique_ptr<Expression>> children;
+			vector<ExpressionPtr> children;
 			// this is a dummy but we need it to make the hash table understand whats going on
 			children.push_back(make_uniq_base<Expression, BoundReferenceExpression>(count_fun->GetReturnType(), 0U));
 			aggr = function_binder.BindAggregateFunction(count_fun, std::move(children), nullptr,

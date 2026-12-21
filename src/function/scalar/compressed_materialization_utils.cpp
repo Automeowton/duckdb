@@ -54,9 +54,8 @@ optional_ptr<const Expression> CMUtils::GetWrappedInput(const Expression &expres
 	return function.GetChildren()[0].get();
 }
 
-void CMUtils::FoldCompressionRoundTrips(unique_ptr<Expression> &expr) {
-	ExpressionIterator::EnumerateChildren(*expr,
-	                                      [](unique_ptr<Expression> &child) { FoldCompressionRoundTrips(child); });
+void CMUtils::FoldCompressionRoundTrips(ExpressionPtr &expr) {
+	ExpressionIterator::EnumerateChildren(expr, [](ExpressionPtr &child) { FoldCompressionRoundTrips(child); });
 	if (expr->GetExpressionClass() != ExpressionClass::BOUND_FUNCTION) {
 		return;
 	}
@@ -67,7 +66,7 @@ void CMUtils::FoldCompressionRoundTrips(unique_ptr<Expression> &expr) {
 		return;
 	}
 	auto &compress = decoded[0]->Cast<BoundFunctionExpression>();
-	auto &encoded = compress.GetChildrenMutable();
+	auto &encoded = compress.GetChildren();
 	if (compress.Function().GetBindCallback() != Bind || encoded.empty()) {
 		return;
 	}
@@ -88,7 +87,8 @@ void CMUtils::FoldCompressionRoundTrips(unique_ptr<Expression> &expr) {
 	    decompress.Function().GetArguments()[0] != compress.GetReturnType()) {
 		return;
 	}
-	auto input = std::move(encoded[0]);
+	auto &compress_slot = expr.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0];
+	auto input = std::move(compress_slot.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0]);
 	expr = std::move(input);
 }
 

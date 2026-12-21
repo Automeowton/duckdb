@@ -17,11 +17,12 @@
 
 namespace duckdb {
 
-optional<SumAccumulatorBounds> SumAccumulatorBounds::TryGet(const AggregateStatisticsInput &input) {
-	if (!input.node_stats || !input.node_stats->has_max_cardinality) {
+optional<SumAccumulatorBounds> SumAccumulatorBounds::TryGet(const vector<BaseStatistics> &child_stats,
+                                                            optional_ptr<const NodeStatistics> node_stats) {
+	if (!node_stats || !node_stats->has_max_cardinality) {
 		return {};
 	}
-	auto &numeric_stats = input.child_stats[0];
+	auto &numeric_stats = child_stats[0];
 	if (!NumericStats::HasMinMax(numeric_stats)) {
 		return {};
 	}
@@ -54,7 +55,7 @@ optional<SumAccumulatorBounds> SumAccumulatorBounds::TryGet(const AggregateStati
 	if (min_value > max_value) {
 		return {};
 	}
-	const auto max_count = Hugeint::Convert(input.node_stats->max_cardinality);
+	const auto max_count = Hugeint::Convert(node_stats->max_cardinality);
 	SumAccumulatorBounds bounds;
 	if (!Hugeint::TryMultiply(min_value, max_count, bounds.min) ||
 	    !Hugeint::TryMultiply(max_value, max_count, bounds.max)) {
@@ -431,11 +432,11 @@ struct DecimalSumOperation : public OP {
 
 //! Binds the regular sum that sum_no_overflow is a specialized implementation of
 pair<BoundAggregateFunction, unique_ptr<FunctionData>> BindLogicalSum(FunctionBinder &binder,
-                                                                      vector<unique_ptr<Expression>> &arguments) {
+                                                                      vector<ExpressionPtr> &arguments) {
 	auto &context = binder.context;
 	auto &entry = Catalog::GetEntry<AggregateFunctionCatalogEntry>(
 	    context, QualifiedName(Identifier::SystemCatalog(), Identifier::DefaultSchema(), Identifier("sum")));
-	vector<pair<Identifier, unique_ptr<Expression>>> keyword_args;
+	vector<pair<Identifier, ExpressionPtr>> keyword_args;
 	auto selection = FunctionBinder::SelectFunction(context, entry.functions, {arguments, keyword_args}, false,
 	                                                binder.FixedDecimalWidthLimit());
 	if (!selection.IsSuccess()) {
@@ -459,7 +460,7 @@ unique_ptr<FunctionData> SumNoOverflowDeserialize(Deserializer &deserializer, Bo
 	auto &context = deserializer.Get<ClientContext &>();
 	auto &return_type = deserializer.Get<const LogicalType &>();
 	auto &children = deserializer.Get<const const_expression_list_t &>();
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	for (auto &child : children) {
 		arguments.push_back(child.get().Copy());
 	}
@@ -546,35 +547,48 @@ unique_ptr<FunctionData> SumNoOverflowBind(BindAggregateFunctionInput &input) {
 	return std::move(logical.second);
 }
 
-unique_ptr<BaseStatistics> SumPropagateStats(ClientContext &context, BoundAggregateExpression &expr,
-                                             AggregateStatisticsInput &input) {
-	auto &numeric_stats = input.child_stats[0];
-	auto internal_type = numeric_stats.GetType().InternalType();
-	auto bounds = SumAccumulatorBounds::TryGet(input);
+unique_ptr<BaseStatistics> SumPropagateStats(ClientContext &context, const AggregateStatisticsInput &input) {
+	auto &expr = input.expr;
+	auto bounds = SumAccumulatorBounds::TryGet(input.child_stats, input.node_stats);
+	if (!bounds) {
+		return nullptr;
+	}
+	auto result = NumericStats::CreateEmpty(expr.GetReturnType()).ToUnique();
+	NumericStats::SetMin(*result, Value::HUGEINT(bounds->min));
+	NumericStats::SetMax(*result, Value::HUGEINT(bounds->max));
+	result->Set(StatsInfo::CAN_HAVE_NULL_AND_VALID_VALUES);
+	return result;
+}
+
+//! Marks a HUGEINT sum that cannot overflow as such, and replaces a sum that fits in an int64 by sum_no_overflow
+unique_ptr<BoundAggregateExpression> SumOptimize(ClientContext &context, const AggregateStatsOptimizeInput &input) {
+	auto &expr = input.expr;
+	auto internal_type = input.child_stats[0].GetType().InternalType();
+	auto bounds = SumAccumulatorBounds::TryGet(input.child_stats, input.node_stats);
 	if (internal_type == PhysicalType::INT128) {
 		bool cannot_overflow = bounds.has_value();
 		if (cannot_overflow && expr.GetReturnType().id() == LogicalTypeId::DECIMAL) {
 			const auto decimal_limit = Hugeint::POWERS_OF_TEN[Decimal::MAX_WIDTH_DECIMAL];
 			cannot_overflow = bounds->min > -decimal_limit && bounds->max < decimal_limit;
 		}
-		expr.FunctionMutable().SetErrorMode(cannot_overflow ? FunctionErrors::CANNOT_ERROR
-		                                                    : FunctionErrors::CAN_THROW_RUNTIME_ERROR);
+		auto errors = cannot_overflow ? FunctionErrors::CANNOT_ERROR : FunctionErrors::CAN_THROW_RUNTIME_ERROR;
+		if (expr.Function().GetErrorMode() == errors) {
+			return nullptr;
+		}
+		auto function = expr.Function();
+		function.SetErrorMode(errors);
+		return expr.ReplaceFunction(std::move(function));
 	}
-	if (!bounds) {
+	if (!bounds || bounds->min <= NumericLimits<int64_t>::Minimum() ||
+	    bounds->max >= NumericLimits<int64_t>::Maximum()) {
 		return nullptr;
 	}
-
 	// Replace with fast implementation when possible
-	if (bounds->min > NumericLimits<int64_t>::Minimum() && bounds->max < NumericLimits<int64_t>::Maximum()) {
-		TryUseNoOverflowSum(expr.FunctionMutable(), false);
+	auto function = expr.Function();
+	if (!TryUseNoOverflowSum(function, false)) {
+		return nullptr;
 	}
-
-	// Propagate stats.
-	auto result = NumericStats::CreateEmpty(expr.GetReturnType()).ToUnique();
-	NumericStats::SetMin(*result, Value::HUGEINT(bounds->min));
-	NumericStats::SetMax(*result, Value::HUGEINT(bounds->max));
-	result->Set(StatsInfo::CAN_HAVE_NULL_AND_VALID_VALUES);
-	return result;
+	return expr.ReplaceFunction(std::move(function));
 }
 
 AggregateFunction GetSumAggregate(PhysicalType type) {
@@ -583,7 +597,8 @@ AggregateFunction GetSumAggregate(PhysicalType type) {
 		auto function = AggregateFunction::UnaryAggregate<SumState<int64_t>, bool, hugeint_t, IntegerSumOperation>(
 		    LogicalType::BOOLEAN, LogicalType::HUGEINT);
 		function.GetSignature().GetParameter(0).SetName("arg");
-		function.SetStatisticsCallback(SumPropagateStats);
+		function.SetStatsPropagateCallback(SumPropagateStats);
+		function.SetStatsOptimizeCallback(SumOptimize);
 		function.SetOrderDependent(AggregateOrderDependent::NOT_ORDER_DEPENDENT);
 		return function;
 	}
@@ -591,7 +606,8 @@ AggregateFunction GetSumAggregate(PhysicalType type) {
 		auto function = AggregateFunction::UnaryAggregate<SumState<int64_t>, int16_t, hugeint_t, IntegerSumOperation>(
 		    LogicalType::SMALLINT, LogicalType::HUGEINT);
 		function.GetSignature().GetParameter(0).SetName("arg");
-		function.SetStatisticsCallback(SumPropagateStats);
+		function.SetStatsPropagateCallback(SumPropagateStats);
+		function.SetStatsOptimizeCallback(SumOptimize);
 		function.SetOrderDependent(AggregateOrderDependent::NOT_ORDER_DEPENDENT);
 		return function;
 	}
@@ -601,7 +617,8 @@ AggregateFunction GetSumAggregate(PhysicalType type) {
 		    AggregateFunction::UnaryAggregate<SumState<hugeint_t>, int32_t, hugeint_t, SumToHugeintOperation>(
 		        LogicalType::INTEGER, LogicalType::HUGEINT);
 		function.GetSignature().GetParameter(0).SetName("arg");
-		function.SetStatisticsCallback(SumPropagateStats);
+		function.SetStatsPropagateCallback(SumPropagateStats);
+		function.SetStatsOptimizeCallback(SumOptimize);
 		function.SetOrderDependent(AggregateOrderDependent::NOT_ORDER_DEPENDENT);
 		return function;
 	}
@@ -610,7 +627,8 @@ AggregateFunction GetSumAggregate(PhysicalType type) {
 		    AggregateFunction::UnaryAggregate<SumState<hugeint_t>, int64_t, hugeint_t, SumToHugeintOperation>(
 		        LogicalType::BIGINT, LogicalType::HUGEINT);
 		function.GetSignature().GetParameter(0).SetName("arg");
-		function.SetStatisticsCallback(SumPropagateStats);
+		function.SetStatsPropagateCallback(SumPropagateStats);
+		function.SetStatsOptimizeCallback(SumOptimize);
 		function.SetOrderDependent(AggregateOrderDependent::NOT_ORDER_DEPENDENT);
 		return function;
 	}
@@ -619,7 +637,8 @@ AggregateFunction GetSumAggregate(PhysicalType type) {
 		    AggregateFunction::UnaryAggregate<SumState<hugeint_t>, hugeint_t, hugeint_t, HugeintSumOperation>(
 		        LogicalType::HUGEINT, LogicalType::HUGEINT);
 		function.GetSignature().GetParameter(0).SetName("arg");
-		function.SetStatisticsCallback(SumPropagateStats);
+		function.SetStatsPropagateCallback(SumPropagateStats);
+		function.SetStatsOptimizeCallback(SumOptimize);
 		function.SetOrderDependent(AggregateOrderDependent::NOT_ORDER_DEPENDENT);
 		function.SetFallible(); // adding HUGEINT values to the HUGEINT accumulator throws on overflow
 		return function;
@@ -646,7 +665,8 @@ AggregateFunction GetDecimalSumAggregate(const LogicalType &input_type) {
 	    AggregateFunction::UnaryAggregate<SumState<hugeint_t>, INPUT_TYPE, hugeint_t, DecimalSumOperation<OP>>(
 	        input_type, LogicalType::HUGEINT);
 	function.GetSignature().GetParameter(0).SetName("arg");
-	function.SetStatisticsCallback(SumPropagateStats);
+	function.SetStatsPropagateCallback(SumPropagateStats);
+	function.SetStatsOptimizeCallback(SumOptimize);
 	function.SetOrderDependent(AggregateOrderDependent::NOT_ORDER_DEPENDENT);
 	return function;
 }

@@ -224,14 +224,24 @@ idx_t BitStringAggOperation::GetRange(uhugeint_t min, uhugeint_t max) {
 	return range;
 }
 
-unique_ptr<BaseStatistics> BitstringPropagateStats(ClientContext &context, BoundAggregateExpression &expr,
-                                                   AggregateStatisticsInput &input) {
-	if (NumericStats::HasMinMax(input.child_stats[0])) {
-		auto &bind_agg_data = input.bind_data.write().Cast<BitstringAggBindData>();
-		bind_agg_data.min = NumericStats::Min(input.child_stats[0]);
-		bind_agg_data.max = NumericStats::Max(input.child_stats[0]);
+//! Stores the bounds of the argument in the bind data
+unique_ptr<BoundAggregateExpression> BitstringOptimize(ClientContext &context,
+                                                       const AggregateStatsOptimizeInput &input) {
+	auto &expr = input.expr;
+	if (!NumericStats::HasMinMax(input.child_stats[0])) {
+		return nullptr;
 	}
-	return nullptr;
+	auto min = NumericStats::Min(input.child_stats[0]);
+	auto max = NumericStats::Max(input.child_stats[0]);
+	auto &current = expr.BindInfo()->Cast<BitstringAggBindData>();
+	if (Value::NotDistinctFrom(current.min, min) && Value::NotDistinctFrom(current.max, max)) {
+		return nullptr;
+	}
+	auto bind_data = expr.BindInfo();
+	auto &bind_agg_data = bind_data.write().Cast<BitstringAggBindData>();
+	bind_agg_data.min = std::move(min);
+	bind_agg_data.max = std::move(max);
+	return expr.ReplaceFunction(expr.Function(), expr.GetChildren(), std::move(bind_data));
 }
 
 unique_ptr<FunctionData> BindBitstringAgg(BindAggregateFunctionInput &input) {
@@ -252,12 +262,12 @@ void BindBitString(AggregateFunctionSet &bitstring_agg, const LogicalTypeId &typ
 	function.SetBindCallback(BindBitstringAgg); // create new a 'BitstringAggBindData'
 	function.SetSerializeCallback(BitstringAggBindData::Serialize);
 	function.SetDeserializeCallback(BitstringAggBindData::Deserialize);
-	function.SetStatisticsCallback(
-	    BitstringPropagateStats); // stores min and max from column stats in BitstringAggBindData
+	function.SetStatsOptimizeCallback(
+	    BitstringOptimize); // stores min and max from column stats in BitstringAggBindData
 	function.GetSignature().GetParameter(0).SetName("arg");
 	bitstring_agg.AddFunction(function); // uses the BitstringAggBindData to access statistics for creating bitstring
 	function.GetSignature().AddParameter("min", type).AddParameter("max", type);
-	function.SetStatisticsCallback(nullptr); // min and max are provided as arguments
+	function.SetStatsOptimizeCallback(nullptr); // min and max are provided as arguments
 	// note that the bind folds min and max into the bind data - they stay part of the expression tree, and the
 	// update callback simply does not read them
 	bitstring_agg.AddFunction(function);

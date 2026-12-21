@@ -199,7 +199,7 @@ void DomainAnalysis::SummarizeSafety(LogicalOperator &op, DomainInput &result) {
 		result.safe = false;
 		break;
 	}
-	LogicalOperatorVisitor::EnumerateExpressions(op, [&](const unique_ptr<Expression> *expression) {
+	LogicalOperatorVisitor::EnumerateExpressions(op, [&](const ExpressionPtr *expression) {
 		auto safe = DomainExpression::IsSafe(**expression);
 		result.safe &= safe;
 		result.can_change_readers &= safe;

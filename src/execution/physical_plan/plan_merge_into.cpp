@@ -61,9 +61,9 @@ unique_ptr<MergeIntoOperator> PlanMergeIntoAction(ClientContext &context, Logica
 	auto cardinality = op.estimated_cardinality;
 	switch (action.action_type) {
 	case MergeActionType::MERGE_UPDATE: {
-		vector<unique_ptr<Expression>> defaults;
+		vector<ExpressionPtr> defaults;
 		for (auto &def : op.bound_defaults) {
-			defaults.push_back(def->Copy());
+			defaults.push_back(def);
 		}
 		auto &action_input = PlanMergeActionSource(planner, plan, condition, *result);
 		result->op = planner.Make<PhysicalUpdate>(std::move(return_types), op.table.Cast<DuckTableEntry>(),
@@ -87,7 +87,7 @@ unique_ptr<MergeIntoOperator> PlanMergeIntoAction(ClientContext &context, Logica
 		break;
 	}
 	case MergeActionType::MERGE_INSERT: {
-		vector<unique_ptr<Expression>> set_expressions;
+		vector<ExpressionPtr> set_expressions;
 		vector<PhysicalIndex> set_columns;
 		vector<LogicalType> set_types;
 		unordered_set<column_t> on_conflict_filter;
@@ -96,13 +96,13 @@ unique_ptr<MergeIntoOperator> PlanMergeIntoAction(ClientContext &context, Logica
 		// transform expressions if required
 		if (!action.column_index_map.empty()) {
 			//! Deprecated: plan expressions for default expressions, now set at bind time
-			vector<unique_ptr<Expression>> new_expressions;
+			vector<ExpressionPtr> new_expressions;
 			for (auto &col : op.table.GetColumns().Physical()) {
 				auto storage_idx = col.StorageOid();
 				auto mapped_index = action.column_index_map[col.Physical()];
 				if (mapped_index == DConstants::INVALID_INDEX) {
 					// push default value
-					new_expressions.push_back(op.bound_defaults[storage_idx]->Copy());
+					new_expressions.push_back(op.bound_defaults[storage_idx]);
 				} else {
 					// push reference
 					new_expressions.push_back(std::move(action.expressions[mapped_index]));
@@ -166,8 +166,8 @@ PhysicalOperator &DuckCatalog::PlanMergeInto(ClientContext &context, PhysicalPla
 //===--------------------------------------------------------------------===//
 //! The row id columns are the trailing columns of the merge input - the merge binder appends them with the same
 //! helper that a regular DELETE/UPDATE uses, so they are in the order that the catalog expects them in
-static vector<unique_ptr<Expression>> PlanMergeRowIdReferences(LogicalMergeInto &op, PhysicalOperator &plan) {
-	vector<unique_ptr<Expression>> result;
+static vector<ExpressionPtr> PlanMergeRowIdReferences(LogicalMergeInto &op, PhysicalOperator &plan) {
+	vector<ExpressionPtr> result;
 	for (idx_t i = op.row_id_start; i < plan.types.size(); i++) {
 		result.push_back(make_uniq<BoundReferenceExpression>(plan.types[i], i));
 	}
@@ -177,7 +177,7 @@ static vector<unique_ptr<Expression>> PlanMergeRowIdReferences(LogicalMergeInto 
 //! The operators of a regular INSERT/UPDATE read the values of a row in the types of the table - cast the values that
 //! the action generates, so that the catalog gets the same input that it gets for a regular INSERT/UPDATE
 static void CastActionExpressionsToColumnTypes(ClientContext &context, TableCatalogEntry &table,
-                                               vector<unique_ptr<Expression>> &expressions,
+                                               vector<ExpressionPtr> &expressions,
                                                const vector<PhysicalIndex> &columns) {
 	auto &table_columns = table.GetColumns();
 	for (idx_t i = 0; i < expressions.size(); i++) {
@@ -216,8 +216,8 @@ static unique_ptr<MergeIntoOperator> PlanGenericMergeIntoAction(ClientContext &c
 	case MergeActionType::MERGE_UPDATE: {
 		// a regular UPDATE reads the new values of a row followed by its row id - project the rows of the action into
 		// that layout so that we can plan the update exactly like a regular update
-		vector<unique_ptr<Expression>> select_list;
-		vector<unique_ptr<Expression>> update_expressions;
+		vector<ExpressionPtr> select_list;
+		vector<ExpressionPtr> update_expressions;
 		//! Deprecated: plans serialized before v2.0 keep SET col = DEFAULT as a placeholder that the update operator
 		//! resolved, now the binder resolves it - resolve it here, as it cannot be evaluated in the projection
 		for (idx_t i = 0; i < action.expressions.size(); i++) {
@@ -225,7 +225,7 @@ static unique_ptr<MergeIntoOperator> PlanGenericMergeIntoAction(ClientContext &c
 				continue;
 			}
 			auto storage_idx = op.table.GetColumns().GetColumn(action.columns[i]).StorageOid();
-			action.expressions[i] = op.bound_defaults[storage_idx]->Copy();
+			action.expressions[i] = op.bound_defaults[storage_idx];
 		}
 		CastActionExpressionsToColumnTypes(context, op.table, action.expressions, action.columns);
 		for (auto &expr : action.expressions) {
@@ -245,7 +245,7 @@ static unique_ptr<MergeIntoOperator> PlanGenericMergeIntoAction(ClientContext &c
 		update.update_is_del_and_insert = action.update_is_del_and_insert;
 		update.bound_constraints = CopyBoundConstraints(op);
 		for (auto &def : op.bound_defaults) {
-			update.bound_defaults.push_back(def->Copy());
+			update.bound_defaults.push_back(def);
 		}
 		update.estimated_cardinality = cardinality;
 		update.ResolveOperatorTypes();
@@ -269,12 +269,12 @@ static unique_ptr<MergeIntoOperator> PlanGenericMergeIntoAction(ClientContext &c
 		// emits exactly the rows that a regular INSERT reads
 		if (!action.column_index_map.empty()) {
 			//! Deprecated: plan expressions for default expressions, now set at bind time
-			vector<unique_ptr<Expression>> new_expressions;
+			vector<ExpressionPtr> new_expressions;
 			for (auto &col : op.table.GetColumns().Physical()) {
 				auto storage_idx = col.StorageOid();
 				auto mapped_index = action.column_index_map[col.Physical()];
 				if (mapped_index == DConstants::INVALID_INDEX) {
-					new_expressions.push_back(op.bound_defaults[storage_idx]->Copy());
+					new_expressions.push_back(op.bound_defaults[storage_idx]);
 				} else {
 					new_expressions.push_back(std::move(action.expressions[mapped_index]));
 				}
@@ -288,7 +288,7 @@ static unique_ptr<MergeIntoOperator> PlanGenericMergeIntoAction(ClientContext &c
 		LogicalInsert insert(op.table, TableIndex(0));
 		insert.bound_constraints = CopyBoundConstraints(op);
 		for (auto &def : op.bound_defaults) {
-			insert.bound_defaults.push_back(def->Copy());
+			insert.bound_defaults.push_back(def);
 		}
 		insert.estimated_cardinality = cardinality;
 		insert.ResolveOperatorTypes();

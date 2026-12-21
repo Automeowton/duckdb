@@ -23,8 +23,8 @@ public:
 	static constexpr const char *ARG_STORED_AS_SORT_KEY_PROPERTY = "duckdb.aggregate.arg_stored_as_sort_key";
 
 public:
-	BoundAggregateExpression(BoundAggregateFunction function, vector<unique_ptr<Expression>> children,
-	                         unique_ptr<Expression> filter, cow_ptr<FunctionData> bind_info, AggregateType aggr_type);
+	BoundAggregateExpression(BoundAggregateFunction function, vector<ExpressionPtr> children, ExpressionPtr filter,
+	                         cow_ptr<FunctionData> bind_info, AggregateType aggr_type);
 
 public:
 	bool IsDistinct() const {
@@ -37,10 +37,10 @@ public:
 	BoundAggregateFunction &FunctionMutable() {
 		return function;
 	}
-	const vector<unique_ptr<Expression>> &GetChildren() const {
+	const vector<ExpressionPtr> &GetChildren() const {
 		return children;
 	}
-	vector<unique_ptr<Expression>> &GetChildrenMutable() {
+	vector<ExpressionPtr> &GetChildrenMutable() {
 		return children;
 	}
 	const cow_ptr<FunctionData> &BindInfo() const {
@@ -55,10 +55,10 @@ public:
 	AggregateType &GetAggregateTypeMutable() {
 		return aggr_type;
 	}
-	const unique_ptr<Expression> &GetFilter() const {
+	const ExpressionPtr &GetFilter() const {
 		return filter;
 	}
-	unique_ptr<Expression> &GetFilterMutable() {
+	ExpressionPtr &GetFilterMutable() {
 		return filter;
 	}
 	const unique_ptr<BoundOrderModifier> &GetOrderBys() const {
@@ -90,15 +90,21 @@ public:
 	hash_t Hash() const override;
 	bool Equals(const BaseExpression &other) const override;
 	unique_ptr<Expression> Copy() const override;
+	//! Creates this aggregate with another function, children and bind data, sharing its filter
+	unique_ptr<BoundAggregateExpression> ReplaceFunction(BoundAggregateFunction new_function,
+	                                                     vector<ExpressionPtr> new_children,
+	                                                     cow_ptr<FunctionData> new_bind_info) const;
+	//! Creates this aggregate with another function, sharing its children, filter and bind data
+	unique_ptr<BoundAggregateExpression> ReplaceFunction(BoundAggregateFunction new_function) const;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);
+	static ExpressionPtr Deserialize(Deserializer &deserializer);
 
 private:
 	//! The bound function expression
 	BoundAggregateFunction function;
 	//! List of arguments to the function
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	//! The bound function data (if any)
 	cow_ptr<FunctionData> bind_info;
 	//! The aggregate type (distinct or non-distinct)
@@ -107,7 +113,7 @@ private:
 	AggregateStateExportMode state_export_mode;
 
 	//! Filter for this aggregate
-	unique_ptr<Expression> filter;
+	ExpressionPtr filter;
 	//! The order by expression for this aggregate - if any
 	unique_ptr<BoundOrderModifier> order_bys;
 };

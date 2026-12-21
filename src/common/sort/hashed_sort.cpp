@@ -656,18 +656,17 @@ HashedSortGlobalSourceState::HashedSortGlobalSourceState(ClientContext &client, 
 //===--------------------------------------------------------------------===//
 // HashedSort
 //===--------------------------------------------------------------------===//
-void HashedSort::GenerateOrderings(Orders &partitions, Orders &orders,
-                                   const vector<unique_ptr<Expression>> &partition_bys, const Orders &order_bys,
-                                   const vector<unique_ptr<BaseStatistics>> &partition_stats) {
+void HashedSort::GenerateOrderings(Orders &partitions, Orders &orders, const vector<ExpressionPtr> &partition_bys,
+                                   const Orders &order_bys, const vector<unique_ptr<BaseStatistics>> &partition_stats) {
 	// we sort by both 1) partition by expression list and 2) order by expressions
 	const auto partition_cols = partition_bys.size();
 	for (idx_t prt_idx = 0; prt_idx < partition_cols; prt_idx++) {
 		auto &pexpr = partition_bys[prt_idx];
 
 		if (partition_stats.empty() || !partition_stats[prt_idx]) {
-			orders.emplace_back(OrderType::ASCENDING, OrderByNullType::NULLS_FIRST, pexpr->Copy(), nullptr);
+			orders.emplace_back(OrderType::ASCENDING, OrderByNullType::NULLS_FIRST, pexpr, nullptr);
 		} else {
-			orders.emplace_back(OrderType::ASCENDING, OrderByNullType::NULLS_FIRST, pexpr->Copy(),
+			orders.emplace_back(OrderType::ASCENDING, OrderByNullType::NULLS_FIRST, pexpr,
 			                    partition_stats[prt_idx]->ToUnique());
 		}
 		partitions.emplace_back(orders.back().Copy());
@@ -678,7 +677,7 @@ void HashedSort::GenerateOrderings(Orders &partitions, Orders &orders,
 	}
 }
 
-HashedSort::HashedSort(ClientContext &client, const vector<unique_ptr<Expression>> &partition_bys,
+HashedSort::HashedSort(ClientContext &client, const vector<ExpressionPtr> &partition_bys,
                        const vector<BoundOrderByNode> &order_bys, const Types &input_types,
                        const vector<unique_ptr<BaseStatistics>> &partition_stats, idx_t estimated_cardinality,
                        bool require_payload, optional_idx partition_limit)
@@ -691,7 +690,7 @@ HashedSort::HashedSort(ClientContext &client, const vector<unique_ptr<Expression
 		partition_key_types.push_back(partitions[key_idx].expression->GetReturnType());
 	}
 	if (partition_key_count > 0) {
-		vector<unique_ptr<Expression>> key_mismatches;
+		vector<ExpressionPtr> key_mismatches;
 		for (idx_t key_idx = 0; key_idx < partition_key_count; key_idx++) {
 			auto &type = partition_key_types[key_idx];
 			key_mismatches.push_back(BoundComparisonExpression::CreateOnColumns(

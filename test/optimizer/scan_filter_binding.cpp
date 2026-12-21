@@ -122,11 +122,12 @@ TEST_CASE("Optional predicates validate their private argument domain",
 	auto &filter = mapped
 	                   ? get.table_filters.GetMultiColumnFilters()[0]->Cast<ExpressionFilter>()
 	                   : get.table_filters.GetFilterByColumnIndexMutable(ProjectionIndex(0)).Cast<ExpressionFilter>();
-	auto &outer = filter.expr->Cast<BoundFunctionExpression>();
+	auto &outer = filter.expr.write().Cast<BoundFunctionExpression>();
 	auto &wrapper = nested ? outer.BindInfoMutable()
 	                             .write()
 	                             .Cast<OptionalFilterFunctionData>()
-	                             .child_filter_expr->Cast<BoundFunctionExpression>()
+	                             .child_filter_expr.write()
+	                             .Cast<BoundFunctionExpression>()
 	                       : outer;
 	auto &private_predicate =
 	    adaptive ? wrapper.BindInfoMutable().write().Cast<SelectivityOptionalFilterFunctionData>().child_filter_expr
@@ -185,17 +186,17 @@ TEST_CASE("Generic admission preserves unary layouts and validates their input b
 		                                                         ProjectionIndex(invalid == string("range") ? 2 : 1)),
 		                                           invalid == string("depth") ? 1 : 0);
 	};
-	unique_ptr<Expression> right = column();
+	ExpressionPtr right = column();
 	if (invalid == string("physical")) {
 		right = make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL);
 	}
-	unique_ptr<Expression> expression =
+	ExpressionPtr expression =
 	    BoundComparisonExpression::Create(ExpressionType::COMPARE_LESSTHAN, column(), std::move(right));
 	if (invalid == string("result")) {
 		expression = column();
 	}
 	FilterCombiner combiner(*con.context);
-	auto result = combiner.TryPushdownGenericExpression(get, *expression);
+	auto result = combiner.TryPushdownGenericExpression(get, expression.write());
 	if (invalid == string("none")) {
 		REQUIRE(result == FilterPushdownResult::PUSHED_DOWN_FULLY);
 		REQUIRE(get.table_filters.ColumnFilterCount() == 1);
@@ -272,7 +273,7 @@ TEST_CASE("Computed optional admission preserves accepted metadata and private b
 	};
 	LogicalGet get(TableIndex(42), BoundTableFunction(function), nullptr, {LogicalType::INTEGER}, {"a"});
 	get.AddColumnId(0);
-	unique_ptr<Expression> private_input = make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL);
+	ExpressionPtr private_input = make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL);
 	if (invalid != "none") {
 		private_input = make_uniq<BoundColumnRefExpression>(
 		    LogicalType::INTEGER, ColumnBinding(TableIndex(invalid == "foreign" ? 43 : 42), ProjectionIndex(0)),
@@ -285,19 +286,20 @@ TEST_CASE("Computed optional admission preserves accepted metadata and private b
 	             : CreateOptionalFilterExpression(std::move(predicate), LogicalType::INTEGER);
 	ScalarFunction identity("optional_input", {LogicalType::INTEGER}, LogicalType::INTEGER,
 	                        [](DataChunk &args, ExpressionState &, Vector &result) { result.Reference(args.data[0]); });
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	arguments.push_back(
 	    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, ColumnBinding(get.table_index, ProjectionIndex(0))));
-	expression->Cast<BoundFunctionExpression>().GetChildrenMutable()[0] =
+	expression.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0] =
 	    make_uniq<BoundFunctionExpression>(BoundScalarFunction(identity), std::move(arguments), nullptr);
 	FilterCombiner combiner(*con.context);
 	if (invalid != "none") {
 		REQUIRE_THROWS_MATCHES(
-		    combiner.TryPushdownGenericExpression(get, *expression), std::exception,
+		    combiner.TryPushdownGenericExpression(get, expression.write()), std::exception,
 		    ExceptionMatches(ExceptionType::INTERNAL, Catch::Contains("Optional filter predicate contains a logical")));
 		REQUIRE_FALSE(get.table_filters.HasFilters());
 	} else {
-		REQUIRE(combiner.TryPushdownGenericExpression(get, *expression) == FilterPushdownResult::PUSHED_DOWN_FULLY);
+		REQUIRE(combiner.TryPushdownGenericExpression(get, expression.write()) ==
+		        FilterPushdownResult::PUSHED_DOWN_FULLY);
 		REQUIRE_NOTHROW(get.table_filters.Verify(get));
 		const auto &installed = get.table_filters.GetFilterByColumnIndex(ProjectionIndex(0)).Cast<ExpressionFilter>();
 		REQUIRE(installed.expr->GetAlias() == Identifier("accepted_optional"));
@@ -714,7 +716,7 @@ TEST_CASE("Equivalent join constraints ignore positions in separate scans", "[op
 
 TEST_CASE("Mapped insertion and replacement retain supported predicate shapes", "[optimizer][filter_pushdown]") {
 	const string kind = GENERATE("required", "adaptive", "conjunction");
-	auto make_predicate = [&]() -> unique_ptr<Expression> {
+	auto make_predicate = [&]() -> ExpressionPtr {
 		auto predicate =
 		    ExpressionFilter::CreateComparisonFilter(ExpressionType::COMPARE_GREATERTHAN, Value::INTEGER(0));
 		if (kind == "adaptive") {
@@ -757,16 +759,16 @@ TEST_CASE("Logical filter mapping preserves declared inputs and diagnostic metad
 	filter = BindFilter(std::move(filter), {ProjectionIndex(2), ProjectionIndex(0), ProjectionIndex(1)});
 	auto columns =
 	    array_ptr<const ProjectionIndex>(filter->GetColumnIndexes().data(), filter->GetColumnIndexes().size());
-	filter->expr->SetAlias("mapped_hint");
-	filter->expr->SetQueryLocation(QueryLocation(10, 8));
+	filter->expr.write().SetAlias("mapped_hint");
+	filter->expr.write().SetQueryLocation(QueryLocation(10, 8));
 	idx_t position = 0;
-	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(
-	    filter->expr, [&](BoundReferenceExpression &ref, unique_ptr<Expression> &) {
-		    if (position == 1) {
-			    ref.SetAlias(Identifier(""));
-		    }
-		    ref.SetQueryLocation(QueryLocation(12 + position++, 1));
-	    });
+	ExpressionIterator::VisitExpressionMutable<BoundReferenceExpression>(filter->expr, [&](ExpressionPtr &ref_ptr) {
+		auto &ref = ref_ptr.write();
+		if (position == 1) {
+			ref.SetAlias(Identifier(""));
+		}
+		ref.SetQueryLocation(QueryLocation(12 + position++, 1));
+	});
 	auto logical = filter->ToExpression(get, columns);
 	REQUIRE(logical->GetAlias() == Identifier("mapped_hint"));
 	REQUIRE(logical->GetQueryLocation() == QueryLocation(10, 8));
@@ -1205,20 +1207,26 @@ TEST_CASE("Unary scan specialization retains children outside its proof", "[opti
 	con.BeginTransaction();
 	ScalarFunction child("scan_child", {LogicalType::INTEGER}, LogicalType::INTEGER,
 	                     [](DataChunk &args, ExpressionState &, Vector &result) { result.Reference(args.data[0]); });
-	child.SetStatisticsCallback(
-	    [](ClientContext &, FunctionStatisticsInput &input) { return input.child_stats[0].ToUnique(); });
+	child.SetStatsPropagateCallback(
+	    [](ClientContext &, const FunctionStatisticsInput &input) { return input.child_stats[0].ToUnique(); });
 	ScalarFunction parent("scan_parent", {LogicalType::INTEGER}, LogicalType::INTEGER,
 	                      [](DataChunk &args, ExpressionState &, Vector &result) { result.Reference(args.data[0]); });
 	parent.SetFallible();
-	parent.SetStatisticsCallback([](ClientContext &, FunctionStatisticsInput &input) {
-		if (input.expr.Function().GetErrorMode() != FunctionErrors::CANNOT_ERROR) {
-			input.expr.GetChildrenMutable()[0]->Cast<BoundFunctionExpression>().FunctionMutable().SetFunctionCallback(
-			    [](DataChunk &args, ExpressionState &, Vector &result) {
-				    result.Reference(Value::INTEGER(1000), count_t(args.size()));
-			    });
-			input.expr.FunctionMutable().SetErrorMode(FunctionErrors::CANNOT_ERROR);
+	parent.SetStatsPropagateCallback(
+	    [](ClientContext &, const FunctionStatisticsInput &input) { return input.child_stats[0].ToUnique(); });
+	parent.SetStatsOptimizeCallback([](ClientContext &, const FunctionStatsOptimizeInput &input) -> ExpressionPtr {
+		if (input.expr.Function().GetErrorMode() == FunctionErrors::CANNOT_ERROR) {
+			return nullptr;
 		}
-		return input.child_stats[0].ToUnique();
+		auto function = input.expr.Function();
+		function.SetErrorMode(FunctionErrors::CANNOT_ERROR);
+		auto result = input.expr.ReplaceFunction(std::move(function));
+		auto &child = result.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0];
+		child.write().Cast<BoundFunctionExpression>().FunctionMutable().SetFunctionCallback(
+		    [](DataChunk &args, ExpressionState &, Vector &result) {
+			    result.Reference(Value::INTEGER(1000), count_t(args.size()));
+		    });
+		return result;
 	});
 	CreateScalarFunctionInfo child_info(child), parent_info(parent);
 	auto &catalog = Catalog::GetSystemCatalog(*con.context);
@@ -1323,13 +1331,12 @@ TEST_CASE("Unary statistics rewrites install the reader accepted expression", "[
 	con.Rollback();
 }
 
-TEST_CASE("Verification reports only installed scan expression removals", "[optimizer][statistics]") {
+TEST_CASE("Verification leaves scan expressions as they are", "[optimizer][statistics]") {
 	struct VerificationRewriteInfo : TableFunctionInfo {
 		idx_t calls = 0;
 		bool accept = false;
 	};
 	const bool verify = GENERATE(false, true);
-	const bool accept_verification_rewrite = GENERATE(false, true);
 	DuckDB db;
 	Connection con(db);
 	REQUIRE_NO_FAIL(con.Query("CREATE TABLE verification_rewrite(a INTEGER)"));
@@ -1344,7 +1351,7 @@ TEST_CASE("Verification reports only installed scan expression removals", "[opti
 	auto root = std::move(projection.children[0]);
 	auto &get = root->Cast<LogicalGet>();
 	auto callback_info = make_shared_ptr<VerificationRewriteInfo>();
-	callback_info->accept = accept_verification_rewrite;
+	callback_info->accept = true;
 	get.function.function_info = callback_info;
 	get.function.pushdown_expression = [](ClientContext &, const LogicalGet &get, Expression &expression) {
 		auto &info = get.function.function_info->Cast<VerificationRewriteInfo>();
@@ -1370,12 +1377,17 @@ TEST_CASE("Verification reports only installed scan expression removals", "[opti
 	StatisticsPropagator stats(optimizer, root);
 	stats.PropagateStatistics(root);
 	REQUIRE(root->type == LogicalOperatorType::LOGICAL_GET);
-	REQUIRE(callback_info->calls == (verify ? 2 : 1));
+	if (verify) {
+		StatisticsPropagator verification(optimizer, root, StatisticsPropagationMode::VERIFY);
+		verification.PropagateStatistics(root);
+		REQUIRE(root->type == LogicalOperatorType::LOGICAL_GET);
+	}
+	// the provider is not asked again: verification installs no rewrite
+	REQUIRE(callback_info->calls == 1);
 	const auto &expression = *get.table_filters.GetFilterByColumnIndex(column).Cast<ExpressionFilter>().expr;
-	const bool installed = verify && accept_verification_rewrite;
 	const auto &left = BoundComparisonExpression::Left(expression.Cast<BoundFunctionExpression>());
-	REQUIRE(left.GetExpressionClass() == (installed ? ExpressionClass::BOUND_CASE : ExpressionClass::BOUND_OPERATOR));
-	REQUIRE(stats.HasRemovedExpressions() == installed);
+	REQUIRE(left.GetExpressionClass() == ExpressionClass::BOUND_OPERATOR);
+	REQUIRE_FALSE(stats.HasRemovedExpressions());
 	DataChunk input;
 	input.Initialize(*con.context, {LogicalType::INTEGER});
 	input.data[0].Append(Value::INTEGER(0));

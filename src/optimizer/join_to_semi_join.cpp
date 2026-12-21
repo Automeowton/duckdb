@@ -170,13 +170,13 @@ public:
 	//! The tables the expressions of `op` read
 	static void OperatorTables(const LogicalOperator &op, table_set_t &tables) {
 		LogicalOperatorVisitor::EnumerateExpressions(
-		    op, [&](const unique_ptr<Expression> *expr) { ExpressionTables(**expr, tables); });
+		    op, [&](const ExpressionPtr *expr) { ExpressionTables(**expr, tables); });
 	}
 
 	static bool HasVolatileExpression(const LogicalOperator &op) {
 		bool result = false;
 		LogicalOperatorVisitor::EnumerateExpressions(
-		    op, [&](const unique_ptr<Expression> *expr) { result = result || (*expr)->IsVolatile(); });
+		    op, [&](const ExpressionPtr *expr) { result = result || (*expr)->IsVolatile(); });
 		return result;
 	}
 
@@ -373,9 +373,8 @@ public:
 			break;
 		}
 		bool result = false;
-		LogicalOperatorVisitor::EnumerateExpressions(op, [&](const unique_ptr<Expression> *expr) {
-			result = result || (*expr)->IsVolatile() || (*expr)->CanThrow();
-		});
+		LogicalOperatorVisitor::EnumerateExpressions(
+		    op, [&](const ExpressionPtr *expr) { result = result || (*expr)->IsVolatile() || (*expr)->CanThrow(); });
 		for (idx_t i = 0; i < op.children.size() && !result; i++) {
 			result = IsUnstable(*op.children[i]);
 		}
@@ -611,7 +610,7 @@ public:
 			moved.push_back(predicates[p]);
 		}
 		std::sort(moved.begin(), moved.end(), [](const Predicate &a, const Predicate &b) { return a.index > b.index; });
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		for (auto &entry : moved) {
 			auto &predicate = entry.get();
 			auto &node = SlotAt(op, predicate.path);

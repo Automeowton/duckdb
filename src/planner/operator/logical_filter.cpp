@@ -3,7 +3,7 @@
 
 namespace duckdb {
 
-LogicalFilter::LogicalFilter(unique_ptr<Expression> expression) : LogicalOperator(LogicalOperatorType::LOGICAL_FILTER) {
+LogicalFilter::LogicalFilter(ExpressionPtr expression) : LogicalOperator(LogicalOperatorType::LOGICAL_FILTER) {
 	expressions.push_back(std::move(expression));
 	SplitPredicates(expressions);
 }
@@ -22,11 +22,11 @@ vector<ColumnBinding> LogicalFilter::GetColumnBindings() {
 // Split the predicates separated by AND statements
 // These are the predicates that are safe to push down because all of them MUST
 // be true
-bool LogicalFilter::SplitPredicates(vector<unique_ptr<Expression>> &expressions) {
+bool LogicalFilter::SplitPredicates(vector<ExpressionPtr> &expressions) {
 	bool found_conjunction = false;
 	for (idx_t i = 0; i < expressions.size(); i++) {
 		if (expressions[i]->GetExpressionType() == ExpressionType::CONJUNCTION_AND) {
-			auto &conjunction = expressions[i]->Cast<BoundConjunctionExpression>();
+			auto &conjunction = expressions[i].write().Cast<BoundConjunctionExpression>();
 			found_conjunction = true;
 			// AND expression, append the other children
 			for (idx_t k = 1; k < conjunction.GetChildren().size(); k++) {

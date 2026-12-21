@@ -124,7 +124,8 @@ static unique_ptr<FunctionData> StructExtractBindIndex(BindScalarFunctionInput &
 	return StructExtractAtFun::GetBindData(key_index);
 }
 
-static unique_ptr<BaseStatistics> PropagateStructExtractStats(ClientContext &context, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> PropagateStructExtractStats(ClientContext &context,
+                                                              const FunctionStatisticsInput &input) {
 	auto &child_stats = input.child_stats;
 	auto &bind_data = input.bind_data;
 

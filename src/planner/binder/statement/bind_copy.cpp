@@ -579,7 +579,7 @@ BoundStatement Binder::BindCopyTo(CopyStatement &stmt, const CopyFunction &funct
 	    select_node.types, resolved_options.partition_cols, resolved_options.write_partition_columns);
 	auto function_data = function.copy_to_bind(context, bind_input, names_to_write, types_to_write);
 
-	unique_ptr<Expression> partition_path_expression;
+	ExpressionPtr partition_path_expression;
 	if (resolved_options.partition_path) {
 		PartitionPathBinder partition_path_binder(*this, context, select_node.names, select_node.types,
 		                                          resolved_options.partition_cols);

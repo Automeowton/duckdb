@@ -27,8 +27,8 @@ public:
 	ExpressionType comparison_type;
 
 	// Equalities
-	vector<unique_ptr<Expression>> lhs_partitions;
-	vector<unique_ptr<Expression>> rhs_partitions;
+	vector<ExpressionPtr> lhs_partitions;
+	vector<ExpressionPtr> rhs_partitions;
 
 	// Inequality Only
 	vector<BoundOrderByNode> lhs_orders;

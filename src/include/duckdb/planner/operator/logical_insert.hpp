@@ -29,9 +29,9 @@ struct BoundOnConflictInfo {
 	// The (distinct) column ids to apply the ON CONFLICT on
 	unordered_set<column_t> on_conflict_filter;
 	// The WHERE clause of the conflict_target (ON CONFLICT .. WHERE <condition>)
-	unique_ptr<Expression> on_conflict_condition;
+	ExpressionPtr on_conflict_condition;
 	// The WHERE clause of the DO UPDATE clause
-	unique_ptr<Expression> do_update_condition;
+	ExpressionPtr do_update_condition;
 	// The columns targeted by the DO UPDATE SET expressions
 	vector<PhysicalIndex> set_columns;
 	// The types of the columns targeted by the DO UPDATE SET expressions
@@ -54,7 +54,7 @@ public:
 public:
 	LogicalInsert(TableCatalogEntry &table, TableIndex table_index);
 
-	vector<vector<unique_ptr<Expression>>> insert_values;
+	vector<vector<ExpressionPtr>> insert_values;
 	//! Deprecated: The insertion map ([table_index -> index in result, or DConstants::INVALID_INDEX if not specified])
 	physical_index_vector_t<idx_t> column_index_map;
 	//! The expected types for the INSERT statement (obtained from the column types)
@@ -65,7 +65,7 @@ public:
 	//! if returning option is used, return actual chunk to projection
 	bool return_chunk;
 	//! The default statements used by the table
-	vector<unique_ptr<Expression>> bound_defaults;
+	vector<ExpressionPtr> bound_defaults;
 	//! The constraints used by the table
 	vector<unique_ptr<BoundConstraint>> bound_constraints;
 

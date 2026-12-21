@@ -19,11 +19,10 @@ public:
 	using HashGroupPtr = unique_ptr<ColumnDataCollection>;
 	using SortedRunPtr = unique_ptr<SortedRun>;
 
-	static void GenerateOrderings(Orders &partitions, Orders &orders,
-	                              const vector<unique_ptr<Expression>> &partition_bys, const Orders &order_bys,
-	                              const vector<unique_ptr<BaseStatistics>> &partitions_stats);
+	static void GenerateOrderings(Orders &partitions, Orders &orders, const vector<ExpressionPtr> &partition_bys,
+	                              const Orders &order_bys, const vector<unique_ptr<BaseStatistics>> &partitions_stats);
 
-	HashedSort(ClientContext &context, const vector<unique_ptr<Expression>> &partition_bys,
+	HashedSort(ClientContext &context, const vector<ExpressionPtr> &partition_bys,
 	           const vector<BoundOrderByNode> &order_bys, const Types &payload_types,
 	           const vector<unique_ptr<BaseStatistics>> &partitions_stats, idx_t estimated_cardinality,
 	           bool require_payload = false, optional_idx partition_limit = optional_idx());
@@ -81,7 +80,7 @@ public:
 	//! The PARTITION BY key types
 	vector<LogicalType> partition_key_types;
 	//! Whether two partition keys differ, over [keys..., other keys...]
-	unique_ptr<Expression> partition_key_mismatch;
+	ExpressionPtr partition_key_mismatch;
 	//! The number of PARTITION BY keys
 	idx_t partition_key_count = 0;
 	//! Whether single-key hash groups can skip sorting
@@ -96,7 +95,7 @@ public:
 	//! Are we creating a dummy payload column?
 	bool force_payload = false;
 	// Key columns that must be computed
-	vector<unique_ptr<Expression>> sort_exprs;
+	vector<ExpressionPtr> sort_exprs;
 	//! Common sort description
 	unique_ptr<Sort> sort;
 };

@@ -188,17 +188,16 @@ ScalarFunction IsNotDistinctFromFun::GetFunction() {
 //===--------------------------------------------------------------------===//
 // BoundComparisonExpression
 //===--------------------------------------------------------------------===//
-unique_ptr<Expression> BoundComparisonExpression::CreateOnColumns(ClientContext &context, ExpressionType type,
-                                                                  const LogicalType &left_type, idx_t left_idx,
-                                                                  const LogicalType &right_type, idx_t right_idx) {
+ExpressionPtr BoundComparisonExpression::CreateOnColumns(ClientContext &context, ExpressionType type,
+                                                         const LogicalType &left_type, idx_t left_idx,
+                                                         const LogicalType &right_type, idx_t right_idx) {
 	(void)context;
 	return Create(type, make_uniq<BoundReferenceExpression>(left_type, left_idx),
 	              make_uniq<BoundReferenceExpression>(right_type, right_idx));
 }
 
-unique_ptr<Expression> BoundComparisonExpression::Create(ExpressionType type, unique_ptr<Expression> left,
-                                                         unique_ptr<Expression> right) {
-	vector<unique_ptr<Expression>> children;
+ExpressionPtr BoundComparisonExpression::Create(ExpressionType type, ExpressionPtr left, ExpressionPtr right) {
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(left));
 	children.push_back(std::move(right));
 
@@ -207,10 +206,9 @@ unique_ptr<Expression> BoundComparisonExpression::Create(ExpressionType type, un
 	return std::move(result);
 }
 
-unique_ptr<Expression> BoundComparisonExpression::Bind(ClientContext &context, ExpressionType type,
-                                                       unique_ptr<Expression> left, unique_ptr<Expression> right,
-                                                       optional_ptr<Binder> binder) {
-	vector<unique_ptr<Expression>> children;
+ExpressionPtr BoundComparisonExpression::Bind(ClientContext &context, ExpressionType type, ExpressionPtr left,
+                                              ExpressionPtr right, optional_ptr<Binder> binder) {
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(left));
 	children.push_back(std::move(right));
 
@@ -251,11 +249,11 @@ const Expression &BoundComparisonExpression::Right(const BoundFunctionExpression
 	return *comparison_expr.GetChildren()[1];
 }
 
-unique_ptr<Expression> &BoundComparisonExpression::LeftMutable(BoundFunctionExpression &comparison_expr) {
+ExpressionPtr &BoundComparisonExpression::LeftMutable(BoundFunctionExpression &comparison_expr) {
 	return comparison_expr.GetChildrenMutable()[0];
 }
 
-unique_ptr<Expression> &BoundComparisonExpression::RightMutable(BoundFunctionExpression &comparison_expr) {
+ExpressionPtr &BoundComparisonExpression::RightMutable(BoundFunctionExpression &comparison_expr) {
 	return comparison_expr.GetChildrenMutable()[1];
 }
 

@@ -28,8 +28,8 @@ PhysicalAsOfJoin::PhysicalAsOfJoin(PhysicalPlan &physical_plan, LogicalCompariso
 		join_key_types.push_back(cond.GetLHS().GetReturnType());
 		const auto join_key_idx = join_key_types.size() - 1;
 
-		auto left_cond = cond.LeftReference()->Copy();
-		auto right_cond = cond.RightReference()->Copy();
+		auto left_cond = cond.LeftReference();
+		auto right_cond = cond.RightReference();
 		switch (cond.GetComparisonType()) {
 		case ExpressionType::COMPARE_GREATERTHANOREQUALTO:
 		case ExpressionType::COMPARE_GREATERTHAN:

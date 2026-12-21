@@ -18,13 +18,13 @@
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/multi_file/base_file_reader.hpp"
 #include "duckdb/common/multi_file/multi_file_states.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 class TableFunction;
 class TableFunctionSet;
 class TableFilterSet;
 class LogicalGet;
-class Expression;
 class ClientContext;
 class DataChunk;
 
@@ -51,7 +51,7 @@ public:
 	explicit MultiFileReaderVirtualColumnBinding(Value constant)
 	    : type(VirtualColumnBindingType::CONSTANT), constant(std::move(constant)) {
 	}
-	MultiFileReaderVirtualColumnBinding(unique_ptr<Expression> &&expr, vector<idx_t> &&virtual_column_ids)
+	MultiFileReaderVirtualColumnBinding(ExpressionPtr &&expr, vector<idx_t> &&virtual_column_ids)
 	    : type(VirtualColumnBindingType::EXPRESSION), expression(std::move(expr)),
 	      local_virtual_column_ids(std::move(virtual_column_ids)) {
 	}
@@ -72,7 +72,7 @@ public:
 
 	//! EXPRESSION state:
 	//! The expression to replace the virtual column with
-	unique_ptr<Expression> expression;
+	ExpressionPtr expression;
 	//! The column id(s) to provide to the reader to produce the input(s) for the 'expression'
 	vector<idx_t> local_virtual_column_ids;
 	vector<idx_t> local_column_ids;
@@ -157,7 +157,7 @@ public:
 	DUCKDB_API virtual unique_ptr<MultiFileList> ComplexFilterPushdown(ClientContext &context, MultiFileList &files,
 	                                                                   const MultiFileOptions &options,
 	                                                                   MultiFilePushdownInfo &info,
-	                                                                   vector<unique_ptr<Expression>> &filters);
+	                                                                   vector<ExpressionPtr> &filters);
 	DUCKDB_API virtual unique_ptr<MultiFileList> DynamicFilterPushdown(const MultiFileList &files,
 	                                                                   MultiFileDynamicPushdownInfo &pushdown_info);
 	//! Try to use the MultiFileReader for binding. Returns true if a bind could be made, returns false if the
@@ -271,8 +271,8 @@ public:
 
 	//! Get a constant expression for the given virtual column, if this can be handled by the MultiFileReader
 	//! This expression is constant for the entire file
-	DUCKDB_API virtual unique_ptr<Expression> GetConstantVirtualColumn(MultiFileReaderData &reader_data,
-	                                                                   idx_t column_id, const LogicalType &type);
+	DUCKDB_API virtual ExpressionPtr GetConstantVirtualColumn(MultiFileReaderData &reader_data, idx_t column_id,
+	                                                          const LogicalType &type);
 
 	//! Gets an expression to evaluate the given virtual column
 	DUCKDB_API virtual MultiFileReaderVirtualColumnBinding

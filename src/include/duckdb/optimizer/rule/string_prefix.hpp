@@ -18,8 +18,8 @@ class StringPrefixRule : public Rule {
 public:
 	explicit StringPrefixRule(ExpressionRewriter &rewriter);
 
-	unique_ptr<Expression> Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
-	                             bool is_root) override;
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+	                    bool is_root) override;
 };
 
 //! Rewrite instr(string, constant) = 1 into prefix(string, constant).
@@ -27,8 +27,8 @@ class InstrPrefixRule : public Rule {
 public:
 	explicit InstrPrefixRule(ExpressionRewriter &rewriter);
 
-	unique_ptr<Expression> Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
-	                             bool is_root) override;
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+	                    bool is_root) override;
 };
 
 } // namespace duckdb

@@ -46,8 +46,8 @@ static void Int96AsStructFunction(DataChunk &args, ExpressionState &state, Vecto
 	}
 }
 
-unique_ptr<Expression> CreateInt96AsStructExpression(ClientContext &context) {
-	auto args = vector<unique_ptr<Expression>>();
+ExpressionPtr CreateInt96AsStructExpression(ClientContext &context) {
+	auto args = vector<ExpressionPtr>();
 	auto ref = make_uniq_base<Expression, BoundReferenceExpression>(LogicalTypeId::BLOB, 0);
 	args.push_back(std::move(ref));
 	ScalarFunction func("__internal_int96_as_struct", vector<LogicalType> {LogicalType::BLOB}, Int96StructType(),
@@ -57,8 +57,8 @@ unique_ptr<Expression> CreateInt96AsStructExpression(ClientContext &context) {
 	return func.Bind(context, std::move(args));
 }
 
-unique_ptr<Expression> CreateInt96AsStructChildExpression(ClientContext &context, idx_t child_index) {
-	auto args = vector<unique_ptr<Expression>>();
+ExpressionPtr CreateInt96AsStructChildExpression(ClientContext &context, idx_t child_index) {
+	auto args = vector<ExpressionPtr>();
 	args.push_back(CreateInt96AsStructExpression(context));
 	args.push_back(
 	    make_uniq_base<Expression, BoundConstantExpression>(Value::BIGINT(NumericCast<int64_t>(child_index + 1))));

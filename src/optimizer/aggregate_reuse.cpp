@@ -220,16 +220,16 @@ static optional<ColumnBinding> PromoteAggregateBinding(LogicalOperator &op, Logi
 	return child_binding;
 }
 
-static void FinalizeAggregateReferences(unique_ptr<Expression> &expression, const ColumnBinding &binding,
+static void FinalizeAggregateReferences(ExpressionPtr &expression, const ColumnBinding &binding,
                                         const LogicalType &state_type, Optimizer &optimizer) {
-	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    expression, [&](BoundColumnRefExpression &ref, unique_ptr<Expression> &expr) {
-		    if (ref.Binding() != binding) {
-			    return;
-		    }
-		    auto state_ref = make_uniq<BoundColumnRefExpression>(ref.GetAlias(), state_type, binding);
-		    expr = optimizer.BindScalarFunction("finalize", std::move(state_ref));
-	    });
+	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(expression, [&](ExpressionPtr &expr) {
+		auto &ref = expr->Cast<BoundColumnRefExpression>();
+		if (ref.Binding() != binding) {
+			return;
+		}
+		auto state_ref = make_uniq<BoundColumnRefExpression>(ref.GetAlias(), state_type, binding);
+		expr = optimizer.BindScalarFunction("finalize", std::move(state_ref));
+	});
 }
 
 static bool FinalizeAggregateConsumers(LogicalOperator &op, LogicalAggregate &aggregate, const ColumnBinding &binding,
@@ -456,8 +456,7 @@ void AggregateReuseOptimizer::VisitOperator(unique_ptr<LogicalOperator> &op) {
 	}
 }
 
-unique_ptr<Expression> AggregateReuseOptimizer::VisitReplace(BoundColumnRefExpression &expression,
-                                                             unique_ptr<Expression> *expression_ptr) {
+ExpressionPtr AggregateReuseOptimizer::VisitReplace(const BoundColumnRefExpression &expression) {
 	auto entry = replacement_map.find(expression.Binding());
 	if (entry != replacement_map.end()) {
 		return expression.WithBinding(entry->second);
@@ -503,7 +502,7 @@ bool AggregateReuseOptimizer::TryReuseSemiAggregate(unique_ptr<LogicalOperator> 
 		throw InternalException("Aggregate payload changed after validating the owner plan");
 	}
 	owner_bindings = owner->GetColumnBindings();
-	vector<unique_ptr<Expression>> upper_groups;
+	vector<ExpressionPtr> upper_groups;
 	upper_groups.reserve(aggregate.groups.size());
 	for (idx_t group_idx = 0; group_idx < candidate->owner_groups.size(); group_idx++) {
 		auto owner_entry = std::find(owner_bindings.begin(), owner_bindings.end(), candidate->owner_groups[group_idx]);
@@ -516,14 +515,14 @@ bool AggregateReuseOptimizer::TryReuseSemiAggregate(unique_ptr<LogicalOperator> 
 		                                                           owner_bindings[owner_idx]));
 	}
 	FunctionBinder function_binder(optimizer.context);
-	vector<unique_ptr<Expression>> combine_arguments;
+	vector<ExpressionPtr> combine_arguments;
 	combine_arguments.push_back(make_uniq<BoundColumnRefExpression>(state_type, *planned_payload));
 	auto combine_function = GetBuiltinAggregateFunction(optimizer.context, CombineAggrFun::Name, {state_type});
 	auto combined_state = function_binder.BindAggregateFunction(combine_function, std::move(combine_arguments));
 	if (combined_state->GetReturnType() != state_type) {
 		throw InternalException("Aggregate state changed while binding aggregate reuse combination");
 	}
-	vector<unique_ptr<Expression>> upper_aggregates;
+	vector<ExpressionPtr> upper_aggregates;
 	upper_aggregates.push_back(std::move(combined_state));
 	auto upper_group_index = optimizer.binder.GenerateTableIndex();
 	auto upper_aggregate_index = optimizer.binder.GenerateTableIndex();
@@ -536,7 +535,7 @@ bool AggregateReuseOptimizer::TryReuseSemiAggregate(unique_ptr<LogicalOperator> 
 	upper->ResolveOperatorTypes();
 
 	const auto projection_index = optimizer.binder.GenerateTableIndex();
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.reserve(aggregate.groups.size() + 1);
 	for (idx_t group_idx = 0; group_idx < aggregate.groups.size(); group_idx++) {
 		expressions.push_back(make_uniq<BoundColumnRefExpression>(

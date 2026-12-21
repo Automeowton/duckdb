@@ -55,7 +55,7 @@ static LogicalPlanVerificationIssue UnsupportedExpression(const LogicalPlanVerif
 	    "The bound expression class does not have a SQL AST representation in this exporter");
 }
 
-static inline bool ChildrenAreConsistentWithArguments(const vector<unique_ptr<Expression>> &children,
+static inline bool ChildrenAreConsistentWithArguments(const vector<ExpressionPtr> &children,
                                                       const vector<LogicalType> &arguments) {
 	if (children.size() != arguments.size()) {
 		return false;
@@ -742,7 +742,7 @@ BoundExpressionSQLExportResult BoundExpressionSQLExportState::ExportChild(const 
 	return Export(expression, SQLExportHelpers::ChildPath(path, child_index));
 }
 
-void BoundExpressionSQLExportState::ExportChildren(const vector<unique_ptr<Expression>> &source,
+void BoundExpressionSQLExportState::ExportChildren(const vector<ExpressionPtr> &source,
                                                    const LogicalPlanVerificationPath &path,
                                                    vector<unique_ptr<ParsedExpression>> &result,
                                                    vector<LogicalPlanVerificationIssue> &issues,

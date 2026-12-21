@@ -7,14 +7,14 @@ namespace duckdb {
 LegacyIsNullFilter::LegacyIsNullFilter() : TableFilter(TableFilterType::LEGACY_IS_NULL) {
 }
 
-unique_ptr<Expression> LegacyIsNullFilter::ToExpression(const Expression &column) const {
+ExpressionPtr LegacyIsNullFilter::ToExpression(const Expression &column) const {
 	return ExpressionFilter::CreateNullCheckExpression(column.Copy(), ExpressionType::OPERATOR_IS_NULL);
 }
 
 LegacyIsNotNullFilter::LegacyIsNotNullFilter() : TableFilter(TableFilterType::LEGACY_IS_NOT_NULL) {
 }
 
-unique_ptr<Expression> LegacyIsNotNullFilter::ToExpression(const Expression &column) const {
+ExpressionPtr LegacyIsNotNullFilter::ToExpression(const Expression &column) const {
 	return ExpressionFilter::CreateNullCheckExpression(column.Copy(), ExpressionType::OPERATOR_IS_NOT_NULL);
 }
 

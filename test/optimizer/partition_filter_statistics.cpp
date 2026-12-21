@@ -41,7 +41,7 @@ struct FilterTestPartition : PartitionRowGroup {
 	}
 };
 
-unique_ptr<Expression> InputComparison(ExpressionType type, idx_t left, idx_t right) {
+ExpressionPtr InputComparison(ExpressionType type, idx_t left, idx_t right) {
 	return BoundComparisonExpression::Create(type, make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, left),
 	                                         make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, right));
 }
@@ -131,7 +131,7 @@ TEST_CASE("Optional filter recognition does not depend on binder identity",
 		auto expression =
 		    adaptive ? CreateSelectivityOptionalFilterExpression(predicate->expr->Copy(), LogicalType::INTEGER, 0.5f, 6)
 		             : CreateOptionalFilterExpression(predicate->expr->Copy(), LogicalType::INTEGER);
-		auto &function = expression->Cast<BoundFunctionExpression>();
+		auto &function = expression.write().Cast<BoundFunctionExpression>();
 		// The protected name and bind data identify the bound hint, independently of a module-local binder address.
 		function.FunctionMutable().SetBindCallback(nullptr);
 		REQUIRE(ExpressionFilter::IsRootOptionalExpression(*expression));
@@ -140,7 +140,7 @@ TEST_CASE("Optional filter recognition does not depend on binder identity",
 		REQUIRE(child);
 		REQUIRE(child->Equals(*predicate->expr));
 
-		vector<unique_ptr<Expression>> arguments;
+		vector<ExpressionPtr> arguments;
 		arguments.push_back(make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL));
 		auto without_data = make_uniq<BoundFunctionExpression>(function.Function(), std::move(arguments), nullptr);
 		REQUIRE_FALSE(ExpressionFilter::IsRootOptionalExpression(*without_data));

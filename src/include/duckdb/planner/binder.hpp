@@ -139,7 +139,7 @@ struct CorrelatedColumnInfo {
 	CorrelatedColumnInfo(ColumnBinding binding, LogicalType type_p, Identifier name_p, idx_t depth)
 	    : binding(binding), type(std::move(type_p)), name(std::move(name_p)), depth(depth) {
 	}
-	explicit CorrelatedColumnInfo(BoundColumnRefExpression &expr)
+	explicit CorrelatedColumnInfo(const BoundColumnRefExpression &expr)
 	    : CorrelatedColumnInfo(expr.Binding(), expr.GetReturnType(), expr.GetName(), expr.Depth()) {
 	}
 
@@ -296,7 +296,7 @@ public:
 	unique_ptr<BoundCreateTableInfo> BindCreateTableInfo(unique_ptr<CreateInfo> info, SchemaCatalogEntry &schema,
 	                                                     AlterBindMode bind_mode = AlterBindMode::BIND_ON_ALTER);
 	unique_ptr<BoundCreateTableInfo> BindCreateTableInfo(unique_ptr<CreateInfo> info, SchemaCatalogEntry &schema,
-	                                                     vector<unique_ptr<Expression>> &bound_defaults,
+	                                                     vector<ExpressionPtr> &bound_defaults,
 	                                                     AlterBindMode bind_mode = AlterBindMode::BIND_ON_ALTER);
 	static unique_ptr<BoundCreateTableInfo> BindCreateTableCheckpoint(unique_ptr<CreateInfo> info,
 	                                                                  SchemaCatalogEntry &schema);
@@ -429,15 +429,13 @@ public:
 
 	unique_ptr<LogicalOperator> BindUpdateSet(LogicalOperator &op, unique_ptr<LogicalOperator> root,
 	                                          UpdateSetInfo &set_info, TableCatalogEntry &table,
-	                                          const vector<unique_ptr<Expression>> &bound_defaults,
+	                                          const vector<ExpressionPtr> &bound_defaults,
 	                                          vector<PhysicalIndex> &columns,
 	                                          bool prioritize_table_when_binding = false);
 	void BindUpdateSet(TableIndex proj_index, unique_ptr<LogicalOperator> &root, UpdateSetInfo &set_info,
 	                   TableCatalogEntry &table, vector<PhysicalIndex> &columns,
-	                   const vector<unique_ptr<Expression>> &bound_defaults,
-	                   vector<unique_ptr<Expression>> &update_expressions,
-	                   vector<unique_ptr<Expression>> &projection_expressions,
-	                   bool prioritize_table_when_binding = false);
+	                   const vector<ExpressionPtr> &bound_defaults, vector<ExpressionPtr> &update_expressions,
+	                   vector<ExpressionPtr> &projection_expressions, bool prioritize_table_when_binding = false);
 
 	void BindVacuumTable(LogicalVacuum &vacuum, unique_ptr<LogicalOperator> &root);
 
@@ -511,7 +509,7 @@ public:
 	void SetSearchPath(Catalog &catalog, const vector<Identifier> &schema_path);
 	void SetSearchPath(Catalog &catalog, const Identifier &schema);
 
-	void BindDefaultValue(const ColumnDefinition &column, vector<unique_ptr<Expression>> &bound_defaults,
+	void BindDefaultValue(const ColumnDefinition &column, vector<ExpressionPtr> &bound_defaults,
 	                      const string &catalog = "", const vector<Identifier> &schema_path = {});
 	unique_ptr<ParsedExpression> GetSQLValueFunction(const Identifier &column_name);
 	Identifier GetExpressionName(const ParsedExpression &expr);
@@ -572,8 +570,8 @@ private:
 	//! Bind the expressions of generated columns to check for errors
 	void BindGeneratedColumns(BoundCreateTableInfo &info);
 	//! Bind the default values of the columns of a table
-	void BindDefaultValues(const ColumnList &columns, vector<unique_ptr<Expression>> &bound_defaults,
-	                       const string &catalog = "", const vector<Identifier> &schema_path = {});
+	void BindDefaultValues(const ColumnList &columns, vector<ExpressionPtr> &bound_defaults, const string &catalog = "",
+	                       const vector<Identifier> &schema_path = {});
 	//! Bind a limit value (LIMIT or OFFSET)
 	BoundLimitNode BindLimitValue(OrderBinder &order_binder, unique_ptr<ParsedExpression> limit_val,
 	                              LimitValueType value_type, bool is_offset);
@@ -628,7 +626,7 @@ private:
 	//! Resolves the base table for DROP TRIGGER, stamps catalog/schema onto stmt.info,
 	//! and registers the catalog modification. IF EXISTS only guards the trigger, not the table.
 	void BindDropTrigger(DropStatement &stmt, StatementProperties &properties);
-	void BindRowIdColumns(TableCatalogEntry &table, LogicalGet &get, vector<unique_ptr<Expression>> &expressions);
+	void BindRowIdColumns(TableCatalogEntry &table, LogicalGet &get, vector<ExpressionPtr> &expressions);
 	//! Append references to the scanned pre-update (OLD) value of every physical column, in table order, to the
 	//! UPDATE child projection (before rowid). Records the input-chunk offset of the OLD block on the update.
 	void BindOldRowCapture(TableCatalogEntry &table, LogicalGet &get, LogicalProjection &proj, LogicalUpdate &update);
@@ -639,15 +637,13 @@ private:
 	//! Overload for MERGE INTO: also creates projection expressions and maps to projection indices
 	//! return_columns[storage_idx] = projection_expr_idx
 	void BindDeleteReturningColumns(TableCatalogEntry &table, LogicalGet &get, vector<idx_t> &return_columns,
-	                                vector<unique_ptr<Expression>> &projection_expressions,
-	                                LogicalOperator &target_binding);
+	                                vector<ExpressionPtr> &projection_expressions, LogicalOperator &target_binding);
 	//! Build a sparse mapping for unique index columns only (for DELETE without RETURNING)
 	//! return_columns[storage_idx] = scan_chunk_idx (only for indexed columns)
 	void BindDeleteIndexColumns(TableCatalogEntry &table, LogicalGet &get, vector<idx_t> &return_columns);
 	//! Overload for MERGE INTO: builds projection expressions and maps storage_idx -> projection_expr_idx
 	void BindDeleteIndexColumns(TableCatalogEntry &table, LogicalGet &get, vector<idx_t> &return_columns,
-	                            vector<unique_ptr<Expression>> &projection_expressions,
-	                            LogicalOperator &target_binding);
+	                            vector<ExpressionPtr> &projection_expressions, LogicalOperator &target_binding);
 	BoundStatement BindReturning(vector<unique_ptr<ParsedExpression>> returning_list, TableCatalogEntry &table,
 	                             const Identifier &alias, TableIndex update_table_index,
 	                             unique_ptr<LogicalOperator> child_operator,
@@ -728,9 +724,9 @@ private:
 	unique_ptr<BoundAtClause> BindAtClause(optional_ptr<AtClause> at_clause);
 
 	bool BindTableFunctionParameters(TableFunctionCatalogEntry &table_function, vector<FunctionArgument> &arguments,
-	                                 vector<unique_ptr<Expression>> &positional_arguments,
-	                                 vector<pair<Identifier, unique_ptr<Expression>>> &named_arguments,
-	                                 BoundStatement &subquery, bool &table_in_out, ErrorData &error);
+	                                 vector<ExpressionPtr> &positional_arguments,
+	                                 vector<pair<Identifier, ExpressionPtr>> &named_arguments, BoundStatement &subquery,
+	                                 bool &table_in_out, ErrorData &error);
 	void BindTableInTableOutFunction(vector<unique_ptr<ParsedExpression>> &expressions, BoundStatement &subquery);
 	BoundStatement BindTableFunction(TableFunction &function, vector<Value> parameters);
 	BoundStatement BindTableFunctionInternal(BoundTableFunction &table_function, const TableFunctionRef &ref,
@@ -753,20 +749,19 @@ private:
 
 	unique_ptr<BoundResultModifier> BindLimit(OrderBinder &order_binder, LimitModifier &limit_mod);
 	unique_ptr<BoundResultModifier> BindLimitBy(OrderBinder &order_binder, LimitByModifier &limit_by_mod);
-	unique_ptr<Expression> BindOrderExpression(OrderBinder &order_binder, unique_ptr<ParsedExpression> expr);
+	ExpressionPtr BindOrderExpression(OrderBinder &order_binder, unique_ptr<ParsedExpression> expr);
 	//! Binds the targets of a DISTINCT ON or a LIMIT BY, which are bound like the expressions of an ORDER BY
-	vector<unique_ptr<Expression>> BindOrderTargets(OrderBinder &order_binder,
-	                                                vector<unique_ptr<ParsedExpression>> &targets,
-	                                                const string &query_component);
+	vector<ExpressionPtr> BindOrderTargets(OrderBinder &order_binder, vector<unique_ptr<ParsedExpression>> &targets,
+	                                       const string &query_component);
 
-	unique_ptr<LogicalOperator> PlanFilter(unique_ptr<Expression> condition, unique_ptr<LogicalOperator> root);
+	unique_ptr<LogicalOperator> PlanFilter(ExpressionPtr condition, unique_ptr<LogicalOperator> root);
 
-	void PlanSubqueries(unique_ptr<Expression> &expr, unique_ptr<LogicalOperator> &root);
-	unique_ptr<Expression> PlanSubquery(BoundSubqueryExpression &expr, unique_ptr<LogicalOperator> &root);
+	void PlanSubqueries(ExpressionPtr &expr, unique_ptr<LogicalOperator> &root);
+	ExpressionPtr PlanSubquery(BoundSubqueryExpression &expr, unique_ptr<LogicalOperator> &root);
 	unique_ptr<LogicalOperator> PlanLateralJoin(unique_ptr<LogicalOperator> left, unique_ptr<LogicalOperator> right,
 	                                            CorrelatedColumns &correlated_columns,
 	                                            JoinType join_type = JoinType::INNER,
-	                                            unique_ptr<Expression> condition = nullptr);
+	                                            ExpressionPtr condition = nullptr);
 
 	unique_ptr<LogicalOperator> CastLogicalOperatorToTypes(const vector<LogicalType> &source_types,
 	                                                       const vector<LogicalType> &target_types,
@@ -831,10 +826,11 @@ private:
 	                                                   unique_ptr<LogicalOperator> root,
 	                                                   const vector<LogicalType> &source_types);
 
-	unique_ptr<BoundMergeIntoAction>
-	BindMergeAction(LogicalMergeInto &merge_into, TableCatalogEntry &table, LogicalGet &get, TableIndex proj_index,
-	                vector<unique_ptr<Expression>> &expressions, MergeIntoAction &action,
-	                const vector<BindingAlias> &source_aliases, const vector<Identifier> &source_names);
+	unique_ptr<BoundMergeIntoAction> BindMergeAction(LogicalMergeInto &merge_into, TableCatalogEntry &table,
+	                                                 LogicalGet &get, TableIndex proj_index,
+	                                                 vector<ExpressionPtr> &expressions, MergeIntoAction &action,
+	                                                 const vector<BindingAlias> &source_aliases,
+	                                                 const vector<Identifier> &source_names);
 
 	unique_ptr<MergeIntoStatement> GenerateMergeInto(InsertQueryNode &node, TableCatalogEntry &table);
 

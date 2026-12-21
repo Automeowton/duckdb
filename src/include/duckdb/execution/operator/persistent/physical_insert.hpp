@@ -76,11 +76,10 @@ public:
 public:
 	//! INSERT INTO
 	PhysicalInsert(PhysicalPlan &physical_plan, vector<LogicalType> types, DuckTableEntry &table,
-	               vector<unique_ptr<BoundConstraint>> bound_constraints,
-	               vector<unique_ptr<Expression>> set_expressions, vector<PhysicalIndex> set_columns,
-	               vector<LogicalType> set_types, idx_t estimated_cardinality, bool return_chunk, bool parallel,
-	               OnConflictAction action_type, unique_ptr<Expression> on_conflict_condition,
-	               unique_ptr<Expression> do_update_condition, unordered_set<column_t> on_conflict_filter,
+	               vector<unique_ptr<BoundConstraint>> bound_constraints, vector<ExpressionPtr> set_expressions,
+	               vector<PhysicalIndex> set_columns, vector<LogicalType> set_types, idx_t estimated_cardinality,
+	               bool return_chunk, bool parallel, OnConflictAction action_type, ExpressionPtr on_conflict_condition,
+	               ExpressionPtr do_update_condition, unordered_set<column_t> on_conflict_filter,
 	               vector<column_t> columns_to_fetch, bool update_is_del_and_insert);
 	//! CREATE TABLE AS
 	PhysicalInsert(PhysicalPlan &physical_plan, LogicalOperator &op, SchemaCatalogEntry &schema,
@@ -105,16 +104,16 @@ public:
 	OnConflictAction action_type;
 
 	// The DO UPDATE set expressions, if 'action_type' is UPDATE
-	vector<unique_ptr<Expression>> set_expressions;
+	vector<ExpressionPtr> set_expressions;
 	// Which columns are targeted by the set expressions
 	vector<PhysicalIndex> set_columns;
 	// The types of the columns targeted by a SET expression
 	vector<LogicalType> set_types;
 
 	// Condition for the ON CONFLICT clause
-	unique_ptr<Expression> on_conflict_condition;
+	ExpressionPtr on_conflict_condition;
 	// Condition for the DO UPDATE clause
-	unique_ptr<Expression> do_update_condition;
+	ExpressionPtr do_update_condition;
 	// The column ids to apply the ON CONFLICT on
 	unordered_set<column_t> conflict_target;
 	//! True, if the INSERT OR REPLACE requires delete + insert.

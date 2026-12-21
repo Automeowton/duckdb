@@ -679,37 +679,43 @@ unique_ptr<LogicalOperator> Optimizer::Optimize(unique_ptr<LogicalOperator> plan
 		});
 	}
 
+	if (Settings::Get<DebugVerifyStatsSetting>(context) && !OptimizerDisabled(OptimizerType::STATISTICS_PROPAGATION) &&
+	    !plan->CTEContainsDML()) {
+		// attach the statistics of the final plan to its expressions, where execution verifies them
+		StatisticsPropagator propagator(*this, plan, StatisticsPropagationMode::VERIFY);
+		propagator.PropagateStatistics(plan);
+		Verify(*plan);
+	}
+
 	Planner::VerifyPlan(context, plan);
 
 	return std::move(plan);
 }
 
-unique_ptr<Expression> Optimizer::BindScalarFunction(const Identifier &name, unique_ptr<Expression> c1,
-                                                     Identifier alias) {
-	vector<unique_ptr<Expression>> children;
+ExpressionPtr Optimizer::BindScalarFunction(const Identifier &name, ExpressionPtr c1, Identifier alias) {
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(c1));
 	return BindScalarFunction(name, std::move(children), std::move(alias));
 }
 
-unique_ptr<Expression> Optimizer::BindScalarFunction(const Identifier &name, unique_ptr<Expression> c1,
-                                                     unique_ptr<Expression> c2, Identifier alias) {
-	vector<unique_ptr<Expression>> children;
+ExpressionPtr Optimizer::BindScalarFunction(const Identifier &name, ExpressionPtr c1, ExpressionPtr c2,
+                                            Identifier alias) {
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(c1));
 	children.push_back(std::move(c2));
 	return BindScalarFunction(name, std::move(children), std::move(alias));
 }
 
-unique_ptr<Expression> Optimizer::BindScalarFunction(const Identifier &name, unique_ptr<Expression> c1,
-                                                     unique_ptr<Expression> c2, unique_ptr<Expression> c3) {
-	vector<unique_ptr<Expression>> children;
+ExpressionPtr Optimizer::BindScalarFunction(const Identifier &name, ExpressionPtr c1, ExpressionPtr c2,
+                                            ExpressionPtr c3) {
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(c1));
 	children.push_back(std::move(c2));
 	children.push_back(std::move(c3));
 	return BindScalarFunction(name, std::move(children));
 }
 
-unique_ptr<Expression> Optimizer::BindScalarFunction(const Identifier &name, vector<unique_ptr<Expression>> children,
-                                                     Identifier alias) {
+ExpressionPtr Optimizer::BindScalarFunction(const Identifier &name, vector<ExpressionPtr> children, Identifier alias) {
 	FunctionBinder binder(context);
 	ErrorData error;
 	auto expr = binder.BindScalarFunction(Identifier::DefaultSchema(), name, std::move(children), error, false, nullptr,

@@ -36,7 +36,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalGet &op) {
 		}
 
 		vector<LogicalType> return_types;
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		bool any_cast_required = false;
 		for (idx_t proj_idx = 0; proj_idx < child_types.size(); proj_idx++) {
 			auto ref = make_uniq<BoundReferenceExpression>(child_types[proj_idx], proj_idx);
@@ -129,8 +129,8 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalGet &op) {
 	const auto returned_column_count = projection_ids.size();
 
 	if (table_filters && op.function.supports_pushdown_type) {
-		vector<unique_ptr<Expression>> select_list;
-		unique_ptr<Expression> unsupported_filter;
+		vector<ExpressionPtr> select_list;
+		ExpressionPtr unsupported_filter;
 		unordered_set<ProjectionIndex> to_remove;
 
 		for (auto &entry : table_filters->ColumnFilters()) {
@@ -213,7 +213,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalGet &op) {
 		}
 		// push a projection on top that does the projection
 		vector<LogicalType> types;
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		for (auto &column_id : column_ids) {
 			if (column_id.IsVirtualColumn()) {
 				throw NotImplementedException("Virtual columns require projection pushdown");
@@ -253,7 +253,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalGet &op) {
 	}
 	// drop the columns that only the filter reads
 	vector<LogicalType> types;
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	for (idx_t i = 0; i < returned_column_count; i++) {
 		types.push_back(filter->types[i]);
 		expressions.push_back(make_uniq<BoundReferenceExpression>(filter->types[i], i));

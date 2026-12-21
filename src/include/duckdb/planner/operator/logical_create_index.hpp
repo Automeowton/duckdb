@@ -22,7 +22,7 @@ public:
 	static constexpr const LogicalOperatorType TYPE = LogicalOperatorType::LOGICAL_CREATE_INDEX;
 
 public:
-	LogicalCreateIndex(unique_ptr<CreateIndexInfo> info_p, vector<unique_ptr<Expression>> expressions_p,
+	LogicalCreateIndex(unique_ptr<CreateIndexInfo> info_p, vector<ExpressionPtr> expressions_p,
 	                   TableCatalogEntry &table_p, unique_ptr<AlterTableInfo> alter_table_info = nullptr);
 
 	//! Index creation information.
@@ -32,7 +32,7 @@ public:
 	// Alter table information.
 	unique_ptr<AlterTableInfo> alter_table_info;
 	//! Unbound expressions of the indexed columns.
-	vector<unique_ptr<Expression>> unbound_expressions;
+	vector<ExpressionPtr> unbound_expressions;
 
 public:
 	void Serialize(Serializer &serializer) const override;
@@ -42,7 +42,7 @@ protected:
 	void ResolveTypes() override;
 
 private:
-	LogicalCreateIndex(ClientContext &context, unique_ptr<CreateInfo> info, vector<unique_ptr<Expression>> expressions,
+	LogicalCreateIndex(ClientContext &context, unique_ptr<CreateInfo> info, vector<ExpressionPtr> expressions,
 	                   unique_ptr<ParseInfo> alter_info);
 	TableCatalogEntry &BindTable(ClientContext &context, CreateIndexInfo &info_p);
 };

@@ -9,19 +9,19 @@ BoundResultModifier::BoundResultModifier(ResultModifierType type) : type(type) {
 BoundResultModifier::~BoundResultModifier() {
 }
 
-BoundOrderByNode::BoundOrderByNode(OrderType type, OrderByNullType null_order, unique_ptr<Expression> expression)
+BoundOrderByNode::BoundOrderByNode(OrderType type, OrderByNullType null_order, ExpressionPtr expression)
     : type(type), null_order(null_order), expression(std::move(expression)) {
 }
-BoundOrderByNode::BoundOrderByNode(OrderType type, OrderByNullType null_order, unique_ptr<Expression> expression,
+BoundOrderByNode::BoundOrderByNode(OrderType type, OrderByNullType null_order, ExpressionPtr expression,
                                    unique_ptr<BaseStatistics> stats)
     : type(type), null_order(null_order), expression(std::move(expression)), stats(std::move(stats)) {
 }
 
 BoundOrderByNode BoundOrderByNode::Copy() const {
 	if (stats) {
-		return BoundOrderByNode(type, null_order, expression->Copy(), stats->ToUnique());
+		return BoundOrderByNode(type, null_order, expression, stats->ToUnique());
 	} else {
-		return BoundOrderByNode(type, null_order, expression->Copy());
+		return BoundOrderByNode(type, null_order, expression);
 	}
 }
 
@@ -101,7 +101,7 @@ bool BoundOrderModifier::Equals(const unique_ptr<BoundOrderModifier> &left,
 	return BoundOrderModifier::Equals(*left, *right);
 }
 
-bool BoundOrderModifier::Simplify(vector<BoundOrderByNode> &orders, const vector<unique_ptr<Expression>> &groups,
+bool BoundOrderModifier::Simplify(vector<BoundOrderByNode> &orders, const vector<ExpressionPtr> &groups,
                                   optional_ptr<vector<GroupingSet>> grouping_sets) {
 	// for each ORDER BY - check if it is actually necessary
 	// expressions that are in the groups do not need to be ORDERED BY
@@ -140,13 +140,13 @@ bool BoundOrderModifier::Simplify(vector<BoundOrderByNode> &orders, const vector
 	return orders.empty(); // NOLINT
 }
 
-bool BoundOrderModifier::Simplify(const vector<unique_ptr<Expression>> &groups,
+bool BoundOrderModifier::Simplify(const vector<ExpressionPtr> &groups,
                                   optional_ptr<vector<GroupingSet>> grouping_sets) {
 	return Simplify(orders, groups, grouping_sets);
 }
 
 BoundLimitNode::BoundLimitNode(LimitNodeType type, idx_t constant_integer, double constant_percentage,
-                               unique_ptr<Expression> expression_p)
+                               ExpressionPtr expression_p)
     : type(type), constant_integer(constant_integer), constant_percentage(constant_percentage),
       expression(std::move(expression_p)) {
 }
@@ -162,7 +162,7 @@ BoundLimitNode::BoundLimitNode(double percentage_value)
     : type(LimitNodeType::CONSTANT_PERCENTAGE), constant_percentage(percentage_value) {
 }
 
-BoundLimitNode::BoundLimitNode(unique_ptr<Expression> expression_p, bool is_percentage)
+BoundLimitNode::BoundLimitNode(ExpressionPtr expression_p, bool is_percentage)
     : type(is_percentage ? LimitNodeType::EXPRESSION_PERCENTAGE : LimitNodeType::EXPRESSION_VALUE),
       expression(std::move(expression_p)) {
 }
@@ -175,11 +175,11 @@ BoundLimitNode BoundLimitNode::ConstantPercentage(double percentage) {
 	return BoundLimitNode(percentage);
 }
 
-BoundLimitNode BoundLimitNode::ExpressionValue(unique_ptr<Expression> expression) {
+BoundLimitNode BoundLimitNode::ExpressionValue(ExpressionPtr expression) {
 	return BoundLimitNode(std::move(expression), false);
 }
 
-BoundLimitNode BoundLimitNode::ExpressionPercentage(unique_ptr<Expression> expression) {
+BoundLimitNode BoundLimitNode::ExpressionPercentage(ExpressionPtr expression) {
 	return BoundLimitNode(std::move(expression), true);
 }
 

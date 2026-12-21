@@ -65,7 +65,7 @@ static unique_ptr<FunctionData> StructPackBind(BindScalarFunctionInput &input) {
 	return make_uniq<VariableReturnBindData>(bound_function.GetReturnType());
 }
 
-static unique_ptr<BaseStatistics> StructPackStats(ClientContext &context, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> StructPackStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &child_stats = input.child_stats;
 	auto &expr = input.expr;
 	auto struct_stats = StructStats::CreateUnknown(expr.GetReturnType());

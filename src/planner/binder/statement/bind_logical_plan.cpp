@@ -70,7 +70,7 @@ static void HoistResultCasts(Binder &binder, unique_ptr<LogicalOperator> &root, 
 		if (!BoundCastExpression::IsCast(*expr)) {
 			continue;
 		}
-		auto &child = BoundCastExpression::ChildMutable(expr->Cast<BoundFunctionExpression>());
+		auto &child = BoundCastExpression::ChildMutable(expr.write().Cast<BoundFunctionExpression>());
 		if (child->GetExpressionClass() != result_class) {
 			continue;
 		}
@@ -88,10 +88,10 @@ static void HoistResultCasts(Binder &binder, unique_ptr<LogicalOperator> &root, 
 	const auto bindings = op->GetColumnBindings();
 	const auto projection_index = binder.GenerateTableIndex();
 	ColumnBindingReplacer replacer;
-	vector<unique_ptr<Expression>> projections;
+	vector<ExpressionPtr> projections;
 	for (idx_t col_idx = 0; col_idx < bindings.size(); col_idx++) {
 		auto &binding = bindings[col_idx];
-		unique_ptr<Expression> column = make_uniq<BoundColumnRefExpression>(op->types[col_idx], binding);
+		ExpressionPtr column = make_uniq<BoundColumnRefExpression>(op->types[col_idx], binding);
 		if (binding.table_index == result_index) {
 			auto &cast_type = cast_types[binding.column_index.GetIndex()];
 			if (cast_type.id() != LogicalTypeId::INVALID) {

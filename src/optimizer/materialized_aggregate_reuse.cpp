@@ -438,10 +438,9 @@ static optional_idx FindProducerOutput(LogicalOperator &producer, const TableCol
 	return optional_idx();
 }
 
-static unique_ptr<Expression> RewriteToCTE(const Expression &expression, LogicalOperator &scope,
-                                           LogicalOperator &producer, LogicalCTERef &cte_ref,
-                                           const vector<pair<TableColumnOrigin, TableColumnOrigin>> &key_map,
-                                           bool &success) {
+static ExpressionPtr RewriteToCTE(const Expression &expression, LogicalOperator &scope, LogicalOperator &producer,
+                                  LogicalCTERef &cte_ref,
+                                  const vector<pair<TableColumnOrigin, TableColumnOrigin>> &key_map, bool &success) {
 	if (expression.GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF ||
 	    expression.GetExpressionClass() == ExpressionClass::BOUND_REF) {
 		auto output_idx = ColumnOriginHelper::GetDirectReferenceIndex(expression, scope);
@@ -479,7 +478,7 @@ static unique_ptr<Expression> RewriteToCTE(const Expression &expression, Logical
 		    ColumnBinding(cte_ref.table_index, ProjectionIndex(producer_idx.GetIndex())));
 	}
 	auto result = expression.Copy();
-	ExpressionIterator::EnumerateChildren(*result, [&](unique_ptr<Expression> &child) {
+	ExpressionIterator::EnumerateChildren(*result, [&](ExpressionPtr &child) {
 		if (success) {
 			child = RewriteToCTE(*child, scope, producer, cte_ref, key_map, success);
 		}
@@ -628,8 +627,8 @@ bool AggregateReuseOptimizer::TryReuseMaterializedAggregate(unique_ptr<LogicalOp
 	replacement->has_estimated_cardinality = producer_op.has_estimated_cardinality;
 	replacement->ResolveOperatorTypes();
 	bool success = true;
-	vector<unique_ptr<Expression>> groups;
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> groups;
+	vector<ExpressionPtr> expressions;
 	for (auto &group : aggregate.groups) {
 		groups.push_back(RewriteToCTE(*group, *aggregate.children[0], producer_op, *replacement, key_map, success));
 	}

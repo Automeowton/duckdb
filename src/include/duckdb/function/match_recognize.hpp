@@ -101,7 +101,7 @@ struct MatchRecognizePattern {
 struct MatchRecognizeFunctionData : FunctionData {
 	unique_ptr<MatchRecognizePattern> pattern;
 	//! One condition per pattern symbol, reading the window's arguments by position
-	vector<unique_ptr<Expression>> conditions;
+	vector<ExpressionPtr> conditions;
 	//! The symbol each condition defines, in the same order
 	vector<string> symbols;
 	//! Whether any condition reads MATCH_NUMBER(), which is what forces re-evaluation per match
@@ -138,14 +138,14 @@ struct MatchRecognizeFunctionData : FunctionData {
 		//! The field the matcher writes the result into, past the collected columns
 		idx_t field;
 		//! The aggregate itself; its function and bind data are what the matcher folds rows with
-		unique_ptr<Expression> expression;
+		ExpressionPtr expression;
 
 		bool Equals(const Aggregate &other) const {
 			return symbol == other.symbol && operand == other.operand && field == other.field &&
 			       Expression::Equals(expression, other.expression);
 		}
 		Aggregate Copy() const {
-			return Aggregate {symbol, operand, field, expression->Copy()};
+			return Aggregate {symbol, operand, field, expression};
 		}
 	};
 	vector<Aggregate> aggregates;
@@ -172,7 +172,7 @@ struct MatchRecognizeFunctionData : FunctionData {
 
 		res->pattern = pattern->Copy();
 		for (auto &condition : conditions) {
-			res->conditions.push_back(condition->Copy());
+			res->conditions.push_back(condition);
 		}
 		res->symbols = symbols;
 		res->depends_on_match_number = depends_on_match_number;

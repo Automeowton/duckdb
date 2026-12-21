@@ -172,7 +172,7 @@ bool TryGetForwardedColumn(const Expression &expr, ColumnBinding &result) {
 
 //! The group key that the binding - an output column of the aggregate - is, as an expression over the input of the
 //! aggregate
-unique_ptr<Expression> GetGroupKey(const LogicalAggregate &aggregate, const ColumnBinding &binding) {
+ExpressionPtr GetGroupKey(const LogicalAggregate &aggregate, const ColumnBinding &binding) {
 	if (binding.table_index != aggregate.group_index || binding.column_index.GetIndex() >= aggregate.groups.size()) {
 		return nullptr;
 	}
@@ -185,9 +185,8 @@ unique_ptr<Expression> GetGroupKey(const LogicalAggregate &aggregate, const Colu
 
 //! The group key that the binding - an output column of projections[level] - forwards through order-preserving
 //! projection expressions only
-unique_ptr<Expression> ResolveColumn(ColumnBinding binding, idx_t level,
-                                     const vector<reference<LogicalOperator>> &projections,
-                                     const LogicalAggregate &aggregate) {
+ExpressionPtr ResolveColumn(ColumnBinding binding, idx_t level, const vector<reference<LogicalOperator>> &projections,
+                            const LogicalAggregate &aggregate) {
 	for (idx_t i = level; i < projections.size(); i++) {
 		auto &projection = projections[i].get().Cast<LogicalProjection>();
 		if (binding.table_index != projection.table_index ||
@@ -204,9 +203,8 @@ unique_ptr<Expression> ResolveColumn(ColumnBinding binding, idx_t level,
 //! The expression - over the output of projections[level] - as an expression over the input of the aggregate: a column
 //! is replaced by the deterministic projection expression that computes it and, at the aggregate, by its group key.
 //! exact_group_keys is cleared if a group key that the expression reads has a type whose equal values can differ.
-unique_ptr<Expression> Substitute(const Expression &expr, idx_t level,
-                                  const vector<reference<LogicalOperator>> &projections,
-                                  const LogicalAggregate &aggregate, bool &exact_group_keys) {
+ExpressionPtr Substitute(const Expression &expr, idx_t level, const vector<reference<LogicalOperator>> &projections,
+                         const LogicalAggregate &aggregate, bool &exact_group_keys) {
 	if (expr.GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 		auto &colref = expr.Cast<BoundColumnRefExpression>();
 		if (colref.Depth() != 0) {
@@ -236,7 +234,7 @@ unique_ptr<Expression> Substitute(const Expression &expr, idx_t level,
 	}
 	auto result = expr.Copy();
 	bool resolved = true;
-	ExpressionIterator::EnumerateChildren(*result, [&](unique_ptr<Expression> &child) {
+	ExpressionIterator::EnumerateChildren(*result, [&](ExpressionPtr &child) {
 		if (!resolved) {
 			return;
 		}
@@ -398,7 +396,7 @@ bool GroupByTopKey::TryMatch(LogicalOperator &op, TopKeyMatch &match) {
 	}
 	// the longest prefix of the ORDER BY that consists of keys over the group keys
 	for (auto &order : topn.orders) {
-		unique_ptr<Expression> key;
+		ExpressionPtr key;
 		if (IsInputColumn(*order.expression)) {
 			// forwarded by order-preserving projections only: the group key itself, in the order of the Top-N
 			key =
@@ -441,7 +439,7 @@ unique_ptr<LogicalOperator> GroupByTopKey::MaterializeKeys(LogicalAggregate &agg
 	const auto input_bindings = input->GetColumnBindings();
 	D_ASSERT(input_bindings.size() == input->types.size());
 	// forward every column of the input
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	ColumnBindingReplacer replacer;
 	for (idx_t i = 0; i < input_bindings.size(); i++) {
 		expressions.push_back(make_uniq<BoundColumnRefExpression>(input->types[i], input_bindings[i]));

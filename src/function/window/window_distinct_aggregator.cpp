@@ -99,7 +99,7 @@ public:
 	//! Sorting operations
 	vector<idx_t> sort_cols;
 	//! DISTINCT FROM comparison of the aggregate arguments
-	unique_ptr<Expression> key_distinct_from;
+	ExpressionPtr key_distinct_from;
 	unique_ptr<Sort> sort;
 	unique_ptr<GlobalSinkState> global_sink;
 	//! Local sort sets

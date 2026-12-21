@@ -8,15 +8,47 @@ namespace duckdb {
 
 void ExpressionIterator::EnumerateChildren(const Expression &expr,
                                            const std::function<void(const Expression &child)> &callback) {
-	EnumerateChildren((Expression &)expr, [&](unique_ptr<Expression> &child) { callback(*child); });
+	EnumerateChildren(expr, [&](const ExpressionPtr &child) { callback(*child); });
 }
 
-void ExpressionIterator::EnumerateChildren(Expression &expr, const std::function<void(Expression &child)> &callback) {
-	EnumerateChildren(expr, [&](unique_ptr<Expression> &child) { callback(*child); });
+void ExpressionIterator::EnumerateChildren(const Expression &expr,
+                                           const std::function<void(const ExpressionPtr &child)> &callback) {
+	EnumerateChildren((Expression &)expr, [&](ExpressionPtr &child) { callback(child); });
+}
+
+void ExpressionIterator::EnumerateChildren(ExpressionPtr &expr,
+                                           const std::function<void(ExpressionPtr &child)> &callback) {
+	if (!expr.is_shared()) {
+		EnumerateChildren(expr.write(), callback);
+		return;
+	}
+	// visit copies of the pointers to the children, and write the ones that changed back
+	vector<pair<idx_t, ExpressionPtr>> changed_children;
+	idx_t child_idx = 0;
+	EnumerateChildren(*expr, [&](const ExpressionPtr &child) {
+		ExpressionPtr visited_child = child;
+		callback(visited_child);
+		if (!visited_child.shares_with(child)) {
+			changed_children.emplace_back(child_idx, std::move(visited_child));
+		}
+		child_idx++;
+	});
+	if (changed_children.empty()) {
+		return;
+	}
+	idx_t changed_idx = 0;
+	child_idx = 0;
+	EnumerateChildren(expr.write(), [&](ExpressionPtr &child) {
+		if (changed_idx < changed_children.size() && changed_children[changed_idx].first == child_idx) {
+			child = std::move(changed_children[changed_idx].second);
+			changed_idx++;
+		}
+		child_idx++;
+	});
 }
 
 void ExpressionIterator::EnumerateChildren(Expression &expr,
-                                           const std::function<void(unique_ptr<Expression> &child)> &callback) {
+                                           const std::function<void(ExpressionPtr &child)> &callback) {
 	switch (expr.GetExpressionClass()) {
 	case ExpressionClass::BOUND_AGGREGATE: {
 		auto &aggr_expr = expr.Cast<BoundAggregateExpression>();
@@ -128,24 +160,19 @@ void ExpressionIterator::EnumerateChildren(Expression &expr,
 	}
 }
 
-void ExpressionIterator::EnumerateExpression(unique_ptr<Expression> &expr,
-                                             const std::function<void(Expression &child)> &callback) {
-	if (!expr) {
-		return;
-	}
-	callback(*expr);
-	ExpressionIterator::EnumerateChildren(*expr,
-	                                      [&](unique_ptr<Expression> &child) { EnumerateExpression(child, callback); });
+void ExpressionIterator::EnumerateExpression(const Expression &expr,
+                                             const std::function<void(const Expression &child)> &callback) {
+	callback(expr);
+	ExpressionIterator::EnumerateChildren(expr, [&](const Expression &child) { EnumerateExpression(child, callback); });
 }
 
-void ExpressionIterator::EnumerateExpression(unique_ptr<Expression> &expr,
-                                             const std::function<void(unique_ptr<Expression> &child)> &callback) {
+void ExpressionIterator::EnumerateExpression(ExpressionPtr &expr,
+                                             const std::function<void(ExpressionPtr &child)> &callback) {
 	if (!expr) {
 		return;
 	}
 	callback(expr);
-	ExpressionIterator::EnumerateChildren(*expr,
-	                                      [&](unique_ptr<Expression> &child) { EnumerateExpression(child, callback); });
+	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) { EnumerateExpression(child, callback); });
 }
 
 void ExpressionIterator::VisitExpressionClass(const Expression &expr, ExpressionClass expr_class,
@@ -158,53 +185,49 @@ void ExpressionIterator::VisitExpressionClass(const Expression &expr, Expression
 	    expr, [&](const Expression &child) { VisitExpressionClass(child, expr_class, callback); });
 }
 
-void ExpressionIterator::VisitExpressionClassMutable(
-    unique_ptr<Expression> &expr, ExpressionClass expr_class,
-    const std::function<void(unique_ptr<Expression> &child)> &callback) {
+void ExpressionIterator::VisitExpressionClassMutable(ExpressionPtr &expr, ExpressionClass expr_class,
+                                                     const std::function<void(ExpressionPtr &child)> &callback) {
 	if (expr->GetExpressionClass() == expr_class) {
 		callback(expr);
 		return;
 	}
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](unique_ptr<Expression> &child) { VisitExpressionClassMutable(child, expr_class, callback); });
+	    expr, [&](ExpressionPtr &child) { VisitExpressionClassMutable(child, expr_class, callback); });
 }
 
-unique_ptr<Expression> ExpressionIterator::PreorderReplace(unique_ptr<Expression> expr,
-                                                           const ReplaceFunction &callback) {
+ExpressionPtr ExpressionIterator::PreorderReplace(ExpressionPtr expr, const ReplaceFunction &callback) {
 	auto replacement = callback(*expr);
 	if (replacement) {
 		return replacement;
 	}
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](unique_ptr<Expression> &child) { child = PreorderReplace(std::move(child), callback); });
+	    expr, [&](ExpressionPtr &child) { child = PreorderReplace(std::move(child), callback); });
 	return expr;
 }
 
-unique_ptr<Expression> ExpressionIterator::PreorderReplaceClass(unique_ptr<Expression> expr, ExpressionClass expr_class,
-                                                                const ReplaceFunction &callback) {
+ExpressionPtr ExpressionIterator::PreorderReplaceClass(ExpressionPtr expr, ExpressionClass expr_class,
+                                                       const ReplaceFunction &callback) {
 	if (expr->GetExpressionClass() == expr_class) {
 		auto replacement = callback(*expr);
 		return replacement ? std::move(replacement) : std::move(expr);
 	}
-	ExpressionIterator::EnumerateChildren(*expr, [&](unique_ptr<Expression> &child) {
-		child = PreorderReplaceClass(std::move(child), expr_class, callback);
-	});
+	ExpressionIterator::EnumerateChildren(
+	    expr, [&](ExpressionPtr &child) { child = PreorderReplaceClass(std::move(child), expr_class, callback); });
 	return expr;
 }
 
-static void ReplaceExpressionInPlace(unique_ptr<Expression> &expr, const Expression &target,
-                                     const Expression &replacement) {
+static void ReplaceExpressionInPlace(ExpressionPtr &expr, const Expression &target, const Expression &replacement) {
 	if (expr->Equals(target)) {
 		expr = replacement.Copy();
 		return;
 	}
 	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](unique_ptr<Expression> &child) { ReplaceExpressionInPlace(child, target, replacement); });
+	    expr, [&](ExpressionPtr &child) { ReplaceExpressionInPlace(child, target, replacement); });
 }
 
-unique_ptr<Expression> ExpressionIterator::ReplaceExpression(const Expression &expr, const Expression &target,
-                                                             const Expression &replacement) {
-	auto result = expr.Copy();
+ExpressionPtr ExpressionIterator::ReplaceExpression(const Expression &expr, const Expression &target,
+                                                    const Expression &replacement) {
+	ExpressionPtr result = expr.Copy();
 	ReplaceExpressionInPlace(result, target, replacement);
 	return result;
 }

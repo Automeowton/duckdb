@@ -134,9 +134,9 @@ unique_ptr<LogicalOperator> Binder::BindCopyDatabaseData(Catalog &source_catalog
 	if (insert_nodes.empty()) {
 		vector<LogicalType> result_types;
 		result_types.push_back(LogicalType::BIGINT);
-		vector<unique_ptr<Expression>> expression_list;
+		vector<ExpressionPtr> expression_list;
 		expression_list.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(0)));
-		vector<vector<unique_ptr<Expression>>> expressions;
+		vector<vector<ExpressionPtr>> expressions;
 		expressions.push_back(std::move(expression_list));
 		result = make_uniq<LogicalExpressionGet>(GenerateTableIndex(), std::move(result_types), std::move(expressions));
 		result->children.push_back(make_uniq<LogicalDummyScan>(GenerateTableIndex()));

@@ -204,21 +204,21 @@ static optional<RelationStats> ExtractAggregationStatsInternal(LogicalAggregate 
 		if (expression->GetExpressionClass() != ExpressionClass::BOUND_AGGREGATE) {
 			continue;
 		}
-		auto &bound_aggr = expression->Cast<BoundAggregateExpression>();
+		auto &bound_aggr = expression.write().Cast<BoundAggregateExpression>();
 		auto &aggr_function = bound_aggr.Function();
-		if (expression->GetReturnType().id() != LogicalTypeId::LIST || !aggr_function.HasStatisticsCallback() ||
+		if (expression->GetReturnType().id() != LogicalTypeId::LIST || !aggr_function.HasStatsPropagateCallback() ||
 		    !RelationStatisticsHelper::ExpressionTypesResolved(*expression)) {
 			continue;
 		}
 		// invoke the aggregate's statistics callback with the extraction's cardinality estimate
 		vector<BaseStatistics> callback_child_stats;
-		for (auto &aggr_child : bound_aggr.GetChildren()) {
+		for (auto &aggr_child : bound_aggr.GetChildrenMutable()) {
 			optional_ptr<const RelationColumnStats> child_column;
 			if (aggr_child->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 				child_column = child_columns.Find(aggr_child->Cast<BoundColumnRefExpression>().Binding());
 			}
 			auto derived_stats =
-			    RelationStatisticsHelper::DeriveListStats(*aggr_child, child_columns, extractor.GetContext());
+			    RelationStatisticsHelper::DeriveListStats(aggr_child.write(), child_columns, extractor.GetContext());
 			if (derived_stats) {
 				callback_child_stats.push_back(derived_stats->Copy());
 			} else {
@@ -233,10 +233,8 @@ static optional<RelationStats> ExtractAggregationStatsInternal(LogicalAggregate 
 		}
 		auto input_cardinality = child_stats.GetCardinality();
 		NodeStatistics node_stats(input_cardinality.GetIndex());
-		// a shared copy: a callback that writes its bind data detaches it instead of mutating the plan
-		auto callback_bind_data = bound_aggr.BindInfo();
-		AggregateStatisticsInput callback_input(callback_bind_data, callback_child_stats, &node_stats);
-		auto callback_stats = aggr_function.GetStatisticsCallback()(extractor.GetContext(), bound_aggr, callback_input);
+		AggregateStatisticsInput callback_input(bound_aggr, callback_child_stats, &node_stats);
+		auto callback_stats = aggr_function.GetStatsPropagateCallback()(extractor.GetContext(), callback_input);
 		if (!callback_stats || callback_stats->GetStatsType() != StatisticsType::LIST_STATS) {
 			continue;
 		}

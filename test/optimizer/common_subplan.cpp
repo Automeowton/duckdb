@@ -115,7 +115,7 @@ TEST_CASE("Common subplan signatures ignore private optional predicate metadata"
 		REQUIRE(a.IsValid());
 		REQUIRE(b.IsValid());
 		const bool different = !equal_predicates && i == 1;
-		unique_ptr<Expression> right;
+		ExpressionPtr right;
 		auto comparison = ExpressionType::COMPARE_GREATERTHAN;
 		if (mode == "mapped") {
 			right = make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 1ULL);
@@ -125,7 +125,8 @@ TEST_CASE("Common subplan signatures ignore private optional predicate metadata"
 		}
 		auto predicate = BoundComparisonExpression::Create(
 		    comparison, make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0ULL), std::move(right));
-		ExpressionIterator::EnumerateExpression(predicate, [&](Expression &expression) {
+		ExpressionIterator::EnumerateExpression(predicate, [&](ExpressionPtr &expression_ptr) {
+			auto &expression = expression_ptr.write();
 			expression.SetAlias(i == 0 ? "first" : "second");
 			expression.SetQueryLocation(QueryLocation(20 + i * 100, 7 + i));
 		});
@@ -139,12 +140,12 @@ TEST_CASE("Common subplan signatures ignore private optional predicate metadata"
 			        : CreateOptionalFilterExpression(std::move(predicate), LogicalType::INTEGER);
 			filter = make_uniq<ExpressionFilter>(std::move(expression), vector<ProjectionIndex> {b});
 		}
-		auto &function = filter->expr->Cast<BoundFunctionExpression>();
+		auto &function = filter->expr.write().Cast<BoundFunctionExpression>();
 		auto &data = function.BindInfoMutable().write();
 		auto &private_predicate = mode == "adaptive"
 		                              ? data.Cast<SelectivityOptionalFilterFunctionData>().child_filter_expr
 		                              : data.Cast<OptionalFilterFunctionData>().child_filter_expr;
-		ExpressionIterator::EnumerateExpression(private_predicate, [&](Expression &expression) {
+		ExpressionIterator::EnumerateExpression(*private_predicate, [&](const Expression &expression) {
 			auto input = expression.GetExpressionClass() == ExpressionClass::BOUND_REF
 			                 ? optional_idx(expression.Cast<BoundReferenceExpression>().Index())
 			                 : optional_idx();

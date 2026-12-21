@@ -17,10 +17,10 @@ class ConstantFoldingRule : public Rule {
 public:
 	explicit ConstantFoldingRule(ExpressionRewriter &rewriter);
 
-	static unique_ptr<Expression> TryFold(ClientContext &context, Expression &expr);
+	static ExpressionPtr TryFold(ClientContext &context, const ExpressionPtr &expr);
 
-	unique_ptr<Expression> Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &changes_made,
-	                             bool is_root) override;
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+	                    bool is_root) override;
 };
 
 } // namespace duckdb

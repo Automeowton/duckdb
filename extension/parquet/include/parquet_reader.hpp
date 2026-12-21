@@ -232,7 +232,7 @@ struct ParquetFilterPlan {
 	vector<bool> filter_columns;
 	//! Inputs the single-column readers have not already decoded.
 	vector<ProjectionIndex> remaining_inputs;
-	unique_ptr<const Expression> row_expression;
+	ExpressionPtr row_expression;
 };
 
 struct ParquetReaderScanState {

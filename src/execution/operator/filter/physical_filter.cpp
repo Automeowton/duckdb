@@ -5,14 +5,14 @@
 namespace duckdb {
 
 PhysicalFilter::PhysicalFilter(PhysicalPlan &physical_plan, vector<LogicalType> types,
-                               vector<unique_ptr<Expression>> select_list, idx_t estimated_cardinality)
+                               vector<ExpressionPtr> select_list, idx_t estimated_cardinality)
     : CachingPhysicalOperator(physical_plan, PhysicalOperatorType::FILTER, std::move(types), estimated_cardinality),
       expression(BoundConjunctionExpression::Create(ExpressionType::CONJUNCTION_AND, std::move(select_list))) {
 }
 
 class FilterState : public CachingOperatorState {
 public:
-	explicit FilterState(ExecutionContext &context, Expression &expr)
+	explicit FilterState(ExecutionContext &context, const Expression &expr)
 	    : executor(context.client, expr), sel(STANDARD_VECTOR_SIZE) {
 	}
 

@@ -23,7 +23,7 @@ WindowNaiveAggregator::WindowNaiveAggregator(const WindowAggregateExecutor &exec
 		arg_order_idx.emplace_back(shared.RegisterCollection(order.expression, false));
 	}
 	if (!arg_types.empty()) {
-		vector<unique_ptr<Expression>> arg_equals;
+		vector<ExpressionPtr> arg_equals;
 		for (idx_t arg_idx = 0; arg_idx < arg_types.size(); arg_idx++) {
 			auto &arg_type = arg_types[arg_idx];
 			arg_equals.push_back(

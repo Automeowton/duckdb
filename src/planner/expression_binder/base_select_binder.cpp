@@ -24,7 +24,7 @@ static bool IsRepeatableGroup(const BoundSelectNode &node, ProjectionIndex index
 	       !groups[index]->IsVolatile();
 }
 
-unique_ptr<Expression> BaseSelectBinder::TryBindCasePredicate(const ParsedExpression &predicate, idx_t depth) {
+ExpressionPtr BaseSelectBinder::TryBindCasePredicate(const ParsedExpression &predicate, idx_t depth) {
 	auto index = TryBindGroup(predicate);
 	if (!IsRepeatableGroup(node, index)) {
 		return nullptr;
@@ -32,8 +32,8 @@ unique_ptr<Expression> BaseSelectBinder::TryBindCasePredicate(const ParsedExpres
 	return BindGroup(predicate, depth, index).expression;
 }
 
-unique_ptr<Expression> BaseSelectBinder::BindGroupReference(const ParsedExpression &expr, ProjectionIndex group_index,
-                                                            optional_ptr<LogicalType> result_type) {
+ExpressionPtr BaseSelectBinder::BindGroupReference(const ParsedExpression &expr, ProjectionIndex group_index,
+                                                   optional_ptr<LogicalType> result_type) {
 	root_group = group_index;
 	auto result = Bind(expr, result_type, true);
 	root_group = ProjectionIndex();

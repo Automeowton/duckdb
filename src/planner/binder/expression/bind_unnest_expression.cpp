@@ -20,8 +20,8 @@
 
 namespace duckdb {
 
-static unique_ptr<Expression> BindStructExtract(ClientContext &context, vector<unique_ptr<Expression>> arguments,
-                                                const LogicalType &child_type) {
+static ExpressionPtr BindStructExtract(ClientContext &context, vector<ExpressionPtr> arguments,
+                                       const LogicalType &child_type) {
 	auto result = BindBuiltinScalarExpression(context, StructExtractFun::Name, std::move(arguments));
 	if (result->GetReturnType() != child_type) {
 		// a NULL input is folded into an untyped NULL constant
@@ -30,30 +30,29 @@ static unique_ptr<Expression> BindStructExtract(ClientContext &context, vector<u
 	return result;
 }
 
-static unique_ptr<Expression> CreateBoundStructExtract(ClientContext &context, unique_ptr<Expression> expr,
-                                                       const LogicalType &child_type, const vector<string> &key_path,
-                                                       bool keep_parent_names) {
-	auto arguments = vector<unique_ptr<Expression>>::WithCapacity(2);
+static ExpressionPtr CreateBoundStructExtract(ClientContext &context, ExpressionPtr expr, const LogicalType &child_type,
+                                              const vector<string> &key_path, bool keep_parent_names) {
+	auto arguments = vector<ExpressionPtr>::WithCapacity(2);
 	arguments.push_back(std::move(expr));
 	arguments.push_back(make_uniq<BoundConstantExpression>(Value(key_path.back())));
 	auto result = BindStructExtract(context, std::move(arguments), child_type);
 
 	if (keep_parent_names) {
-		result->SetAlias(Identifier(StringUtil::Join(key_path, ".")));
+		result.write().SetAlias(Identifier(StringUtil::Join(key_path, ".")));
 	} else {
-		result->SetAlias(Identifier(key_path[0]));
+		result.write().SetAlias(Identifier(key_path[0]));
 	}
 	return result;
 }
 
-static unique_ptr<Expression> CreateBoundStructExtractIndex(ClientContext &context, unique_ptr<Expression> expr,
-                                                            const LogicalType &child_type, idx_t key) {
-	auto arguments = vector<unique_ptr<Expression>>::WithCapacity(2);
+static ExpressionPtr CreateBoundStructExtractIndex(ClientContext &context, ExpressionPtr expr,
+                                                   const LogicalType &child_type, idx_t key) {
+	auto arguments = vector<ExpressionPtr>::WithCapacity(2);
 	arguments.push_back(std::move(expr));
 	arguments.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(int64_t(key))));
 	auto result = BindStructExtract(context, std::move(arguments), child_type);
 
-	result->SetAlias(Identifier("element" + to_string(key)));
+	result.write().SetAlias(Identifier("element" + to_string(key)));
 	return result;
 }
 
@@ -282,10 +281,10 @@ BindResult UnnestBinder::Bind(const FunctionExpression &function, idx_t depth, b
 	}
 	// now perform struct unnests, if any
 	if (struct_unnests > 0) {
-		vector<unique_ptr<Expression>> struct_expressions;
+		vector<ExpressionPtr> struct_expressions;
 		struct_expressions.push_back(std::move(unnest_expr));
 		for (idx_t i = 0; i < struct_unnests; i++) {
-			vector<unique_ptr<Expression>> new_expressions;
+			vector<ExpressionPtr> new_expressions;
 			// check if there are any structs left
 			bool has_structs = false;
 			for (auto &expr : struct_expressions) {
@@ -295,7 +294,7 @@ BindResult UnnestBinder::Bind(const FunctionExpression &function, idx_t depth, b
 					if (expr->GetReturnType().id() == LogicalTypeId::TUPLE) {
 						for (idx_t child_index = 0; child_index < child_types.size(); child_index++) {
 							new_expressions.push_back(CreateBoundStructExtractIndex(
-							    context, expr->Copy(), child_types[child_index].second, child_index + 1));
+							    context, expr, child_types[child_index].second, child_index + 1));
 						}
 					} else {
 						for (auto &entry : child_types) {
@@ -306,7 +305,7 @@ BindResult UnnestBinder::Bind(const FunctionExpression &function, idx_t depth, b
 								current_key_path.emplace_back(expr->GetAlias().GetIdentifierName());
 							}
 							current_key_path.emplace_back(entry.first);
-							new_expressions.push_back(CreateBoundStructExtract(context, expr->Copy(), entry.second,
+							new_expressions.push_back(CreateBoundStructExtract(context, expr, entry.second,
 							                                                   current_key_path, keep_parent_names));
 						}
 					}

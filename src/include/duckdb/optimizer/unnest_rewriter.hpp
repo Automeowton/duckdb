@@ -41,7 +41,7 @@ public:
 	//! Update each operator of the plan after moving an UNNEST into a projection
 	void VisitOperator(LogicalOperator &op) override;
 	//! Visit an expression and update its column bindings after moving and UNNEST into a projection
-	void VisitExpression(unique_ptr<Expression> *expression) override;
+	void VisitExpression(ExpressionPtr *expression) override;
 
 	//! Contains all bindings that need to be updated
 	vector<ReplaceBinding> replace_bindings;

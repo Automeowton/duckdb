@@ -76,7 +76,7 @@ bool WindowJoinPushdown::CanOptimize(const LogicalOperator &op) {
 	//	FD P → b
 	for (const auto &expr : window.expressions) {
 		const auto &wexpr = expr->Cast<BoundWindowExpression>();
-		vector<reference<Expression>> refs;
+		vector<reference<const Expression>> refs;
 		for (auto &p : wexpr.Partitions()) {
 			refs.emplace_back(*p);
 		}

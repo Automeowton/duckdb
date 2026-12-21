@@ -98,7 +98,7 @@ public:
 	//! Closes the writer, optionally writes a postfix
 	void Close();
 
-	vector<unique_ptr<Expression>> string_casts;
+	vector<ExpressionPtr> string_casts;
 
 	idx_t BytesWritten();
 

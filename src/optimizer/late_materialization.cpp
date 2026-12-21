@@ -123,7 +123,7 @@ void LateMaterialization::ReplaceTopLevelTableIndex(LogicalOperator &root, Table
 	}
 }
 
-void LateMaterialization::ReplaceTableReferences(unique_ptr<Expression> &root_expr, TableIndex new_table_index) {
+void LateMaterialization::ReplaceTableReferences(ExpressionPtr &root_expr, TableIndex new_table_index) {
 	root_expr = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
 	    std::move(root_expr), [&](const BoundColumnRefExpression &bound_column_ref) {
 		    return bound_column_ref.WithBinding(
@@ -131,7 +131,7 @@ void LateMaterialization::ReplaceTableReferences(unique_ptr<Expression> &root_ex
 	    });
 }
 
-unique_ptr<Expression> LateMaterialization::GetExpression(LogicalOperator &op, ProjectionIndex column_index) {
+ExpressionPtr LateMaterialization::GetExpression(LogicalOperator &op, ProjectionIndex column_index) {
 	switch (op.type) {
 	case LogicalOperatorType::LOGICAL_GET: {
 		auto &get = op.Cast<LogicalGet>();
@@ -153,11 +153,11 @@ unique_ptr<Expression> LateMaterialization::GetExpression(LogicalOperator &op, P
 	}
 }
 
-void LateMaterialization::ReplaceExpressionReferences(LogicalOperator &next_op, unique_ptr<Expression> &root_expr) {
-	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    root_expr, [&](BoundColumnRefExpression &bound_column_ref, unique_ptr<Expression> &expr) {
-		    expr = GetExpression(next_op, bound_column_ref.Binding().column_index);
-	    });
+void LateMaterialization::ReplaceExpressionReferences(LogicalOperator &next_op, ExpressionPtr &root_expr) {
+	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(root_expr, [&](ExpressionPtr &expr) {
+		auto &bound_column_ref = expr->Cast<BoundColumnRefExpression>();
+		expr = GetExpression(next_op, bound_column_ref.Binding().column_index);
+	});
 }
 
 bool LateMaterialization::TryLateMaterialization(unique_ptr<LogicalOperator> &op) {
@@ -270,13 +270,13 @@ bool LateMaterialization::TryLateMaterialization(unique_ptr<LogicalOperator> &op
 
 	// after constructing the LHS but before constructing the RHS we construct the final projections/orders
 	// - we do this before constructing the RHS because that alter the original plan
-	vector<unique_ptr<Expression>> final_proj_list;
+	vector<ExpressionPtr> final_proj_list;
 	// construct the final projection list from either (1) the root projection, or (2) the logical get
 	if (!source_operators.empty()) {
 		// construct the columns from the root projection
 		auto &root_proj = source_operators[0].get();
 		for (auto &expr : root_proj.expressions) {
-			final_proj_list.push_back(expr->Copy());
+			final_proj_list.push_back(expr);
 		}
 		// now we need to "flatten" the projection list by traversing the set of projections and inlining them
 		for (idx_t i = 0; i < source_operators.size(); i++) {
@@ -299,7 +299,7 @@ bool LateMaterialization::TryLateMaterialization(unique_ptr<LogicalOperator> &op
 		// for top-n we need to re-order by the top-n conditions
 		auto &top_n = op->Cast<LogicalTopN>();
 		for (auto &order : top_n.orders) {
-			auto expr = order.expression->Copy();
+			auto expr = order.expression;
 			final_orders.emplace_back(order.type, order.null_order, std::move(expr));
 		}
 	} else {

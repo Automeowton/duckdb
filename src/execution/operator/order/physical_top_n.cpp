@@ -42,7 +42,7 @@ public:
 class TopNLocalSinkState : public LocalSinkState {
 public:
 	TopNLocalSinkState(ExecutionContext &context, const vector<LogicalType> &payload_types,
-	                   const vector<BoundOrderByNode> &orders, const vector<unique_ptr<Expression>> &not_distinct_from,
+	                   const vector<BoundOrderByNode> &orders, const vector<ExpressionPtr> &not_distinct_from,
 	                   idx_t limit, idx_t offset)
 	    : heap(context, payload_types, orders, not_distinct_from, limit, offset) {
 	}

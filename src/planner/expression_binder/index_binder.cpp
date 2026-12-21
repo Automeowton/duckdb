@@ -108,7 +108,7 @@ optional_ptr<const Expression> FindWideDecimalExpression(const Expression &expr)
 	return result;
 }
 
-optional_ptr<const Expression> FindWideDecimalExpression(const vector<unique_ptr<Expression>> &keys) {
+optional_ptr<const Expression> FindWideDecimalExpression(const vector<ExpressionPtr> &keys) {
 	for (auto &key : keys) {
 		auto wide = FindWideDecimalExpression(*key);
 		if (wide) {
@@ -251,7 +251,7 @@ bool CastsBetweenBignumAndDecimal(ClientContext &context, const LogicalType &sou
 
 //! Why the engines before wide decimals compute other keys for the expressions than this engine, empty when they
 //! agree: those engines bind every decimal within 38 digits and have no cast between BIGNUM and DECIMAL
-string DescribeLegacyKeyDifference(const vector<unique_ptr<Expression>> &keys, const IndexKeyBinding &binding) {
+string DescribeLegacyKeyDifference(const vector<ExpressionPtr> &keys, const IndexKeyBinding &binding) {
 	auto wide = FindWideDecimalExpression(keys);
 	if (wide) {
 		return StringUtil::Format("%s binds to %s, those engines bind decimal keys within %d digits", wide->ToString(),
@@ -317,7 +317,7 @@ bool StoredKeyTypeMatches(const LogicalType &stored, const LogicalType &bound) {
 //! decided by the engine that binds it) computes keys of another encoding. The engines of that storage version that
 //! stored no record bound the same column types, so their keys over plain columns match; the type their key
 //! expressions had is unknown
-string DescribeStoredKeyTypeDifference(const UnboundIndex &unbound_index, const vector<unique_ptr<Expression>> &keys,
+string DescribeStoredKeyTypeDifference(const UnboundIndex &unbound_index, const vector<ExpressionPtr> &keys,
                                        const IndexStorageInfo &storage_info) {
 	auto entry = storage_info.options.find("key_types");
 	if (entry == storage_info.options.end()) {
@@ -372,7 +372,7 @@ void ThrowMismatchedStoredKeyType(const UnboundIndex &unbound_index, const strin
 
 //! The keys of a new index are stored at the storage version of its database: a key the engines of that version
 //! compute otherwise is refused, like a column type they cannot read, so that they compute the stored keys
-void CheckNewKeys(AttachedDatabase &db, const vector<unique_ptr<Expression>> &keys, const IndexKeyBinding &binding) {
+void CheckNewKeys(AttachedDatabase &db, const vector<ExpressionPtr> &keys, const IndexKeyBinding &binding) {
 	if (db.HasStorageManager()) {
 		vector<LogicalType> key_types;
 		for (auto &key : keys) {
@@ -475,7 +475,7 @@ unique_ptr<BoundIndex> IndexBinder::BindIndex(const UnboundIndex &unbound_index,
 	IndexKeyBinding binding {IndexKeyStorageVersion(unbound_index.db, storage_info), true, string()};
 	auto &properties = binder.GetStatementProperties();
 	const auto statement_requires_rebind = properties.always_require_rebind;
-	vector<unique_ptr<Expression>> unbound_expressions;
+	vector<ExpressionPtr> unbound_expressions;
 	unbound_expressions.reserve(parsed_expressions.size());
 	{
 		IndexKeyBindingScope scope(keys, binding);
@@ -594,7 +594,7 @@ unique_ptr<LogicalOperator> IndexBinder::BindCreateIndex(ClientContext &context,
 			db.GetStorageManager().CheckExpressionEmptyMemberNamesAreSupported(*expr);
 		}
 	}
-	auto expressions = vector<unique_ptr<Expression>>::WithCapacity(create_index_info->expressions.size());
+	auto expressions = vector<ExpressionPtr>::WithCapacity(create_index_info->expressions.size());
 	{
 		IndexKeyBindingScope scope(keys, binding);
 		KeyDecimalWidthScope key_width(binder, key_version);
@@ -665,18 +665,18 @@ BindResult IndexBinder::BindLegacyConstant(const ConstantExpression &expr) {
 	return BindResult(make_uniq<BoundConstantExpression>(expr.GetLiteral().ToValue(Decimal::MAX_WIDTH_INT128)));
 }
 
-void IndexBinder::BindLegacyCasts(unique_ptr<Expression> &expr) {
+void IndexBinder::BindLegacyCasts(ExpressionPtr &expr) {
 	// the node is an explicit cast, the casts of its children are the implicit casts the node added: the children
 	// themselves were bound before
 	BindLegacyCast(expr);
-	ExpressionIterator::EnumerateChildren(*expr, [&](unique_ptr<Expression> &child) { BindLegacyCast(child); });
+	ExpressionIterator::EnumerateChildren(expr.write(), [&](ExpressionPtr &child) { BindLegacyCast(child); });
 }
 
-void IndexBinder::BindLegacyCast(unique_ptr<Expression> &expr) {
+void IndexBinder::BindLegacyCast(ExpressionPtr &expr) {
 	if (!BoundCastExpression::IsCast(*expr)) {
 		return;
 	}
-	auto &cast = expr->Cast<BoundFunctionExpression>();
+	auto &cast = expr.write().Cast<BoundFunctionExpression>();
 	const auto source = BoundCastExpression::SourceType(cast);
 	auto &target = BoundCastExpression::TargetType(cast);
 	if (!CastsBetweenBignumAndDecimal(context, source, target)) {

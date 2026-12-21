@@ -29,7 +29,7 @@ static bool TypeHasCollation(const LogicalType &type) {
 	}
 }
 
-static unique_ptr<Expression> BindMapContainsExpression(FunctionBindExpressionInput &input) {
+static ExpressionPtr BindMapContainsExpression(FunctionBindExpressionInput &input) {
 	const auto &key_type = input.children[1]->GetReturnType();
 	const auto &map_key_type = MapType::KeyType(input.children[0]->GetReturnType());
 	if (!TypeHasCollation(key_type) && !TypeHasCollation(map_key_type)) {
@@ -38,7 +38,7 @@ static unique_ptr<Expression> BindMapContainsExpression(FunctionBindExpressionIn
 
 	FunctionBinder function_binder(input.context);
 	ErrorData error;
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(input.children[0]));
 	auto keys = function_binder.BindScalarFunction(Identifier::DefaultSchema(), "map_keys", std::move(children), error);
 	if (!keys) {

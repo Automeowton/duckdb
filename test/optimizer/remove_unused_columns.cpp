@@ -19,7 +19,7 @@
 using namespace duckdb;
 
 static unique_ptr<LogicalProjection> CreatePrunableProjection(TableIndex table_index) {
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(make_uniq<BoundConstantExpression>(Value::BOOLEAN(true)));
 	expressions.push_back(make_uniq<BoundConstantExpression>(Value::BOOLEAN(true)));
 	expressions.push_back(make_uniq<BoundConstantExpression>(Value::BOOLEAN(true)));
@@ -87,7 +87,7 @@ TEST_CASE("Column pruning removes dead projection map entries", "[optimizer][unu
 	filter->children.push_back(std::move(child));
 	auto &filter_ref = *filter;
 
-	vector<unique_ptr<Expression>> output_expressions;
+	vector<ExpressionPtr> output_expressions;
 	output_expressions.push_back(
 	    make_uniq<BoundColumnRefExpression>(LogicalType::BOOLEAN, ColumnBinding(child_table, ProjectionIndex(0))));
 	auto output = make_uniq<LogicalProjection>(output_table, std::move(output_expressions));
@@ -116,7 +116,7 @@ TEST_CASE("Column pruning remaps retained projection map entries", "[optimizer][
 	filter->children.push_back(std::move(child));
 	auto &filter_ref = *filter;
 
-	vector<unique_ptr<Expression>> output_expressions;
+	vector<ExpressionPtr> output_expressions;
 	output_expressions.push_back(
 	    make_uniq<BoundColumnRefExpression>(LogicalType::BOOLEAN, ColumnBinding(child_table, ProjectionIndex(2))));
 	auto output = make_uniq<LogicalProjection>(output_table, std::move(output_expressions));
@@ -149,7 +149,7 @@ TEST_CASE("Column pruning composes join key substitution with projection maps", 
 		project_left_key = false;
 	}
 
-	auto column = [](TableIndex table, idx_t index) -> unique_ptr<Expression> {
+	auto column = [](TableIndex table, idx_t index) -> ExpressionPtr {
 		return make_uniq<BoundColumnRefExpression>(LogicalType::BOOLEAN, ColumnBinding(table, ProjectionIndex(index)));
 	};
 	auto join = make_uniq<LogicalComparisonJoin>(JoinType::INNER);
@@ -166,7 +166,7 @@ TEST_CASE("Column pruning composes join key substitution with projection maps", 
 	filter->children.push_back(std::move(join));
 	auto &filter_ref = *filter;
 
-	vector<unique_ptr<Expression>> output_expressions;
+	vector<ExpressionPtr> output_expressions;
 	output_expressions.push_back(column(right_table, right_key_index));
 	output_expressions.push_back(column(left_table, 2));
 	auto output = make_uniq<LogicalProjection>(output_table, std::move(output_expressions));
@@ -193,7 +193,7 @@ TEST_CASE("Column pruning follows replacements before matching projection map bi
 	filter->children.push_back(std::move(child));
 	auto &filter_ref = *filter;
 
-	vector<unique_ptr<Expression>> output_expressions;
+	vector<ExpressionPtr> output_expressions;
 	output_expressions.push_back(
 	    make_uniq<BoundColumnRefExpression>(LogicalType::BOOLEAN, ColumnBinding(child_table, ProjectionIndex(1))));
 	auto output = make_uniq<LogicalProjection>(output_table, std::move(output_expressions));
@@ -224,7 +224,7 @@ TEST_CASE("Column pruning retains a minimum layout for removed projection map en
 	filter->children.push_back(std::move(child));
 	auto &filter_ref = *filter;
 
-	vector<unique_ptr<Expression>> output_expressions;
+	vector<ExpressionPtr> output_expressions;
 	output_expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(42)));
 	auto output = make_uniq<LogicalProjection>(output_table, std::move(output_expressions));
 	output->children.push_back(std::move(filter));
@@ -255,7 +255,7 @@ TEST_CASE("Column pruning distinguishes removed projection map entries from shif
 	filter->children.push_back(std::move(child));
 	auto &filter_ref = *filter;
 
-	vector<unique_ptr<Expression>> output_expressions;
+	vector<ExpressionPtr> output_expressions;
 	output_expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(42)));
 	auto output = make_uniq<LogicalProjection>(output_table, std::move(output_expressions));
 	output->children.push_back(std::move(filter));

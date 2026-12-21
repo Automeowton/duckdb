@@ -16,7 +16,7 @@ void CanCastImplicitlyFunction(DataChunk &args, ExpressionState &state, Vector &
 	throw InternalException("can_cast_implicitly cannot be executed directly");
 }
 
-unique_ptr<Expression> BindCanCastImplicitlyExpression(FunctionBindExpressionInput &input) {
+ExpressionPtr BindCanCastImplicitlyExpression(FunctionBindExpressionInput &input) {
 	auto &source_type = input.children[0]->GetReturnType();
 	auto &target_type = input.children[1]->GetReturnType();
 	if (source_type.id() == LogicalTypeId::UNKNOWN || target_type.id() == LogicalTypeId::UNKNOWN) {

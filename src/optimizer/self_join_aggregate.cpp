@@ -69,7 +69,7 @@ namespace duckdb {
 
 namespace {
 
-bool AnyVolatile(const vector<unique_ptr<Expression>> &expressions) {
+bool AnyVolatile(const vector<ExpressionPtr> &expressions) {
 	for (auto &expr : expressions) {
 		if (expr->IsVolatile()) {
 			return true;
@@ -132,9 +132,9 @@ public:
 	}
 
 protected:
-	unique_ptr<Expression> VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *expr_ptr) override {
+	using LogicalOperatorVisitor::VisitExpression;
+	void VisitExpression(const BoundColumnRefExpression &expr) override {
 		read.insert(expr.Binding());
-		return nullptr;
 	}
 
 private:
@@ -486,10 +486,10 @@ private:
 		}
 		not_null->AddChild(std::move(scan));
 
-		vector<unique_ptr<Expression>> bounds;
+		vector<ExpressionPtr> bounds;
 		FunctionBinder function_binder(context);
 		for (auto name : {"min", "max"}) {
-			vector<unique_ptr<Expression>> arguments;
+			vector<ExpressionPtr> arguments;
 			arguments.push_back(
 			    make_uniq<BoundColumnRefExpression>(inequality.type, ColumnBinding(scan_index, inequality.left)));
 			auto function = GetBuiltinAggregateFunction(context, Identifier(name), {inequality.type});
@@ -517,7 +517,7 @@ private:
 		// the projection keeps its table index and its columns' types: a read key from the groups, the rest a NULL
 		for (idx_t k = 0; k < projection.expressions.size(); k++) {
 			auto &expr = projection.expressions[k];
-			unique_ptr<Expression> replacement;
+			ExpressionPtr replacement;
 			if (key_of[k] != DConstants::INVALID_INDEX) {
 				replacement = make_uniq<BoundColumnRefExpression>(
 				    expr->GetAlias(), expr->GetReturnType(), ColumnBinding(group_index, ProjectionIndex(key_of[k])));

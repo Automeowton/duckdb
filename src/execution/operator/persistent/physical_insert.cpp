@@ -31,11 +31,10 @@ namespace duckdb {
 
 PhysicalInsert::PhysicalInsert(PhysicalPlan &physical_plan, vector<LogicalType> types_p, DuckTableEntry &table,
                                vector<unique_ptr<BoundConstraint>> bound_constraints_p,
-                               vector<unique_ptr<Expression>> set_expressions, vector<PhysicalIndex> set_columns,
+                               vector<ExpressionPtr> set_expressions, vector<PhysicalIndex> set_columns,
                                vector<LogicalType> set_types, idx_t estimated_cardinality, bool return_chunk,
-                               bool parallel, OnConflictAction action_type,
-                               unique_ptr<Expression> on_conflict_condition_p,
-                               unique_ptr<Expression> do_update_condition_p, unordered_set<column_t> conflict_target_p,
+                               bool parallel, OnConflictAction action_type, ExpressionPtr on_conflict_condition_p,
+                               ExpressionPtr do_update_condition_p, unordered_set<column_t> conflict_target_p,
                                vector<column_t> columns_to_fetch_p, bool update_is_del_and_insert)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::INSERT, std::move(types_p), estimated_cardinality),
       insert_table(&table), insert_types(table.GetTypes()), bound_constraints(std::move(bound_constraints_p)),
@@ -144,7 +143,7 @@ bool AllConflictsMeetCondition(DataChunk &result) {
 	return true;
 }
 
-void CheckOnConflictCondition(ExecutionContext &context, DataChunk &conflicts, const unique_ptr<Expression> &condition,
+void CheckOnConflictCondition(ExecutionContext &context, DataChunk &conflicts, const ExpressionPtr &condition,
                               DataChunk &result) {
 	ExpressionExecutor executor(context.client, *condition);
 	result.Initialize(context.client, {LogicalType::BOOLEAN});
@@ -387,9 +386,8 @@ static map<idx_t, vector<idx_t>> CheckDistinctness(DataChunk &input, ConflictInf
 
 template <bool GLOBAL>
 static void VerifyOnConflictCondition(ExecutionContext &context, DataChunk &combined_chunk,
-                                      const unique_ptr<Expression> &on_conflict_condition,
-                                      ConstraintState &constraint_state, DataChunk &tuples, DataTable &data_table,
-                                      LocalStorage &local_storage) {
+                                      const ExpressionPtr &on_conflict_condition, ConstraintState &constraint_state,
+                                      DataChunk &tuples, DataTable &data_table, LocalStorage &local_storage) {
 	if (!on_conflict_condition) {
 		return;
 	}

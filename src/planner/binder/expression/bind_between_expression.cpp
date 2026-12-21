@@ -52,8 +52,8 @@ BindResult ExpressionBinder::BindExpression(const BetweenExpression &expr, idx_t
 		// the input is a column reference and can be copied cheaply: create two comparisons
 		// the reason we do this is that individual comparisons are easier to handle in optimizers
 		// if both comparisons remain they will be folded together again into a single BETWEEN in the optimizer
-		auto left_compare = BoundComparisonExpression::Create(ExpressionType::COMPARE_GREATERTHANOREQUALTO,
-		                                                      input->Copy(), std::move(lower));
+		auto left_compare =
+		    BoundComparisonExpression::Create(ExpressionType::COMPARE_GREATERTHANOREQUALTO, input, std::move(lower));
 		auto right_compare = BoundComparisonExpression::Create(ExpressionType::COMPARE_LESSTHANOREQUALTO,
 		                                                       std::move(input), std::move(upper));
 		return BindResult(make_uniq<BoundConjunctionExpression>(ExpressionType::CONJUNCTION_AND,

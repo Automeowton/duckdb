@@ -5,7 +5,7 @@
 
 namespace duckdb {
 
-LogicalProjection::LogicalProjection(TableIndex table_index, vector<unique_ptr<Expression>> select_list)
+LogicalProjection::LogicalProjection(TableIndex table_index, vector<ExpressionPtr> select_list)
     : LogicalOperator(LogicalOperatorType::LOGICAL_PROJECTION, std::move(select_list)), table_index(table_index) {
 }
 
@@ -13,7 +13,7 @@ unique_ptr<LogicalProjection> LogicalProjection::CreateIdentity(TableIndex table
                                                                 unique_ptr<LogicalOperator> child) {
 	child->ResolveOperatorTypes();
 	auto bindings = child->GetColumnBindings();
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.reserve(bindings.size());
 	for (idx_t i = 0; i < bindings.size(); i++) {
 		expressions.push_back(make_uniq<BoundColumnRefExpression>(child->types[i], bindings[i]));

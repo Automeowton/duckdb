@@ -72,7 +72,7 @@ private:
 	string pending_decoded;
 	idx_t pending_pos = 0;
 	//! The streaming overload of the encoding's scalar function, executed on (encoded buffer, is_last)
-	unique_ptr<Expression> decode_expression;
+	ExpressionPtr decode_expression;
 	unique_ptr<ExpressionExecutor> decode_executor;
 	DataChunk decode_input;
 	//! The maximum number of input bytes that make up one character

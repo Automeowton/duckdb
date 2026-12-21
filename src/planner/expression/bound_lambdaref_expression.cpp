@@ -18,7 +18,9 @@ BoundLambdaRefExpression::BoundLambdaRefExpression(LogicalType type, ColumnBindi
 }
 
 unique_ptr<Expression> BoundLambdaRefExpression::Copy() const {
-	return make_uniq<BoundLambdaRefExpression>(alias, return_type, binding, lambda_idx, depth);
+	auto copy = make_uniq<BoundLambdaRefExpression>(alias, return_type, binding, lambda_idx, depth);
+	copy->CopyProperties(*this);
+	return std::move(copy);
 }
 
 hash_t BoundLambdaRefExpression::Hash() const {

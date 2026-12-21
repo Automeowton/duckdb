@@ -16,8 +16,8 @@ class ListComprehensionRewriteRule : public Rule {
 public:
 	explicit ListComprehensionRewriteRule(ExpressionRewriter &rewriter);
 
-	unique_ptr<Expression> Apply(LogicalOperator &op, vector<reference<Expression>> &bindings, bool &fixed_point,
-	                             bool is_root) override;
+	ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+	                    bool is_root) override;
 };
 
 } // namespace duckdb

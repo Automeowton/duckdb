@@ -23,12 +23,12 @@ public:
 
 public:
 	explicit LogicalDistinct(DistinctType distinct_type);
-	explicit LogicalDistinct(vector<unique_ptr<Expression>> targets, DistinctType distinct_type);
+	explicit LogicalDistinct(vector<ExpressionPtr> targets, DistinctType distinct_type);
 
 	//! Whether or not this is a DISTINCT or DISTINCT ON
 	DistinctType distinct_type;
 	//! The set of distinct targets
-	vector<unique_ptr<Expression>> distinct_targets;
+	vector<ExpressionPtr> distinct_targets;
 	//! The order by modifier (optional, only for distinct on)
 	unique_ptr<BoundOrderModifier> order_by;
 

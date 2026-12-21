@@ -11,9 +11,9 @@ namespace duckdb {
 //! The ConstantFoldingExpressionMatcher matches on any scalar expression (i.e. Expression::IsFoldable is true)
 class ConstantFoldingExpressionMatcher : public FoldableConstantMatcher {
 public:
-	bool Match(Expression &expr, vector<reference<Expression>> &bindings) override {
+	bool Match(const ExpressionPtr &expr, vector<reference<const ExpressionPtr>> &bindings) override {
 		// we also do not match on ConstantExpressions, because we cannot fold those any further
-		if (expr.GetExpressionType() == ExpressionType::VALUE_CONSTANT) {
+		if (expr->GetExpressionType() == ExpressionType::VALUE_CONSTANT) {
 			return false;
 		}
 		return FoldableConstantMatcher::Match(expr, bindings);
@@ -25,25 +25,25 @@ ConstantFoldingRule::ConstantFoldingRule(ExpressionRewriter &rewriter) : Rule(re
 	root = std::move(op);
 }
 
-unique_ptr<Expression> ConstantFoldingRule::TryFold(ClientContext &context, Expression &expr) {
+ExpressionPtr ConstantFoldingRule::TryFold(ClientContext &context, const ExpressionPtr &expr) {
 	ConstantFoldingExpressionMatcher matcher;
-	vector<reference<Expression>> bindings;
+	vector<reference<const ExpressionPtr>> bindings;
 	if (!matcher.Match(expr, bindings)) {
 		return nullptr;
 	}
 
 	// use an ExpressionExecutor to execute the expression
 	Value result_value;
-	if (!ExpressionExecutor::TryEvaluateScalar(context, expr, result_value)) {
+	if (!ExpressionExecutor::TryEvaluateScalar(context, *expr, result_value)) {
 		return nullptr;
 	}
-	D_ASSERT(result_value.type().InternalType() == expr.GetReturnType().InternalType());
+	D_ASSERT(result_value.type().InternalType() == expr->GetReturnType().InternalType());
 	// now get the value from the result vector and insert it back into the plan as a constant expression
 	return make_uniq<BoundConstantExpression>(result_value);
 }
 
-unique_ptr<Expression> ConstantFoldingRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                  bool &changes_made, bool is_root) {
+ExpressionPtr ConstantFoldingRule::Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+                                         bool is_root) {
 	return TryFold(GetContext(), bindings[0].get());
 }
 

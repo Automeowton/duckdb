@@ -21,7 +21,7 @@ unique_ptr<FunctionData> BarrierBind(BindScalarFunctionInput &input) {
 	return make_uniq<VariableReturnBindData>(bound_function.GetReturnType());
 }
 
-unique_ptr<BaseStatistics> BarrierStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> BarrierStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	// the barrier returns its argument unchanged - the statistics of the child carry over
 	return input.child_stats[0].ToUnique();
 }
@@ -30,7 +30,7 @@ ScalarFunction GetBarrierFunction(const LogicalType &type) {
 	ScalarFunction fun(BarrierFun::Name, {}, type, BarrierFunction);
 	fun.GetSignature().AddParameter("arg", type);
 	fun.SetBindCallback(BarrierBind);
-	fun.SetStatisticsCallback(BarrierStats);
+	fun.SetStatsPropagateCallback(BarrierStats);
 	// default null handling replaces the call with a NULL constant when the argument is typed as NULL - that would
 	// swallow the very expression the barrier exists to preserve, e.g. __internal_barrier(error('boom'))
 	fun.SetNullHandling(FunctionNullHandling::SPECIAL_HANDLING);
@@ -66,11 +66,11 @@ bool ExpressionBarrier::Required(const Expression &expr) {
 	return expr.CanThrow() || expr.IsVolatile() || expr.HasSubquery();
 }
 
-unique_ptr<Expression> ExpressionBarrier::Wrap(unique_ptr<Expression> expr) {
+ExpressionPtr ExpressionBarrier::Wrap(ExpressionPtr expr) {
 	auto return_type = expr->GetReturnType();
 	auto function = GetBarrierFunction(return_type);
 
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	arguments.push_back(std::move(expr));
 	return make_uniq<BoundFunctionExpression>(BoundScalarFunction(function), std::move(arguments),
 	                                          make_uniq<VariableReturnBindData>(return_type));

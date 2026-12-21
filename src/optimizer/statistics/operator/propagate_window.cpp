@@ -14,31 +14,30 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalWind
 
 	// then propagate to each of the order expressions
 	for (auto &window_expr : window.expressions) {
-		auto &over_expr = window_expr->Cast<BoundWindowExpression>();
+		auto &over_expr = window_expr.write().Cast<BoundWindowExpression>();
 		// statistics can be propagated more than once: replace the statistics of an earlier run
-		over_expr.PartitionsStatsMutable().clear();
-		over_expr.ExprStatsMutable().clear();
+		vector<unique_ptr<BaseStatistics>> partition_stats;
 		for (auto &expr : over_expr.PartitionsMutable()) {
-			over_expr.PartitionsStatsMutable().push_back(PropagateExpression(expr));
+			partition_stats.push_back(PropagateExpression(expr));
 		}
 		for (auto &bound_order : over_expr.OrderByMutable()) {
-			bound_order.stats = PropagateExpression(bound_order.expression);
+			auto order_stats = PropagateExpression(bound_order.expression);
+			if (ChangesPlan()) {
+				bound_order.stats = std::move(order_stats);
+			}
 		}
-
-		if (over_expr.StartExpr()) {
-			over_expr.ExprStatsMutable().push_back(PropagateExpression(over_expr.StartExprMutable()));
-		} else {
-			over_expr.ExprStatsMutable().push_back(nullptr);
-		}
-
-		if (over_expr.EndExpr()) {
-			over_expr.ExprStatsMutable().push_back(PropagateExpression(over_expr.EndExprMutable()));
-		} else {
-			over_expr.ExprStatsMutable().push_back(nullptr);
-		}
-
+		vector<unique_ptr<BaseStatistics>> expr_stats;
+		expr_stats.push_back(over_expr.StartExpr() ? PropagateExpression(over_expr.StartExprMutable()) : nullptr);
+		expr_stats.push_back(over_expr.EndExpr() ? PropagateExpression(over_expr.EndExprMutable()) : nullptr);
 		for (auto &bound_order : over_expr.ArgOrdersMutable()) {
-			bound_order.stats = PropagateExpression(bound_order.expression);
+			auto order_stats = PropagateExpression(bound_order.expression);
+			if (ChangesPlan()) {
+				bound_order.stats = std::move(order_stats);
+			}
+		}
+		if (ChangesPlan()) {
+			over_expr.PartitionsStatsMutable() = std::move(partition_stats);
+			over_expr.ExprStatsMutable() = std::move(expr_stats);
 		}
 
 		// Aggregate window functions need their statistics callback invoked so that
@@ -56,19 +55,18 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalWind
 				}
 			}
 			auto &aggregate = *over_expr.AggregateFunctionMutable();
-			if (aggregate.GetCallbacks().HasStatisticsCallback()) {
-				AggregateStatisticsInput input(over_expr.BindInfoMutable(), child_stats, node_stats.get());
-				const idx_t child_count = agg_children.size();
-				// The callback takes a BoundAggregateExpression; a window aggregate has none, so
-				// synthesise one over the same function and children. Callbacks may rewrite both
-				// (count replaces itself with count_star and drops its children), so write both back.
-				BoundAggregateExpression synthetic(aggregate, std::move(agg_children), nullptr, nullptr,
-				                                   over_expr.Distinct() ? AggregateType::DISTINCT
-				                                                        : AggregateType::NON_DISTINCT);
-				aggregate.GetCallbacks().GetStatisticsCallback()(context, synthetic, input);
-				agg_children = std::move(synthetic.GetChildrenMutable());
-				aggregate = synthetic.Function();
-				removed_expressions |= agg_children.size() < child_count;
+			if (ChangesPlan() && aggregate.HasStatsOptimizeCallback()) {
+				// The callbacks take a BoundAggregateExpression; a window aggregate has none, so
+				// synthesise one over the same function, children and bind data. The optimize callback may
+				// replace all of them (count becomes count_star and drops its children), so write them back.
+				ExpressionPtr synthetic = make_uniq<BoundAggregateExpression>(
+				    aggregate, std::move(agg_children), nullptr, over_expr.BindInfo(),
+				    over_expr.Distinct() ? AggregateType::DISTINCT : AggregateType::NON_DISTINCT);
+				PropagateAggregate(synthetic, child_stats);
+				auto &optimized = synthetic.write().Cast<BoundAggregateExpression>();
+				agg_children = std::move(optimized.GetChildrenMutable());
+				aggregate = optimized.Function();
+				over_expr.BindInfoMutable() = optimized.BindInfo();
 			}
 		}
 	}

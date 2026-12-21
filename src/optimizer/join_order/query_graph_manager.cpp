@@ -219,7 +219,7 @@ bool QueryGraphManager::BuildForEstimation(RelationStatsExtractor &extractor, Lo
 	for (auto &filter : filter_operators) {
 		bool valid_bindings = true;
 		LogicalOperatorVisitor::EnumerateExpressions(
-		    static_cast<const LogicalOperator &>(filter.get()), [&](optional_ptr<const unique_ptr<Expression>> expr) {
+		    static_cast<const LogicalOperator &>(filter.get()), [&](optional_ptr<const ExpressionPtr> expr) {
 			    ExpressionIterator::VisitExpression<BoundColumnRefExpression>(
 			        **expr, [&](const BoundColumnRefExpression &column) {
 				        ColumnBinding normalized;

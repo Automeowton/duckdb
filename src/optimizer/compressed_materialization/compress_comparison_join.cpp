@@ -78,9 +78,8 @@ unique_ptr<BaseStatistics> CompressedMaterialization::CastVariantJoinKeyStats(co
 	return CastStatistics::TryPropagate(*key_info.typed_stats, key_info.shredded_type, target_type);
 }
 
-unique_ptr<Expression> CompressedMaterialization::CreateVariantJoinKeyCast(unique_ptr<Expression> input,
-                                                                           const LogicalType &shredded_type,
-                                                                           const LogicalType &target_type) {
+ExpressionPtr CompressedMaterialization::CreateVariantJoinKeyCast(ExpressionPtr input, const LogicalType &shredded_type,
+                                                                  const LogicalType &target_type) {
 	input = BoundCastExpression::AddCastToType(context, std::move(input), shredded_type);
 	if (shredded_type == target_type) {
 		return input;

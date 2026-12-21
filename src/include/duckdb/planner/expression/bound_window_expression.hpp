@@ -48,16 +48,16 @@ public:
 	cow_ptr<FunctionData> &BindInfoMutable() {
 		return bind_info;
 	}
-	const vector<unique_ptr<Expression>> &GetChildren() const {
+	const vector<ExpressionPtr> &GetChildren() const {
 		return children;
 	}
-	vector<unique_ptr<Expression>> &GetChildrenMutable() {
+	vector<ExpressionPtr> &GetChildrenMutable() {
 		return children;
 	}
-	const vector<unique_ptr<Expression>> &Partitions() const {
+	const vector<ExpressionPtr> &Partitions() const {
 		return partitions;
 	}
-	vector<unique_ptr<Expression>> &PartitionsMutable() {
+	vector<ExpressionPtr> &PartitionsMutable() {
 		return partitions;
 	}
 	const vector<BoundOrderByNode> &OrderBy() const {
@@ -66,10 +66,10 @@ public:
 	vector<BoundOrderByNode> &OrderByMutable() {
 		return orders;
 	}
-	const unique_ptr<Expression> &Filter() const {
+	const ExpressionPtr &Filter() const {
 		return filter_expr;
 	}
-	unique_ptr<Expression> &FilterMutable() {
+	ExpressionPtr &FilterMutable() {
 		return filter_expr;
 	}
 	bool IgnoreNulls() const {
@@ -102,16 +102,16 @@ public:
 	WindowExcludeMode &WindowExcludeMutable() {
 		return exclude_clause;
 	}
-	const unique_ptr<Expression> &StartExpr() const {
+	const ExpressionPtr &StartExpr() const {
 		return start_expr;
 	}
-	unique_ptr<Expression> &StartExprMutable() {
+	ExpressionPtr &StartExprMutable() {
 		return start_expr;
 	}
-	const unique_ptr<Expression> &EndExpr() const {
+	const ExpressionPtr &EndExpr() const {
 		return end_expr;
 	}
-	unique_ptr<Expression> &EndExprMutable() {
+	ExpressionPtr &EndExprMutable() {
 		return end_expr;
 	}
 	void RetainSQLRange(const LogicalType &order_type);
@@ -177,13 +177,13 @@ public:
 	unique_ptr<Expression> Copy() const override;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);
+	static ExpressionPtr Deserialize(Deserializer &deserializer);
 
 private:
 	//! Remove LEAD/LAG offset/default
-	vector<unique_ptr<Expression>> SerializedChildren(Serializer &serializer) const;
-	unique_ptr<Expression> SerializedOffset(Serializer &serializer) const;
-	unique_ptr<Expression> SerializedDefault(Serializer &serializer) const;
+	vector<ExpressionPtr> SerializedChildren(Serializer &serializer) const;
+	ExpressionPtr SerializedOffset(Serializer &serializer) const;
+	ExpressionPtr SerializedDefault(Serializer &serializer) const;
 
 private:
 	//! The bound aggregate function
@@ -193,15 +193,15 @@ private:
 	//! The bound function info
 	cow_ptr<FunctionData> bind_info;
 	//! The child expressions of the main window function
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	//! The set of expressions to partition by
-	vector<unique_ptr<Expression>> partitions;
+	vector<ExpressionPtr> partitions;
 	//! Statistics belonging to the partitions expressions
 	vector<unique_ptr<BaseStatistics>> partitions_stats;
 	//! The set of ordering clauses
 	vector<BoundOrderByNode> orders;
 	//! Expression representing a filter, only used for aggregates
-	unique_ptr<Expression> filter_expr;
+	ExpressionPtr filter_expr;
 	//! True to ignore NULL values
 	bool ignore_nulls;
 	//! Whether or not the aggregate function is distinct, only used for aggregates
@@ -212,8 +212,8 @@ private:
 	//! The EXCLUDE clause
 	WindowExcludeMode exclude_clause = WindowExcludeMode::NO_OTHER;
 
-	unique_ptr<Expression> start_expr;
-	unique_ptr<Expression> end_expr;
+	ExpressionPtr start_expr;
+	ExpressionPtr end_expr;
 
 	//! The type of the RANGE ordering operand before endpoint arithmetic
 	LogicalType sql_range_order_type = LogicalType::INVALID;

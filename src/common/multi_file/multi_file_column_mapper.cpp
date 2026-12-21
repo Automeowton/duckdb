@@ -81,7 +81,7 @@ public:
 struct ColumnMapResult {
 	//! Contains the name of the local column that corresponds to this field
 	Value column_map;
-	unique_ptr<Expression> default_value;
+	ExpressionPtr default_value;
 	optional_ptr<const MultiFileColumnDefinition> local_column;
 	unique_ptr<ColumnIndex> column_index;
 	unique_ptr<MultiFileIndexMapping> mapping;
@@ -95,8 +95,8 @@ struct ColumnMapper {
 	virtual MultiFileLocalIndex FindListChild(const MultiFileColumnDefinition &column) const {
 		return Find(column);
 	}
-	virtual unique_ptr<Expression> GetDefaultExpression(ClientContext &context, const MultiFileColumnDefinition &column,
-	                                                    bool is_root) const = 0;
+	virtual ExpressionPtr GetDefaultExpression(ClientContext &context, const MultiFileColumnDefinition &column,
+	                                           bool is_root) const = 0;
 	virtual idx_t MapCount() const = 0;
 };
 
@@ -124,7 +124,7 @@ struct FieldIdMapper : public ColumnMapper {
 		}
 		return entry->second;
 	}
-	static unique_ptr<Expression> GetDefault(ClientContext &context, const MultiFileColumnDefinition &column) {
+	static ExpressionPtr GetDefault(ClientContext &context, const MultiFileColumnDefinition &column) {
 		auto &default_val = column.default_expression;
 		if (!default_val) {
 			throw InvalidInputException("Field %s (field id %d) is missing from the file schema and has no default "
@@ -143,8 +143,8 @@ struct FieldIdMapper : public ColumnMapper {
 		return make_uniq<BoundConstantExpression>(ExpressionExecutor::EvaluateScalar(context, *bound, true));
 	}
 
-	unique_ptr<Expression> GetDefaultExpression(ClientContext &context, const MultiFileColumnDefinition &column,
-	                                            bool is_root) const override {
+	ExpressionPtr GetDefaultExpression(ClientContext &context, const MultiFileColumnDefinition &column,
+	                                   bool is_root) const override {
 		return GetDefault(context, column);
 	}
 	idx_t MapCount() const override {
@@ -181,8 +181,8 @@ struct NameMapper : public ColumnMapper {
 		// That name is not part of the logical schema, so the single child is the element whatever it is called.
 		return MultiFileLocalIndex(0);
 	}
-	unique_ptr<Expression> GetDefaultExpression(ClientContext &context, const MultiFileColumnDefinition &column,
-	                                            bool is_root) const override {
+	ExpressionPtr GetDefaultExpression(ClientContext &context, const MultiFileColumnDefinition &column,
+	                                   bool is_root) const override {
 		if (column.default_expression) {
 			// we have an explicit default - return it
 			return FieldIdMapper::GetDefault(context, column);
@@ -281,7 +281,7 @@ static ColumnMapResult MapColumnList(ClientContext &context, const MultiFileColu
 
 	auto nested_mapper = mapper.Create(local_column.children);
 	child_list_t<Value> column_mapping;
-	unique_ptr<Expression> default_expression;
+	ExpressionPtr default_expression;
 	unordered_map<idx_t, const_reference<ColumnIndex>> selected_children;
 	if (global_index.HasChildren()) {
 		//! FIXME: is this expected for lists??
@@ -339,8 +339,8 @@ static ColumnMapResult MapColumnList(ClientContext &context, const MultiFileColu
 	}
 	if (is_selected && child_map.default_value) {
 		// we have default values at a previous level wrap it in a "list"
-		vector<unique_ptr<Expression>> default_expressions;
-		child_map.default_value->SetAlias("list");
+		vector<ExpressionPtr> default_expressions;
+		child_map.default_value.write().SetAlias("list");
 		default_expressions.push_back(std::move(child_map.default_value));
 
 		// auto default_type = LogicalType::STRUCT(std::move(default_type_list));
@@ -411,7 +411,7 @@ static ColumnMapResult MapColumnMap(ClientContext &context, const MultiFileColum
 
 	auto nested_mapper = mapper.Create(local_key_value.children);
 	child_list_t<Value> column_mapping;
-	vector<unique_ptr<Expression>> default_expressions;
+	vector<ExpressionPtr> default_expressions;
 	unordered_map<idx_t, const_reference<ColumnIndex>> selected_children;
 	if (global_index.HasChildren()) {
 		//! FIXME: is this expected for maps??
@@ -448,7 +448,7 @@ static ColumnMapResult MapColumnMap(ClientContext &context, const MultiFileColum
 			column_mapping.emplace_back(name, std::move(map_result.column_map));
 		}
 		if (map_result.default_value) {
-			map_result.default_value->SetAlias(name);
+			map_result.default_value.write().SetAlias(name);
 			default_expressions.push_back(std::move(map_result.default_value));
 		}
 	}
@@ -524,7 +524,7 @@ static ColumnMapResult MapColumnStruct(ClientContext &context, const MultiFileCo
 	}
 
 	child_list_t<Value> column_mapping;
-	vector<unique_ptr<Expression>> default_expressions;
+	vector<ExpressionPtr> default_expressions;
 	unordered_map<idx_t, const_reference<ColumnIndex>> selected_children;
 	if (global_index.HasChildren()) {
 		for (auto &index : global_index.GetChildIndexes()) {
@@ -567,7 +567,7 @@ static ColumnMapResult MapColumnStruct(ClientContext &context, const MultiFileCo
 		//! FIXME: the 'default_value' should only be used if the STRUCT's default value is not NULL
 		if (child_map.default_value) {
 			// found a default value for this child - emplace it
-			child_map.default_value->SetAlias(Identifier(global_child.name));
+			child_map.default_value.write().SetAlias(Identifier(global_child.name));
 			default_expressions.push_back(std::move(child_map.default_value));
 		}
 	}
@@ -666,10 +666,10 @@ static ColumnMapResult MapColumnToLocal(ClientContext &context, const MultiFileC
 	}
 }
 
-static unique_ptr<Expression> ConstructMapExpression(ClientContext &context, MultiFileLocalIndex local_idx,
-                                                     ColumnMapResult &mapping, const LogicalType &global_column_type,
-                                                     const LogicalType &local_column_type, bool is_trivially_mappable) {
-	unique_ptr<Expression> expr = make_uniq<BoundReferenceExpression>(local_column_type, local_idx.GetIndex());
+static ExpressionPtr ConstructMapExpression(ClientContext &context, MultiFileLocalIndex local_idx,
+                                            ColumnMapResult &mapping, const LogicalType &global_column_type,
+                                            const LogicalType &local_column_type, bool is_trivially_mappable) {
+	ExpressionPtr expr = make_uniq<BoundReferenceExpression>(local_column_type, local_idx.GetIndex());
 	if (mapping.column_map.type().id() == LogicalTypeId::TUPLE) {
 		// A pushed-down extract already selects the source column; retain only its child mapping.
 		auto child_mapping = StructValue::GetChildren(mapping.column_map)[1];
@@ -691,7 +691,7 @@ static unique_ptr<Expression> ConstructMapExpression(ClientContext &context, Mul
 		return expr;
 	}
 	// generate the remap_struct function call
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.push_back(std::move(expr));
 	children.push_back(make_uniq<BoundConstantExpression>(Value(global_column_type)));
 	children.push_back(make_uniq<BoundConstantExpression>(std::move(mapping.column_map)));
@@ -819,12 +819,11 @@ static LogicalType GetExtractedFieldType(const LogicalType &type, const ColumnIn
 }
 
 //! Apply a pushed-down extract to an expression that produces the whole column
-static unique_ptr<Expression> ApplyPushdownExtract(ClientContext &context, unique_ptr<Expression> expr,
-                                                   const ColumnIndex &global_index) {
+static ExpressionPtr ApplyPushdownExtract(ClientContext &context, ExpressionPtr expr, const ColumnIndex &global_index) {
 	reference<const ColumnIndex> current(global_index);
 	while (current.get().IsPushdownExtract()) {
 		auto &child = current.get().GetChildIndex(0);
-		vector<unique_ptr<Expression>> arguments;
+		vector<ExpressionPtr> arguments;
 		arguments.push_back(std::move(expr));
 		if (child.HasPrimaryIndex()) {
 			auto index = Value::BIGINT(NumericCast<int64_t>(child.GetPrimaryIndex() + 1));
@@ -1078,7 +1077,7 @@ ResultColumnMapping MultiFileColumnMapper::CreateColumnMapping(MultiFileColumnMa
 	}
 }
 
-static unique_ptr<Expression> GetFilterExpression(const TableFilter &filter);
+static ExpressionPtr GetFilterExpression(const TableFilter &filter);
 
 bool EvaluateTableFilterAgainstConstant(ClientContext &context, const TableFilter &filter, const Value &constant) {
 	auto expression = GetFilterExpression(filter);
@@ -1133,18 +1132,18 @@ MultiFileColumnMapper::EvaluateConstantFilters(ResultColumnMapping &mapping,
 	return ReaderInitializeType::INITIALIZED;
 }
 
-static unique_ptr<Expression> CreateReferenceExpression(const LogicalType &type) {
+static ExpressionPtr CreateReferenceExpression(const LogicalType &type) {
 	return make_uniq<BoundReferenceExpression>(type, 0ULL);
 }
 
-static unique_ptr<Expression> GetFilterExpression(const TableFilter &filter) {
+static ExpressionPtr GetFilterExpression(const TableFilter &filter) {
 	auto &expr_filter = ExpressionFilter::GetExpressionFilter(filter, "GetFilterExpression");
-	return expr_filter.expr->Copy();
+	return expr_filter.expr;
 }
 
-static unique_ptr<Expression> CreateStructExtractExpression(unique_ptr<Expression> source_expr,
-                                                            const LogicalType &source_type, idx_t child_idx) {
-	vector<unique_ptr<Expression>> arguments;
+static ExpressionPtr CreateStructExtractExpression(ExpressionPtr source_expr, const LogicalType &source_type,
+                                                   idx_t child_idx) {
+	vector<ExpressionPtr> arguments;
 	arguments.push_back(std::move(source_expr));
 	arguments.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(static_cast<int64_t>(child_idx + 1))));
 
@@ -1207,7 +1206,7 @@ static bool TryCastConstant(Context &context, Value &constant, const MultiFileIn
 }
 
 struct RewrittenMappedExpression {
-	unique_ptr<Expression> expr;
+	ExpressionPtr expr;
 	const MultiFileIndexMapping *mapping = nullptr;
 	const LogicalType *type = nullptr;
 };
@@ -1261,10 +1260,9 @@ static bool IsEqualityComparisonType(ExpressionType type) {
 	}
 }
 
-static unique_ptr<Expression> TryRewriteEqualityComparison(Context &context, ExpressionType comparison_type,
-                                                           unique_ptr<Expression> &lhs_expr,
-                                                           const LogicalType &lhs_type, const LogicalType &global_type,
-                                                           const Value &constant) {
+static ExpressionPtr TryRewriteEqualityComparison(Context &context, ExpressionType comparison_type,
+                                                  ExpressionPtr &lhs_expr, const LogicalType &lhs_type,
+                                                  const LogicalType &global_type, const Value &constant) {
 	if (!BoundCastExpression::CastIsInvertibleForEquality(CastFunctionSet::Get(context), lhs_type, global_type)) {
 		return nullptr;
 	}
@@ -1294,13 +1292,13 @@ static unique_ptr<Expression> TryRewriteEqualityComparison(Context &context, Exp
 	}
 }
 
-static unique_ptr<Expression> TryRewriteEqualityIn(Context &context, const BoundOperatorExpression &op,
-                                                   unique_ptr<Expression> &lhs_expr, const LogicalType &lhs_type) {
+static ExpressionPtr TryRewriteEqualityIn(Context &context, const BoundOperatorExpression &op, ExpressionPtr &lhs_expr,
+                                          const LogicalType &lhs_type) {
 	auto &global_type = op.GetChildren()[0]->GetReturnType();
 	if (!BoundCastExpression::CastIsInvertibleForEquality(CastFunctionSet::Get(context), lhs_type, global_type)) {
 		return nullptr;
 	}
-	vector<unique_ptr<Expression>> new_children;
+	vector<ExpressionPtr> new_children;
 	new_children.push_back(nullptr);
 	for (idx_t i = 1; i < op.GetChildren().size(); i++) {
 		if (op.GetChildren()[i]->GetExpressionType() != ExpressionType::VALUE_CONSTANT) {
@@ -1326,10 +1324,9 @@ static unique_ptr<Expression> TryRewriteEqualityIn(Context &context, const Bound
 	return make_uniq<BoundOperatorExpression>(op.GetExpressionType(), op.GetReturnType(), std::move(new_children));
 }
 
-static unique_ptr<Expression> RewriteDynamicFilterExpression(Context &context,
-                                                             const shared_ptr<DynamicFilterData> &filter_data,
-                                                             const MultiFileIndexMapping &mapping,
-                                                             const LogicalType &target_type) {
+static ExpressionPtr RewriteDynamicFilterExpression(Context &context, const shared_ptr<DynamicFilterData> &filter_data,
+                                                    const MultiFileIndexMapping &mapping,
+                                                    const LogicalType &target_type) {
 	if (!filter_data || !filter_data->initialized) {
 		return nullptr;
 	}
@@ -1349,9 +1346,8 @@ static unique_ptr<Expression> RewriteDynamicFilterExpression(Context &context,
 	                                         make_uniq<BoundConstantExpression>(std::move(new_constant)));
 }
 
-static unique_ptr<Expression> TryCastFilterExpression(Context &context, const Expression &expr,
-                                                      const MultiFileIndexMapping &mapping,
-                                                      const LogicalType &target_type) {
+static ExpressionPtr TryCastFilterExpression(Context &context, const Expression &expr,
+                                             const MultiFileIndexMapping &mapping, const LogicalType &target_type) {
 	switch (expr.GetExpressionClass()) {
 	case ExpressionClass::BOUND_FUNCTION: {
 		auto &func = expr.Cast<BoundFunctionExpression>();
@@ -1483,7 +1479,7 @@ static unique_ptr<TableFilter> TryCastTableFilter(Context &context, const TableF
 	return make_uniq<ExpressionFilter>(std::move(rewritten_expr));
 }
 
-static idx_t StartIndexAtZero(unique_ptr<Expression> &root_expr) {
+static idx_t StartIndexAtZero(ExpressionPtr &root_expr) {
 	//! First gather all referenced indexes, sorted
 	map<idx_t, idx_t> index_map;
 	ExpressionIterator::VisitExpression<BoundReferenceExpression>(
@@ -1590,8 +1586,8 @@ void MultiFileColumnMapper::MapMultiColumnFilters(const ResultColumnMapping &map
 			}
 			columns.push_back(it->second.mapping.index);
 		}
-		auto expr = filter.expr->Copy();
-		ExpressionFilter::CopyVerificationStats(*filter.expr, *expr);
+		ExpressionPtr expr = filter.expr->Copy();
+		ExpressionFilter::CopyVerificationStats(*filter.expr, expr);
 		mapped_filters.push_back(make_uniq<ExpressionFilter>(std::move(expr), std::move(columns)));
 	}
 	if (!mapped_filters.empty()) {

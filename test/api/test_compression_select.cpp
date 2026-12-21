@@ -241,7 +241,7 @@ static void CheckRLEPlaceholder(DuckDB &db, Connection &con, const LogicalType &
 	auto compression = RLEFun::GetFunction(type.InternalType());
 	ScalarFunction function("check_rle_values", {}, LogicalType::BOOLEAN, CheckRLEFilterValues);
 	function.GetSignature().AddParameter("value", type);
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	arguments.push_back(make_uniq<BoundReferenceExpression>(type, 0));
 	ExpressionFilter filter(
 	    make_uniq<BoundFunctionExpression>(BoundScalarFunction(function), std::move(arguments), nullptr));

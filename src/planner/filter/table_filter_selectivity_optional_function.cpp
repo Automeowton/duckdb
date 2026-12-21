@@ -56,7 +56,7 @@ double SelectivityOptionalFilterState::SelectivityStats::GetSelectivity() const 
 	return static_cast<double>(tuples_accepted) / static_cast<double>(tuples_processed);
 }
 
-SelectivityOptionalFilterFunctionData::SelectivityOptionalFilterFunctionData(unique_ptr<Expression> child_filter_expr_p,
+SelectivityOptionalFilterFunctionData::SelectivityOptionalFilterFunctionData(ExpressionPtr child_filter_expr_p,
                                                                              float selectivity_threshold_p,
                                                                              idx_t n_vectors_to_check_p)
     : child_filter_expr(std::move(child_filter_expr_p)), selectivity_threshold(selectivity_threshold_p),
@@ -64,8 +64,8 @@ SelectivityOptionalFilterFunctionData::SelectivityOptionalFilterFunctionData(uni
 }
 
 unique_ptr<FunctionData> SelectivityOptionalFilterFunctionData::Copy() const {
-	return make_uniq<SelectivityOptionalFilterFunctionData>(child_filter_expr ? child_filter_expr->Copy() : nullptr,
-	                                                        selectivity_threshold, n_vectors_to_check);
+	return make_uniq<SelectivityOptionalFilterFunctionData>(child_filter_expr, selectivity_threshold,
+	                                                        n_vectors_to_check);
 }
 
 bool SelectivityOptionalFilterFunctionData::Equals(const FunctionData &other_p) const {
@@ -88,14 +88,14 @@ static void SelectivityOptionalFilterSerialize(Serializer &serializer, const opt
 		return;
 	}
 	auto &data = bind_data->Cast<SelectivityOptionalFilterFunctionData>();
-	serializer.WritePropertyWithDefault<unique_ptr<Expression>>(200, "child_filter_expr", data.child_filter_expr);
+	serializer.WritePropertyWithDefault<ExpressionPtr>(200, "child_filter_expr", data.child_filter_expr);
 	serializer.WritePropertyWithDefault<float>(201, "selectivity_threshold", data.selectivity_threshold);
 	serializer.WritePropertyWithDefault<idx_t>(202, "n_vectors_to_check", data.n_vectors_to_check);
 }
 
 static unique_ptr<FunctionData> SelectivityOptionalFilterDeserialize(Deserializer &deserializer,
                                                                      BoundScalarFunction &function) {
-	auto child_filter_expr = deserializer.ReadPropertyWithDefault<unique_ptr<Expression>>(200, "child_filter_expr");
+	auto child_filter_expr = deserializer.ReadPropertyWithDefault<ExpressionPtr>(200, "child_filter_expr");
 	function.SetErrorMode(child_filter_expr && child_filter_expr->CanThrow() ? FunctionErrors::CAN_THROW_RUNTIME_ERROR
 	                                                                         : FunctionErrors::CANNOT_ERROR);
 	if (child_filter_expr && child_filter_expr->IsVolatile()) {

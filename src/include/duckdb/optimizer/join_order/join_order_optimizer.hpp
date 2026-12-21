@@ -66,7 +66,7 @@ private:
 	ClientContext &context;
 
 	//! The set of filters extracted from the query graph
-	vector<unique_ptr<Expression>> filters;
+	vector<ExpressionPtr> filters;
 	//! The set of filter infos created from the extracted filters
 	vector<unique_ptr<FilterInfo>> filter_infos;
 	//! A map of all expressions a given expression has to be equivalent to. This is used to add "implied join edges".

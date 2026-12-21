@@ -43,7 +43,7 @@ void BoundParameterExpression::InvalidateRecursive(Expression &expr) {
 		Invalidate(expr);
 		return;
 	}
-	ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) { InvalidateRecursive(child); });
+	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) { InvalidateRecursive(child.write()); });
 }
 
 bool BoundParameterExpression::IsScalar() const {

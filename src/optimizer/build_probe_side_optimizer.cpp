@@ -75,8 +75,8 @@ static void FlipChildren(LogicalOperator &op) {
 		for (idx_t i = 0; i < join.conditions.size(); i++) {
 			auto &cond = join.conditions[i];
 			if (cond.IsComparison()) {
-				auto left_expr = cond.RightReference()->Copy();
-				auto right_expr = cond.LeftReference()->Copy();
+				auto left_expr = cond.RightReference();
+				auto right_expr = cond.LeftReference();
 				auto flipped_comparison = FlipComparisonExpression(cond.GetComparisonType());
 
 				join.conditions[i] = JoinCondition(std::move(left_expr), std::move(right_expr), flipped_comparison);

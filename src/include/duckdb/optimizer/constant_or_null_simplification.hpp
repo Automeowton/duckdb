@@ -23,8 +23,8 @@ public:
 private:
 	void OptimizeInternal(unique_ptr<LogicalOperator> &op, bool plan_has_side_effects,
 	                      NotNullExpressionAnalyzer &analyzer);
-	unique_ptr<Expression> SimplifyExpression(LogicalOperator &input, unique_ptr<Expression> expr,
-	                                          NotNullExpressionAnalyzer &analyzer, bool allow_folding);
+	ExpressionPtr SimplifyExpression(LogicalOperator &input, ExpressionPtr expr, NotNullExpressionAnalyzer &analyzer,
+	                                 bool allow_folding);
 	void OptimizeFilter(unique_ptr<LogicalOperator> &op, bool plan_has_side_effects,
 	                    NotNullExpressionAnalyzer &analyzer);
 

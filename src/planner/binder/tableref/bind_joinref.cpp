@@ -20,8 +20,8 @@
 
 namespace duckdb {
 
-static unique_ptr<Expression> BindColumn(Binder &binder, ClientContext &context, const BindingAlias &alias,
-                                         const Identifier &column_name) {
+static ExpressionPtr BindColumn(Binder &binder, ClientContext &context, const BindingAlias &alias,
+                                const Identifier &column_name) {
 	auto expr = make_uniq_base<ParsedExpression, ColumnRefExpression>(column_name, alias);
 	ExpressionBinder expr_binder(binder, context);
 	return expr_binder.Bind(*expr);
@@ -29,9 +29,9 @@ static unique_ptr<Expression> BindColumn(Binder &binder, ClientContext &context,
 
 //! Build the bound comparison of a USING/NATURAL column. Each side is bound against its own binder,
 //! which is why the condition is built bound rather than as a parsed expression.
-static unique_ptr<Expression> AddCondition(ClientContext &context, Binder &left_binder, Binder &right_binder,
-                                           const BindingAlias &left_alias, const BindingAlias &right_alias,
-                                           const Identifier &column_name, ExpressionType type) {
+static ExpressionPtr AddCondition(ClientContext &context, Binder &left_binder, Binder &right_binder,
+                                  const BindingAlias &left_alias, const BindingAlias &right_alias,
+                                  const Identifier &column_name, ExpressionType type) {
 	ExpressionBinder expr_binder(left_binder, context);
 	auto left = BindColumn(left_binder, context, left_alias, column_name);
 	auto right = BindColumn(right_binder, context, right_alias, column_name);
@@ -246,7 +246,7 @@ BoundStatement Binder::Bind(JoinRef &ref) {
 		}
 	}
 
-	vector<unique_ptr<Expression>> extra_conditions;
+	vector<ExpressionPtr> extra_conditions;
 	vector<Identifier> extra_using_columns;
 	switch (ref.ref_type) {
 	case JoinRefType::NATURAL: {

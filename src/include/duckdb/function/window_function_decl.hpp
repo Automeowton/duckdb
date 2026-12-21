@@ -331,7 +331,7 @@ public:
 
 public:
 	unique_ptr<BoundWindowExpression> Bind(ClientContext &context) const;
-	unique_ptr<BoundWindowExpression> Bind(ClientContext &context, vector<unique_ptr<Expression>> arguments) const;
+	unique_ptr<BoundWindowExpression> Bind(ClientContext &context, vector<ExpressionPtr> arguments) const;
 
 public:
 	//! The expression enum for the window function

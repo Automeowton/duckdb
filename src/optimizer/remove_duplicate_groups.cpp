@@ -19,7 +19,7 @@ namespace {
 struct GroupRemoval {
 	ProjectionIndex removed_idx;
 	ProjectionIndex target_idx;
-	unique_ptr<Expression> derived_expr;
+	ExpressionPtr derived_expr;
 };
 
 // Stops once a second distinct binding is seen.
@@ -87,7 +87,7 @@ void CollectGroupRemovals(const LogicalAggregate &aggr, vector<GroupRemoval> &re
 // mapping. Derived expressions move into removals[*].derived_expr (caller rebinds them above the
 // aggregate); same-binding duplicates move into stored_expressions.
 void ApplyGroupRemovals(LogicalAggregate &aggr, vector<GroupRemoval> &removals,
-                        vector<unique_ptr<Expression>> &stored_expressions,
+                        vector<ExpressionPtr> &stored_expressions,
                         column_binding_map_t<ColumnBinding> &group_binding_map) {
 	auto &groups = aggr.groups;
 	const idx_t num_original_groups = groups.size();
@@ -145,7 +145,7 @@ BuildDerivedProjection(LogicalAggregate &aggr, idx_t num_original_groups, idx_t 
                        vector<GroupRemoval> &removals, const column_binding_map_t<ColumnBinding> &group_binding_map,
                        Optimizer &optimizer, column_binding_map_t<ColumnBinding> &derived_remap) {
 	const auto new_proj_idx = optimizer.binder.GenerateTableIndex();
-	vector<unique_ptr<Expression>> select_list;
+	vector<ExpressionPtr> select_list;
 	select_list.reserve(num_original_groups + num_aggregate_outputs);
 
 	for (auto orig : ProjectionIndex::GetIndexes(num_original_groups)) {

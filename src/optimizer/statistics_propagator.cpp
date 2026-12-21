@@ -34,12 +34,15 @@ StatisticsPropagator::StatisticsPropagator(Optimizer &optimizer_p, unique_ptr<Lo
 }
 
 unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpressionStatistics(
-    unique_ptr<Expression> &expr, column_binding_map_t<unique_ptr<BaseStatistics>> column_statistics) {
+    ExpressionPtr &expr, column_binding_map_t<unique_ptr<BaseStatistics>> column_statistics) {
 	statistics_map = std::move(column_statistics);
 	return PropagateExpression(expr);
 }
 
 void StatisticsPropagator::ReplaceWithEmptyResult(unique_ptr<LogicalOperator> &node) {
+	if (!ChangesPlan()) {
+		return;
+	}
 	node = make_uniq<LogicalEmptyResult>(std::move(node));
 	// A parent may retain this replacement as an already propagated child.
 	node->ResolveOperatorTypesFromChildren();
@@ -64,14 +67,18 @@ void StatisticsPropagator::ResetAdditiveStatistics(const vector<ColumnBinding> &
 	}
 }
 
-void StatisticsPropagator::RelaxJoinConditionVerificationStats(Expression &expr) {
-	auto &stats = expr.GetVerificationStats();
-	if (stats) {
-		stats->ResetAdditiveStatistics();
-		// the candidate pairs still hold the NULLs that the comparison rejects
-		stats->Set(StatsInfo::CAN_HAVE_NULL_VALUES);
+void StatisticsPropagator::RelaxJoinConditionVerificationStats(ExpressionPtr &expr) {
+	if (expr->GetVerificationStats()) {
+		// a shared expression is copied here, and the copy holds no statistics
+		auto &stats = expr.write().GetVerificationStats();
+		if (stats) {
+			stats->ResetAdditiveStatistics();
+			// the candidate pairs still hold the NULLs that the comparison rejects
+			stats->Set(StatsInfo::CAN_HAVE_NULL_VALUES);
+		}
 	}
-	ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) { RelaxJoinConditionVerificationStats(child); });
+	ExpressionIterator::EnumerateChildren(expr,
+	                                      [&](ExpressionPtr &child) { RelaxJoinConditionVerificationStats(child); });
 }
 
 unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalOperator &node,
@@ -168,6 +175,9 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalCopy
 	if (op.children.empty()) {
 		return stats;
 	}
+	if (!ChangesPlan()) {
+		return stats;
+	}
 	auto bindings = op.children[0]->GetColumnBindings();
 	if (op.partition_output) {
 		// the partition column statistics let the partitioned write pick its partitioning scheme
@@ -198,8 +208,7 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalCopy
 	return stats;
 }
 
-unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(Expression &expr,
-                                                                     unique_ptr<Expression> &expr_ptr) {
+unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(Expression &expr, ExpressionPtr &expr_ptr) {
 	switch (expr.GetExpressionClass()) {
 	case ExpressionClass::BOUND_AGGREGATE:
 		return PropagateExpression(expr.Cast<BoundAggregateExpression>(), expr_ptr);
@@ -218,18 +227,18 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(Expression 
 	default:
 		break;
 	}
-	ExpressionIterator::EnumerateChildren(expr, [&](unique_ptr<Expression> &child) { PropagateExpression(child); });
+	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) { PropagateExpression(child); });
 	return nullptr;
 }
 
-unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(unique_ptr<Expression> &expr) {
+unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(ExpressionPtr &expr) {
 #ifdef D_ASSERT_IS_ENABLED
 	auto return_type = expr->GetReturnType();
 #endif
-	auto stats = PropagateExpression(*expr, expr);
+	auto stats = PropagateExpression(expr.write(), expr);
 	D_ASSERT(expr->GetReturnType() != return_type || expr->GetReturnType().EqualsIncludingCollation(return_type));
-	if (attach_verification_stats && stats && Settings::Get<DebugVerifyStatsSetting>(context)) {
-		expr->SetVerificationStats(stats->ToUnique());
+	if (attach_verification_stats && stats && mode == StatisticsPropagationMode::VERIFY) {
+		expr.write().SetVerificationStats(stats->ToUnique());
 	}
 	return stats;
 }

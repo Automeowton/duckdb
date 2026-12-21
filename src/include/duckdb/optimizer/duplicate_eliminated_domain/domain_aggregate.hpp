@@ -10,11 +10,11 @@
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/optional.hpp"
 #include "duckdb/common/vector.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 
 class DomainAnalysis;
-class Expression;
 class LogicalAggregate;
 class LogicalOperator;
 
@@ -28,7 +28,7 @@ public:
 struct DomainAggregate {
 public:
 	static bool HasSimpleGrouping(const LogicalAggregate &aggregate);
-	static unique_ptr<Expression> GroupKey(const LogicalAggregate &domain);
+	static ExpressionPtr GroupKey(const LogicalAggregate &domain);
 	static optional<AggregateKeyMatch> Match(LogicalOperator &op, vector<idx_t> keys, const DomainAnalysis &analysis);
 };
 

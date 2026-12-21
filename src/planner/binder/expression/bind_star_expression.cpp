@@ -481,8 +481,8 @@ ColumnBinding BaseSelectBinder::BindRowPresenceColumn(LogicalOperator &input) {
 }
 
 //! The row-presence marker aggregated over a group, for a window over a grouped node
-unique_ptr<Expression> BaseSelectBinder::BindGroupedRowPresence(LogicalOperator &input) {
-	vector<unique_ptr<Expression>> children;
+ExpressionPtr BaseSelectBinder::BindGroupedRowPresence(LogicalOperator &input) {
+	vector<ExpressionPtr> children;
 	children.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::BOOLEAN, BindRowPresenceColumn(input)));
 	FunctionBinder function_binder(binder);
 	auto aggregate = function_binder.BindAggregateFunction(MaxFunction::GetFunction(), std::move(children));
@@ -501,7 +501,7 @@ unique_ptr<Expression> BaseSelectBinder::BindGroupedRowPresence(LogicalOperator 
 
 //! COUNT(tbl.*) counts every row of tbl, except for the rows that an outer join NULL-extended
 unique_ptr<ParsedExpression> BaseSelectBinder::TryRewriteQualifiedCountStar(const ParsedExpression &expr,
-                                                                            unique_ptr<Expression> &presence) {
+                                                                            ExpressionPtr &presence) {
 	if (!Binder::IsQualifiedCountStar(expr)) {
 		return nullptr;
 	}

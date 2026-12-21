@@ -44,7 +44,7 @@ TEST_CASE("Mapped adaptive predicates preserve errors across sibling proofs", "[
 	    make_uniq<BoundConstantExpression>(Value::INTEGER(0)));
 	auto adaptive = CreateSelectivityOptionalFilterExpression(std::move(child), LogicalType::VARCHAR, 0.9f, 6);
 	// Keep one private argument while making the scan program depend on both declared inputs.
-	adaptive->Cast<BoundFunctionExpression>().GetChildrenMutable()[0] = make_uniq<BoundOperatorExpression>(
+	adaptive.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0] = make_uniq<BoundOperatorExpression>(
 	    ExpressionType::OPERATOR_COALESCE, LogicalType::VARCHAR,
 	    make_uniq<BoundReferenceExpression>(LogicalType::VARCHAR, 0ULL),
 	    BoundCastExpression::AddCastToType(
@@ -106,7 +106,7 @@ TEST_CASE("Metadata aggregates preserve active mapped adaptive filters", "[optim
 			    make_uniq<BoundConstantExpression>(Value::BIGINT(49)));
 			auto adaptive =
 			    CreateSelectivityOptionalFilterExpression(std::move(predicate), LogicalType::BIGINT, 0.9f, 6);
-			adaptive->Cast<BoundFunctionExpression>().GetChildrenMutable()[0] =
+			adaptive.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0] =
 			    make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_COALESCE, LogicalType::BIGINT,
 			                                       make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 0ULL),
 			                                       make_uniq<BoundReferenceExpression>(LogicalType::BIGINT, 1ULL));
@@ -147,26 +147,33 @@ TEST_CASE("Aggregate overflow proofs use guaranteed bounds and can be withdrawn"
 				REQUIRE(node->children.size() == 1);
 				node = *node->children[0];
 			}
-			auto &aggregate = node->Cast<LogicalAggregate>().expressions[0]->Cast<BoundAggregateExpression>();
-			REQUIRE(aggregate.Function().GetCallbacks().HasStatisticsCallback());
-			auto callback = aggregate.Function().GetCallbacks().GetStatisticsCallback();
+			auto &aggregate = node->Cast<LogicalAggregate>().expressions[0];
+			REQUIRE(aggregate->Cast<BoundAggregateExpression>().Function().HasStatsOptimizeCallback());
 			vector<BaseStatistics> child_stats;
-			child_stats.push_back(BaseStatistics::CreateUnknown(aggregate.GetChildren()[0]->GetReturnType()));
+			child_stats.push_back(BaseStatistics::CreateUnknown(
+			    aggregate->Cast<BoundAggregateExpression>().GetChildren()[0]->GetReturnType()));
 			NodeStatistics rows(2U, 2U);
-			AggregateStatisticsInput input(aggregate.BindInfoMutable(), child_stats, rows);
+			auto optimize = [&]() {
+				auto &bound = aggregate->Cast<BoundAggregateExpression>();
+				AggregateStatsOptimizeInput input(aggregate, child_stats, &rows);
+				auto replacement = bound.Function().GetStatsOptimizeCallback()(*con.context, input);
+				if (replacement) {
+					aggregate = std::move(replacement);
+				}
+			};
 			auto set_range = [&](hugeint_t minimum, hugeint_t maximum) {
 				NumericStats::SetMin(child_stats[0], Value::HUGEINT(minimum));
 				NumericStats::SetMax(child_stats[0], Value::HUGEINT(maximum));
-				callback(*con.context, aggregate, input);
+				optimize();
 			};
 
-			REQUIRE(aggregate.CanThrow());
+			REQUIRE(aggregate->CanThrow());
 			set_range(-10, 20);
-			REQUIRE_FALSE(aggregate.CanThrow());
+			REQUIRE_FALSE(aggregate->CanThrow());
 
 			rows.has_max_cardinality = false;
-			callback(*con.context, aggregate, input);
-			REQUIRE(aggregate.CanThrow());
+			optimize();
+			REQUIRE(aggregate->CanThrow());
 			rows.has_max_cardinality = true;
 
 			// Decimal SUM has a narrower final result than AVG's HUGEINT accumulator.
@@ -174,20 +181,20 @@ TEST_CASE("Aggregate overflow proofs use guaranteed bounds and can be withdrawn"
 			for (const auto &value : {large_value, -large_value}) {
 				set_range(value, value);
 				const bool decimal_sum = string(type_name) == "DECIMAL(38,2)" && string(function_name) == "sum";
-				REQUIRE(aggregate.CanThrow() == decimal_sum);
+				REQUIRE(aggregate->CanThrow() == decimal_sum);
 			}
 
 			const auto overflowing_value = Hugeint::POWERS_OF_TEN[37] * hugeint_t(9);
 			set_range(overflowing_value, overflowing_value);
-			REQUIRE(aggregate.CanThrow());
+			REQUIRE(aggregate->CanThrow());
 			set_range(-overflowing_value, -overflowing_value);
-			REQUIRE(aggregate.CanThrow());
+			REQUIRE(aggregate->CanThrow());
 
 			set_range(1, 2);
-			REQUIRE_FALSE(aggregate.CanThrow());
+			REQUIRE_FALSE(aggregate->CanThrow());
 			child_stats[0] = BaseStatistics::CreateUnknown(child_stats[0].GetType());
-			callback(*con.context, aggregate, input);
-			REQUIRE(aggregate.CanThrow());
+			optimize();
+			REQUIRE(aggregate->CanThrow());
 		}
 		con.Rollback();
 	}

@@ -164,7 +164,7 @@ private:
 	                                               const LogicalPlanVerificationPath &path);
 	BoundExpressionSQLExportResult ExportChild(const Expression &expression, const LogicalPlanVerificationPath &path,
 	                                           idx_t child_index);
-	void ExportChildren(const vector<unique_ptr<Expression>> &source, const LogicalPlanVerificationPath &path,
+	void ExportChildren(const vector<ExpressionPtr> &source, const LogicalPlanVerificationPath &path,
 	                    vector<unique_ptr<ParsedExpression>> &result, vector<LogicalPlanVerificationIssue> &issues,
 	                    const optional<LogicalType> &expected_type = {});
 	void ExportChildren(const vector<ChildExpression> &source, const LogicalPlanVerificationPath &path,

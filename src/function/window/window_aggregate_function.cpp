@@ -2,6 +2,7 @@
 #include "duckdb/function/window/window_aggregate_function.hpp"
 
 #include "duckdb/common/enums/window_aggregation_mode.hpp"
+#include "duckdb/function/function_binder.hpp"
 #include "duckdb/function/window/window_constant_aggregator.hpp"
 #include "duckdb/function/window/window_custom_aggregator.hpp"
 #include "duckdb/function/window/window_distinct_aggregator.hpp"
@@ -31,7 +32,7 @@ public:
 	const Expression *filter_ref;
 };
 
-static BoundWindowExpression &SimplifyWindowedAggregate(BoundWindowExpression &wexpr, ClientContext &context) {
+static void SimplifyWindowedAggregate(BoundWindowExpression &wexpr, ClientContext &context) {
 	// Remove redundant/irrelevant modifiers (they can be serious performance cliffs)
 	if (wexpr.AggregateFunction() && Settings::Get<EnableOptimizerSetting>(context)) {
 		const auto &aggr = wexpr.AggregateFunction();
@@ -49,14 +50,23 @@ static BoundWindowExpression &SimplifyWindowedAggregate(BoundWindowExpression &w
 			}
 		}
 	}
-
-	return wexpr;
 }
 
-WindowAggregateExecutor::WindowAggregateExecutor(BoundWindowExpression &wexpr, ClientContext &client,
+void WindowAggregateExecutor::Prepare(BoundWindowExpression &wexpr, ClientContext &client) {
+	SimplifyWindowedAggregate(wexpr, client);
+	// only the constant aggregator needs a rebound aggregate: it is chosen as in the constructor
+	const auto mode = Settings::Get<DebugWindowModeSetting>(client);
+	if (!Settings::Get<EnableOptimizerSetting>(client) || mode == WindowAggregationMode::SEPARATE) {
+		return;
+	}
+	if (!WindowDistinctAggregator::CanAggregate(wexpr) && WindowConstantAggregator::CanAggregate(wexpr)) {
+		FunctionBinder::BindSortedAggregate(client, wexpr);
+	}
+}
+
+WindowAggregateExecutor::WindowAggregateExecutor(const BoundWindowExpression &wexpr, ClientContext &client,
                                                  WindowSharedExpressions &shared)
-    : WindowExecutor(SimplifyWindowedAggregate(wexpr, client), shared),
-      mode(Settings::Get<DebugWindowModeSetting>(client)) {
+    : WindowExecutor(wexpr, shared), mode(Settings::Get<DebugWindowModeSetting>(client)) {
 	// Force naive for SEPARATE mode or for (currently!) unsupported functionality
 	if (!Settings::Get<EnableOptimizerSetting>(client) || mode == WindowAggregationMode::SEPARATE) {
 		if (!WindowNaiveAggregator::CanAggregate(wexpr)) {

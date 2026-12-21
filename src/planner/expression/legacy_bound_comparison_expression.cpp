@@ -4,8 +4,8 @@
 
 namespace duckdb {
 
-LegacyBoundComparisonExpression::LegacyBoundComparisonExpression(ExpressionType type, unique_ptr<Expression> left,
-                                                                 unique_ptr<Expression> right)
+LegacyBoundComparisonExpression::LegacyBoundComparisonExpression(ExpressionType type, ExpressionPtr left,
+                                                                 ExpressionPtr right)
     : Expression(type, ExpressionClass::LEGACY_BOUND_COMPARISON, LogicalType::BOOLEAN), left(std::move(left)),
       right(std::move(right)) {
 }
@@ -22,9 +22,8 @@ unique_ptr<Expression> LegacyBoundComparisonExpression::Copy() const {
 	throw InternalException("LegacyBoundComparisonExpression has been deprecated and should no longer be used");
 }
 
-unique_ptr<Expression> LegacyBoundComparisonExpression::DeserializeLegacyExpression(ExpressionType type,
-                                                                                    unique_ptr<Expression> left,
-                                                                                    unique_ptr<Expression> right) {
+ExpressionPtr LegacyBoundComparisonExpression::DeserializeLegacyExpression(ExpressionType type, ExpressionPtr left,
+                                                                           ExpressionPtr right) {
 	return BoundComparisonExpression::Create(type, std::move(left), std::move(right));
 }
 

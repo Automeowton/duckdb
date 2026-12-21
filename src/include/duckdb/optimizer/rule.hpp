@@ -27,8 +27,10 @@ public:
 	unique_ptr<ExpressionMatcher> root;
 
 	ClientContext &GetContext() const;
-	virtual unique_ptr<Expression> Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-	                                     bool &fixed_point, bool is_root) = 0;
+	//! Returns the replacement of the matched expression (bindings[0]), or nullptr to keep it.
+	//! The matched expressions cannot be modified: the replacement shares the expressions that it reuses.
+	virtual ExpressionPtr Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+	                            bool is_root) = 0;
 };
 
 } // namespace duckdb

@@ -80,16 +80,16 @@ static auto CV2ExpressionGetType(const Expression &expression) -> DUCKDB_V2_EXPR
 // even over nodes the public enum does not model. Fan-outs are small, so counting on every call is fine.
 static auto CV2ExpressionChildCount(Expression &expression) -> idx_t {
 	idx_t count = 0;
-	ExpressionIterator::EnumerateChildren(expression, [&](Expression &) { count++; });
+	ExpressionIterator::EnumerateChildren(expression, [&](const Expression &) { count++; });
 	return count;
 }
 
 static auto CV2ExpressionChild(Expression &expression, idx_t index) -> Expression & {
 	optional_ptr<Expression> result;
 	idx_t current = 0;
-	ExpressionIterator::EnumerateChildren(expression, [&](Expression &child) {
+	ExpressionIterator::EnumerateChildren(expression, [&](ExpressionPtr &child) {
 		if (current++ == index) {
-			result = &child;
+			result = &child.write();
 		}
 	});
 	if (!result) {
@@ -147,13 +147,13 @@ static void CV2CheckPredicateColumn(const Expression &expr, const LogicalType &s
 
 //! Replaces every column reference of a predicate with a reference to the single column described by the statistics:
 //! a predicate over one column refers to its column by column references, which all stand for that one column.
-static void CV2ReplaceColumnRefsWithReference(unique_ptr<Expression> &expr) {
+static void CV2ReplaceColumnRefsWithReference(ExpressionPtr &expr) {
 	if (expr->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 		expr = make_uniq<BoundReferenceExpression>(expr->GetAlias(), expr->GetReturnType(), 0ULL);
 		return;
 	}
-	ExpressionIterator::EnumerateChildren(
-	    *expr, [&](unique_ptr<Expression> &child) { CV2ReplaceColumnRefsWithReference(child); });
+	ExpressionIterator::EnumerateChildren(expr,
+	                                      [&](ExpressionPtr &child) { CV2ReplaceColumnRefsWithReference(child); });
 }
 
 } // namespace duckdb::capiv2
@@ -289,7 +289,7 @@ DUCKDB_V2_ERROR duckdb_v2_expression_check_statistics(duckdb_v2_context_handle c
 		}
 		duckdb::optional_ptr<const duckdb::BoundColumnRefExpression> column;
 		CV2CheckPredicateColumn(predicate_expr, column_stats.GetType(), column);
-		auto predicate = predicate_expr.Copy();
+		duckdb::ExpressionPtr predicate = predicate_expr.Copy();
 		CV2ReplaceColumnRefsWithReference(predicate);
 		const auto outcome = duckdb::ExpressionFilter::CheckExpressionStatistics(
 		    &client_context, *predicate, duckdb::array_ptr<const duckdb::BaseStatistics>(&column_stats, 1));

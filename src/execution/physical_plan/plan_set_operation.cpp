@@ -17,10 +17,9 @@ namespace duckdb {
 
 //! The row number of a row among those equal in all columns. The last correlated_column_count columns are compared as
 //! they are, the others under their collations
-static vector<unique_ptr<Expression>> CreatePartitionedRowNumExpression(ClientContext &client,
-                                                                        const vector<LogicalType> &types,
-                                                                        idx_t correlated_column_count) {
-	vector<unique_ptr<Expression>> res;
+static vector<ExpressionPtr> CreatePartitionedRowNumExpression(ClientContext &client, const vector<LogicalType> &types,
+                                                               idx_t correlated_column_count) {
+	vector<ExpressionPtr> res;
 	auto expr = GetBuiltinWindowFunction(client, RowNumberFun::Name, {})->Bind(client);
 	expr->WindowStartMutable() = WindowBoundary::UNBOUNDED_PRECEDING;
 	expr->WindowEndMutable() = WindowBoundary::UNBOUNDED_FOLLOWING;
@@ -137,7 +136,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalSetOperation &op) {
 			// plan.
 			op.types.pop_back();
 
-			vector<unique_ptr<Expression>> select_list;
+			vector<ExpressionPtr> select_list;
 			for (idx_t i = 0; i < types.size(); i++) {
 				select_list.push_back(make_uniq<BoundReferenceExpression>(types[i], i));
 			}
@@ -154,7 +153,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalSetOperation &op) {
 	// if the ALL specifier is not given, we have to ensure distinct results. Hence, push a GROUP BY ALL
 	if (!op.setop_all) { // no ALL, use distinct semantics
 		auto &types = result->GetTypes();
-		vector<unique_ptr<Expression>> groups, aggregates /* left empty */;
+		vector<ExpressionPtr> groups, aggregates /* left empty */;
 		for (idx_t i = 0; i < types.size(); i++) {
 			groups.push_back(make_uniq<BoundReferenceExpression>(types[i], i));
 		}

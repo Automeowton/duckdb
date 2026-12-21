@@ -69,7 +69,7 @@ TEST_CASE("Storage dictionary filters support the general expression executor", 
 	function.GetSignature().AddParameter("left", LogicalType::INTEGER);
 	function.GetSignature().AddParameter("right", LogicalType::INTEGER);
 	// Two nonconstant arguments prevent scalar-function dictionary caching from masking a dispatch regression.
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	arguments.push_back(make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0));
 	arguments.push_back(make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 0));
 	ExpressionFilter filter(make_uniq<BoundFunctionExpression>(BoundScalarFunction(function), std::move(arguments),
@@ -117,7 +117,8 @@ TEST_CASE("Storage dictionary filters support the general expression executor", 
 	// Verify only selected logical rows, as the dictionary also contains unused NULLs.
 	auto stats = BaseStatistics::CreateUnknown(LogicalType::INTEGER);
 	stats.Set(StatsInfo::CANNOT_HAVE_NULL_VALUES);
-	filter.expr->Cast<BoundFunctionExpression>().GetChildrenMutable()[0]->SetVerificationStats(stats.ToUnique());
+	filter.expr.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0].write().SetVerificationStats(
+	    stats.ToUnique());
 	state = TableFilterState::Initialize(*con.context, filter);
 	REQUIRE_FALSE(state->can_cache);
 	SelectionVector selected(4);

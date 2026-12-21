@@ -26,7 +26,7 @@ public:
 		return index;
 	}
 	//! Create a reference to a different index
-	unique_ptr<Expression> WithIndex(idx_t new_index) const;
+	ExpressionPtr WithIndex(idx_t new_index) const;
 	bool IsScalar() const override {
 		return false;
 	}
@@ -42,7 +42,7 @@ public:
 	unique_ptr<Expression> Copy() const override;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);
+	static ExpressionPtr Deserialize(Deserializer &deserializer);
 
 private:
 	//! Index used to access data in the chunks

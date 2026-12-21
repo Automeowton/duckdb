@@ -250,8 +250,8 @@ static unique_ptr<GlobalTableFunctionState> ReadSingleParquetFileInitGlobal(Clie
 		// reader evaluates these expressions on them first, and applies the filters to the result
 		for (auto &entry : *file_input.expression_map) {
 			vector<ColumnIndex> expression_column_indexes = entry.second.column_indexes;
-			reader.expression_map.emplace(entry.first, BaseFileReaderExpression(entry.second.expression->Copy(),
-			                                                                    std::move(expression_column_indexes)));
+			reader.expression_map.emplace(
+			    entry.first, BaseFileReaderExpression(entry.second.expression, std::move(expression_column_indexes)));
 		}
 	}
 	// NOTE: the parquet reader does not read columns as a type other than the one they have in the file, so

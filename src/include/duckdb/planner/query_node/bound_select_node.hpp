@@ -22,7 +22,7 @@ namespace duckdb {
 class BoundGroupByNode {
 public:
 	//! The total set of all group expressions
-	vector<unique_ptr<Expression>> group_expressions;
+	vector<ExpressionPtr> group_expressions;
 	//! The different grouping sets as they map to the group expressions
 	vector<GroupingSet> grouping_sets;
 };
@@ -31,7 +31,7 @@ struct BoundUnnestNode {
 	//! The index of the UNNEST node
 	TableIndex index;
 	//! The set of expressions
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 };
 
 using BoundUnnestMap = unordered_map<idx_t, BoundUnnestNode>;
@@ -62,7 +62,7 @@ public:
 	//! Bind information
 	SelectBindState bind_state;
 	//! The projection list
-	vector<unique_ptr<Expression>> select_list;
+	vector<ExpressionPtr> select_list;
 	//! The FROM clause
 	BoundStatement from_table;
 	//! Presence columns requested by qualified COUNT, shared by bindings on the same nullable input
@@ -70,9 +70,9 @@ public:
 	//! list of groups
 	BoundGroupByNode groups;
 	//! HAVING clause
-	unique_ptr<Expression> having;
+	ExpressionPtr having;
 	//! QUALIFY clause
-	unique_ptr<Expression> qualify;
+	ExpressionPtr qualify;
 
 	//! The amount of columns in the final result
 	idx_t column_count;
@@ -91,7 +91,7 @@ public:
 	//! Index used for GROUPINGS column references
 	TableIndex groupings_index;
 	//! Aggregate functions to compute (only used if HasAggregation is true)
-	vector<unique_ptr<Expression>> aggregates;
+	vector<ExpressionPtr> aggregates;
 
 	//! GROUPING function calls
 	vector<unsafe_vector<ProjectionIndex>> grouping_functions;
@@ -102,7 +102,7 @@ public:
 	//! Window index used by the LogicalWindow (only used if HasWindow is true)
 	TableIndex window_index;
 	//! Window functions to compute (only used if HasWindow is true)
-	vector<unique_ptr<Expression>> windows;
+	vector<ExpressionPtr> windows;
 
 	//! UNNEST expressions, split by SELECT-list and GROUP BY binding context
 	BoundUnnestCollection unnests;

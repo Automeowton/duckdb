@@ -134,7 +134,7 @@ TEST_CASE("Nested SQL cast reconstruction distinguishes collation and error sema
 			auto cast_info = CastFunctionSet::Get(*connection.context).GetCastFunction(source, target, input);
 			auto expression = BoundCastExpression::Create(make_uniq<BoundConstantExpression>(Value(source)), target,
 			                                              std::move(cast_info), try_cast);
-			vector<unique_ptr<Expression>> variants;
+			vector<ExpressionPtr> variants;
 			variants.push_back(expression->Copy());
 			variants.push_back(BinaryRoundTrip(*connection.context, *expression));
 			variants.push_back(std::move(expression));

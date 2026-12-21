@@ -114,12 +114,12 @@ void RequireIssue(const ExportResult &result, LogicalPlanVerificationIssueCode c
 	REQUIRE(result.GetIssues()[0].path == optional<LogicalPlanVerificationPath>(path));
 }
 
-unique_ptr<Expression> Constant(Value value) {
+ExpressionPtr Constant(Value value) {
 	return make_uniq<BoundConstantExpression>(std::move(value));
 }
 
-unique_ptr<Expression> BinaryRoundTrip(ClientContext &context, const Expression &expression,
-                                       const StorageCompatibility &compatibility) {
+ExpressionPtr BinaryRoundTrip(ClientContext &context, const Expression &expression,
+                              const StorageCompatibility &compatibility) {
 	MemoryStream stream(Allocator::Get(context));
 	SerializationOptions options;
 	options.storage_compatibility = compatibility;

@@ -9,6 +9,7 @@
 #pragma once
 
 #include "duckdb/common/common.hpp"
+#include "duckdb/common/cow_ptr.hpp"
 #include "duckdb/common/numeric_utils.hpp"
 #include "duckdb/common/unordered_set.hpp"
 
@@ -122,6 +123,17 @@ public:
 			ptr_entries.push_back(*entry);
 		}
 		// then just call the normal match function
+		return Match(matchers, ptr_entries, bindings, policy);
+	}
+
+	template <class T, class MATCHER>
+	static bool Match(vector<unique_ptr<MATCHER>> &matchers, const vector<cow_ptr<T>> &entries,
+	                  vector<reference<const cow_ptr<T>>> &bindings, Policy policy) {
+		// the entries are matched and bound where they are stored
+		vector<reference<const cow_ptr<T>>> ptr_entries;
+		for (auto &entry : entries) {
+			ptr_entries.push_back(entry);
+		}
 		return Match(matchers, ptr_entries, bindings, policy);
 	}
 };

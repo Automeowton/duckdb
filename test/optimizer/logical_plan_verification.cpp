@@ -22,7 +22,7 @@ using namespace duckdb;
 
 TEST_CASE("Maintained operator types are verified before they can be repaired",
           "[optimizer][logical_plan_verification]") {
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(42)));
 	auto projection = make_uniq<LogicalProjection>(TableIndex(1), std::move(expressions));
 	projection->children.push_back(make_uniq<LogicalDummyScan>(TableIndex(2)));
@@ -87,7 +87,7 @@ class VerificationExtensionOperator : public LogicalExtensionOperator {
 public:
 	VerificationExtensionOperator(string name_p, bool verify_types_p, vector<ColumnBinding> bindings_p,
 	                              vector<LogicalType> resolved_types_p, vector<TableIndex> table_indexes_p = {},
-	                              vector<unique_ptr<Expression>> expressions_p = {})
+	                              vector<ExpressionPtr> expressions_p = {})
 	    : LogicalExtensionOperator(std::move(expressions_p)), name(std::move(name_p)), verify_types(verify_types_p),
 	      bindings(std::move(bindings_p)), resolved_types(std::move(resolved_types_p)),
 	      table_indexes(std::move(table_indexes_p)) {
@@ -196,7 +196,7 @@ static unique_ptr<VerificationExtensionOperator> TypedLeaf(TableIndex table_inde
 static unique_ptr<LogicalProjection> ReferenceProjection(TableIndex table_index, ColumnBinding binding,
                                                          LogicalType type, unique_ptr<LogicalOperator> child,
                                                          const string &alias = string()) {
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	if (alias.empty()) {
 		expressions.push_back(make_uniq<BoundColumnRefExpression>(type, binding));
 	} else {
@@ -209,7 +209,7 @@ static unique_ptr<LogicalProjection> ReferenceProjection(TableIndex table_index,
 
 static unique_ptr<VerificationExtensionOperator> ExpressionLeaf(TableIndex table_index, ColumnBinding binding,
                                                                 const string &alias) {
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(make_uniq<BoundColumnRefExpression>(Identifier(alias), LogicalType::INTEGER, binding));
 	auto output_binding = ColumnBinding(table_index, ProjectionIndex(0));
 	return make_uniq<VerificationExtensionOperator>(
@@ -222,7 +222,7 @@ static unique_ptr<VerificationExtensionOperator> ExpressionPassThrough(TableInde
                                                                        LogicalType expression_type,
                                                                        const string &alias) {
 	auto child_binding = ColumnBinding(child_index, ProjectionIndex(0));
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(
 	    make_uniq<BoundColumnRefExpression>(Identifier(alias), std::move(expression_type), expression_binding));
 	auto result = make_uniq<VerificationExtensionOperator>(
@@ -261,8 +261,8 @@ static void RequireInvariant(const LogicalPlanVerificationIssue &issue, const st
 }
 
 static unique_ptr<LogicalExpressionGet> IntegerExpressionGet(TableIndex table_index) {
-	vector<vector<unique_ptr<Expression>>> rows;
-	vector<unique_ptr<Expression>> row;
+	vector<vector<ExpressionPtr>> rows;
+	vector<ExpressionPtr> row;
 	row.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(42)));
 	rows.push_back(std::move(row));
 	return make_uniq<LogicalExpressionGet>(table_index, vector<LogicalType> {LogicalType::INTEGER}, std::move(rows));
@@ -270,7 +270,7 @@ static unique_ptr<LogicalExpressionGet> IntegerExpressionGet(TableIndex table_in
 
 TEST_CASE("Logical plan verification rejects unsafe logical operator slots", "[logical_plan_verification]") {
 	SECTION("null child slot") {
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(42)));
 		auto plan = make_uniq<LogicalProjection>(TableIndex(1), std::move(expressions));
 		plan->children.push_back(nullptr);
@@ -285,7 +285,7 @@ TEST_CASE("Logical plan verification rejects unsafe logical operator slots", "[l
 	}
 
 	SECTION("null operator expression slot") {
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.push_back(nullptr);
 		auto plan = make_uniq<LogicalProjection>(TableIndex(2), std::move(expressions));
 		plan->children.push_back(make_uniq<LogicalDummyScan>(TableIndex(3)));
@@ -324,7 +324,7 @@ TEST_CASE("Logical plan verification accepts typed extension operators", "[logic
 	SECTION("typed pass-through") {
 		auto child_index = TableIndex(20);
 		auto binding = ColumnBinding(child_index, ProjectionIndex(0));
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, binding));
 		auto pass_through = make_uniq<VerificationExtensionOperator>(
 		    "typed_verification_passthrough", true, vector<ColumnBinding> {binding},
@@ -353,7 +353,7 @@ TEST_CASE("Logical plan verification reports exact binding and type paths", "[lo
 		auto child_index = TableIndex(40);
 		auto child_binding = ColumnBinding(child_index, ProjectionIndex(0));
 		auto invalid_binding = ColumnBinding(TableIndex(400), ProjectionIndex(3));
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, invalid_binding));
 		auto pass_through = make_uniq<VerificationExtensionOperator>(
 		    "typed_verification_invalid_binding", true, vector<ColumnBinding> {child_binding},
@@ -396,7 +396,7 @@ TEST_CASE("Logical plan verification reports exact binding and type paths", "[lo
 		auto child_index = TableIndex(55);
 		auto child_binding = ColumnBinding(child_index, ProjectionIndex(0));
 		auto invalid_binding = ColumnBinding(TableIndex(550), ProjectionIndex(0));
-		vector<unique_ptr<Expression>> expressions;
+		vector<ExpressionPtr> expressions;
 		expressions.push_back(make_uniq<BoundConjunctionExpression>(
 		    ExpressionType::CONJUNCTION_AND, make_uniq<BoundColumnRefExpression>(LogicalType::BOOLEAN, invalid_binding),
 		    make_uniq<BoundConstantExpression>(Value::BOOLEAN(true))));
@@ -914,7 +914,7 @@ TEST_CASE("Logical plan verification preserves setting and legacy extension beha
 	                                      LogicalType::INTEGER, TypedLeaf(child_index, LogicalType::INTEGER));
 	REQUIRE_NOTHROW(LogicalPlanVerifier::Verify(*connection.context, *valid_plan));
 
-	vector<unique_ptr<Expression>> malformed_expressions;
+	vector<ExpressionPtr> malformed_expressions;
 	malformed_expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(42)));
 	auto malformed_plan = make_uniq<LogicalProjection>(TableIndex(83), std::move(malformed_expressions));
 	malformed_plan->children.push_back(nullptr);

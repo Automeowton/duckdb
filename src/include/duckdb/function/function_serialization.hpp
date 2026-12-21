@@ -70,7 +70,7 @@ private:
 	};
 
 	template <class FUNC>
-	static void RestoreLogicalSignature(FUNC &function, const vector<unique_ptr<Expression>> &children,
+	static void RestoreLogicalSignature(FUNC &function, const vector<ExpressionPtr> &children,
 	                                    const LogicalType &return_type) {
 		auto arguments = function.GetArguments();
 		for (idx_t index = 0; index < arguments.size() && index < children.size(); index++) {
@@ -377,7 +377,7 @@ public:
 	//! where the function cannot take them positionally - a "*args" function folds its "**kwargs" into "*args", so
 	//! a trailing alias there is a genuine alias, not an argument name.
 	template <class FUNCTION_SET>
-	static void RestoreNamesFromAliases(const FUNCTION_SET &functions, const vector<unique_ptr<Expression>> &children,
+	static void RestoreNamesFromAliases(const FUNCTION_SET &functions, const vector<ExpressionPtr> &children,
 	                                    const LogicalType &return_type, idx_t &positional_count,
 	                                    vector<Identifier> &named_arguments) {
 		bool takes_named = false;
@@ -413,9 +413,9 @@ public:
 	}
 
 	template <class FUNC>
-	static pair<FUNC, unique_ptr<FunctionData>>
-	ResolveFunction(FunctionBinder &binder, const FunctionBinding &binding, vector<unique_ptr<Expression>> &children,
-	                vector<pair<Identifier, unique_ptr<Expression>>> &keyword_args) {
+	static pair<FUNC, unique_ptr<FunctionData>> ResolveFunction(FunctionBinder &binder, const FunctionBinding &binding,
+	                                                            vector<ExpressionPtr> &children,
+	                                                            vector<pair<Identifier, ExpressionPtr>> &keyword_args) {
 		if constexpr (std::is_same_v<FUNC, BoundScalarFunction>) {
 			return binder.ResolveScalarFunction(binding, children, keyword_args);
 		} else if constexpr (std::is_same_v<FUNC, BoundAggregateFunction>) {
@@ -428,7 +428,7 @@ public:
 
 	template <class FUNC, class CATALOG_ENTRY>
 	static pair<FUNC, unique_ptr<FunctionData>> Deserialize(Deserializer &deserializer, CatalogType catalog_type,
-	                                                        vector<unique_ptr<Expression>> &children,
+	                                                        vector<ExpressionPtr> &children,
 	                                                        LogicalType return_type) { // NOLINT: clang-tidy bug
 		auto &context = deserializer.Get<ClientContext &>();
 
@@ -534,7 +534,7 @@ public:
 			// No, then just rebind the function
 			try {
 				// Split children into positional and keyword args expression
-				vector<pair<Identifier, unique_ptr<Expression>>> keyword_args;
+				vector<pair<Identifier, ExpressionPtr>> keyword_args;
 				if (!named_arguments.empty()) {
 					for (idx_t i = positional_count; i < children.size(); i++) {
 						keyword_args.emplace_back(named_arguments[i - positional_count], std::move(children[i]));

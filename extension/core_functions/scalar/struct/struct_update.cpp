@@ -148,7 +148,7 @@ static unique_ptr<FunctionData> StructUpdateBind(BindScalarFunctionInput &input)
 	return make_uniq<StructUpdateBindData>(bound_function.GetReturnType(), std::move(field_indexes));
 }
 
-static unique_ptr<BaseStatistics> StructUpdateStats(ClientContext &context, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> StructUpdateStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &child_stats = input.child_stats;
 	auto &expr = input.expr;
 	auto &info = input.bind_data->Cast<StructUpdateBindData>();

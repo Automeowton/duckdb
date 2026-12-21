@@ -546,8 +546,7 @@ void Binder::BindDeleteReturningColumns(TableCatalogEntry &table, LogicalGet &ge
 
 //! Helper: convert scan column mapping to expression mapping
 static void ConvertScanToProjectionMapping(TableCatalogEntry &table, const vector<idx_t> &scan_return_columns,
-                                           vector<idx_t> &return_columns,
-                                           vector<unique_ptr<Expression>> &projection_expressions,
+                                           vector<idx_t> &return_columns, vector<ExpressionPtr> &projection_expressions,
                                            LogicalOperator &target_binding) {
 	target_binding.ResolveOperatorTypes();
 	auto target_bindings = target_binding.GetColumnBindings();
@@ -567,7 +566,7 @@ static void ConvertScanToProjectionMapping(TableCatalogEntry &table, const vecto
 }
 
 void Binder::BindDeleteReturningColumns(TableCatalogEntry &table, LogicalGet &get, vector<idx_t> &return_columns,
-                                        vector<unique_ptr<Expression>> &projection_expressions,
+                                        vector<ExpressionPtr> &projection_expressions,
                                         LogicalOperator &target_binding) {
 	vector<idx_t> scan_return_columns;
 	BindDeleteReturningColumns(table, get, scan_return_columns);
@@ -629,8 +628,7 @@ void Binder::BindDeleteIndexColumns(TableCatalogEntry &table, LogicalGet &get, v
 }
 
 void Binder::BindDeleteIndexColumns(TableCatalogEntry &table, LogicalGet &get, vector<idx_t> &return_columns,
-                                    vector<unique_ptr<Expression>> &projection_expressions,
-                                    LogicalOperator &target_binding) {
+                                    vector<ExpressionPtr> &projection_expressions, LogicalOperator &target_binding) {
 	vector<idx_t> scan_return_columns;
 	BindDeleteIndexColumns(table, get, scan_return_columns);
 	if (!scan_return_columns.empty()) {
@@ -666,7 +664,7 @@ BoundStatement Binder::BindReturning(vector<unique_ptr<ParsedExpression>> return
 	vector<unique_ptr<ParsedExpression>> new_returning_list;
 	BoundStatement result;
 	binder->ExpandStarExpressions(returning_list, new_returning_list);
-	auto projection_expressions = vector<unique_ptr<Expression>>::WithCapacity(new_returning_list.size());
+	auto projection_expressions = vector<ExpressionPtr>::WithCapacity(new_returning_list.size());
 	result.names.reserve(new_returning_list.size());
 	result.types.reserve(new_returning_list.size());
 	for (auto &returning_expr : new_returning_list) {

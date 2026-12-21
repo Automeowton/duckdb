@@ -19,7 +19,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalDistinct &op) {
 	D_ASSERT(!distinct_targets.empty());
 
 	auto &types = child.get().GetTypes();
-	vector<unique_ptr<Expression>> groups, aggregates, projections;
+	vector<ExpressionPtr> groups, aggregates, projections;
 	idx_t group_count = distinct_targets.size();
 	unordered_map<idx_t, idx_t> group_by_references;
 	vector<LogicalType> aggregate_types;
@@ -56,23 +56,23 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalDistinct &op) {
 			}
 			// entry is not one of the groups: need to push a FIRST aggregate
 			auto bound = make_uniq<BoundReferenceExpression>(logical_type, i);
-			vector<unique_ptr<Expression>> first_children;
+			vector<ExpressionPtr> first_children;
 			first_children.push_back(std::move(bound));
 
 			FunctionBinder function_binder(context);
-			auto first_aggregate = function_binder.BindAggregateFunction(
+			ExpressionPtr first_aggregate = function_binder.BindAggregateFunction(
 			    GetBuiltinAggregateFunction(context, FirstFun::Name, {logical_type}), std::move(first_children),
 			    nullptr, AggregateType::NON_DISTINCT);
-			first_aggregate->GetOrderBysMutable() = op.order_by ? op.order_by->Copy() : nullptr;
+			auto &first_bound = first_aggregate.write().Cast<BoundAggregateExpression>();
+			first_bound.GetOrderBysMutable() = op.order_by ? op.order_by->Copy() : nullptr;
 
 			if (Settings::Get<EnableOptimizerSetting>(context)) {
 				bool changes_made = false;
-				auto new_expr =
-				    OrderedAggregateOptimizer::Apply(context, *first_aggregate, groups, nullptr, changes_made);
+				auto new_expr = OrderedAggregateOptimizer::Apply(context, first_bound, groups, nullptr, changes_made);
 				if (new_expr) {
 					D_ASSERT(new_expr->GetReturnType() == first_aggregate->GetReturnType());
 					D_ASSERT(new_expr->GetExpressionType() == ExpressionType::BOUND_AGGREGATE);
-					first_aggregate = unique_ptr_cast<Expression, BoundAggregateExpression>(std::move(new_expr));
+					first_aggregate = std::move(new_expr);
 				}
 			}
 			// add the projection

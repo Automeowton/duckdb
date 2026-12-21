@@ -46,16 +46,16 @@ static TableIndex RenameResultIndex(LogicalOperator &root, TableIndex new_index)
 	}
 }
 
-static void ReplaceTableIndex(unique_ptr<Expression> &expr, TableIndex old_index, TableIndex new_index) {
-	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    expr, [&](BoundColumnRefExpression &colref, unique_ptr<Expression> &ref) {
-		    auto &binding = colref.Binding();
-		    if (binding.table_index != old_index) {
-			    return;
-		    }
-		    ref = make_uniq<BoundColumnRefExpression>(colref.GetAlias(), colref.GetReturnType(),
-		                                              ColumnBinding(new_index, binding.column_index), colref.Depth());
-	    });
+static void ReplaceTableIndex(ExpressionPtr &expr, TableIndex old_index, TableIndex new_index) {
+	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(expr, [&](ExpressionPtr &ref) {
+		auto &colref = ref->Cast<BoundColumnRefExpression>();
+		auto &binding = colref.Binding();
+		if (binding.table_index != old_index) {
+			return;
+		}
+		ref = make_uniq<BoundColumnRefExpression>(colref.GetAlias(), colref.GetReturnType(),
+		                                          ColumnBinding(new_index, binding.column_index), colref.Depth());
+	});
 }
 
 static void ReplaceTableIndex(BoundOrderModifier &modifier, TableIndex old_index, TableIndex new_index) {
@@ -75,7 +75,7 @@ unique_ptr<LogicalOperator> Binder::PlanDistinct(BoundDistinctModifier &distinct
 	                                                current.get().type == LogicalOperatorType::LOGICAL_LIMIT;
 	     current = *current.get().children[0]) {
 		LogicalOperatorVisitor::EnumerateExpressions(
-		    current.get(), [&](unique_ptr<Expression> *expr) { ReplaceTableIndex(*expr, result_index, child_index); });
+		    current.get(), [&](ExpressionPtr *expr) { ReplaceTableIndex(*expr, result_index, child_index); });
 	}
 	if (IsBindingTrySubquery()) {
 		auto &try_indexes = GetTrySubqueryPlanIndexesMutable();
@@ -92,7 +92,7 @@ unique_ptr<LogicalOperator> Binder::PlanDistinct(BoundDistinctModifier &distinct
 	// every distinct target becomes a group
 	auto group_index = GenerateTableIndex();
 	auto aggregate_index = GenerateTableIndex();
-	vector<unique_ptr<Expression>> groups;
+	vector<ExpressionPtr> groups;
 	unordered_map<idx_t, idx_t> group_references;
 	for (auto &target : distinct.target_distincts) {
 		ReplaceTableIndex(target, result_index, child_index);
@@ -115,8 +115,8 @@ unique_ptr<LogicalOperator> Binder::PlanDistinct(BoundDistinctModifier &distinct
 	}
 
 	// all other columns are the first value of the group
-	vector<unique_ptr<Expression>> aggregates;
-	auto projections = vector<unique_ptr<Expression>>::WithCapacity(child_types.size());
+	vector<ExpressionPtr> aggregates;
+	auto projections = vector<ExpressionPtr>::WithCapacity(child_types.size());
 	FunctionBinder function_binder(context);
 	for (idx_t i = 0; i < child_types.size(); i++) {
 		auto &type = child_types[i];
@@ -126,7 +126,7 @@ unique_ptr<LogicalOperator> Binder::PlanDistinct(BoundDistinctModifier &distinct
 			    make_uniq<BoundColumnRefExpression>(type, ColumnBinding(group_index, ProjectionIndex(entry->second))));
 			continue;
 		}
-		vector<unique_ptr<Expression>> first_children;
+		vector<ExpressionPtr> first_children;
 		first_children.push_back(make_uniq<BoundColumnRefExpression>(type, child_bindings[i]));
 		auto first_aggregate =
 		    function_binder.BindAggregateFunction(GetBuiltinAggregateFunction(context, FirstFun::Name, {type}),

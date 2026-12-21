@@ -177,7 +177,7 @@ unique_ptr<ParsedExpression> LogicalPlanSQLExportHelpers::ChildColumn(const Logi
 
 vector<reference<const Expression>> LogicalPlanSQLExportHelpers::CollectExpressions(const LogicalOperator &op) {
 	vector<reference<const Expression>> expressions;
-	LogicalOperatorVisitor::EnumerateExpressions(op, [&](const unique_ptr<Expression> *expression) {
+	LogicalOperatorVisitor::EnumerateExpressions(op, [&](const ExpressionPtr *expression) {
 		D_ASSERT(expression && *expression);
 		expressions.push_back(reference<const Expression>(**expression));
 	});

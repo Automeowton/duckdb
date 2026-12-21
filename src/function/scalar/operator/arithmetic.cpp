@@ -193,8 +193,8 @@ namespace {
 
 struct AddPropagateStatistics {
 	template <class T, class OP>
-	static bool Operation(const LogicalType &type, BaseStatistics &lstats, BaseStatistics &rstats, Value &new_min,
-	                      Value &new_max) {
+	static bool Operation(const LogicalType &type, const BaseStatistics &lstats, const BaseStatistics &rstats,
+	                      Value &new_min, Value &new_max) {
 		T min, max;
 		// new min is min+min
 		if (!OP::Operation(NumericStats::GetMin<T>(lstats), NumericStats::GetMin<T>(rstats), min)) {
@@ -213,8 +213,8 @@ struct AddPropagateStatistics {
 
 struct SubtractPropagateStatistics {
 	template <class T, class OP>
-	static bool Operation(const LogicalType &type, BaseStatistics &lstats, BaseStatistics &rstats, Value &new_min,
-	                      Value &new_max) {
+	static bool Operation(const LogicalType &type, const BaseStatistics &lstats, const BaseStatistics &rstats,
+	                      Value &new_min, Value &new_max) {
 		T min, max;
 		if (!OP::Operation(NumericStats::GetMin<T>(lstats), NumericStats::GetMax<T>(rstats), min)) {
 			return true;
@@ -283,16 +283,16 @@ struct DecimalArithmeticBindData : public FunctionData {
 	bool check_overflow;
 };
 
+//! Computes the bounds of the result, or finds that it can overflow. Returns false if there are no statistics for the
+//! type.
 template <class OP, class PROPAGATE, class BASEOP>
-unique_ptr<BaseStatistics> PropagateNumericStats(ClientContext &context, FunctionStatisticsInput &input) {
-	auto &child_stats = input.child_stats;
-	auto &expr = input.expr;
+bool TryPropagateNumericBounds(const BoundFunctionExpression &expr, const vector<BaseStatistics> &child_stats,
+                               Value &new_min, Value &new_max, bool &potential_overflow) {
 	D_ASSERT(child_stats.size() == 2);
 	// can only propagate stats if the children have stats
 	auto &lstats = child_stats[0];
 	auto &rstats = child_stats[1];
-	Value new_min, new_max;
-	bool potential_overflow = true;
+	potential_overflow = true;
 	const bool bignum_tier = BaseStatistics::GetStatsType(expr.GetReturnType()) == StatisticsType::BIGNUM_STATS;
 	if (bignum_tier) {
 		if constexpr (HasBignumOperation<BASEOP>::value) {
@@ -346,40 +346,66 @@ unique_ptr<BaseStatistics> PropagateNumericStats(ClientContext &context, Functio
 			    PROPAGATE::template Operation<uhugeint_t, OP>(expr.GetReturnType(), lstats, rstats, new_min, new_max);
 			break;
 		default:
-			return nullptr;
+			return false;
 		}
+	}
+	return true;
+}
+
+template <class OP, class PROPAGATE, class BASEOP>
+unique_ptr<BaseStatistics> PropagateNumericStats(ClientContext &context, const FunctionStatisticsInput &input) {
+	auto &expr = input.expr;
+	Value new_min, new_max;
+	bool potential_overflow;
+	if (!TryPropagateNumericBounds<OP, PROPAGATE, BASEOP>(expr, input.child_stats, new_min, new_max,
+	                                                      potential_overflow)) {
+		return nullptr;
 	}
 	if (potential_overflow) {
 		new_min = Value(expr.GetReturnType());
 		new_max = Value(expr.GetReturnType());
-	} else {
-		// no potential overflow: replace with non-overflowing operator
-		if (input.bind_data) {
-			input.bind_data.write().Cast<DecimalArithmeticBindData>().check_overflow = false;
-		}
-		if constexpr (HasBignumOperation<BASEOP>::value) {
-			expr.FunctionMutable().SetFunctionCallback(
-			    GetScalarDecimalFunction<BASEOP>(expr.GetReturnType().InternalType()));
-		} else {
-			expr.FunctionMutable().SetFunctionCallback(
-			    GetScalarIntegerFunction<BASEOP>(expr.GetReturnType().InternalType()));
-		}
-		expr.FunctionMutable().SetErrorMode(FunctionErrors::CANNOT_ERROR);
 	}
 	auto result = BaseStatistics::CreateEmpty(expr.GetReturnType());
-	if (bignum_tier) {
+	if (BaseStatistics::GetStatsType(expr.GetReturnType()) == StatisticsType::BIGNUM_STATS) {
 		BignumStats::SetMin(result, new_min);
 		BignumStats::SetMax(result, new_max);
 	} else {
 		NumericStats::SetMin(result, new_min);
 		NumericStats::SetMax(result, new_max);
 	}
-	result.CombineValidity(lstats, rstats);
+	result.CombineValidity(input.child_stats[0], input.child_stats[1]);
 	return result.ToUnique();
 }
 
+//! Replaces the operator by the one without overflow check when the statistics prove that it cannot overflow
+template <class OP, class PROPAGATE, class BASEOP>
+ExpressionPtr OptimizeNumericOverflow(ClientContext &context, const FunctionStatsOptimizeInput &input) {
+	auto &expr = input.expr;
+	Value new_min, new_max;
+	bool potential_overflow;
+	if (!TryPropagateNumericBounds<OP, PROPAGATE, BASEOP>(expr, input.child_stats, new_min, new_max,
+	                                                      potential_overflow) ||
+	    potential_overflow) {
+		return nullptr;
+	}
+	auto function = expr.Function();
+	if constexpr (HasBignumOperation<BASEOP>::value) {
+		function.SetFunctionCallback(GetScalarDecimalFunction<BASEOP>(expr.GetReturnType().InternalType()));
+	} else {
+		function.SetFunctionCallback(GetScalarIntegerFunction<BASEOP>(expr.GetReturnType().InternalType()));
+	}
+	function.SetErrorMode(FunctionErrors::CANNOT_ERROR);
+	// the operator without overflow check has nothing left to replace
+	function.SetStatsOptimizeCallback(nullptr);
+	auto bind_data = expr.BindInfo();
+	if (bind_data) {
+		bind_data.write().Cast<DecimalArithmeticBindData>().check_overflow = false;
+	}
+	return expr.ReplaceFunction(std::move(function), std::move(bind_data));
+}
+
 template <class PROPAGATE, class BASEOP>
-unique_ptr<BaseStatistics> PropagateFloatingStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> PropagateFloatingStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &child_stats = input.child_stats;
 	auto &expr = input.expr;
 	D_ASSERT(child_stats.size() == 2);
@@ -513,10 +539,15 @@ void DecimalAddSubtractResolveTypes(ResolveScalarFunctionTypesInput &input) {
 		bound_function.SetErrorMode(FunctionErrors::CANNOT_ERROR);
 	}
 	if (IS_SUBTRACT) {
-		bound_function.SetStatisticsCallback(
+		bound_function.SetStatsPropagateCallback(
 		    PropagateNumericStats<TryDecimalSubtract, SubtractPropagateStatistics, SubtractOperator>);
+		bound_function.SetStatsOptimizeCallback(
+		    OptimizeNumericOverflow<TryDecimalSubtract, SubtractPropagateStatistics, SubtractOperator>);
 	} else {
-		bound_function.SetStatisticsCallback(PropagateNumericStats<TryDecimalAdd, AddPropagateStatistics, AddOperator>);
+		bound_function.SetStatsPropagateCallback(
+		    PropagateNumericStats<TryDecimalAdd, AddPropagateStatistics, AddOperator>);
+		bound_function.SetStatsOptimizeCallback(
+		    OptimizeNumericOverflow<TryDecimalAdd, AddPropagateStatistics, AddOperator>);
 	}
 }
 
@@ -541,7 +572,8 @@ unique_ptr<FunctionData> DeserializeDecimalArithmetic(Deserializer &deserializer
 		bound_function.SetFunctionCallback(GetScalarDecimalFunction<OP>(return_type.InternalType()));
 		bound_function.SetErrorMode(FunctionErrors::CANNOT_ERROR);
 	}
-	bound_function.SetStatisticsCallback(nullptr); // TODO we likely dont want to do stats prop again
+	bound_function.SetStatsPropagateCallback(nullptr); // TODO we likely dont want to do stats prop again
+	bound_function.SetStatsOptimizeCallback(nullptr);
 	bound_function.SetReturnType(return_type);
 	bound_function.GetArguments() = arguments;
 
@@ -621,7 +653,7 @@ static unique_ptr<FunctionData> BindTimestampIntervalArithmetic(BindScalarFuncti
 	}
 	function.SetArgProperties(1 - interval_idx, ArgProperties().StrictlyIncreasing());
 	// The smallest finite timestamp sorts below -infinity, so bounds may only be derived from finite ranges.
-	function.SetStatisticsCallback(StatisticsPropagator::PropagateFiniteMonotoneBounds);
+	function.SetStatsPropagateCallback(StatisticsPropagator::PropagateFiniteMonotoneBounds);
 	return nullptr;
 }
 
@@ -642,6 +674,8 @@ ScalarFunction AddFunction::GetFunction(const LogicalType &left_type, const Logi
 			                        GetScalarIntegerFunction<AddOperatorOverflowCheck>(left_type.InternalType()),
 			                        nullptr,
 			                        PropagateNumericStats<TryAddOperator, AddPropagateStatistics, AddOperator>);
+			function.SetStatsOptimizeCallback(
+			    OptimizeNumericOverflow<TryAddOperator, AddPropagateStatistics, AddOperator>);
 			function.SetFallible();
 			function.SetArgProperties({inc, inc});
 			return function;
@@ -649,7 +683,7 @@ ScalarFunction AddFunction::GetFunction(const LogicalType &left_type, const Logi
 			ScalarFunction function("+", {left_type, right_type}, left_type,
 			                        GetScalarBinaryFunction<AddOperator>(left_type.InternalType()));
 			function.SetArgProperties({inc, inc});
-			function.SetStatisticsCallback(PropagateFloatingStats<AddPropagateStatistics, AddOperator>);
+			function.SetStatsPropagateCallback(PropagateFloatingStats<AddPropagateStatistics, AddOperator>);
 			return function;
 		} else {
 			ScalarFunction function("+", {left_type, right_type}, left_type,
@@ -1038,6 +1072,8 @@ ScalarFunction SubtractFunction::GetFunction(const LogicalType &left_type, const
 			    "-", {left_type, right_type}, left_type,
 			    GetScalarIntegerFunction<SubtractOperatorOverflowCheck>(left_type.InternalType()), nullptr,
 			    PropagateNumericStats<TrySubtractOperator, SubtractPropagateStatistics, SubtractOperator>);
+			function.SetStatsOptimizeCallback(
+			    OptimizeNumericOverflow<TrySubtractOperator, SubtractPropagateStatistics, SubtractOperator>);
 			function.SetFallible();
 			function.SetArgProperties({ArgProperties().StrictlyIncreasing(), ArgProperties().StrictlyDecreasing()});
 			return function;
@@ -1046,7 +1082,7 @@ ScalarFunction SubtractFunction::GetFunction(const LogicalType &left_type, const
 			ScalarFunction function("-", {left_type, right_type}, left_type,
 			                        GetScalarBinaryFunction<SubtractOperator>(left_type.InternalType()));
 			function.SetArgProperties({ArgProperties().StrictlyIncreasing(), ArgProperties().StrictlyDecreasing()});
-			function.SetStatisticsCallback(PropagateFloatingStats<SubtractPropagateStatistics, SubtractOperator>);
+			function.SetStatsPropagateCallback(PropagateFloatingStats<SubtractPropagateStatistics, SubtractOperator>);
 			return function;
 		} else {
 			ScalarFunction function("-", {left_type, right_type}, left_type,
@@ -1222,8 +1258,8 @@ namespace {
 
 struct MultiplyPropagateStatistics {
 	template <class T, class OP>
-	static bool Operation(const LogicalType &type, BaseStatistics &lstats, BaseStatistics &rstats, Value &new_min,
-	                      Value &new_max) {
+	static bool Operation(const LogicalType &type, const BaseStatistics &lstats, const BaseStatistics &rstats,
+	                      Value &new_min, Value &new_max) {
 		// statistics propagation on the multiplication is slightly less straightforward because of negative numbers
 		// the new min/max depend on the signs of the input types
 		// if both are positive the result is [lmin * rmin][lmax * rmax]
@@ -1336,8 +1372,10 @@ void DecimalMultiplyResolveTypes(ResolveScalarFunctionTypesInput &input) {
 		bound_function.SetFunctionCallback(GetScalarDecimalFunction<MultiplyOperator>(result_type.InternalType()));
 		bound_function.SetErrorMode(FunctionErrors::CANNOT_ERROR);
 	}
-	bound_function.SetStatisticsCallback(
+	bound_function.SetStatsPropagateCallback(
 	    PropagateNumericStats<TryDecimalMultiply, MultiplyPropagateStatistics, MultiplyOperator>);
+	bound_function.SetStatsOptimizeCallback(
+	    OptimizeNumericOverflow<TryDecimalMultiply, MultiplyPropagateStatistics, MultiplyOperator>);
 }
 
 //! The overflow check is derived from the types the function was called with, before they were cast
@@ -1361,9 +1399,12 @@ ScalarFunctionSet OperatorMultiplyFun::GetFunctions() {
 			    DeserializeDecimalArithmetic<MultiplyOperator, DecimalMultiplyOverflowCheck>);
 			multiply.AddFunction(function);
 		} else if (TypeIsIntegral(type.InternalType())) {
-			multiply.AddFunction(ScalarFunction(
+			ScalarFunction function(
 			    {type, type}, type, GetScalarIntegerFunction<MultiplyOperatorOverflowCheck>(type.InternalType()),
-			    nullptr, PropagateNumericStats<TryMultiplyOperator, MultiplyPropagateStatistics, MultiplyOperator>));
+			    nullptr, PropagateNumericStats<TryMultiplyOperator, MultiplyPropagateStatistics, MultiplyOperator>);
+			function.SetStatsOptimizeCallback(
+			    OptimizeNumericOverflow<TryMultiplyOperator, MultiplyPropagateStatistics, MultiplyOperator>);
+			multiply.AddFunction(std::move(function));
 		} else if (type.IsFloating()) {
 			multiply.AddFunction(ScalarFunction({type, type}, type,
 			                                    GetScalarBinaryFunction<MultiplyOperator>(type.InternalType()), nullptr,
@@ -1628,22 +1669,26 @@ bool RangeExcludesZero(const BaseStatistics &stats) {
 }
 
 //! Drops the zero check when statistics prove the divisor is never zero
-template <class OP, unique_ptr<BaseStatistics> (*PROPAGATE)(ClientContext &, FunctionStatisticsInput &)>
-unique_ptr<BaseStatistics> PropagateFloatingZeroCheckStats(ClientContext &context, FunctionStatisticsInput &input) {
+template <class OP>
+ExpressionPtr OptimizeFloatingZeroCheck(ClientContext &context, const FunctionStatsOptimizeInput &input) {
 	auto &rstats = input.child_stats[1];
 	auto type = input.expr.GetReturnType().InternalType();
-	if (NumericStats::HasMinMax(rstats)) {
-		bool excludes_zero =
-		    type == PhysicalType::FLOAT ? RangeExcludesZero<float>(rstats) : RangeExcludesZero<double>(rstats);
-		if (excludes_zero) {
-			auto &function = input.expr.FunctionMutable();
-			function.SetFunctionCallback(GetScalarBinaryFunction<OP>(type));
-			if (std::is_same<OP, DivideOperator>::value) {
-				function.SetErrorMode(FunctionErrors::CANNOT_ERROR);
-			}
-		}
+	if (!NumericStats::HasMinMax(rstats)) {
+		return nullptr;
 	}
-	return PROPAGATE(context, input);
+	bool excludes_zero =
+	    type == PhysicalType::FLOAT ? RangeExcludesZero<float>(rstats) : RangeExcludesZero<double>(rstats);
+	if (!excludes_zero) {
+		return nullptr;
+	}
+	auto function = input.expr.Function();
+	function.SetFunctionCallback(GetScalarBinaryFunction<OP>(type));
+	if (std::is_same<OP, DivideOperator>::value) {
+		function.SetErrorMode(FunctionErrors::CANNOT_ERROR);
+	}
+	// the operator without zero check has nothing left to replace
+	function.SetStatsOptimizeCallback(nullptr);
+	return input.expr.ReplaceFunction(std::move(function));
 }
 
 template <class OP>
@@ -1668,8 +1713,8 @@ unique_ptr<FunctionData> BindBinaryFloatingPoint(BindScalarFunctionInput &input)
 
 struct DividePropagateStatistics {
 	template <class T, class OP>
-	static bool Operation(const LogicalType &type, BaseStatistics &lstats, BaseStatistics &rstats, Value &new_min,
-	                      Value &new_max) {
+	static bool Operation(const LogicalType &type, const BaseStatistics &lstats, const BaseStatistics &rstats,
+	                      Value &new_min, Value &new_max) {
 		D_ASSERT(NumericStats::HasMinMax(lstats) && NumericStats::HasMinMax(rstats));
 		// A divisor range that contains zero produces NULLs, and the result grows without
 		// bound as the divisor approaches zero - no statistics can be derived
@@ -1705,7 +1750,7 @@ struct DividePropagateStatistics {
 // When propagation fails the divisor range may contain zero, and division by zero either raises or (with
 // error_on_division_by_zero=false) produces NULLs that the inputs do not have: return no statistics instead of the
 // validity-only statistics that PropagateNumericStats falls back to.
-unique_ptr<BaseStatistics> PropagateIntegerDivideStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> PropagateIntegerDivideStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto stats = PropagateNumericStats<TryDivideOperator, DividePropagateStatistics, DivideOperator>(context, input);
 	if (stats && !NumericStats::HasMinMax(*stats)) {
 		return nullptr;
@@ -1749,18 +1794,18 @@ static unique_ptr<FunctionData> BindBignumDivide(BindScalarFunctionInput &input)
 	return nullptr;
 }
 
-static unique_ptr<BaseStatistics> FloatDivideStats(ClientContext &context, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> FloatDivideStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	return PropagateFloatingStats<DividePropagateStatistics, DivideOperator>(context, input);
 }
 
 ScalarFunctionSet OperatorFloatDivideFun::GetFunctions() {
 	ScalarFunctionSet fp_divide("/");
-	fp_divide.AddFunction(ScalarFunction({LogicalType::FLOAT, LogicalType::FLOAT}, LogicalType::FLOAT, nullptr,
-	                                     BindBinaryFloatingPoint<DivideOperator>,
-	                                     PropagateFloatingZeroCheckStats<DivideOperator, FloatDivideStats>));
-	fp_divide.AddFunction(ScalarFunction({LogicalType::DOUBLE, LogicalType::DOUBLE}, LogicalType::DOUBLE, nullptr,
-	                                     BindBinaryFloatingPoint<DivideOperator>,
-	                                     PropagateFloatingZeroCheckStats<DivideOperator, FloatDivideStats>));
+	for (auto type_id : {LogicalTypeId::FLOAT, LogicalTypeId::DOUBLE}) {
+		const LogicalType type(type_id);
+		ScalarFunction function({type, type}, type, nullptr, BindBinaryFloatingPoint<DivideOperator>, FloatDivideStats);
+		function.SetStatsOptimizeCallback(OptimizeFloatingZeroCheck<DivideOperator>);
+		fp_divide.AddFunction(std::move(function));
+	}
 	fp_divide.AddFunction(ScalarFunction({LogicalType::INTERVAL, LogicalType::DOUBLE}, LogicalType::INTERVAL, nullptr,
 	                                     BindIntervalDivide));
 	fp_divide.SetFallible();
@@ -1774,8 +1819,11 @@ ScalarFunctionSet OperatorIntegerDivideFun::GetFunctions() {
 		if (type.id() == LogicalTypeId::DECIMAL) {
 			continue;
 		} else if (TypeIsIntegral(type.InternalType())) {
-			full_divide.AddFunction(ScalarFunction({type, type}, type, nullptr, BindDivisionByZero<DivideOperator>,
-			                                       PropagateIntegerDivideStats));
+			ScalarFunction function({type, type}, type, nullptr, BindDivisionByZero<DivideOperator>,
+			                        PropagateIntegerDivideStats);
+			function.SetStatsOptimizeCallback(
+			    OptimizeNumericOverflow<TryDivideOperator, DividePropagateStatistics, DivideOperator>);
+			full_divide.AddFunction(std::move(function));
 		} else {
 			full_divide.AddFunction(ScalarFunction({type, type}, type, nullptr, BindDivisionByZero<DivideOperator>));
 		}
@@ -1971,7 +2019,7 @@ bool ModuloFullRange(const LogicalType &type, BaseStatistics &stats) {
 	return true;
 }
 
-unique_ptr<BaseStatistics> PropagateModuloStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> PropagateModuloStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &child_stats = input.child_stats;
 	auto &expr = input.expr;
 	D_ASSERT(child_stats.size() == 2);
@@ -2070,8 +2118,10 @@ ScalarFunctionSet OperatorModuloFun::GetFunctions() {
 	ScalarFunctionSet modulo("%");
 	for (auto &type : LogicalType::Numeric()) {
 		if (type.id() == LogicalTypeId::FLOAT || type.id() == LogicalTypeId::DOUBLE) {
-			modulo.AddFunction(ScalarFunction({type, type}, type, nullptr, BindBinaryFloatingPoint<ModuloOperator>,
-			                                  PropagateFloatingZeroCheckStats<ModuloOperator, PropagateModuloStats>));
+			ScalarFunction function({type, type}, type, nullptr, BindBinaryFloatingPoint<ModuloOperator>,
+			                        PropagateModuloStats);
+			function.SetStatsOptimizeCallback(OptimizeFloatingZeroCheck<ModuloOperator>);
+			modulo.AddFunction(std::move(function));
 		} else if (type.id() == LogicalTypeId::DECIMAL) {
 			ScalarFunction function({type, type}, type, nullptr, BindDecimalArithmetic<true>, PropagateModuloStats);
 			function.SetResolveTypesCallback(DecimalModuloResolveTypes<ModuloOperator>);
@@ -2111,7 +2161,8 @@ struct FlooredModuloOperator {
 
 ScalarFunctionSet FmodFun::GetFunctions() {
 	ScalarFunctionSet fmod;
-	for (auto &type : {LogicalType::FLOAT, LogicalType::DOUBLE}) {
+	for (auto type_id : {LogicalTypeId::FLOAT, LogicalTypeId::DOUBLE}) {
+		const LogicalType type(type_id);
 		ScalarFunction function({}, type, nullptr, BindBinaryFloatingPoint<FlooredModuloOperator>);
 		function.GetSignature().AddParameter("x", type).AddParameter("y", type);
 		fmod.AddFunction(std::move(function));

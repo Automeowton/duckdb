@@ -9,7 +9,7 @@
 namespace duckdb {
 
 unique_ptr<LogicalOperator> FilterPullup::ReturnConstraints(unique_ptr<LogicalOperator> op,
-                                                            vector<unique_ptr<Expression>> constraints) {
+                                                            vector<ExpressionPtr> constraints) {
 	FilterCombiner::DeduplicateFilters(constraints);
 	if (!can_pullup) {
 		return GeneratePullupFilter(std::move(op), constraints);
@@ -54,10 +54,10 @@ unique_ptr<LogicalOperator> FilterPullup::PullupWindow(unique_ptr<LogicalOperato
 	}
 	FilterPullup child_pullup(context, true);
 	op->children[0] = child_pullup.Rewrite(std::move(op->children[0]));
-	vector<unique_ptr<Expression>> constraints;
+	vector<ExpressionPtr> constraints;
 	for (auto &filter : child_pullup.filters_expr_pullup) {
 		if (FilterCombiner::IsKeyConstraint(*filter, keys)) {
-			constraints.push_back(filter->Copy());
+			constraints.push_back(filter);
 		}
 	}
 	// Keep partition membership and the rows evaluated by window arguments and frames unchanged.
@@ -70,20 +70,18 @@ static void RewriteGroupConstraint(Expression &filter, TableIndex group_index,
 	const auto type = filter.GetExpressionType();
 	const bool conjunction = type == ExpressionType::CONJUNCTION_AND || type == ExpressionType::CONJUNCTION_OR ||
 	                         type == ExpressionType::OPERATOR_NOT;
-	ExpressionIterator::EnumerateChildren(filter, [&](unique_ptr<Expression> &child) {
+	ExpressionIterator::EnumerateChildren(filter, [&](ExpressionPtr &child) {
 		if (conjunction) {
-			RewriteGroupConstraint(*child, group_index, outputs);
+			RewriteGroupConstraint(child.write(), group_index, outputs);
 			return;
 		}
-		child = ExpressionIterator::PreorderReplace(
-		    std::move(child), [&](const Expression &expr) -> unique_ptr<Expression> {
-			    auto entry = outputs.find(expr);
-			    if (entry == outputs.end()) {
-				    return nullptr;
-			    }
-			    return make_uniq<BoundColumnRefExpression>(expr.GetReturnType(),
-			                                               ColumnBinding(group_index, entry->second));
-		    });
+		child = ExpressionIterator::PreorderReplace(std::move(child), [&](const Expression &expr) -> ExpressionPtr {
+			auto entry = outputs.find(expr);
+			if (entry == outputs.end()) {
+				return nullptr;
+			}
+			return make_uniq<BoundColumnRefExpression>(expr.GetReturnType(), ColumnBinding(group_index, entry->second));
+		});
 	});
 }
 
@@ -119,7 +117,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupAggregate(unique_ptr<LogicalOper
 	}
 	FilterPullup child_pullup(context, true);
 	op->children[0] = child_pullup.Rewrite(std::move(op->children[0]));
-	vector<unique_ptr<Expression>> constraints;
+	vector<ExpressionPtr> constraints;
 	for (auto &filter : child_pullup.filters_expr_pullup) {
 		if (!FilterCombiner::IsKeyConstraint(*filter, keys)) {
 			continue;

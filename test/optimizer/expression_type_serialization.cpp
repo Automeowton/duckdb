@@ -36,8 +36,8 @@ static void RequireExpressionType(const Expression &original, const Expression &
 	REQUIRE(original.GetAlias() == copy.GetAlias());
 }
 
-static unique_ptr<Expression> CopyExpression(ClientContext &context, const Expression &expression,
-                                             const StorageCompatibility &compatibility) {
+static ExpressionPtr CopyExpression(ClientContext &context, const Expression &expression,
+                                    const StorageCompatibility &compatibility) {
 	MemoryStream stream(Allocator::Get(context));
 	SerializationOptions options;
 	options.storage_compatibility = compatibility;
@@ -114,7 +114,7 @@ TEST_CASE("Deserialized bind-expression replacements retain result annotations",
 	function.SetDeserializeCallback([](Deserializer &, BoundScalarFunction &) -> unique_ptr<FunctionData> {
 		return make_uniq<ReplacementBindData>(true);
 	});
-	function.SetBindExpressionCallback([](FunctionBindExpressionInput &input) -> unique_ptr<Expression> {
+	function.SetBindExpressionCallback([](FunctionBindExpressionInput &input) -> ExpressionPtr {
 		if (!input.bind_data->Cast<ReplacementBindData>().replace) {
 			return nullptr;
 		}
@@ -172,7 +172,7 @@ TEST_CASE("Expression rewrites preserve compatible result annotations", "[expres
 		REQUIRE(plan->types[0] == type);
 		REQUIRE(GetCollations(plan->types[0]) == GetCollations(type));
 		std::function<void(LogicalOperator &)> check_rewrites = [&](LogicalOperator &op) {
-			LogicalOperatorVisitor::EnumerateExpressions(op, [&](unique_ptr<Expression> *expr) {
+			LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expr) {
 				ExpressionIterator::VisitExpression<BoundFunctionExpression>(
 				    **expr, [&](const BoundFunctionExpression &function) {
 					    REQUIRE(function.Function().GetName() != "||");

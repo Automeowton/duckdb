@@ -5,8 +5,8 @@
 
 namespace duckdb {
 
-template <class T>
-bool ExpressionUtil::ExpressionListEquals(const vector<unique_ptr<T>> &a, const vector<unique_ptr<T>> &b) {
+template <class PTR>
+bool ExpressionUtil::ExpressionListEquals(const vector<PTR> &a, const vector<PTR> &b) {
 	if (a.size() != b.size()) {
 		return false;
 	}
@@ -18,8 +18,8 @@ bool ExpressionUtil::ExpressionListEquals(const vector<unique_ptr<T>> &a, const 
 	return true;
 }
 
-template <class T, class EXPRESSION_MAP>
-bool ExpressionUtil::ExpressionSetEquals(const vector<unique_ptr<T>> &a, const vector<unique_ptr<T>> &b) {
+template <class PTR, class EXPRESSION_MAP>
+bool ExpressionUtil::ExpressionSetEquals(const vector<PTR> &a, const vector<PTR> &b) {
 	if (a.size() != b.size()) {
 		return false;
 	}
@@ -53,20 +53,20 @@ bool ExpressionUtil::ExpressionSetEquals(const vector<unique_ptr<T>> &a, const v
 
 bool ExpressionUtil::ListEquals(const vector<unique_ptr<ParsedExpression>> &a,
                                 const vector<unique_ptr<ParsedExpression>> &b) {
-	return ExpressionListEquals<ParsedExpression>(a, b);
+	return ExpressionListEquals<unique_ptr<ParsedExpression>>(a, b);
 }
 
-bool ExpressionUtil::ListEquals(const vector<unique_ptr<Expression>> &a, const vector<unique_ptr<Expression>> &b) {
-	return ExpressionListEquals<Expression>(a, b);
+bool ExpressionUtil::ListEquals(const vector<ExpressionPtr> &a, const vector<ExpressionPtr> &b) {
+	return ExpressionListEquals<ExpressionPtr>(a, b);
 }
 
 bool ExpressionUtil::SetEquals(const vector<unique_ptr<ParsedExpression>> &a,
                                const vector<unique_ptr<ParsedExpression>> &b) {
-	return ExpressionSetEquals<ParsedExpression, parsed_expression_map_t<idx_t>>(a, b);
+	return ExpressionSetEquals<unique_ptr<ParsedExpression>, parsed_expression_map_t<idx_t>>(a, b);
 }
 
-bool ExpressionUtil::SetEquals(const vector<unique_ptr<Expression>> &a, const vector<unique_ptr<Expression>> &b) {
-	return ExpressionSetEquals<Expression, expression_map_t<idx_t>>(a, b);
+bool ExpressionUtil::SetEquals(const vector<ExpressionPtr> &a, const vector<ExpressionPtr> &b) {
+	return ExpressionSetEquals<ExpressionPtr, expression_map_t<idx_t>>(a, b);
 }
 
 } // namespace duckdb

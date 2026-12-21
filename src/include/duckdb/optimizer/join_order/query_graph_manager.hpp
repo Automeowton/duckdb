@@ -84,7 +84,7 @@ private:
 	struct RetainedPlan;
 	struct ExactEqualityKey {
 		idx_t group;
-		unique_ptr<Expression> expression;
+		ExpressionPtr expression;
 	};
 
 	//! Normalize extracted predicates and prepare immutable region evidence.
@@ -156,7 +156,7 @@ private:
 	//! Original operators and normalized expressions, alive until reconstruction consumes them.
 	vector<reference<LogicalOperator>> filter_operators;
 	vector<unique_ptr<FilterInfo>> filters_and_bindings;
-	reference_map_t<Expression, idx_t> extracted_filter_expressions;
+	reference_map_t<const Expression, idx_t> extracted_filter_expressions;
 	reference_map_t<LogicalOperator, vector<idx_t>> inner_predicate_occurrences;
 
 	//! Semantic join occurrences and reconstruction bookkeeping.

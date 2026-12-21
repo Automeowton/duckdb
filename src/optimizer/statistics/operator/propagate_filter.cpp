@@ -49,7 +49,7 @@ void StatisticsPropagator::SetNumericMax(BaseStatistics &stats, const Value &val
 	}
 }
 
-bool StatisticsPropagator::ExpressionIsConstant(Expression &expr, const Value &val) {
+bool StatisticsPropagator::ExpressionIsConstant(const Expression &expr, const Value &val) {
 	Value expr_value;
 	if (expr.GetExpressionClass() == ExpressionClass::BOUND_CONSTANT) {
 		expr_value = expr.Cast<BoundConstantExpression>().GetValue();
@@ -64,7 +64,7 @@ bool StatisticsPropagator::ExpressionIsConstant(Expression &expr, const Value &v
 	return Value::NotDistinctFrom(expr_value, val);
 }
 
-bool StatisticsPropagator::ExpressionIsConstantOrNull(Expression &expr, const Value &val) {
+bool StatisticsPropagator::ExpressionIsConstantOrNull(const Expression &expr, const Value &val) {
 	if (expr.GetExpressionClass() != ExpressionClass::BOUND_FUNCTION) {
 		return false;
 	}
@@ -260,7 +260,7 @@ void StatisticsPropagator::UpdateFilterStatistics(const Expression &condition) {
 	}
 }
 
-FilterPropagateResult StatisticsPropagator::ClassifyFilter(Expression &condition) {
+FilterPropagateResult StatisticsPropagator::ClassifyFilter(const Expression &condition) {
 	if (ExpressionIsConstant(condition, Value::BOOLEAN(true))) {
 		return FilterPropagateResult::FILTER_ALWAYS_TRUE;
 	}
@@ -291,11 +291,11 @@ static unordered_set<TableIndex> GetFilterBindings(const Expression &condition) 
 	return bindings;
 }
 
-bool StatisticsPropagator::SimplifyFilter(unique_ptr<Expression> &condition) {
+bool StatisticsPropagator::SimplifyFilter(ExpressionPtr &condition) {
 	if (condition->GetExpressionClass() != ExpressionClass::BOUND_CONJUNCTION) {
 		return false;
 	}
-	auto &conjunction = condition->Cast<BoundConjunctionExpression>();
+	auto &conjunction = condition.write().Cast<BoundConjunctionExpression>();
 	auto &children = conjunction.GetChildrenMutable();
 	const auto is_and = conjunction.GetExpressionType() == ExpressionType::CONJUNCTION_AND;
 	bool changed = false;
@@ -328,7 +328,7 @@ bool StatisticsPropagator::SimplifyFilter(unique_ptr<Expression> &condition) {
 	return changed;
 }
 
-FilterPropagateResult StatisticsPropagator::HandleFilter(unique_ptr<Expression> &condition) {
+FilterPropagateResult StatisticsPropagator::HandleFilter(ExpressionPtr &condition) {
 	unordered_set<TableIndex> original_bindings;
 	if (mode == StatisticsPropagationMode::FILTER_SIMPLIFICATION) {
 		original_bindings = GetFilterBindings(*condition);
@@ -357,7 +357,7 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalFilt
 
 	// the filter evaluates its conjuncts in an adaptive order over the input rows, so their verification statistics
 	// are derived from the input statistics before any conjunct narrows them
-	const bool verify_stats = Settings::Get<DebugVerifyStatsSetting>(context);
+	const bool verify_stats = mode == StatisticsPropagationMode::VERIFY;
 	column_binding_map_t<unique_ptr<BaseStatistics>> input_statistics;
 	if (verify_stats) {
 		for (auto &entry : statistics_map) {
@@ -373,6 +373,12 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalFilt
 	for (idx_t i = 0; i < filter.expressions.size(); i++) {
 		auto &condition = filter.expressions[i];
 		auto prune_result = HandleFilter(condition);
+		if (!ChangesPlan()) {
+			if (!IsRemovable(*condition)) {
+				break;
+			}
+			continue;
+		}
 		if (prune_result == FilterPropagateResult::FILTER_ALWAYS_TRUE) {
 			// filter is always true; it is useless to execute it
 			// erase this condition
@@ -398,7 +404,9 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalFilt
 			return std::move(node_stats);
 		}
 	}
-	SimplifyConstantOrNull(filter.expressions);
+	if (ChangesPlan()) {
+		SimplifyConstantOrNull(filter.expressions);
+	}
 	if (verify_stats) {
 		// the remaining conjuncts are final: attach the verification statistics derived from the input statistics
 		narrowing_guard.Release();

@@ -52,7 +52,7 @@ static bool CanOptimizeDomains(const LogicalOperator &op) {
 		}
 		has_shared_input |= item.under_consumer && current.type == LogicalOperatorType::LOGICAL_CTE_REF;
 		LogicalOperatorVisitor::EnumerateExpressions(
-		    current, [&](const unique_ptr<Expression> *expression) { expressions.push_back(**expression); });
+		    current, [&](const ExpressionPtr *expression) { expressions.push_back(**expression); });
 		while (!expressions.empty()) {
 			auto &expression = expressions.back().get();
 			expressions.pop_back();
@@ -62,7 +62,7 @@ static bool CanOptimizeDomains(const LogicalOperator &op) {
 			} else if (expression.GetExpressionClass() == ExpressionClass::BOUND_WINDOW) {
 				function = expression.Cast<BoundWindowExpression>().AggregateFunction().get();
 			}
-			if (function && function->GetName() == "bitstring_agg" && function->HasStatisticsCallback()) {
+			if (function && function->GetName() == "bitstring_agg" && function->HasStatsOptimizeCallback()) {
 				return false;
 			}
 			ExpressionIterator::EnumerateChildren(expression,
@@ -118,7 +118,7 @@ bool DuplicateEliminatedDomainOptimizer::OptimizeConsumer(unique_ptr<LogicalOper
 		return true;
 	}
 	bool safe_conditions = true;
-	LogicalOperatorVisitor::EnumerateExpressions(join, [&](const unique_ptr<Expression> *expression) {
+	LogicalOperatorVisitor::EnumerateExpressions(join, [&](const ExpressionPtr *expression) {
 		safe_conditions &= !(*expression)->CanThrow() && !(*expression)->IsVolatile();
 	});
 	if (!safe_conditions || !join.expressions.empty() || !join.duplicate_eliminated_columns.empty()) {

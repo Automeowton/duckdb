@@ -334,7 +334,7 @@ static void VariantNormalizeFunction(DataChunk &input, ExpressionState &state, V
 	VariantNormalizer::Normalize(variant_vec, result);
 }
 
-static unique_ptr<BaseStatistics> VariantNormalizeStats(ClientContext &context, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> VariantNormalizeStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	// variant_normalize re-encodes the VARIANT in a canonical binary form, but does not change any values
 	return input.child_stats[0].ToUnique();
 }

@@ -26,16 +26,15 @@ namespace duckdb {
 
 using Filter = FilterPushdown::Filter;
 
-static unique_ptr<Expression> ReplaceColRefWithNull(unique_ptr<Expression> root_expr,
-                                                    const unordered_set<TableIndex> &right_bindings) {
-	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    root_expr, [&](BoundColumnRefExpression &bound_colref, unique_ptr<Expression> &expr) {
-		    if (right_bindings.find(bound_colref.Binding().table_index) != right_bindings.end()) {
-			    // bound colref belongs to RHS
-			    // replace it with a constant NULL
-			    expr = make_uniq<BoundConstantExpression>(Value(expr->GetReturnType()));
-		    }
-	    });
+static ExpressionPtr ReplaceColRefWithNull(ExpressionPtr root_expr, const unordered_set<TableIndex> &right_bindings) {
+	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(root_expr, [&](ExpressionPtr &expr) {
+		auto &bound_colref = expr->Cast<BoundColumnRefExpression>();
+		if (right_bindings.find(bound_colref.Binding().table_index) != right_bindings.end()) {
+			// bound colref belongs to RHS
+			// replace it with a constant NULL
+			expr = make_uniq<BoundConstantExpression>(Value(expr->GetReturnType()));
+		}
+	});
 	return root_expr;
 }
 
@@ -43,7 +42,7 @@ bool FilterPushdown::FilterRemovesNull(Optimizer &optimizer, const Expression &e
                                        const unordered_set<TableIndex> &right_bindings) {
 	auto &context = optimizer.GetContext();
 	// make a copy of the expression
-	auto copy = expr.Copy();
+	ExpressionPtr copy = expr.Copy();
 	// replace all BoundColumnRef expressions from the RHS with NULL constants in the copied expression
 	copy = ReplaceColRefWithNull(std::move(copy), right_bindings);
 
@@ -107,7 +106,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownLeftJoin(unique_ptr<LogicalO
 			if (isComparison) {
 				// we MIGHT be able to push it down the RHS as well, but only if it is a comparison that matches the
 				// join predicates we use the FilterCombiner to figure this out add the expression to the FilterCombiner
-				filter_combiner.AddFilter(filters[i]->filter->Copy());
+				filter_combiner.AddFilter(filters[i]->filter);
 			}
 			left_pushdown.filters.push_back(std::move(filters[i]));
 			// erase the filter from the list of filters
@@ -146,7 +145,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownLeftJoin(unique_ptr<LogicalO
 	// we check now if this combination generated any new filters that are only on JoinSide::RIGHT
 	// this happens if, e.g. a join condition is (i=a) and there is a filter (i=500), we can then push the filter
 	// (a=500) into the RHS
-	filter_combiner.GenerateFilters([&](unique_ptr<Expression> filter) {
+	filter_combiner.GenerateFilters([&](ExpressionPtr filter) {
 		if (JoinSide::GetJoinSide(*filter, left_bindings, right_bindings) == JoinSide::RIGHT) {
 			right_pushdown.AddFilter(std::move(filter));
 		}
@@ -168,7 +167,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownLeftJoin(unique_ptr<LogicalO
 		}
 	} else if (op->type == LogicalOperatorType::LOGICAL_ANY_JOIN) {
 		auto &any_join = join.Cast<LogicalAnyJoin>();
-		if (AddFilter(any_join.condition->Copy()) == FilterResult::UNSATISFIABLE) {
+		if (AddFilter(any_join.condition) == FilterResult::UNSATISFIABLE) {
 			has_unsatisfiable_condition = true;
 		}
 	}

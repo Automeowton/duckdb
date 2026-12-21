@@ -15,7 +15,7 @@ void EncodeFunction(DataChunk &args, ExpressionState &state, Vector &result) {
 	result.Reinterpret(args.data[0]);
 }
 
-unique_ptr<BaseStatistics> EncodeStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> EncodeStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	// the bytes are unchanged, so the input stats carry over to the blob
 	auto result = BaseStatistics::CreateEmpty(LogicalType::BLOB);
 	result.Merge(input.child_stats[0]);
@@ -111,11 +111,11 @@ void BinaryDecodeFunction(DataChunk &args, ExpressionState &state, Vector &resul
 	StringVector::AddHeapReference(result, args.data[0]);
 }
 
-unique_ptr<Expression> BindEncodeExpression(FunctionBindExpressionInput &input) {
+ExpressionPtr BindEncodeExpression(FunctionBindExpressionInput &input) {
 	return EncodingFunction::BindCall(input.context, input.children, true);
 }
 
-unique_ptr<Expression> BindDecodeExpression(FunctionBindExpressionInput &input) {
+ExpressionPtr BindDecodeExpression(FunctionBindExpressionInput &input) {
 	return EncodingFunction::BindCall(input.context, input.children, false);
 }
 
@@ -126,7 +126,7 @@ ScalarFunctionSet EncodeFun::GetFunctions() {
 
 	ScalarFunction unary_function({}, LogicalType::BLOB, EncodeFunction);
 	unary_function.GetSignature().AddParameter("string", LogicalType::VARCHAR);
-	unary_function.SetStatisticsCallback(EncodeStats);
+	unary_function.SetStatsPropagateCallback(EncodeStats);
 
 	// the encoding is bound to the function of the encoding in system.encodings
 	ScalarFunction binary_function({}, LogicalType::BLOB, nullptr);

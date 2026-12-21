@@ -19,13 +19,13 @@ public:
 	static constexpr const ExpressionClass TYPE = ExpressionClass::BOUND_EXPANDED;
 
 public:
-	explicit BoundExpandedExpression(vector<unique_ptr<Expression>> expanded_expressions);
+	explicit BoundExpandedExpression(vector<ExpressionPtr> expanded_expressions);
 
 public:
-	const vector<unique_ptr<Expression>> &GetChildren() const {
+	const vector<ExpressionPtr> &GetChildren() const {
 		return children;
 	}
-	vector<unique_ptr<Expression>> &GetChildrenMutable() {
+	vector<ExpressionPtr> &GetChildrenMutable() {
 		return children;
 	}
 	string ToString() const override;
@@ -35,7 +35,7 @@ public:
 	unique_ptr<Expression> Copy() const override;
 
 private:
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 };
 
 } // namespace duckdb

@@ -28,8 +28,7 @@
 namespace duckdb {
 
 PhysicalUngroupedAggregate::PhysicalUngroupedAggregate(PhysicalPlan &physical_plan, vector<LogicalType> types,
-                                                       vector<unique_ptr<Expression>> expressions,
-                                                       idx_t estimated_cardinality,
+                                                       vector<ExpressionPtr> expressions, idx_t estimated_cardinality,
                                                        TupleDataValidityType distinct_validity)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::UNGROUPED_AGGREGATE, std::move(types),
                        estimated_cardinality),
@@ -44,7 +43,7 @@ PhysicalUngroupedAggregate::PhysicalUngroupedAggregate(PhysicalPlan &physical_pl
 //===--------------------------------------------------------------------===//
 // Ungrouped Aggregate State
 //===--------------------------------------------------------------------===//
-UngroupedAggregateState::UngroupedAggregateState(const vector<unique_ptr<Expression>> &aggregate_expressions) {
+UngroupedAggregateState::UngroupedAggregateState(const vector<ExpressionPtr> &aggregate_expressions) {
 	counts = make_uniq_array<idx_t>(aggregate_expressions.size());
 	for (idx_t i = 0; i < aggregate_expressions.size(); i++) {
 		auto &aggregate = aggregate_expressions[i];
@@ -178,7 +177,7 @@ void GlobalUngroupedAggregateState::CombineDistinct(LocalUngroupedAggregateState
 // Ungrouped Aggregate Execute State
 //===--------------------------------------------------------------------===//
 UngroupedAggregateExecuteState::UngroupedAggregateExecuteState(ClientContext &context,
-                                                               const vector<unique_ptr<Expression>> &aggregates,
+                                                               const vector<ExpressionPtr> &aggregates,
                                                                const vector<LogicalType> &child_types)
     : aggregates(aggregates), child_executor(context), aggregate_input_chunk(), filter_set() {
 	vector<LogicalType> payload_types;
@@ -689,8 +688,7 @@ ProgressData PhysicalUngroupedAggregate::GetProgress(ClientContext &context, Glo
 	return ProgressData {state.finished ? 1.0 : 0.0, 1.0, false};
 }
 
-void VerifyNullHandling(DataChunk &chunk, UngroupedAggregateState &state,
-                        const vector<unique_ptr<Expression>> &aggregates) {
+void VerifyNullHandling(DataChunk &chunk, UngroupedAggregateState &state, const vector<ExpressionPtr> &aggregates) {
 	if (DBConfigOptions::global_verification_mode != DebugVerificationMode::VERIFY_FUNCTIONS) {
 		return;
 	}

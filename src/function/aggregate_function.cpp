@@ -51,9 +51,22 @@ AggregateFunctionUnbindInput::AggregateFunctionUnbindInput(const BoundAggregateE
 AggregateFunctionUnbindInput::~AggregateFunctionUnbindInput() {
 }
 
+AggregateStatisticsInput::AggregateStatisticsInput(const BoundAggregateExpression &expr_p,
+                                                   const vector<BaseStatistics> &child_stats_p,
+                                                   optional_ptr<const NodeStatistics> node_stats_p)
+    : expr(expr_p), bind_data(expr_p.BindInfo().get()), child_stats(child_stats_p), node_stats(node_stats_p) {
+}
+
+AggregateStatsOptimizeInput::AggregateStatsOptimizeInput(const ExpressionPtr &expr_ptr_p,
+                                                         const vector<BaseStatistics> &child_stats_p,
+                                                         optional_ptr<const NodeStatistics> node_stats_p)
+    : expr_ptr(expr_ptr_p), expr(expr_ptr_p->Cast<BoundAggregateExpression>()), child_stats(child_stats_p),
+      node_stats(node_stats_p) {
+}
+
 unique_ptr<BaseStatistics> AggregateFunction::PropagateInputValueStats(ClientContext &context,
-                                                                       BoundAggregateExpression &expr,
-                                                                       AggregateStatisticsInput &input) {
+                                                                       const AggregateStatisticsInput &input) {
+	auto &expr = input.expr;
 	if (input.child_stats.empty() || expr.StateExportMode() == AggregateStateExportMode::STATE_EXPORT) {
 		return nullptr;
 	}
@@ -243,7 +256,8 @@ bool AggregateFunctionCallbacks::operator==(const AggregateFunctionCallbacks &rh
 	       combine == rhs.combine && finalize == rhs.finalize &&
 	       init_local_state_finalize == rhs.init_local_state_finalize && cluster_update == rhs.cluster_update &&
 	       window == rhs.window && window_init == rhs.window_init && window_batch == rhs.window_batch &&
-	       bind == rhs.bind && unbind == rhs.unbind && destructor == rhs.destructor && statistics == rhs.statistics &&
+	       bind == rhs.bind && unbind == rhs.unbind && destructor == rhs.destructor &&
+	       stats_propagate == rhs.stats_propagate && stats_optimize == rhs.stats_optimize &&
 	       serialize == rhs.serialize && deserialize == rhs.deserialize && direct_rewrite == rhs.direct_rewrite &&
 	       rewrite == rhs.rewrite && rewrite_policy == rhs.rewrite_policy &&
 	       rewrite_optimizer_type == rhs.rewrite_optimizer_type && rewrite_cost == rhs.rewrite_cost &&
@@ -260,7 +274,7 @@ AggregateFunctionInfo::~AggregateFunctionInfo() {
 }
 
 unique_ptr<BoundAggregateExpression> AggregateFunction::Bind(ClientContext &context,
-                                                             vector<unique_ptr<Expression>> arguments) const {
+                                                             vector<ExpressionPtr> arguments) const {
 	FunctionBinder func_binder(context);
 	return func_binder.BindAggregateFunction(*this, std::move(arguments));
 }
@@ -332,7 +346,7 @@ void BoundAggregateFunction::ReplaceImplementation(const AggregateFunction &func
 
 BindAggregateFunctionInput::BindAggregateFunctionInput(ClientContext &context_p,
                                                        BoundAggregateFunction &bound_function_p,
-                                                       vector<unique_ptr<Expression>> &arguments_p,
+                                                       vector<ExpressionPtr> &arguments_p,
                                                        optional_ptr<Binder> binder_p,
                                                        optional_ptr<const DecimalWidthLimit> decimal_width_limit_p,
                                                        bool arguments_collated_p)
@@ -341,7 +355,7 @@ BindAggregateFunctionInput::BindAggregateFunctionInput(ClientContext &context_p,
       bound_function(bound_function_p), arguments_collated(arguments_collated_p) {
 }
 
-bool BindAggregateFunctionInput::PushKeyCollation(unique_ptr<Expression> &key, idx_t argument_index) {
+bool BindAggregateFunctionInput::PushKeyCollation(ExpressionPtr &key, idx_t argument_index) {
 	auto collated_type =
 	    CollationBinding::GetCollatedType(GetClientContext(), key->GetReturnType(), GetCollationType());
 	// a rebound key has its string collations applied, the comparators of other types still convert it
@@ -352,7 +366,7 @@ bool BindAggregateFunctionInput::PushKeyCollation(unique_ptr<Expression> &key, i
 	}
 	if (arguments_collated) {
 		// the push rebuilt the key from the type without its string collations
-		key->SetReturnType(CollationBinding::AddCollations(key->GetReturnType(), key_type));
+		key.write().SetReturnType(CollationBinding::AddCollations(key->GetReturnType(), key_type));
 	}
 	bound_function.SetKeyCollation(argument_index,
 	                               CollationBinding::AddCollations(key->GetReturnType(), collated_type));

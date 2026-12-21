@@ -273,7 +273,7 @@ public:
 
 // this implements a sorted window functions variant
 PhysicalWindow::PhysicalWindow(PhysicalPlan &physical_plan, ClientContext &context, vector<LogicalType> types,
-                               vector<unique_ptr<Expression>> select_list_p, idx_t estimated_cardinality,
+                               vector<ExpressionPtr> select_list_p, idx_t estimated_cardinality,
                                vector<column_t> partitions, optional_idx partition_limit)
     : PhysicalOperator(physical_plan, TYPE, std::move(types), estimated_cardinality),
       select_list(std::move(select_list_p)), order_idx(0), is_order_dependent(false),
@@ -317,16 +317,25 @@ PhysicalWindow::PhysicalWindow(PhysicalPlan &physical_plan, ClientContext &conte
 			order_distinct_from[end] = create_distinct_from(end, order_begin);
 		}
 	}
+	for (auto &expr : select_list) {
+		WindowExecutor::Prepare(expr.write().Cast<BoundWindowExpression>(), context);
+	}
 }
 
 PhysicalWindow::PhysicalWindow(PhysicalPlan &physical_plan, ClientContext &context, vector<LogicalType> types,
-                               vector<unique_ptr<Expression>> select_list, idx_t estimated_cardinality,
+                               vector<ExpressionPtr> select_list, idx_t estimated_cardinality,
                                optional_idx partition_limit)
     : PhysicalWindow(physical_plan, context, std::move(types), std::move(select_list), estimated_cardinality,
                      vector<column_t>(), partition_limit) {
 }
 
-unique_ptr<WindowExecutor> WindowExecutor::Factory(BoundWindowExpression &wexpr, ClientContext &client,
+void WindowExecutor::Prepare(BoundWindowExpression &wexpr, ClientContext &client) {
+	if (wexpr.GetExpressionType() == ExpressionType::WINDOW_AGGREGATE) {
+		WindowAggregateExecutor::Prepare(wexpr, client);
+	}
+}
+
+unique_ptr<WindowExecutor> WindowExecutor::Factory(const BoundWindowExpression &wexpr, ClientContext &client,
                                                    WindowSharedExpressions &shared) {
 	if (wexpr.GetExpressionType() == ExpressionType::WINDOW_AGGREGATE) {
 		return make_uniq<WindowAggregateExecutor>(wexpr, client, shared);

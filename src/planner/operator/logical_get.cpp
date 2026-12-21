@@ -324,9 +324,9 @@ unique_ptr<ExpressionFilter> LogicalGet::BindPushdownExpression(ClientContext &c
 	    !has_input) {
 		return nullptr;
 	}
-	auto accepted = expression.Copy();
-	ExpressionFilter::CopyVerificationStats(expression, *accepted);
-	if (!function.pushdown_expression(context, *this, *accepted)) {
+	ExpressionPtr accepted = expression.Copy();
+	ExpressionFilter::CopyVerificationStats(expression, accepted);
+	if (!function.pushdown_expression(context, *this, accepted.write())) {
 		return nullptr;
 	}
 	// The reader can rewrite the inputs. Assign slots in the order they occur in the accepted expression.

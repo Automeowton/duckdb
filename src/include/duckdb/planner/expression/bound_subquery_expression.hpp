@@ -45,10 +45,10 @@ public:
 	SubqueryType &SubqueryTypeMutable() {
 		return subquery_type;
 	}
-	const vector<unique_ptr<Expression>> &GetChildren() const {
+	const vector<ExpressionPtr> &GetChildren() const {
 		return children;
 	}
-	vector<unique_ptr<Expression>> &GetChildrenMutable() {
+	vector<ExpressionPtr> &GetChildrenMutable() {
 		return children;
 	}
 	const vector<LogicalType> &GetChildTypes() const {
@@ -104,7 +104,7 @@ private:
 	//! The subquery type
 	SubqueryType subquery_type;
 	//! the child expressions to compare with (in case of IN, ANY, ALL operators)
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	//! The comparison type of the child expression with the subquery (in case of ANY, ALL operators)
 	ExpressionType comparison_type;
 	//! The LogicalTypes of the subquery result. Only used for ANY expressions.

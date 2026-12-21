@@ -109,7 +109,7 @@ struct ListReduceRebindResult {
 //! when decimals are involved
 static void CastDecimalLambdaToAccumulatorType(ClientContext &context, BindResult &bind_lambda_result,
                                                const LogicalType &accumulator_type) {
-	auto &rebound_lambda_expr = bind_lambda_result.expression->Cast<BoundLambdaExpression>();
+	auto &rebound_lambda_expr = bind_lambda_result.expression.write().Cast<BoundLambdaExpression>();
 	const auto return_type = rebound_lambda_expr.LambdaExpr()->GetReturnType();
 	if (return_type == accumulator_type ||
 	    (!TypeContainsDecimal(accumulator_type) && !TypeContainsDecimal(return_type))) {
@@ -407,7 +407,7 @@ BindResult ExpressionBinder::BindFunction(const FunctionExpression &function, Sc
 	ErrorData error;
 
 	// bind each child
-	auto bound_children = vector<unique_ptr<Expression>>::WithCapacity(function.GetArguments().size());
+	auto bound_children = vector<ExpressionPtr>::WithCapacity(function.GetArguments().size());
 	for (idx_t i = 0; i < function.GetArguments().size(); i++) {
 		// legacy function calls cannot have named arguments, so we ignore the names of the arguments during binding
 		// and pass them all positionally. We do alias them by their name though, so that alias-capturing functions
@@ -427,7 +427,7 @@ BindResult ExpressionBinder::BindFunction(const FunctionExpression &function, Sc
 	// all children bound successfully - collect them (with their explicit names, if any) into the full argument list.
 	// The positional/named split (and, for capturing functions, the alias capture) is resolved later per candidate
 	// overload.
-	vector<pair<Identifier, unique_ptr<Expression>>> arguments;
+	vector<pair<Identifier, ExpressionPtr>> arguments;
 	arguments.reserve(function.GetArguments().size());
 	for (idx_t i = 0; i < function.GetArguments().size(); i++) {
 		auto &arg = function.GetArguments()[i];
@@ -444,8 +444,7 @@ BindResult ExpressionBinder::BindFunction(const FunctionExpression &function, Sc
 	if (!result && named_fallback) {
 		// a legacy call that does not bind positionally may use names the function declares (e.g. **kwargs)
 		ErrorData named_error;
-		auto named_arguments =
-		    vector<pair<Identifier, unique_ptr<Expression>>>::WithCapacity(function.GetArguments().size());
+		auto named_arguments = vector<pair<Identifier, ExpressionPtr>>::WithCapacity(function.GetArguments().size());
 		for (auto &arg : function.GetArguments()) {
 			auto bound_arg = BindChild(arg.GetExpression(), depth, named_error, arg.GetName());
 			if (named_error.HasError()) {
@@ -491,7 +490,7 @@ BindResult ExpressionBinder::BindLambdaFunction(const FunctionExpression &functi
 	}
 
 	auto function_child_types = vector<LogicalType>::WithCapacity(function.GetArguments().size());
-	vector<unique_ptr<Expression>> bound_children(function.GetArguments().size());
+	vector<ExpressionPtr> bound_children(function.GetArguments().size());
 	ErrorData error;
 
 	for (idx_t i = 0; i < function.GetArguments().size(); i++) {
@@ -567,7 +566,7 @@ BindResult ExpressionBinder::BindLambdaFunction(const FunctionExpression &functi
 
 	// successfully bound: keep the bound lambda alongside the other bound children
 	auto alias = args[lambda_expr_idx].GetExpression().GetAlias();
-	bind_lambda_result.expression->SetAlias(std::move(alias));
+	bind_lambda_result.expression.write().SetAlias(std::move(alias));
 
 	bound_children[lambda_expr_idx] = std::move(bind_lambda_result.expression);
 
@@ -581,12 +580,12 @@ BindResult ExpressionBinder::BindLambdaFunction(const FunctionExpression &functi
 
 	// capture the (lambda) columns: they stay on the lambda expression, so that the children of the function
 	// are the arguments that it was called with
-	auto &bound_lambda_expr = children[lambda_expr_idx]->Cast<BoundLambdaExpression>();
+	auto &bound_lambda_expr = children[lambda_expr_idx].write().Cast<BoundLambdaExpression>();
 	CaptureLambdaColumns(bound_lambda_expr, bound_lambda_expr.LambdaExprMutable(), capture_bind_lambda,
 	                     override_bind_lambda_context, capture_child_types);
 
 	FunctionBinder function_binder(binder);
-	unique_ptr<Expression> result =
+	ExpressionPtr result =
 	    function_binder.BindScalarFunction(func, std::move(children), error, function.IsOperator(), &binder);
 	if (!result) {
 		error.AddQueryLocation(function);

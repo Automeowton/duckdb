@@ -117,9 +117,9 @@ void BaseCSVData::Finalize() {
 	}
 }
 
-static vector<unique_ptr<Expression>> CreateCastExpressions(const WriteCSVData &bind_data, ClientContext &context,
-                                                            const vector<Identifier> &names,
-                                                            const vector<LogicalType> &sql_types) {
+static vector<ExpressionPtr> CreateCastExpressions(const WriteCSVData &bind_data, ClientContext &context,
+                                                   const vector<Identifier> &names,
+                                                   const vector<LogicalType> &sql_types) {
 	auto &options = bind_data.options;
 	auto formats = options.write_date_format;
 
@@ -127,19 +127,19 @@ static vector<unique_ptr<Expression>> CreateCastExpressions(const WriteCSVData &
 	bool has_timestampformat = !formats[LogicalTypeId::TIMESTAMP].IsNull();
 
 	// Create the bound expressions (cast, strftime, etc..)
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	for (idx_t i = 0; i < sql_types.size(); i++) {
 		auto &type = sql_types[i];
 		auto &name = names[i];
 		auto column = make_uniq_base<Expression, BoundReferenceExpression>(name, type, i);
 
 		bool is_timestamp = type.id() == LogicalTypeId::TIMESTAMP || type.id() == LogicalTypeId::TIMESTAMP_TZ;
-		unique_ptr<Expression> expr;
+		ExpressionPtr expr;
 		if ((has_dateformat && type.id() == LogicalTypeId::DATE) || (has_timestampformat && is_timestamp)) {
 			// strftime(<name>, 'format')
 			auto &format =
 			    type.id() == LogicalTypeId::DATE ? formats[LogicalTypeId::DATE] : formats[LogicalTypeId::TIMESTAMP];
-			vector<unique_ptr<Expression>> children;
+			vector<ExpressionPtr> children;
 			children.push_back(std::move(column));
 			children.push_back(make_uniq<BoundConstantExpression>(format));
 			FunctionBinder function_binder(context);
@@ -231,8 +231,7 @@ static void CSVListCopyOptions(ClientContext &context, CopyOptionsInput &input) 
 //===--------------------------------------------------------------------===//
 struct LocalWriteCSVData : public LocalFunctionData {
 public:
-	LocalWriteCSVData(ClientContext &context, const vector<unique_ptr<Expression>> &expressions,
-	                  const idx_t &flush_size)
+	LocalWriteCSVData(ClientContext &context, const vector<ExpressionPtr> &expressions, const idx_t &flush_size)
 	    : executor(context, expressions), writer_local_state(context, flush_size) {
 	}
 

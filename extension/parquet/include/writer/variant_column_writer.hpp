@@ -108,8 +108,8 @@ public:
 		}
 		return LogicalType::STRUCT(std::move(children));
 	}
-	unique_ptr<Expression> TransformExpression(unique_ptr<BoundReferenceExpression> expr) override {
-		vector<unique_ptr<Expression>> arguments;
+	ExpressionPtr TransformExpression(unique_ptr<BoundReferenceExpression> expr) override {
+		vector<ExpressionPtr> arguments;
 		arguments.push_back(unique_ptr_cast<BoundReferenceExpression, Expression>(std::move(expr)));
 
 		BoundScalarFunction bound_func(GetTransformFunction(true));

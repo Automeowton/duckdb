@@ -12,7 +12,7 @@ static bool TypeIsTuple(const LogicalType &type) {
 	return type.id() == LogicalTypeId::TUPLE;
 }
 
-static void ExtractSubqueryChildren(unique_ptr<Expression> &child, vector<unique_ptr<Expression>> &result,
+static void ExtractSubqueryChildren(ExpressionPtr &child, vector<ExpressionPtr> &result,
                                     const vector<LogicalType> &types, ExpressionType comparison_type) {
 	D_ASSERT(result.empty());
 	// two scenarios
@@ -30,7 +30,7 @@ static void ExtractSubqueryChildren(unique_ptr<Expression> &child, vector<unique
 		// not a function
 		return;
 	}
-	auto &function = child->Cast<BoundFunctionExpression>();
+	auto &function = child.write().Cast<BoundFunctionExpression>();
 	if (function.Function().GetName() != "row") {
 		// not "ROW"
 		return;
@@ -107,7 +107,7 @@ BindResult ExpressionBinder::BindExpression(const SubqueryExpression &expr, idx_
 	}
 	// bind the child expression the subquery is compared against, if any; the child ends up in the
 	// join condition of the flattened subquery, where a transported error flag has no consumer
-	unique_ptr<Expression> bound_child;
+	ExpressionPtr bound_child;
 	if (expr.GetChild()) {
 		const auto save_transport_try_errors = transport_try_errors;
 		transport_try_errors = false;
@@ -118,7 +118,7 @@ BindResult ExpressionBinder::BindExpression(const SubqueryExpression &expr, idx_
 		}
 		bound_child = std::move(child_result.expression);
 	}
-	vector<unique_ptr<Expression>> child_expressions;
+	vector<ExpressionPtr> child_expressions;
 	if (expr.GetSubqueryType() != SubqueryType::EXISTS) {
 		idx_t expected_columns = 1;
 		bool has_unexpanded_struct = false;

@@ -67,13 +67,12 @@ unique_ptr<LogicalGet> CreateRuntimeFilterTargetScan(idx_t index, shared_ptr<Run
 	return result;
 }
 
-unique_ptr<Expression> RuntimeFilterKey(ColumnBinding binding) {
+ExpressionPtr RuntimeFilterKey(ColumnBinding binding) {
 	return make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, binding);
 }
 
 unique_ptr<LogicalAggregate> CreateRuntimeFilterGroup(idx_t index, unique_ptr<LogicalOperator> child) {
-	auto result =
-	    make_uniq<LogicalAggregate>(TableIndex(index), TableIndex(index + 1000), vector<unique_ptr<Expression>> {});
+	auto result = make_uniq<LogicalAggregate>(TableIndex(index), TableIndex(index + 1000), vector<ExpressionPtr> {});
 	result->groups.push_back(RuntimeFilterKey(child->GetColumnBindings()[0]));
 	result->children.push_back(std::move(child));
 	return result;
@@ -102,11 +101,10 @@ unique_ptr<LogicalComparisonJoin> CreateRuntimeFilterEquality(unique_ptr<Logical
 	return result;
 }
 
-unique_ptr<Expression> RuntimeFilterVolatileExpression() {
+ExpressionPtr RuntimeFilterVolatileExpression() {
 	ScalarFunction function("runtime_filter_volatile", {}, LogicalType::INTEGER, nullptr);
 	function.SetStability(FunctionStability::VOLATILE);
-	return make_uniq<BoundFunctionExpression>(BoundScalarFunction(function), vector<unique_ptr<Expression>> {},
-	                                          nullptr);
+	return make_uniq<BoundFunctionExpression>(BoundScalarFunction(function), vector<ExpressionPtr> {}, nullptr);
 }
 
 } // namespace
@@ -136,13 +134,12 @@ TEST_CASE("Runtime filter input preserves the original bound cast", "[api][runti
 }
 
 TEST_CASE("Runtime filters bind only complete compression round trips", "[api][runtime_filter_input]") {
-	auto column_ref = [](LogicalType type, idx_t table) -> unique_ptr<Expression> {
+	auto column_ref = [](LogicalType type, idx_t table) -> ExpressionPtr {
 		return make_uniq<BoundColumnRefExpression>(type, ColumnBinding(TableIndex(table), ProjectionIndex(0)));
 	};
-	auto codec = [](const ScalarFunction &function, unique_ptr<Expression> input,
-	                int32_t minimum) -> unique_ptr<Expression> {
+	auto codec = [](const ScalarFunction &function, ExpressionPtr input, int32_t minimum) -> ExpressionPtr {
 		BoundScalarFunction bound(function);
-		vector<unique_ptr<Expression>> args;
+		vector<ExpressionPtr> args;
 		args.push_back(std::move(input));
 		if (bound.GetArguments().size() == 2) {
 			args.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(minimum)));
@@ -229,7 +226,7 @@ TEST_CASE("Runtime filter target cache refreshes equality targets after descenda
 	left_state->supported = false;
 	auto right_state = make_shared_ptr<RuntimeFilterTargetState>();
 	auto scan = CreateRuntimeFilterTargetScan(10, left_state);
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	expressions.push_back(RuntimeFilterKey(scan->GetColumnBindings()[0]));
 	auto projection = make_uniq<LogicalProjection>(TableIndex(20), std::move(expressions));
 	auto &changed = *projection;
@@ -269,7 +266,7 @@ TEST_CASE("Right-side runtime filter targets cannot skip volatile or CTE inputs"
 		CAPTURE(mode);
 		unique_ptr<LogicalOperator> left = make_uniq<LogicalDummyScan>(TableIndex(10));
 		if (mode == 1) {
-			vector<unique_ptr<Expression>> expressions;
+			vector<ExpressionPtr> expressions;
 			expressions.push_back(RuntimeFilterKey(left->GetColumnBindings()[0]));
 			expressions.push_back(RuntimeFilterVolatileExpression());
 			auto projection = make_uniq<LogicalProjection>(TableIndex(20), std::move(expressions));

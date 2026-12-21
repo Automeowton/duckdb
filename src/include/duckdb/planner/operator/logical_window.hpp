@@ -46,7 +46,7 @@ public:
 	//! Creates a window that numbers the rows of the child
 	static unique_ptr<LogicalWindow> CreateRowNumberWindow(Binder &binder, unique_ptr<LogicalOperator> child,
 	                                                       TableIndex table_index,
-	                                                       vector<unique_ptr<Expression>> partitions = {},
+	                                                       vector<ExpressionPtr> partitions = {},
 	                                                       vector<BoundOrderByNode> orders = {});
 
 protected:

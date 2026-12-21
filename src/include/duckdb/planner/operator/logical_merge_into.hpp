@@ -24,11 +24,11 @@ public:
 	//! The merge action type
 	MergeActionType action_type;
 	//! Condition - or NULL if this should always be performed for the given action
-	unique_ptr<Expression> condition;
+	ExpressionPtr condition;
 	//! The set of referenced physical columns (for UPDATE)
 	vector<PhysicalIndex> columns;
 	//! Set of expressions for INSERT or UPDATE
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	//! Deprecated: Column index map (for INSERT)
 	physical_index_vector_t<idx_t> column_index_map;
 	//! Whether or not an UPDATE is a DELETE + INSERT
@@ -49,7 +49,7 @@ public:
 	TableCatalogEntry &table;
 	//! projection index
 	TableIndex table_index;
-	vector<unique_ptr<Expression>> bound_defaults;
+	vector<ExpressionPtr> bound_defaults;
 	idx_t row_id_start;
 	optional_idx source_marker;
 	//! Bound constraints

@@ -13,7 +13,7 @@ GenerateJoinRelation::GenerateJoinRelation(optional_ptr<JoinRelationSet> set, un
     : set(set), op(std::move(op_p)), stats(std::move(stats_p)) {
 }
 
-static unique_ptr<LogicalOperator> PushFilter(unique_ptr<LogicalOperator> node, unique_ptr<Expression> expr) {
+static unique_ptr<LogicalOperator> PushFilter(unique_ptr<LogicalOperator> node, ExpressionPtr expr) {
 	// push an expression into a filter
 	// first check if we have any filter to push it into
 	if (node->type != LogicalOperatorType::LOGICAL_FILTER) {
@@ -68,7 +68,7 @@ static unique_ptr<LogicalOperator> ExtractJoinRelation(unique_ptr<SingleJoinRela
 }
 
 void QueryGraphManager::ClearExtractedExpressions() {
-	vector<unique_ptr<Expression>> retired_expressions;
+	vector<ExpressionPtr> retired_expressions;
 	for (auto &operator_ref : filter_operators) {
 		auto &op = operator_ref.get();
 		if (op.type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN ||
@@ -76,7 +76,7 @@ void QueryGraphManager::ClearExtractedExpressions() {
 			op.Cast<LogicalComparisonJoin>().conditions.clear();
 			continue;
 		}
-		vector<unique_ptr<Expression>> remaining_expressions;
+		vector<ExpressionPtr> remaining_expressions;
 		for (auto &expression : op.expressions) {
 			if (!extracted_filter_expressions.count(*expression)) {
 				remaining_expressions.push_back(std::move(expression));
@@ -127,10 +127,10 @@ RelationStats QueryGraphManager::ApplyAncestorStats(const vector<reference<Logic
 		optional<RelationStats> output_stats;
 		if (!extracted_filter_expressions.empty() && op.type == LogicalOperatorType::LOGICAL_FILTER) {
 			// Only expressions outside this extracted region remain owned by the ancestor FILTER.
-			vector<unique_ptr<Expression>> remaining;
+			vector<ExpressionPtr> remaining;
 			for (auto &expression : op.expressions) {
 				if (!extracted_filter_expressions.count(*expression)) {
-					remaining.push_back(expression->Copy());
+					remaining.push_back(expression);
 				}
 			}
 			output_stats = RelationStatisticsHelper::ExtractFilterStats(op.Cast<LogicalFilter>(), stats, remaining);
@@ -520,11 +520,11 @@ GenerateJoinRelation QueryGraphManager::Reconstruct(unique_ptr<LogicalOperator> 
 	return join_tree;
 }
 
-static JoinCondition MaybeInvertConditions(unique_ptr<Expression> condition, bool invert) {
-	auto &comparison = condition->Cast<BoundFunctionExpression>();
+static JoinCondition MaybeInvertConditions(ExpressionPtr condition, bool invert) {
+	auto &comparison = condition.write().Cast<BoundFunctionExpression>();
 	auto &left_ref = BoundComparisonExpression::LeftMutable(comparison);
 	auto &right_ref = BoundComparisonExpression::RightMutable(comparison);
-	unique_ptr<Expression> left, right;
+	ExpressionPtr left, right;
 	if (!invert) {
 		left = std::move(left_ref);
 		right = std::move(right_ref);
@@ -821,7 +821,7 @@ unique_ptr<LogicalOperator> QueryGraphManager::ReconstructPredicateJoin(DPJoinNo
 			auto cond = MaybeInvertConditions(std::move(condition), invert);
 			join->conditions.push_back(std::move(cond));
 		} else if (condition->GetExpressionClass() == ExpressionClass::BOUND_CONJUNCTION) {
-			auto &conjunction = condition->Cast<BoundConjunctionExpression>();
+			auto &conjunction = condition.write().Cast<BoundConjunctionExpression>();
 			for (auto &child : conjunction.GetChildrenMutable()) {
 				D_ASSERT(BoundComparisonExpression::IsComparison(*child));
 				auto cond = MaybeInvertConditions(std::move(child), invert_children);
@@ -838,7 +838,7 @@ QueryGraphManager::JoinReconstructionStep::ApplyFilters(unique_ptr<LogicalOperat
 	if (before_filters.IsValid()) {
 		result_operator->SetEstimatedCardinality(before_filters.GetIndex());
 	}
-	vector<unique_ptr<Expression>> residuals;
+	vector<ExpressionPtr> residuals;
 	optional<JoinFilterTarget> residual_target;
 	idx_t placement_index = 0;
 	while (placement_index < filters.size()) {

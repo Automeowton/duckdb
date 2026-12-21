@@ -27,12 +27,11 @@ BoundWindowFunction::GetStreamingState(ClientContext &client, DataChunk &input,
 }
 
 unique_ptr<BoundWindowExpression> WindowFunction::Bind(ClientContext &context) const {
-	vector<unique_ptr<Expression>> arguments;
+	vector<ExpressionPtr> arguments;
 	return Bind(context, std::move(arguments));
 }
 
-unique_ptr<BoundWindowExpression> WindowFunction::Bind(ClientContext &context,
-                                                       vector<unique_ptr<Expression>> arguments) const {
+unique_ptr<BoundWindowExpression> WindowFunction::Bind(ClientContext &context, vector<ExpressionPtr> arguments) const {
 	FunctionBinder func_binder(context);
 	vector<LogicalType> order_types;
 	vector<LogicalType> arg_order_types;
@@ -80,9 +79,8 @@ bool BoundWindowFunction::operator!=(const BoundWindowFunction &rhs) const {
 }
 
 BindWindowFunctionInput::BindWindowFunctionInput(ClientContext &context_p, BoundWindowFunction &bound_function_p,
-                                                 vector<unique_ptr<Expression>> &arguments_p,
-                                                 OptionalOrderTypes order_types_p, OptionalOrderTypes arg_order_types_p,
-                                                 optional_ptr<Binder> binder_p)
+                                                 vector<ExpressionPtr> &arguments_p, OptionalOrderTypes order_types_p,
+                                                 OptionalOrderTypes arg_order_types_p, optional_ptr<Binder> binder_p)
     : BindFunctionInput(context_p, bound_function_p, bound_function_p.GetDefinition()->GetSignature(), arguments_p,
                         binder_p),
       bound_function(bound_function_p), order_types(order_types_p), arg_order_types(arg_order_types_p) {

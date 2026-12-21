@@ -10,7 +10,7 @@ namespace duckdb {
 //===--------------------------------------------------------------------===//
 TopNBoundarySelector::TopNBoundarySelector(ClientContext &context, Allocator &allocator,
                                            const vector<BoundOrderByNode> &orders_p,
-                                           const vector<unique_ptr<Expression>> &not_distinct_from_p)
+                                           const vector<ExpressionPtr> &not_distinct_from_p)
     : orders(orders_p), true_sel(STANDARD_VECTOR_SIZE), false_sel(STANDARD_VECTOR_SIZE),
       new_remaining_sel(STANDARD_VECTOR_SIZE) {
 	D_ASSERT(not_distinct_from_p.size() == orders.size());
@@ -287,7 +287,7 @@ static unique_ptr<TopOneFunc> TopOneFactory(const TopNHeap &heap) {
 // TopNHeap
 //===--------------------------------------------------------------------===//
 TopNHeap::TopNHeap(ClientContext &context, Allocator &allocator, const vector<LogicalType> &payload_types_p,
-                   const vector<BoundOrderByNode> &orders_p, const vector<unique_ptr<Expression>> &not_distinct_from_p,
+                   const vector<BoundOrderByNode> &orders_p, const vector<ExpressionPtr> &not_distinct_from_p,
                    idx_t limit, idx_t offset)
     : allocator(allocator), buffer_manager(BufferManager::GetBufferManager(context)), arena_allocator(allocator),
       heap(arena_allocator), payload_types(payload_types_p), orders(orders_p), limit(limit), offset(offset),
@@ -318,14 +318,14 @@ TopNHeap::TopNHeap(ClientContext &context, Allocator &allocator, const vector<Lo
 }
 
 TopNHeap::TopNHeap(ClientContext &context, const vector<LogicalType> &payload_types,
-                   const vector<BoundOrderByNode> &orders, const vector<unique_ptr<Expression>> &not_distinct_from,
-                   idx_t limit, idx_t offset)
+                   const vector<BoundOrderByNode> &orders, const vector<ExpressionPtr> &not_distinct_from, idx_t limit,
+                   idx_t offset)
     : TopNHeap(context, BufferAllocator::Get(context), payload_types, orders, not_distinct_from, limit, offset) {
 }
 
 TopNHeap::TopNHeap(ExecutionContext &context, const vector<LogicalType> &payload_types,
-                   const vector<BoundOrderByNode> &orders, const vector<unique_ptr<Expression>> &not_distinct_from,
-                   idx_t limit, idx_t offset)
+                   const vector<BoundOrderByNode> &orders, const vector<ExpressionPtr> &not_distinct_from, idx_t limit,
+                   idx_t offset)
     : TopNHeap(context.client, BufferAllocator::Get(context.client), payload_types, orders, not_distinct_from, limit,
                offset) {
 }

@@ -10,6 +10,7 @@
 
 #include "duckdb/parser/base_expression.hpp"
 #include "duckdb/common/types.hpp"
+#include "duckdb/planner/expression_ptr.hpp"
 
 namespace duckdb {
 class BaseStatistics;
@@ -38,7 +39,7 @@ public:
 	}
 
 	//! Preserve the SQL result type when replacing an expression with an equivalent value.
-	static unique_ptr<Expression> PreserveReturnType(const LogicalType &type, unique_ptr<Expression> replacement);
+	static ExpressionPtr PreserveReturnType(const LogicalType &type, ExpressionPtr replacement);
 
 	const unique_ptr<BaseStatistics> &GetVerificationStats() const {
 		return verification_stats;
@@ -72,24 +73,19 @@ public:
 	static bool Equals(const Expression &left, const Expression &right) {
 		return left.Equals(right);
 	}
-	static bool Equals(const unique_ptr<Expression> &left, const unique_ptr<Expression> &right);
-	static bool ListEquals(const vector<unique_ptr<Expression>> &left, const vector<unique_ptr<Expression>> &right);
-	//! Create a copy of this expression
+	static bool Equals(const ExpressionPtr &left, const ExpressionPtr &right);
+	static bool ListEquals(const vector<ExpressionPtr> &left, const vector<ExpressionPtr> &right);
+	//! Create a copy of this expression node - the copy shares the child expressions and holds no verification
+	//! statistics
 	virtual unique_ptr<Expression> Copy() const = 0;
 
 	virtual void Serialize(Serializer &serializer) const;
-	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);
+	static ExpressionPtr Deserialize(Deserializer &deserializer);
 
 protected:
 	//! Copy base Expression properties from another expression to this one,
 	//! used in Copy method
-	void CopyProperties(const Expression &other) {
-		type = other.type;
-		expression_class = other.expression_class;
-		alias = other.alias;
-		SetReturnType(other.return_type);
-		query_location = other.query_location;
-	}
+	void CopyProperties(const Expression &other);
 };
 
 } // namespace duckdb

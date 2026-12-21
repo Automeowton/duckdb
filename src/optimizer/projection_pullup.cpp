@@ -188,7 +188,7 @@ void ProjectionPullup::PullUpNonColrefProjection(unique_ptr<LogicalOperator> &op
 	next.VisitOperator(op);
 }
 
-static bool HasComputedExpression(const column_binding_map_t<unique_ptr<Expression>> &projection_map) {
+static bool HasComputedExpression(const column_binding_map_t<ExpressionPtr> &projection_map) {
 	for (auto &entry : projection_map) {
 		auto type = entry.second->GetExpressionType();
 		if (type != ExpressionType::BOUND_COLUMN_REF && type != ExpressionType::VALUE_CONSTANT) {
@@ -216,7 +216,7 @@ static bool HasJoinBelow(const LogicalOperator &op) {
 // Filter pushdown keeps throwing expressions above projections. Removing a projection over a join would let the join
 // order optimizer evaluate them before the joins that remove rows, also when they reference other relations.
 static bool IsThrowingProjectionFilter(const Expression &expr,
-                                       const column_binding_map_t<unique_ptr<Expression>> &projection_map) {
+                                       const column_binding_map_t<ExpressionPtr> &projection_map) {
 	if (!expr.CanThrow()) {
 		return false;
 	}
@@ -229,7 +229,7 @@ static bool IsThrowingProjectionFilter(const Expression &expr,
 	return references_projection;
 }
 
-void ProjectionPullup::CanPullThrough(column_binding_map_t<unique_ptr<Expression>> &projection_map,
+void ProjectionPullup::CanPullThrough(column_binding_map_t<ExpressionPtr> &projection_map,
                                       const LogicalProjection &proj, bool &can_pull_through) {
 	const auto has_join_below = HasJoinBelow(proj);
 	// Keep computations close to their inputs when pulling them up would only cross an inner join.
@@ -262,12 +262,12 @@ void ProjectionPullup::CanPullThrough(column_binding_map_t<unique_ptr<Expression
 			return;
 		}
 
-		LogicalOperatorVisitor::EnumerateExpressions(parent_op, [&](unique_ptr<Expression> *expr) {
+		LogicalOperatorVisitor::EnumerateExpressions(parent_op, [&](ExpressionPtr *expr) {
 			if (has_join_below && IsThrowingProjectionFilter(**expr, projection_map)) {
 				can_pull_through = false;
 				return;
 			}
-			ExpressionIterator::EnumerateExpression(*expr, [&](unique_ptr<Expression> &child_expr) {
+			ExpressionIterator::EnumerateExpression(*expr, [&](ExpressionPtr &child_expr) {
 				if (child_expr->GetExpressionClass() != ExpressionClass::BOUND_COLUMN_REF) {
 					return;
 				}
@@ -385,9 +385,9 @@ void ProjectionPullup::VisitOperator(unique_ptr<LogicalOperator> &op) {
 		// Check if all expressions are simple column refs
 		// Cannot pull this projection up safely if any expression is not a column ref
 		bool all_column_refs = true;
-		column_binding_map_t<unique_ptr<Expression>> projection_map;
+		column_binding_map_t<ExpressionPtr> projection_map;
 		for (idx_t i = 0; i < proj.expressions.size(); i++) {
-			projection_map[proj_bindings[i]] = proj.expressions[i]->Copy();
+			projection_map[proj_bindings[i]] = proj.expressions[i];
 			if (proj.expressions[i]->GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 				all_column_refs = false;
 			}
@@ -462,7 +462,7 @@ void ProjectionPullup::VisitOperator(unique_ptr<LogicalOperator> &op) {
 			}
 		}
 		bool can_remove = true;
-		LogicalOperatorVisitor::EnumerateExpressions(*op, [&](unique_ptr<Expression> *expr) {
+		LogicalOperatorVisitor::EnumerateExpressions(*op, [&](ExpressionPtr *expr) {
 			ExpressionIterator::VisitExpression<BoundColumnRefExpression>(
 			    **expr, [&](const BoundColumnRefExpression &ref) {
 				    if (ref.Binding().table_index == projection.table_index) {

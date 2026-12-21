@@ -490,7 +490,7 @@ void DomainRecovery::PassOuterColumns(vector<ColumnBinding> bindings, const Bind
 static unique_ptr<LogicalOperator> RestoreRecoveryLayout(Optimizer &optimizer, unique_ptr<LogicalOperator> top,
                                                          idx_t rhs_count, const vector<ProjectionIndex> &rhs_map) {
 	auto table = top->Cast<LogicalProjection>().table_index;
-	vector<unique_ptr<Expression>> expressions;
+	vector<ExpressionPtr> expressions;
 	auto append = [&](ProjectionIndex index) {
 		expressions.push_back(make_uniq<BoundColumnRefExpression>(top->types[index], ColumnBinding(table, index)));
 	};

@@ -15,7 +15,7 @@ LegacyDynamicFilter::LegacyDynamicFilter(shared_ptr<DynamicFilterData> filter_da
     : TableFilter(TableFilterType::LEGACY_DYNAMIC_FILTER), filter_data(std::move(filter_data_p)) {
 }
 
-unique_ptr<Expression> LegacyDynamicFilter::ToExpression(const Expression &column) const {
+ExpressionPtr LegacyDynamicFilter::ToExpression(const Expression &column) const {
 	// emit the dynamic filter even without filter data (e.g. after deserialization), so it can be set later
 	return CreateDynamicFilterExpression(filter_data, column.GetReturnType(), column.Copy());
 }

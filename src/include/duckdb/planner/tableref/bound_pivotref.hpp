@@ -23,7 +23,7 @@ struct BoundPivotInfo {
 	//! The set of values to pivot on
 	vector<string> pivot_values;
 	//! The set of aggregate functions that is being executed
-	vector<unique_ptr<Expression>> aggregates;
+	vector<ExpressionPtr> aggregates;
 
 	void Serialize(Serializer &serializer) const;
 	static BoundPivotInfo Deserialize(Deserializer &deserializer);

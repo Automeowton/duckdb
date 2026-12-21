@@ -251,11 +251,11 @@ static ExpressionBinding GetChildColumnBinding(Expression &expr) {
 	if (expr.IsVolatile()) {
 		return result;
 	}
-	ExpressionIterator::EnumerateChildren(expr, [&](unique_ptr<Expression> &child) {
+	ExpressionIterator::EnumerateChildren(expr, [&](ExpressionPtr &child) {
 		if (result.FoundColumnRef()) {
 			return;
 		}
-		auto child_result = GetChildColumnBinding(*child);
+		auto child_result = GetChildColumnBinding(child.write());
 		if (child_result.FoundColumnRef()) {
 			result = child_result;
 		}
@@ -290,7 +290,7 @@ static optional_idx DeriveExpressionDomain(const Expression &expression, const R
 	column_binding_map_t<idx_t> indexes;
 	bool usable = true;
 	// column refs become positional refs into input_stats, so the expression's statistics callbacks can run
-	std::function<void(unique_ptr<Expression> &)> rewrite = [&](unique_ptr<Expression> &child) {
+	std::function<void(ExpressionPtr &)> rewrite = [&](ExpressionPtr &child) {
 		if (!usable) {
 			return;
 		}
@@ -312,7 +312,7 @@ static optional_idx DeriveExpressionDomain(const Expression &expression, const R
 			}
 			return;
 		}
-		ExpressionIterator::EnumerateChildren(*child, rewrite);
+		ExpressionIterator::EnumerateChildren(child, rewrite);
 	};
 	ExpressionIterator::EnumerateChildren(*expr_copy, rewrite);
 	if (!usable || input_stats.empty()) {
@@ -382,26 +382,23 @@ shared_ptr<BaseStatistics> RelationStatisticsHelper::DeriveListStats(Expression 
 			return shared_ptr<BaseStatistics>(DeriveArrayToListStats(expr, source_stats, context).release());
 		}
 	}
-	// callbacks run outside the statistics propagator (expr_ptr is null): keep to LIST-returning functions,
-	// e.g. list_sort forwards its input statistics unchanged
+	// keep to LIST-returning functions, e.g. list_sort forwards its input statistics unchanged
 	if (expr.GetExpressionClass() != ExpressionClass::BOUND_FUNCTION ||
 	    expr.GetReturnType().id() != LogicalTypeId::LIST) {
 		return nullptr;
 	}
 	auto &bound_function = expr.Cast<BoundFunctionExpression>();
-	if (!bound_function.Function().HasStatisticsCallback() || !ExpressionTypesResolved(expr)) {
+	if (!bound_function.Function().HasStatsPropagateCallback() || !ExpressionTypesResolved(expr)) {
 		return nullptr;
 	}
 	vector<BaseStatistics> callback_child_stats;
-	for (auto &function_child : bound_function.GetChildren()) {
-		auto child_stats = DeriveListStats(*function_child, columns, context);
+	for (auto &function_child : bound_function.GetChildrenMutable()) {
+		auto child_stats = DeriveListStats(function_child.write(), columns, context);
 		callback_child_stats.push_back(child_stats ? child_stats->Copy()
 		                                           : BaseStatistics::CreateUnknown(function_child->GetReturnType()));
 	}
-	// a shared copy: a callback that writes its bind data detaches it instead of mutating the plan
-	auto callback_bind_data = bound_function.BindInfo();
-	FunctionStatisticsInput callback_input(bound_function, callback_bind_data, callback_child_stats, nullptr);
-	auto callback_stats = bound_function.Function().GetStatisticsCallback()(context, callback_input);
+	FunctionStatisticsInput callback_input(bound_function, callback_child_stats);
+	auto callback_stats = bound_function.Function().GetStatsPropagateCallback()(context, callback_input);
 	if (!callback_stats || callback_stats->GetStatsType() != StatisticsType::LIST_STATS) {
 		return nullptr;
 	}
@@ -421,7 +418,7 @@ optional<RelationStats> RelationStatisticsHelper::ExtractProjectionStats(Logical
 	D_ASSERT(bindings.size() == projection.expressions.size());
 	RelationColumnStatsLookup child_columns(child_stats);
 	for (idx_t expression_idx = 0; expression_idx < projection.expressions.size(); expression_idx++) {
-		auto &expression = *projection.expressions[expression_idx];
+		auto &expression = projection.expressions[expression_idx].write();
 		auto expression_binding = GetChildColumnBinding(expression);
 		DistinctCount distinct_count(result.cardinality, DistinctCountSource::CARDINALITY);
 		SemiAntiJoinDomainEvidence semi_anti_join_domain_evidence;

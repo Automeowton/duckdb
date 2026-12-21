@@ -14,14 +14,14 @@
 
 namespace duckdb {
 
-bool ExpressionBinder::PushCollation(ClientContext &context, unique_ptr<Expression> &source,
-                                     const LogicalType &sql_type, CollationType type) {
+bool ExpressionBinder::PushCollation(ClientContext &context, ExpressionPtr &source, const LogicalType &sql_type,
+                                     CollationType type) {
 	auto &collation_binding = CollationBinding::Get(context);
 	return collation_binding.PushCollation(context, source, sql_type, type);
 }
 
 void ExpressionBinder::TestCollation(ClientContext &context, const string &collation) {
-	auto expr = make_uniq_base<Expression, BoundConstantExpression>(Value(""));
+	ExpressionPtr expr = make_uniq_base<Expression, BoundConstantExpression>(Value(""));
 	PushCollation(context, expr, LogicalType::VARCHAR_COLLATION(collation));
 }
 
@@ -168,9 +168,8 @@ LogicalType ExpressionBinder::GetExpressionReturnType(const Expression &expr) {
 
 //! Unify the types of two bound operands and build the bound comparison over them. Returns nullptr and
 //! sets the error if the two types cannot be compared.
-unique_ptr<Expression> ExpressionBinder::CreateBoundComparison(ExpressionType comparison_type,
-                                                               unique_ptr<Expression> left,
-                                                               unique_ptr<Expression> right, ErrorData &error) {
+ExpressionPtr ExpressionBinder::CreateBoundComparison(ExpressionType comparison_type, ExpressionPtr left,
+                                                      ExpressionPtr right, ErrorData &error) {
 	try {
 		return BoundComparisonExpression::Bind(context, comparison_type, std::move(left), std::move(right), binder);
 	} catch (const std::exception &ex) {

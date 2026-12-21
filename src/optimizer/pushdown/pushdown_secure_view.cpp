@@ -8,7 +8,7 @@
 
 namespace duckdb {
 
-static bool RetainSecureViewFilter(unique_ptr<Expression> &expression, const LogicalSecureView &view) {
+static bool RetainSecureViewFilter(ExpressionPtr &expression, const LogicalSecureView &view) {
 	if (expression->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 		auto &column = expression->Cast<BoundColumnRefExpression>();
 		if (column.Depth() != 0 || view.output_bindings.size() != view.output_expressions.size()) {
@@ -16,7 +16,7 @@ static bool RetainSecureViewFilter(unique_ptr<Expression> &expression, const Log
 		}
 		for (idx_t i = 0; i < view.output_bindings.size(); i++) {
 			if (column.Binding() == view.output_bindings[i]) {
-				expression = view.output_expressions[i]->Copy();
+				expression = view.output_expressions[i];
 				return true;
 			}
 		}
@@ -24,7 +24,7 @@ static bool RetainSecureViewFilter(unique_ptr<Expression> &expression, const Log
 	}
 	bool valid = true;
 	ExpressionIterator::EnumerateChildren(
-	    *expression, [&](unique_ptr<Expression> &child) { valid = RetainSecureViewFilter(child, view) && valid; });
+	    expression, [&](ExpressionPtr &child) { valid = RetainSecureViewFilter(child, view) && valid; });
 	return valid;
 }
 
@@ -46,7 +46,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownSecureView(unique_ptr<Logica
 	for (auto &f : filters) {
 		auto expr = std::move(f->filter);
 		if (secure_view.has_source) {
-			auto source_filter = expr->Copy();
+			ExpressionPtr source_filter = expr;
 			if (!RetainSecureViewFilter(source_filter, secure_view)) {
 				source_filter.reset();
 			}

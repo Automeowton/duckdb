@@ -381,7 +381,7 @@ void GetTypedBounds(const BaseStatistics &typed_stats, Value &min_bound, Value &
 	}
 }
 
-unique_ptr<BaseStatistics> VariantComparatorStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> VariantComparatorStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &variant_stats = input.child_stats[0];
 	// Keep the (loosest) validity baseline - the BLOB sort key is NULL only when the input variant is a
 	// SQL NULL, but the input validity is not propagated here: this code only narrows the value bounds,
@@ -428,7 +428,7 @@ ScalarFunction VariantComparatorFun::GetFunction() {
 	auto variant_type = LogicalType::VARIANT();
 	ScalarFunction function("variant_comparator", {}, LogicalType::BLOB, VariantComparatorFunction);
 	function.GetSignature().AddParameter("input_variant", variant_type);
-	function.SetStatisticsCallback(VariantComparatorStats);
+	function.SetStatsPropagateCallback(VariantComparatorStats);
 	return function;
 }
 

@@ -64,9 +64,8 @@ public:
 			break;
 		}
 		case PlanningMutation::ADD_RECURSION: {
-			auto recursive =
-			    make_uniq<LogicalRecursiveCTE>("recursive", TableIndex(10), 1, true, vector<unique_ptr<Expression>>(),
-			                                   PlanningDummy(11), PlanningDummy(12));
+			auto recursive = make_uniq<LogicalRecursiveCTE>(
+			    "recursive", TableIndex(10), 1, true, vector<ExpressionPtr>(), PlanningDummy(11), PlanningDummy(12));
 			recursive->ref_recurring = false;
 			recursive->internal_types = {LogicalType::INTEGER};
 			cte.children[0]->children[0] = std::move(recursive);

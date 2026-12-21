@@ -33,14 +33,14 @@ unique_ptr<FunctionData> ListAggregatesBindFailure(BoundScalarFunction &bound_fu
 }
 
 struct ListAggregatesBindData : public FunctionData {
-	ListAggregatesBindData(const LogicalType &stype_p, unique_ptr<Expression> aggr_expr_p);
+	ListAggregatesBindData(const LogicalType &stype_p, ExpressionPtr aggr_expr_p);
 	~ListAggregatesBindData() override;
 
 	LogicalType stype;
-	unique_ptr<Expression> aggr_expr;
+	ExpressionPtr aggr_expr;
 
 	unique_ptr<FunctionData> Copy() const override {
-		return make_uniq<ListAggregatesBindData>(stype, aggr_expr->Copy());
+		return make_uniq<ListAggregatesBindData>(stype, aggr_expr);
 	}
 
 	bool Equals(const FunctionData &other_p) const override {
@@ -53,7 +53,7 @@ struct ListAggregatesBindData : public FunctionData {
 	}
 	static unique_ptr<ListAggregatesBindData> Deserialize(Deserializer &deserializer) {
 		auto stype = deserializer.ReadProperty<LogicalType>(1, "stype");
-		auto aggr_expr = deserializer.ReadProperty<unique_ptr<Expression>>(2, "aggr_expr");
+		auto aggr_expr = deserializer.ReadProperty<ExpressionPtr>(2, "aggr_expr");
 		auto result = make_uniq<ListAggregatesBindData>(std::move(stype), std::move(aggr_expr));
 		return result;
 	}
@@ -78,7 +78,7 @@ struct ListAggregatesBindData : public FunctionData {
 	}
 };
 
-ListAggregatesBindData::ListAggregatesBindData(const LogicalType &stype_p, unique_ptr<Expression> aggr_expr_p)
+ListAggregatesBindData::ListAggregatesBindData(const LogicalType &stype_p, ExpressionPtr aggr_expr_p)
     : stype(stype_p), aggr_expr(std::move(aggr_expr_p)) {
 }
 
@@ -116,7 +116,7 @@ unique_ptr<FunctionLocalState> ListAggregatesInitLocalState(ExpressionState &sta
 }
 
 struct StateVector {
-	StateVector(idx_t count_p, unique_ptr<Expression> aggr_expr_p)
+	StateVector(idx_t count_p, ExpressionPtr aggr_expr_p)
 	    : count(count_p), aggr_expr(std::move(aggr_expr_p)), state_vector(Vector(LogicalType::POINTER, count_p)) {
 	}
 
@@ -134,7 +134,7 @@ struct StateVector {
 	//! The number of states that have been initialized so far. The vector holds uninitialized memory until then,
 	//! so an exception during initialization must not leave the destructor reading it as state pointers.
 	idx_t initialized_count = 0;
-	unique_ptr<Expression> aggr_expr;
+	ExpressionPtr aggr_expr;
 	Vector state_vector;
 };
 
@@ -271,7 +271,7 @@ void ListAggregatesFunction(DataChunk &args, ExpressionState &state, Vector &res
 	auto state_buffer = make_unsafe_uniq_array_uninitialized<data_t>(size * count);
 
 	// state vector for initialize and finalize
-	StateVector state_vector(count, info.aggr_expr->Copy());
+	StateVector state_vector(count, info.aggr_expr);
 	auto states = FlatVector::GetDataMutable<data_ptr_t>(state_vector.state_vector);
 
 	// state vector of STANDARD_VECTOR_SIZE holds the pointers to the states
@@ -458,11 +458,11 @@ AggregateFunctionCatalogEntry &GetListAggregateEntry(ClientContext &context, con
 template <bool IS_AGGR>
 unique_ptr<BoundAggregateExpression> BindListAggregate(FunctionBinder &function_binder, LogicalType child_type,
                                                        const string &function_name,
-                                                       vector<unique_ptr<Expression>> extra_arguments) {
+                                                       vector<ExpressionPtr> extra_arguments) {
 	auto &func = GetListAggregateEntry(function_binder.context, function_name);
 
 	// the child expression refers to the list elements
-	vector<unique_ptr<Expression>> children;
+	vector<ExpressionPtr> children;
 	children.push_back(make_uniq<BoundReferenceExpression>(child_type, idx_t(0)));
 	for (auto &argument : extra_arguments) {
 		children.push_back(std::move(argument));
@@ -507,7 +507,7 @@ void ListAggregatesResolveTypes(ResolveScalarFunctionTypesInput &input) {
 		throw InvalidInputException("First argument of list aggregate must be a list, map or array");
 	}
 
-	vector<unique_ptr<Expression>> extra_arguments;
+	vector<ExpressionPtr> extra_arguments;
 	for (idx_t i = 2; i < input.GetArgumentCount(); i++) {
 		extra_arguments.push_back(input.GetArgument(i).Copy());
 	}
@@ -537,7 +537,7 @@ unique_ptr<FunctionData> ListAggregatesBind(BindScalarFunctionInput &input) {
 	}
 
 	// the extra arguments are pushed into the list aggregate bind
-	vector<unique_ptr<Expression>> extra_arguments;
+	vector<ExpressionPtr> extra_arguments;
 	for (idx_t i = 2; i < arguments.size(); i++) {
 		extra_arguments.push_back(std::move(arguments[i]));
 	}
@@ -567,7 +567,7 @@ unique_ptr<FunctionData> ListAggregatesBind(BindScalarFunctionInput &input) {
 	// Preserve folded SQL arguments without evaluating them again.
 	if (extra_argument_count + 2 == bound_function.GetLogicalArguments().size()) {
 		for (idx_t child_idx = 1; child_idx <= extra_argument_count && child_idx < aggr_children.size(); child_idx++) {
-			arguments.push_back(aggr_children[child_idx]->Copy());
+			arguments.push_back(aggr_children[child_idx]);
 		}
 	}
 
@@ -600,7 +600,7 @@ ScalarFunction ListAggregateFun::GetFunction() {
 }
 
 //! The distinct non-NULL elements of a list are at most as many as its elements
-static unique_ptr<BaseStatistics> ListDistinctStats(ClientContext &context, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> ListDistinctStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &list_stats = input.child_stats[0];
 	if (list_stats.GetStatsType() != StatisticsType::LIST_STATS || list_stats.GetType() != input.expr.GetReturnType()) {
 		return nullptr;
@@ -615,7 +615,7 @@ ScalarFunction ListDistinctFun::GetFunction() {
 	                   ListAggregatesBind<false>, nullptr, ListAggregatesInitLocalState);
 	fun.GetSignature().AddParameter("list", LogicalType::LIST(LogicalType::TEMPLATE("T")));
 	fun.SetResolveTypesCallback(ListAggregatesResolveTypes<false>);
-	fun.SetStatisticsCallback(ListDistinctStats);
+	fun.SetStatsPropagateCallback(ListDistinctStats);
 	return fun;
 }
 

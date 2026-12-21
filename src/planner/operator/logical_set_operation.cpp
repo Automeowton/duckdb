@@ -87,7 +87,7 @@ static unique_ptr<LogicalOperator> AddRowNumber(Binder &binder, const vector<Log
 	row_number->WindowStartMutable() = WindowBoundary::UNBOUNDED_PRECEDING;
 	row_number->WindowEndMutable() = WindowBoundary::UNBOUNDED_FOLLOWING;
 	for (idx_t i = 0; i < types.size(); i++) {
-		unique_ptr<Expression> partition = make_uniq<BoundColumnRefExpression>(types[i], bindings[i]);
+		ExpressionPtr partition = make_uniq<BoundColumnRefExpression>(types[i], bindings[i]);
 		if (i + correlated_column_count < types.size()) {
 			ExpressionBinder::PushCollation(context, partition, types[i]);
 		}
@@ -134,7 +134,7 @@ unique_ptr<LogicalOperator> LogicalSetOperation::CreateJoin(Binder &binder, cons
 	join->AddChild(std::move(left));
 	join->AddChild(std::move(right));
 
-	vector<unique_ptr<Expression>> select_list;
+	vector<ExpressionPtr> select_list;
 	for (idx_t i = 0; i < types.size(); i++) {
 		select_list.push_back(make_uniq<BoundColumnRefExpression>(types[i], left_bindings[i]));
 	}

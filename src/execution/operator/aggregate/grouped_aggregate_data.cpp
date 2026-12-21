@@ -12,8 +12,7 @@ const vector<vector<ProjectionIndex>> &GroupedAggregateData::GetGroupingFunction
 	return grouping_functions;
 }
 
-void GroupedAggregateData::InitializeGroupby(vector<unique_ptr<Expression>> groups,
-                                             vector<unique_ptr<Expression>> expressions,
+void GroupedAggregateData::InitializeGroupby(vector<ExpressionPtr> groups, vector<ExpressionPtr> expressions,
                                              vector<unsafe_vector<ProjectionIndex>> grouping_functions) {
 	InitializeGroupbyGroups(std::move(groups));
 
@@ -37,13 +36,13 @@ void GroupedAggregateData::InitializeGroupby(vector<unique_ptr<Expression>> grou
 	}
 }
 
-unordered_map<idx_t, idx_t> GroupedAggregateData::AddFilterColumns(const vector<unique_ptr<Expression>> &aggregates,
+unordered_map<idx_t, idx_t> GroupedAggregateData::AddFilterColumns(vector<ExpressionPtr> &aggregates,
                                                                    vector<LogicalType> &payload_types) {
 	// identical filters reference the same input column and share one payload column
 	unordered_map<idx_t, idx_t> payload_columns;
 	unordered_map<idx_t, idx_t> filter_columns;
 	for (auto &aggregate : aggregates) {
-		auto &aggr = aggregate->Cast<BoundAggregateExpression>();
+		auto &aggr = aggregate.write().Cast<BoundAggregateExpression>();
 		if (!aggr.GetFilter()) {
 			continue;
 		}
@@ -60,8 +59,7 @@ unordered_map<idx_t, idx_t> GroupedAggregateData::AddFilterColumns(const vector<
 	return filter_columns;
 }
 
-void GroupedAggregateData::InitializeDistinct(const unique_ptr<Expression> &aggregate,
-                                              const vector<unique_ptr<Expression>> *groups_p) {
+void GroupedAggregateData::InitializeDistinct(const ExpressionPtr &aggregate, const vector<ExpressionPtr> *groups_p) {
 	auto &aggr = aggregate->Cast<BoundAggregateExpression>();
 	D_ASSERT(aggr.IsDistinct());
 
@@ -74,7 +72,7 @@ void GroupedAggregateData::InitializeDistinct(const unique_ptr<Expression> &aggr
 	for (idx_t i = 0; i < aggr.GetChildren().size(); i++) {
 		auto &child = aggr.GetChildren()[i];
 		group_types.push_back(child->GetReturnType());
-		groups.push_back(child->Copy());
+		groups.push_back(child);
 		payload_types.push_back(child->GetReturnType());
 		if (aggr.GetFilter()) {
 			filter_count++;
@@ -85,17 +83,17 @@ void GroupedAggregateData::InitializeDistinct(const unique_ptr<Expression> &aggr
 	}
 }
 
-void GroupedAggregateData::InitializeDistinctGroups(const vector<unique_ptr<Expression>> *groups_p) {
+void GroupedAggregateData::InitializeDistinctGroups(const vector<ExpressionPtr> *groups_p) {
 	if (!groups_p) {
 		return;
 	}
 	for (auto &expr : *groups_p) {
 		group_types.push_back(expr->GetReturnType());
-		groups.push_back(expr->Copy());
+		groups.push_back(expr);
 	}
 }
 
-void GroupedAggregateData::InitializeGroupbyGroups(vector<unique_ptr<Expression>> groups) {
+void GroupedAggregateData::InitializeGroupbyGroups(vector<ExpressionPtr> groups) {
 	// Add all the expressions of the group by clause
 	for (auto &expr : groups) {
 		group_types.push_back(expr->GetReturnType());

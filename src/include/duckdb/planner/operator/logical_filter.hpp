@@ -21,7 +21,7 @@ public:
 	static constexpr const LogicalOperatorType TYPE = LogicalOperatorType::LOGICAL_FILTER;
 
 public:
-	explicit LogicalFilter(unique_ptr<Expression> expression);
+	explicit LogicalFilter(ExpressionPtr expression);
 	LogicalFilter();
 
 	vector<ProjectionIndex> projection_map;
@@ -41,7 +41,7 @@ public:
 	}
 	//! Splits up the predicates of the LogicalFilter into a set of predicates
 	//! separated by AND Returns whether or not any splits were made
-	static bool SplitPredicates(vector<unique_ptr<Expression>> &expressions);
+	static bool SplitPredicates(vector<ExpressionPtr> &expressions);
 
 protected:
 	void ResolveTypes() override;

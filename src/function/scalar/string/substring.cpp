@@ -361,7 +361,7 @@ bool TryGetConstantInt64(const Expression &expression, int64_t &result) {
 	return true;
 }
 
-bool TryGetSubstringStatsParameters(BoundFunctionExpression &expr, SubstringStatsParameters &result) {
+bool TryGetSubstringStatsParameters(const BoundFunctionExpression &expr, SubstringStatsParameters &result) {
 	auto &children = expr.GetChildren();
 	if (children.size() != 2 && children.size() != 3) {
 		return false;
@@ -394,7 +394,7 @@ bool TryGetSubstringStatsParameters(BoundFunctionExpression &expr, SubstringStat
 	return true;
 }
 
-unique_ptr<BaseStatistics> SubstringStatsFromSharedPrefix(FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> SubstringStatsFromSharedPrefix(const FunctionStatisticsInput &input) {
 	auto &expr = input.expr;
 	SubstringStatsParameters parameters;
 	auto has_parameters = TryGetSubstringStatsParameters(expr, parameters);
@@ -428,23 +428,13 @@ unique_ptr<BaseStatistics> SubstringStatsFromSharedPrefix(FunctionStatisticsInpu
 	return result;
 }
 
-unique_ptr<BaseStatistics> SubstringPropagateStats(ClientContext &context, FunctionStatisticsInput &input) {
-	auto &child_stats = input.child_stats;
-	auto &expr = input.expr;
-	// can only propagate stats if the children have stats
-	// we only care about the stats of the first child (i.e. the string)
-	if (!StringStats::CanContainUnicode(child_stats[0])) {
-		expr.FunctionMutable().SetFunctionCallback(SubstringFunctionASCII);
-	}
+unique_ptr<BaseStatistics> SubstringPropagateStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	return SubstringStatsFromSharedPrefix(input);
 }
 
-unique_ptr<BaseStatistics> SubstringGraphemePropagateStats(ClientContext &context, FunctionStatisticsInput &input) {
-	auto &child_stats = input.child_stats;
+unique_ptr<BaseStatistics> SubstringGraphemePropagateStats(ClientContext &context,
+                                                           const FunctionStatisticsInput &input) {
 	auto &expr = input.expr;
-	if (!StringStats::CanContainUnicode(child_stats[0])) {
-		expr.FunctionMutable().SetFunctionCallback(SubstringFunctionASCII);
-	}
 	if (!StringStats::HasMaxStringLength(input.child_stats[0])) {
 		return nullptr;
 	}
@@ -461,6 +451,7 @@ ScalarFunctionSet SubstringFun::GetFunctions() {
 
 	ScalarFunction three_arg({}, LogicalType::VARCHAR, SubstringFunction<SubstringUnicodeOp>, SubstringBind,
 	                         SubstringPropagateStats);
+	three_arg.SetStatsOptimizeCallback(OptimizeASCIIFunction<SubstringFunctionASCII>);
 	three_arg.GetSignature()
 	    .AddParameter("string", LogicalType::VARCHAR)
 	    .AddParameter("start", LogicalType::BIGINT)
@@ -469,6 +460,7 @@ ScalarFunctionSet SubstringFun::GetFunctions() {
 
 	ScalarFunction two_arg({}, LogicalType::VARCHAR, SubstringFunction<SubstringUnicodeOp>, SubstringBind,
 	                       SubstringPropagateStats);
+	two_arg.SetStatsOptimizeCallback(OptimizeASCIIFunction<SubstringFunctionASCII>);
 	two_arg.GetSignature().AddParameter("string", LogicalType::VARCHAR).AddParameter("start", LogicalType::BIGINT);
 	substr.AddFunction(two_arg);
 
@@ -482,6 +474,7 @@ ScalarFunctionSet SubstringGraphemeFun::GetFunctions() {
 
 	ScalarFunction three_arg({}, LogicalType::VARCHAR, SubstringFunction<SubstringGraphemeOp>, SubstringBind,
 	                         SubstringGraphemePropagateStats);
+	three_arg.SetStatsOptimizeCallback(OptimizeASCIIFunction<SubstringFunctionASCII>);
 	three_arg.GetSignature()
 	    .AddParameter("string", LogicalType::VARCHAR)
 	    .AddParameter("start", LogicalType::BIGINT)
@@ -490,6 +483,7 @@ ScalarFunctionSet SubstringGraphemeFun::GetFunctions() {
 
 	ScalarFunction two_arg({}, LogicalType::VARCHAR, SubstringFunction<SubstringGraphemeOp>, SubstringBind,
 	                       SubstringGraphemePropagateStats);
+	two_arg.SetStatsOptimizeCallback(OptimizeASCIIFunction<SubstringFunctionASCII>);
 	two_arg.GetSignature().AddParameter("string", LogicalType::VARCHAR).AddParameter("start", LogicalType::BIGINT);
 	substr_grapheme.AddFunction(two_arg);
 

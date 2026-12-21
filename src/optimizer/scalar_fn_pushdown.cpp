@@ -25,31 +25,30 @@ void ScalarFnCollect::VisitOperator(LogicalOperator &op) {
 	LogicalOperatorVisitor::VisitOperator(op);
 }
 
-unique_ptr<Expression> ScalarFnCollect::VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *ptr) {
+void ScalarFnCollect::VisitExpression(const BoundColumnRefExpression &expr) {
 	if (const auto binding = Resolve(expr.Binding(), analyses, projections)) {
 		// Column is used without function applied to it, register a conflict.
 		// Not emplace() as we need to update the value if it was present
 		binding->analysis.col_to_expr[binding->column_index] = nullptr;
 	}
-	return std::move(*ptr);
 }
 
-unique_ptr<Expression> ScalarFnCollect::VisitReplace(BoundFunctionExpression &expr, unique_ptr<Expression> *ptr) {
+bool ScalarFnCollect::CollectFunction(const BoundFunctionExpression &expr) {
 	if (BoundCastExpression::IsCast(expr)) {
 		// Casts are handled by the dedicated cast pushdown (CastCollect/CastReplace). Descend into the cast so its
 		// child column is registered as a conflict for scalar-function pushdown, matching the pre-function behavior.
-		return nullptr;
+		return false;
 	}
 	if (expr.GetChildren().size() != 1 ||
 	    expr.GetChildren()[0]->GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 		// Descend into children so e.g. fn(col, other) still sees "col" and
 		// registers a conflict
-		return nullptr;
+		return false;
 	}
 	const auto &bound_col = expr.GetChildren()[0]->Cast<BoundColumnRefExpression>();
 	const auto binding = Resolve(bound_col.Binding(), analyses, projections);
 	if (!binding) {
-		return nullptr;
+		return false;
 	}
 	auto &col_to_expr = binding->analysis.col_to_expr;
 
@@ -62,13 +61,23 @@ unique_ptr<Expression> ScalarFnCollect::VisitReplace(BoundFunctionExpression &ex
 		it->second = nullptr;
 	}
 
-	return std::move(*ptr);
+	return true;
 }
 
-unique_ptr<Expression> ScalarFnReplace::VisitReplace(BoundColumnRefExpression &expr, unique_ptr<Expression> *ptr) {
+void ScalarFnCollect::VisitExpression(ExpressionPtr *expression) {
+	auto &expr = **expression;
+	if (expr.GetExpressionClass() == ExpressionClass::BOUND_FUNCTION &&
+	    CollectFunction(expr.Cast<BoundFunctionExpression>())) {
+		// the column below the function is not a use of the column on its own
+		return;
+	}
+	LogicalOperatorVisitor::VisitExpression(expression);
+}
+
+ExpressionPtr ScalarFnReplace::VisitReplace(const BoundColumnRefExpression &expr) {
 	const auto binding = Resolve(expr.Binding(), analyses, projections);
 	if (!binding) {
-		return std::move(*ptr);
+		return nullptr;
 	}
 
 	const auto &[analysis, column_index, projection, projection_column_index] = *binding;
@@ -81,10 +90,10 @@ unique_ptr<Expression> ScalarFnReplace::VisitReplace(BoundColumnRefExpression &e
 		return retyped;
 	}
 
-	return std::move(*ptr);
+	return nullptr;
 }
 
-unique_ptr<Expression> ScalarFnReplace::VisitReplace(BoundFunctionExpression &expr, unique_ptr<Expression> *ptr) {
+ExpressionPtr ScalarFnReplace::VisitReplace(const BoundFunctionExpression &expr) {
 	if (BoundCastExpression::IsCast(expr)) {
 		// Casts are handled by the dedicated cast pushdown (CastCollect/CastReplace).
 		return nullptr;
@@ -93,8 +102,7 @@ unique_ptr<Expression> ScalarFnReplace::VisitReplace(BoundFunctionExpression &ex
 	    expr.GetChildren()[0]->GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 		return nullptr; // Same as in ScalarFnCollect::VisitReplace
 	}
-	unique_ptr<Expression> &bound_col_base = expr.GetChildrenMutable()[0];
-	const auto &bound_col = bound_col_base->Cast<BoundColumnRefExpression>();
+	const auto &bound_col = expr.GetChildren()[0]->Cast<BoundColumnRefExpression>();
 	const auto binding = Resolve(bound_col.Binding(), analyses, projections);
 	if (!binding) {
 		return nullptr;
@@ -102,15 +110,14 @@ unique_ptr<Expression> ScalarFnReplace::VisitReplace(BoundFunctionExpression &ex
 
 	const auto &[analysis, column_index, projection, projection_column_index] = *binding;
 	if (!CanPushdownColumn(analysis, column_index)) {
-		return std::move(*ptr);
+		return nullptr;
 	}
 
 	const LogicalType return_type = analysis.get.returned_types[analysis.StorageIndex(column_index)];
-	bound_col_base = bound_col.WithReturnType(return_type);
 	if (projection != nullptr && !projection->types.empty()) {
 		projection->types[projection_column_index] = return_type;
 	}
-	return std::move(bound_col_base);
+	return bound_col.WithReturnType(return_type);
 }
 
 ScalarFnCollect::ScalarFnCollect(Analyses &analyses, const Projections &projections)

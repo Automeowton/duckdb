@@ -41,7 +41,7 @@ bool RemovedSubtreeEffects::DefinitionHasEffect(TableIndex cte_index) {
 bool RemovedSubtreeEffects::HasEffect(LogicalOperator &subtree) {
 	bool is_volatile = false;
 	LogicalOperatorVisitor::EnumerateExpressions(
-	    subtree, [&](const unique_ptr<Expression> *expr) { is_volatile |= (*expr)->IsVolatile(); });
+	    subtree, [&](const ExpressionPtr *expr) { is_volatile |= (*expr)->IsVolatile(); });
 	if (is_volatile) {
 		return true;
 	}

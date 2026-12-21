@@ -21,10 +21,10 @@ public:
 	explicit BoundUnnestExpression(LogicalType return_type);
 
 public:
-	const unique_ptr<Expression> &Child() const {
+	const ExpressionPtr &Child() const {
 		return child;
 	}
-	unique_ptr<Expression> &ChildMutable() {
+	ExpressionPtr &ChildMutable() {
 		return child;
 	}
 	bool IsFoldable() const override;
@@ -36,9 +36,9 @@ public:
 	unique_ptr<Expression> Copy() const override;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<Expression> Deserialize(Deserializer &deserializer);
+	static ExpressionPtr Deserialize(Deserializer &deserializer);
 
 private:
-	unique_ptr<Expression> child;
+	ExpressionPtr child;
 };
 } // namespace duckdb

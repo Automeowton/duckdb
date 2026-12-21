@@ -40,7 +40,7 @@ PhysicalOperator &PhysicalPlanGenerator::PlanDelimJoin(LogicalComparisonJoin &op
 		return plan;
 	}
 	vector<LogicalType> delim_types;
-	vector<unique_ptr<Expression>> distinct_groups, distinct_expressions;
+	vector<ExpressionPtr> distinct_groups, distinct_expressions;
 	for (auto &delim_expr : op.duplicate_eliminated_columns) {
 		D_ASSERT(delim_expr->GetExpressionType() == ExpressionType::BOUND_REF);
 		auto &bound_ref = delim_expr->Cast<BoundReferenceExpression>();

@@ -21,15 +21,15 @@ namespace duckdb {
 
 BoundIndex::BoundIndex(const Identifier &name, const string &index_type, IndexConstraintType index_constraint_type,
                        const vector<column_t> &column_ids, TableIOManager &table_io_manager,
-                       const vector<unique_ptr<Expression>> &unbound_expressions_p, AttachedDatabase &db)
+                       const vector<ExpressionPtr> &unbound_expressions_p, AttachedDatabase &db)
     : Index(column_ids, table_io_manager, db), name(name), index_type(index_type),
       index_constraint_type(index_constraint_type), executor(db.GetDatabase()) {
 	initialize_expr_chunk.reserve(unbound_expressions_p.size());
 	for (auto &expr : unbound_expressions_p) {
 		types.push_back(expr->GetReturnType().InternalType());
 		logical_types.push_back(expr->GetReturnType());
-		unbound_expressions.emplace_back(expr->Copy());
-		bound_expressions.push_back(BindExpression(expr->Copy()));
+		unbound_expressions.emplace_back(expr);
+		bound_expressions.push_back(BindExpression(expr));
 		const bool computed = bound_expressions.back()->GetExpressionClass() != ExpressionClass::BOUND_REF;
 		initialize_expr_chunk.push_back(computed);
 		has_computed_expressions = has_computed_expressions || computed;
@@ -162,19 +162,19 @@ idx_t BoundIndex::UnboundExpressionCount() const {
 	return unbound_expressions.size();
 }
 
-unique_ptr<Expression> BoundIndex::CopyUnboundExpression(const idx_t index) const {
+ExpressionPtr BoundIndex::CopyUnboundExpression(const idx_t index) const {
 	D_ASSERT(index < unbound_expressions.size());
 	auto &expression = unbound_expressions[index];
 	D_ASSERT(expression);
-	return expression->Copy();
+	return expression;
 }
 
-unique_ptr<Expression> BoundIndex::BindExpression(unique_ptr<Expression> root_expr) {
-	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(
-	    root_expr, [&](BoundColumnRefExpression &bound_colref, unique_ptr<Expression> &expr) {
-		    expr = make_uniq<BoundReferenceExpression>(expr->GetReturnType(),
-		                                               column_ids[bound_colref.Binding().column_index]);
-	    });
+ExpressionPtr BoundIndex::BindExpression(ExpressionPtr root_expr) {
+	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(root_expr, [&](ExpressionPtr &expr) {
+		auto &bound_colref = expr->Cast<BoundColumnRefExpression>();
+		expr =
+		    make_uniq<BoundReferenceExpression>(expr->GetReturnType(), column_ids[bound_colref.Binding().column_index]);
+	});
 	return root_expr;
 }
 

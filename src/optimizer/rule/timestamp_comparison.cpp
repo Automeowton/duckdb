@@ -39,7 +39,7 @@ TimeStampComparison::TimeStampComparison(ExpressionRewriter &rewriter) : Rule(re
 	root = std::move(op);
 }
 
-static optional_ptr<BoundFunctionExpression> GetTimestampCast(Expression &expr) {
+static optional_ptr<const BoundFunctionExpression> GetTimestampCast(const Expression &expr) {
 	if (!BoundCastExpression::IsCast(expr)) {
 		return nullptr;
 	}
@@ -70,30 +70,29 @@ static bool TryDateToTimestampValue(date_t date, dtime_t time, Value &result) {
 	return true;
 }
 
-unique_ptr<Expression> TimeStampComparison::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
-                                                  bool &changes_made, bool is_root) {
-	auto &comparison = bindings[0].get().Cast<BoundFunctionExpression>();
+ExpressionPtr TimeStampComparison::Apply(LogicalOperator &op, const vector<reference<const ExpressionPtr>> &bindings,
+                                         bool is_root) {
+	auto &comparison = bindings[0].get()->Cast<BoundFunctionExpression>();
 	D_ASSERT(comparison.GetChildren().size() == 2);
 
-	optional_ptr<BoundFunctionExpression> cast_expr;
-	Expression *constant_expr = nullptr;
+	optional_ptr<const BoundFunctionExpression> cast_expr;
+	optional_ptr<const Expression> constant_expr;
 	for (auto &child : comparison.GetChildren()) {
 		if (auto timestamp_cast = GetTimestampCast(*child)) {
 			cast_expr = timestamp_cast;
 		} else if (child->IsFoldable() && child->GetReturnType().id() == LogicalTypeId::DATE) {
-			constant_expr = child.get();
+			constant_expr = child;
 		}
 	}
 	if (!cast_expr || !constant_expr) {
 		return nullptr;
 	}
 
-	auto cast_constant = constant_expr->Copy();
-	auto cast_columnref = BoundCastExpression::Child(*cast_expr).Copy();
+	auto &cast_columnref = cast_expr->GetChildren()[0];
 	auto new_expr = make_uniq<BoundConjunctionExpression>(ExpressionType::CONJUNCTION_AND);
 
 	Value result;
-	if (ExpressionExecutor::TryEvaluateScalar(context, *cast_constant, result)) {
+	if (ExpressionExecutor::TryEvaluateScalar(context, *constant_expr, result)) {
 		D_ASSERT(result.type() == LogicalType::DATE);
 		auto original_val = result.GetValue<duckdb::date_t>();
 		auto no_seconds = dtime_t(0);
@@ -107,8 +106,7 @@ unique_ptr<Expression> TimeStampComparison::Apply(LogicalOperator &op, vector<re
 		auto original_val_for_comparison = make_uniq<BoundConstantExpression>(original_val_ts);
 
 		if (!original_val.IsFinite()) {
-			auto column_copy = cast_columnref->Copy();
-			auto eq_expr = BoundComparisonExpression::Create(ExpressionType::COMPARE_EQUAL, std::move(column_copy),
+			auto eq_expr = BoundComparisonExpression::Create(ExpressionType::COMPARE_EQUAL, cast_columnref,
 			                                                 std::move(original_val_for_comparison));
 			new_expr->GetChildrenMutable().push_back(std::move(eq_expr));
 			return std::move(new_expr);
@@ -134,12 +132,10 @@ unique_ptr<Expression> TimeStampComparison::Apply(LogicalOperator &op, vector<re
 
 		auto val_for_comparison = make_uniq<BoundConstantExpression>(original_val_plus_on_date_ts);
 
-		auto left_copy = cast_columnref->Copy();
-		auto right_copy = cast_columnref->Copy();
-		auto lt_eq_expr = BoundComparisonExpression::Create(ExpressionType::COMPARE_LESSTHAN, std::move(right_copy),
+		auto lt_eq_expr = BoundComparisonExpression::Create(ExpressionType::COMPARE_LESSTHAN, cast_columnref,
 		                                                    std::move(val_for_comparison));
-		auto gt_eq_expr = BoundComparisonExpression::Create(
-		    ExpressionType::COMPARE_GREATERTHANOREQUALTO, std::move(left_copy), std::move(original_val_for_comparison));
+		auto gt_eq_expr = BoundComparisonExpression::Create(ExpressionType::COMPARE_GREATERTHANOREQUALTO,
+		                                                    cast_columnref, std::move(original_val_for_comparison));
 		new_expr->GetChildrenMutable().push_back(std::move(gt_eq_expr));
 		new_expr->GetChildrenMutable().push_back(std::move(lt_eq_expr));
 		return std::move(new_expr);

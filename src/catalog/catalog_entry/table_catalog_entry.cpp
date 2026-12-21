@@ -394,11 +394,9 @@ LogicalType TableCatalogEntry::GetExpectedTypeForInsert(const ColumnDefinition &
 	return column.Type();
 }
 
-unique_ptr<Expression> TableCatalogEntry::GetDefaultExpressionForColumn(ClientContext &context,
-                                                                        const LogicalType &input_type,
-                                                                        const LogicalType &result_type,
-                                                                        ColumnBinding binding,
-                                                                        const Expression &constant_value) const {
+ExpressionPtr TableCatalogEntry::GetDefaultExpressionForColumn(ClientContext &context, const LogicalType &input_type,
+                                                               const LogicalType &result_type, ColumnBinding binding,
+                                                               const Expression &constant_value) const {
 	(void)context;
 	(void)constant_value;
 	return BoundCastExpression::AddCastToType(context, make_uniq<BoundColumnRefExpression>(input_type, binding),

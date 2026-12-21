@@ -31,7 +31,7 @@ struct PartitionedExecutionConfig {
 };
 
 struct PartitionedExecutionColumn {
-	explicit PartitionedExecutionColumn(idx_t original_idx_p, Expression &expr,
+	explicit PartitionedExecutionColumn(idx_t original_idx_p, const Expression &expr,
 	                                    OrderType order_type_p = OrderType::ASCENDING)
 	    : original_idx(original_idx_p), column_binding(expr.Cast<BoundColumnRefExpression>().Binding()),
 	      order_type(order_type_p) {
