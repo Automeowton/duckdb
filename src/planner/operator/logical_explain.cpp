@@ -86,7 +86,7 @@ bool LogicalExplain::SupportSerialization() const {
 void LogicalExplain::ResolveTypes() {
 	types = {LogicalType::VARCHAR, LogicalType::VARCHAR};
 }
-vector<ColumnBinding> LogicalExplain::GetColumnBindings() {
+vector<ColumnBinding> LogicalExplain::GetColumnBindings() const {
 	vector<ColumnBinding> result;
 	TableIndex explain_tbl_idx(0);
 	for (auto explain_col_idx : ProjectionIndex::GetIndexes(2)) {

@@ -53,7 +53,7 @@ public:
 
 public:
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return children[1]->GetColumnBindings();
 	}
 

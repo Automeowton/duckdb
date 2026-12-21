@@ -8,7 +8,7 @@ LogicalTrigger::LogicalTrigger(string trigger_name_p, TriggerTiming timing_p, Tr
       event_type(event_type_p), correlated_columns(std::move(correlated_columns_p)) {
 }
 
-vector<ColumnBinding> LogicalTrigger::GetColumnBindings() {
+vector<ColumnBinding> LogicalTrigger::GetColumnBindings() const {
 	return children[0]->GetColumnBindings();
 }
 

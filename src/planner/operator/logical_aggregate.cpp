@@ -93,7 +93,7 @@ void LogicalAggregate::ResolveTypes() {
 	}
 }
 
-vector<ColumnBinding> LogicalAggregate::GetColumnBindings() {
+vector<ColumnBinding> LogicalAggregate::GetColumnBindings() const {
 	D_ASSERT(groupings_index.IsValid() || grouping_functions.empty());
 	vector<ColumnBinding> result;
 	result.reserve(groups.size() + expressions.size() + grouping_functions.size());

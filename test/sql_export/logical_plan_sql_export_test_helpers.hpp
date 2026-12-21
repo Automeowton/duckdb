@@ -72,7 +72,7 @@ public:
 		return PlanExportResult::Success({std::move(query), std::move(fields.GetValue())});
 	}
 
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return bindings;
 	}
 

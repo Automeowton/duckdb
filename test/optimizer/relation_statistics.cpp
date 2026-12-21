@@ -271,7 +271,7 @@ public:
 	}
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return {ColumnBinding(output_index, ProjectionIndex(0))};
 	}
 
@@ -3506,10 +3506,10 @@ public:
 	    : LogicalProjection(index, std::move(expressions)) {
 	}
 
-	idx_t binding_calls = 0;
+	mutable idx_t binding_calls = 0;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		binding_calls++;
 		return LogicalProjection::GetColumnBindings();
 	}
@@ -5224,7 +5224,7 @@ TEST_CASE("Domain binding lookup preserves the first occurrence", "[optimizer][r
 		CountingScan(TableIndex table, idx_t &calls) : LogicalDummyScan(table), calls(calls) {
 		}
 
-		vector<ColumnBinding> GetColumnBindings() override {
+		vector<ColumnBinding> GetColumnBindings() const override {
 			calls++;
 			return GenerateColumnBindings(table_index, types.size());
 		}

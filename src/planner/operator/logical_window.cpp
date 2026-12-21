@@ -25,7 +25,7 @@ unique_ptr<LogicalWindow> LogicalWindow::CreateRowNumberWindow(Binder &binder, L
 	return window;
 }
 
-vector<ColumnBinding> LogicalWindow::GetColumnBindings() {
+vector<ColumnBinding> LogicalWindow::GetColumnBindings() const {
 	auto child_bindings = children[0]->GetColumnBindings();
 	for (auto window_col_idx : ProjectionIndex::GetIndexes(expressions.size())) {
 		child_bindings.emplace_back(window_index, window_col_idx);

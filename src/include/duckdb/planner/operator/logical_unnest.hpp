@@ -28,7 +28,7 @@ public:
 	TableIndex unnest_index;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 	vector<TableIndex> GetTableIndex() const override;

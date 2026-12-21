@@ -28,7 +28,7 @@ public:
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 	idx_t EstimateCardinality(ClientContext &context) override;
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 
 protected:
 	void ResolveTypes() override;

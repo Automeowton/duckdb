@@ -10,7 +10,7 @@ LogicalSample::LogicalSample(unique_ptr<SampleOptions> sample_options_p, Logical
 	children.push_back(std::move(child));
 }
 
-vector<ColumnBinding> LogicalSample::GetColumnBindings() {
+vector<ColumnBinding> LogicalSample::GetColumnBindings() const {
 	return children[0]->GetColumnBindings();
 }
 

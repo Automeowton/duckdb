@@ -28,7 +28,7 @@ public:
 	LogicalUnconditionalJoin(LogicalOperatorType logical_type, LogicalOperatorPtr left, LogicalOperatorPtr right);
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 
 protected:
 	void ResolveTypes() override;

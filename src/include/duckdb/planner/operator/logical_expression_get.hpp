@@ -36,7 +36,7 @@ public:
 	vector<vector<ExpressionPtr>> expressions;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return GenerateColumnBindings(table_index, expr_types.size());
 	}
 

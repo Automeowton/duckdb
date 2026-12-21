@@ -197,7 +197,7 @@ const ColumnIndex &LogicalGet::GetColumnIndex(ProjectionIndex proj_index) const 
 	return GetColumnIndex(ColumnBinding(table_index, proj_index));
 }
 
-vector<ColumnBinding> LogicalGet::GetColumnBindings() {
+vector<ColumnBinding> LogicalGet::GetColumnBindings() const {
 	if (column_ids.empty()) {
 		return {ColumnBinding(table_index, ProjectionIndex(0))};
 	}

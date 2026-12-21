@@ -73,7 +73,7 @@ public:
 	vector<TableIndex> GetTableIndex() const override;
 
 protected:
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 	void ResolveTypes() override;
 
 private:

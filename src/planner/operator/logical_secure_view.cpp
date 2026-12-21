@@ -81,7 +81,7 @@ void LogicalSecureView::AnalyzeStatistics(LogicalOperator &plan) {
 	}
 }
 
-vector<ColumnBinding> LogicalSecureView::GetColumnBindings() {
+vector<ColumnBinding> LogicalSecureView::GetColumnBindings() const {
 	return children[0]->GetColumnBindings();
 }
 

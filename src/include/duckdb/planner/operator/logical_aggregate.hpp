@@ -50,7 +50,7 @@ public:
 public:
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
 
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);

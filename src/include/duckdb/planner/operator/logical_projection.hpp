@@ -29,7 +29,7 @@ public:
 	//! Projects every column of the child unchanged
 	static unique_ptr<LogicalProjection> CreateIdentity(TableIndex table_index, LogicalOperatorPtr child);
 
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 

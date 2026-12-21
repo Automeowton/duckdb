@@ -179,7 +179,7 @@ LogicalOperatorPtr LogicalCopyToFile::Deserialize(Deserializer &deserializer) {
 	return std::move(result);
 }
 
-vector<ColumnBinding> LogicalCopyToFile::GetColumnBindings() {
+vector<ColumnBinding> LogicalCopyToFile::GetColumnBindings() const {
 	idx_t return_column_count = GetCopyFunctionReturnLogicalTypes(return_type).size();
 	vector<ColumnBinding> result;
 	for (auto return_col_idx : ProjectionIndex::GetIndexes(return_column_count)) {

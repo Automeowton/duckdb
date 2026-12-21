@@ -58,7 +58,7 @@ const vector<column_t> &LogicalColumnDataGet::GetColumnIds() const {
 	return column_ids;
 }
 
-vector<ColumnBinding> LogicalColumnDataGet::GetColumnBindings() {
+vector<ColumnBinding> LogicalColumnDataGet::GetColumnBindings() const {
 	return GenerateColumnBindings(table_index, column_ids.size());
 }
 

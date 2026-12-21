@@ -56,7 +56,7 @@ public:
 	//! are the caller's own, and must not be mistaken for the view restricting the rows it emits
 	static void AnalyzeStatistics(LogicalOperator &plan);
 
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 	idx_t EstimateCardinality(ClientContext &context) override;
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
 

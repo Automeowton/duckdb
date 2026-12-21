@@ -25,7 +25,7 @@ vector<TableIndex> LogicalMergeInto::GetTableIndex() const {
 	return vector<TableIndex> {table_index};
 }
 
-vector<ColumnBinding> LogicalMergeInto::GetColumnBindings() {
+vector<ColumnBinding> LogicalMergeInto::GetColumnBindings() const {
 	if (return_chunk) {
 		return GenerateColumnBindings(table_index, table.GetTypes().size() + 1);
 	}

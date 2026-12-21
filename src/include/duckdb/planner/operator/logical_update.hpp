@@ -59,7 +59,7 @@ public:
 	static void RewriteInPlaceUpdates(LogicalOperator &update_op);
 
 protected:
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 	void ResolveTypes() override;
 
 private:

@@ -11,7 +11,7 @@ LogicalUnconditionalJoin::LogicalUnconditionalJoin(LogicalOperatorType logical_t
 	children.push_back(std::move(right));
 }
 
-vector<ColumnBinding> LogicalUnconditionalJoin::GetColumnBindings() {
+vector<ColumnBinding> LogicalUnconditionalJoin::GetColumnBindings() const {
 	auto left_bindings = children[0]->GetColumnBindings();
 	auto right_bindings = children[1]->GetColumnBindings();
 	left_bindings.insert(left_bindings.end(), right_bindings.begin(), right_bindings.end());

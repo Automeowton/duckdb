@@ -42,6 +42,6 @@ public:
 
 protected:
 	void ResolveTypes() override;
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 };
 } // namespace duckdb

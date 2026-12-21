@@ -13,7 +13,7 @@ LogicalPivot::LogicalPivot(TableIndex pivot_idx, LogicalOperatorPtr plan, BoundP
 	children.push_back(std::move(plan));
 }
 
-vector<ColumnBinding> LogicalPivot::GetColumnBindings() {
+vector<ColumnBinding> LogicalPivot::GetColumnBindings() const {
 	vector<ColumnBinding> result;
 	for (auto pivot_col_idx : ProjectionIndex::GetIndexes(bound_pivot.types.size())) {
 		result.emplace_back(pivot_index, pivot_col_idx);

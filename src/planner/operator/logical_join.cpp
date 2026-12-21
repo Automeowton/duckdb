@@ -30,14 +30,14 @@ idx_t LogicalJoin::GetOutputColumnCount(idx_t left_count, idx_t right_count) con
 	return result;
 }
 
-vector<ColumnBinding> LogicalJoin::GetColumnBindings() {
+vector<ColumnBinding> LogicalJoin::GetColumnBindings() const {
 	auto left = ProjectsInput(0) ? children[0]->GetColumnBindings() : vector<ColumnBinding>();
 	auto right = ProjectsInput(1) ? children[1]->GetColumnBindings() : vector<ColumnBinding>();
 	return GetColumnBindings(left, right);
 }
 
 vector<ColumnBinding> LogicalJoin::GetColumnBindings(const vector<ColumnBinding> &left,
-                                                     const vector<ColumnBinding> &right) {
+                                                     const vector<ColumnBinding> &right) const {
 	if (!ProjectsInput(0)) {
 		return MapBindings(right, right_projection_map);
 	}

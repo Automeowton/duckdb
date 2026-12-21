@@ -93,7 +93,7 @@ public:
 	      table_indexes(std::move(table_indexes_p)) {
 	}
 
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return bindings;
 	}
 
@@ -137,7 +137,7 @@ public:
 	      resolved_types(std::move(resolved_types_p)) {
 	}
 
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return bindings;
 	}
 
@@ -167,7 +167,7 @@ public:
 	      type(std::move(type_p)) {
 	}
 
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return {ColumnBinding(table_index, ProjectionIndex(0))};
 	}
 

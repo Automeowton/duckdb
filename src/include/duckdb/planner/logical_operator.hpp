@@ -56,10 +56,10 @@ public:
 public:
 	virtual LogicalPlanSQLExportResult ToSQL(LogicalPlanSQLExportContext &context,
 	                                         const LogicalPlanVerificationPath &path);
-	virtual vector<ColumnBinding> GetColumnBindings();
-	virtual TableIndex GetRootIndex();
+	virtual vector<ColumnBinding> GetColumnBindings() const;
+	virtual TableIndex GetRootIndex() const;
 	static string ColumnBindingsToString(const vector<ColumnBinding> &bindings);
-	void PrintColumnBindings();
+	void PrintColumnBindings() const;
 	static vector<ColumnBinding> GenerateColumnBindings(TableIndex table_idx, idx_t column_count);
 	static vector<LogicalType> MapTypes(const vector<LogicalType> &types,
 	                                    const vector<ProjectionIndex> &projection_map);
@@ -88,9 +88,9 @@ public:
 	virtual InsertionOrderPreservingMap<string> ParamsToString() const;
 	virtual string ToString(optional_ptr<ClientContext> context = nullptr,
 	                        const ProfilerPrintFormat &format = ProfilerPrintFormat::Default()) const;
-	DUCKDB_API void Print();
+	DUCKDB_API void Print() const;
 	//! Debug method: verify that the integrity of expressions & child nodes are maintained
-	virtual void Verify(ClientContext &context);
+	virtual void Verify(ClientContext &context) const;
 
 	void AddChild(LogicalOperatorPtr child);
 	virtual idx_t EstimateCardinality(ClientContext &context);

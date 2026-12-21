@@ -45,7 +45,7 @@ public:
 	CorrelatedColumns correlated_columns;
 
 protected:
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 	void ResolveTypes() override;
 };
 

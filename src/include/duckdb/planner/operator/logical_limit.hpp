@@ -31,7 +31,7 @@ public:
 	optional_idx unpruned_offset;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 	idx_t EstimateCardinality(ClientContext &context) override;
 
 	void Serialize(Serializer &serializer) const override;

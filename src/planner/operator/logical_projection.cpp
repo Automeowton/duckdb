@@ -22,7 +22,7 @@ unique_ptr<LogicalProjection> LogicalProjection::CreateIdentity(TableIndex table
 	return projection;
 }
 
-vector<ColumnBinding> LogicalProjection::GetColumnBindings() {
+vector<ColumnBinding> LogicalProjection::GetColumnBindings() const {
 	return GenerateColumnBindings(table_index, expressions.size());
 }
 

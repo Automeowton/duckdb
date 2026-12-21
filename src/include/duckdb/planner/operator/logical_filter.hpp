@@ -27,7 +27,7 @@ public:
 	vector<ProjectionIndex> projection_map;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 
 	bool HasProjectionMap() const override {
 		return !projection_map.empty();

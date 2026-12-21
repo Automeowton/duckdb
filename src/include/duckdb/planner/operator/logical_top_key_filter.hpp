@@ -46,7 +46,7 @@ public:
 	shared_ptr<DynamicFilterData> dynamic_filter;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return children[0]->GetColumnBindings();
 	}
 

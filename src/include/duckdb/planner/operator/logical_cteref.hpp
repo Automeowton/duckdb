@@ -45,7 +45,7 @@ public:
 
 public:
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return GenerateColumnBindings(table_index, chunk_types.size());
 	}
 	void Serialize(Serializer &serializer) const override;

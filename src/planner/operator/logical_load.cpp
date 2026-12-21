@@ -18,7 +18,7 @@ idx_t LogicalLoad::EstimateCardinality(ClientContext &context) {
 	return 1;
 }
 
-vector<ColumnBinding> LogicalLoad::GetColumnBindings() {
+vector<ColumnBinding> LogicalLoad::GetColumnBindings() const {
 	return GenerateColumnBindings(TableIndex(0), LoadInfo::GetResultTypes(info->load_type).size());
 }
 

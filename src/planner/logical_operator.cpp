@@ -30,11 +30,11 @@ LogicalOperator::LogicalOperator(LogicalOperatorType type, vector<ExpressionPtr>
 LogicalOperator::~LogicalOperator() {
 }
 
-vector<ColumnBinding> LogicalOperator::GetColumnBindings() {
+vector<ColumnBinding> LogicalOperator::GetColumnBindings() const {
 	return {ColumnBinding(TableIndex(0), ProjectionIndex(0))};
 }
 
-TableIndex LogicalOperator::GetRootIndex() {
+TableIndex LogicalOperator::GetRootIndex() const {
 	auto bindings = GetColumnBindings();
 	if (bindings.empty()) {
 		throw InternalException("Empty bindings in GetRootIndex");
@@ -70,7 +70,7 @@ string LogicalOperator::ColumnBindingsToString(const vector<ColumnBinding> &bind
 	return result + "}";
 }
 
-void LogicalOperator::PrintColumnBindings() {
+void LogicalOperator::PrintColumnBindings() const {
 	Printer::Print(ColumnBindingsToString(GetColumnBindings()));
 }
 // LCOV_EXCL_STOP
@@ -256,7 +256,7 @@ string LogicalOperator::ToString(optional_ptr<ClientContext> context, const Prof
 	return ss.str();
 }
 
-void LogicalOperator::Verify(ClientContext &context) {
+void LogicalOperator::Verify(ClientContext &context) const {
 #ifdef DEBUG
 	// verify expressions
 	for (idx_t expr_idx = 0; expr_idx < expressions.size(); expr_idx++) {
@@ -339,7 +339,7 @@ idx_t LogicalOperator::EstimateCardinality(ClientContext &context) {
 	return estimated_cardinality;
 }
 
-void LogicalOperator::Print() {
+void LogicalOperator::Print() const {
 	Printer::Print(ToString());
 }
 

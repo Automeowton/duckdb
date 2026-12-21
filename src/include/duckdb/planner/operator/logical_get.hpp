@@ -114,7 +114,7 @@ public:
 	ProjectionIndex TryGetProjectionIndex(idx_t col_idx) const;
 	const vector<ColumnIndex> &GetColumnIds() const;
 	vector<ColumnIndex> &GetMutableColumnIds();
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 	idx_t EstimateCardinality(ClientContext &context) override;
 	idx_t EstimateRuntimeFilterInput() const;
 	//! Estimate cardinality from the source without using this operator's cached estimate.

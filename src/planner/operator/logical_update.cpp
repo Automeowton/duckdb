@@ -24,7 +24,7 @@ idx_t LogicalUpdate::EstimateCardinality(ClientContext &context) {
 	return return_chunk ? LogicalOperator::EstimateCardinality(context) : 1;
 }
 
-vector<ColumnBinding> LogicalUpdate::GetColumnBindings() {
+vector<ColumnBinding> LogicalUpdate::GetColumnBindings() const {
 	if (return_chunk) {
 		auto column_count = table.GetTypes().size();
 		if (capture_old_rows) {

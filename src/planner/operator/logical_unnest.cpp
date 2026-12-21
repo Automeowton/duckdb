@@ -4,7 +4,7 @@
 
 namespace duckdb {
 
-vector<ColumnBinding> LogicalUnnest::GetColumnBindings() {
+vector<ColumnBinding> LogicalUnnest::GetColumnBindings() const {
 	auto child_bindings = children[0]->GetColumnBindings();
 	for (auto unnest_col_idx : ProjectionIndex::GetIndexes(expressions.size())) {
 		child_bindings.emplace_back(unnest_index, unnest_col_idx);

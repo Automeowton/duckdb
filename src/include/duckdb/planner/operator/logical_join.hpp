@@ -49,9 +49,10 @@ public:
 	vector<ProjectionIndex> right_projection_map;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 	//! Resolve this join's layout from already resolved children.
-	vector<ColumnBinding> GetColumnBindings(const vector<ColumnBinding> &left, const vector<ColumnBinding> &right);
+	vector<ColumnBinding> GetColumnBindings(const vector<ColumnBinding> &left,
+	                                        const vector<ColumnBinding> &right) const;
 	//! Whether the input contributes output columns, before applying its projection map.
 	bool ProjectsInput(idx_t child_index) const;
 	//! Output width from the children's unprojected widths, including a MARK column if present.

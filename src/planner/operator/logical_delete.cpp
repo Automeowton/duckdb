@@ -27,7 +27,7 @@ vector<TableIndex> LogicalDelete::GetTableIndex() const {
 	return vector<TableIndex> {table_index};
 }
 
-vector<ColumnBinding> LogicalDelete::GetColumnBindings() {
+vector<ColumnBinding> LogicalDelete::GetColumnBindings() const {
 	if (return_chunk) {
 		// Include table columns + virtual columns (e.g., rowid)
 		auto virtual_columns = table.GetVirtualColumns();

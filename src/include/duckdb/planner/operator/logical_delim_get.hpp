@@ -30,7 +30,7 @@ public:
 	vector<LogicalType> chunk_types;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return GenerateColumnBindings(table_index, chunk_types.size());
 	}
 

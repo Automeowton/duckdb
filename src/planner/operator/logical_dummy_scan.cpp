@@ -8,7 +8,7 @@ LogicalDummyScan::LogicalDummyScan(TableIndex table_index)
     : LogicalOperator(LogicalOperatorType::LOGICAL_DUMMY_SCAN), table_index(table_index) {
 }
 
-vector<ColumnBinding> LogicalDummyScan::GetColumnBindings() {
+vector<ColumnBinding> LogicalDummyScan::GetColumnBindings() const {
 	return {ColumnBinding(table_index, ProjectionIndex(0))};
 }
 

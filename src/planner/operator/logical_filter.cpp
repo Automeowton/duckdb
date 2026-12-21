@@ -15,7 +15,7 @@ void LogicalFilter::ResolveTypes() {
 	types = MapTypes(children[0]->types, projection_map);
 }
 
-vector<ColumnBinding> LogicalFilter::GetColumnBindings() {
+vector<ColumnBinding> LogicalFilter::GetColumnBindings() const {
 	return MapBindings(children[0]->GetColumnBindings(), projection_map);
 }
 

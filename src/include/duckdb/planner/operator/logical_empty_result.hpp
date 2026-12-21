@@ -33,7 +33,7 @@ public:
 	vector<ColumnBinding> bindings;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return bindings;
 	}
 	void Serialize(Serializer &serializer) const override;

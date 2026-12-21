@@ -45,7 +45,7 @@ public:
 	idx_t correlated_column_count = 0;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return GenerateColumnBindings(table_index, column_count);
 	}
 

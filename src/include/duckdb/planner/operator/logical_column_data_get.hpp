@@ -43,7 +43,7 @@ public:
 public:
 	void SetColumnIds(vector<column_t> column_ids);
 	const vector<column_t> &GetColumnIds() const;
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
