@@ -76,7 +76,7 @@ typedef unique_ptr<BaseStatistics> (*function_stats_propagate_t)(ClientContext &
                                                                  const FunctionStatisticsInput &input);
 //! The type to rewrite a call of this scalar function, given the statistics of its arguments.
 //! Returns the replacement, or nullptr when the expression stays as it is.
-typedef ExpressionPtr (*function_stats_optimize_t)(ClientContext &context, FunctionStatsOptimizeInput &input);
+typedef ExpressionPtr (*function_stats_optimize_t)(ClientContext &context, const FunctionStatsOptimizeInput &input);
 
 //! The type to bind lambda-specific parameter types
 typedef LogicalType (*bind_lambda_function_t)(ClientContext &context, const vector<LogicalType> &function_child_types,

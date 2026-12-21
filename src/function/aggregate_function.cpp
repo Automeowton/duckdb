@@ -57,6 +57,13 @@ AggregateStatisticsInput::AggregateStatisticsInput(const BoundAggregateExpressio
     : expr(expr_p), bind_data(expr_p.BindInfo().get()), child_stats(child_stats_p), node_stats(node_stats_p) {
 }
 
+AggregateStatsOptimizeInput::AggregateStatsOptimizeInput(const ExpressionPtr &expr_ptr_p,
+                                                         const vector<BaseStatistics> &child_stats_p,
+                                                         optional_ptr<const NodeStatistics> node_stats_p)
+    : expr_ptr(expr_ptr_p), expr(expr_ptr_p->Cast<BoundAggregateExpression>()), child_stats(child_stats_p),
+      node_stats(node_stats_p) {
+}
+
 unique_ptr<BaseStatistics> AggregateFunction::PropagateInputValueStats(ClientContext &context,
                                                                        const AggregateStatisticsInput &input) {
 	auto &expr = input.expr;

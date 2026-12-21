@@ -134,7 +134,7 @@ static unique_ptr<BaseStatistics> CastPropagateStatistics(ClientContext &context
 }
 
 //! Replaces the function of the cast when its statistics callback selects another one for these statistics
-static ExpressionPtr CastOptimize(ClientContext &context, FunctionStatsOptimizeInput &input) {
+static ExpressionPtr CastOptimize(ClientContext &context, const FunctionStatsOptimizeInput &input) {
 	auto &expr = input.expr;
 	auto &child_stats = input.child_stats[0];
 	if (CastOnlyProducesNull(expr, child_stats)) {

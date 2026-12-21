@@ -32,7 +32,7 @@ unique_ptr<FunctionData> StatsBind(BindScalarFunctionInput &input) {
 }
 
 //! Records the statistics of the argument in the bind data
-ExpressionPtr StatsOptimize(ClientContext &context, FunctionStatsOptimizeInput &input) {
+ExpressionPtr StatsOptimize(ClientContext &context, const FunctionStatsOptimizeInput &input) {
 	auto stats = input.child_stats[0].ToStruct().CastAs(context, LogicalType::VARIANT());
 	auto &info = input.expr.BindInfo()->Cast<StatsBindData>();
 	if (Value::NotDistinctFrom(info.stats, stats)) {

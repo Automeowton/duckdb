@@ -270,7 +270,7 @@ AggregateStateLayout GetCountStateType(AggregateLayoutInput &input) {
 	return AggregateStateLayout(LogicalType::BIGINT, AlignValue(function.GetStateSizeCallback()(state_input)));
 }
 
-unique_ptr<BoundAggregateExpression> CountOptimize(ClientContext &context, AggregateStatsOptimizeInput &input) {
+unique_ptr<BoundAggregateExpression> CountOptimize(ClientContext &context, const AggregateStatsOptimizeInput &input) {
 	auto &expr = input.expr;
 	if (expr.IsDistinct() || input.child_stats[0].CanHaveNull()) {
 		return nullptr;

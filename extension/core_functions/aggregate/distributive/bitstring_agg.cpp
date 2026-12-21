@@ -225,7 +225,8 @@ idx_t BitStringAggOperation::GetRange(uhugeint_t min, uhugeint_t max) {
 }
 
 //! Stores the bounds of the argument in the bind data
-unique_ptr<BoundAggregateExpression> BitstringOptimize(ClientContext &context, AggregateStatsOptimizeInput &input) {
+unique_ptr<BoundAggregateExpression> BitstringOptimize(ClientContext &context,
+                                                       const AggregateStatsOptimizeInput &input) {
 	auto &expr = input.expr;
 	if (!NumericStats::HasMinMax(input.child_stats[0])) {
 		return nullptr;
@@ -240,7 +241,7 @@ unique_ptr<BoundAggregateExpression> BitstringOptimize(ClientContext &context, A
 	auto &bind_agg_data = bind_data.write().Cast<BitstringAggBindData>();
 	bind_agg_data.min = std::move(min);
 	bind_agg_data.max = std::move(max);
-	return expr.ReplaceFunction(expr.Function(), std::move(expr.GetChildrenMutable()), std::move(bind_data));
+	return expr.ReplaceFunction(expr.Function(), expr.GetChildren(), std::move(bind_data));
 }
 
 unique_ptr<FunctionData> BindBitstringAgg(BindAggregateFunctionInput &input) {

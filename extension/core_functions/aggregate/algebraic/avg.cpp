@@ -630,7 +630,7 @@ static AggregateFunction NameXParameter(AggregateFunction fun) {
 }
 
 //! Marks an average whose HUGEINT accumulator cannot overflow as such
-unique_ptr<BoundAggregateExpression> AverageOptimize(ClientContext &context, AggregateStatsOptimizeInput &input) {
+unique_ptr<BoundAggregateExpression> AverageOptimize(ClientContext &context, const AggregateStatsOptimizeInput &input) {
 	auto &expr = input.expr;
 	auto bounds = SumAccumulatorBounds::TryGet(input.child_stats, input.node_stats);
 	auto errors = bounds ? FunctionErrors::CANNOT_ERROR : FunctionErrors::CAN_THROW_RUNTIME_ERROR;

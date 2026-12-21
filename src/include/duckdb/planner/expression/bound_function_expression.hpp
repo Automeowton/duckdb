@@ -62,10 +62,10 @@ public:
 	bool Equals(const BaseExpression &other) const override;
 
 	unique_ptr<Expression> Copy() const override;
-	//! Creates this expression with another function and bind data, the children are moved out of this expression
-	ExpressionPtr ReplaceFunction(BoundScalarFunction new_function, cow_ptr<FunctionData> new_bind_info);
-	//! Creates this expression with another function, the children are moved out of this expression
-	ExpressionPtr ReplaceFunction(BoundScalarFunction new_function);
+	//! Creates this expression with another function and bind data, sharing its children
+	ExpressionPtr ReplaceFunction(BoundScalarFunction new_function, cow_ptr<FunctionData> new_bind_info) const;
+	//! Creates this expression with another function, sharing its children and bind data
+	ExpressionPtr ReplaceFunction(BoundScalarFunction new_function) const;
 	void Verify() const override;
 
 	void Serialize(Serializer &serializer) const override;

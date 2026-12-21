@@ -154,8 +154,8 @@ TEST_CASE("Aggregate overflow proofs use guaranteed bounds and can be withdrawn"
 			    aggregate->Cast<BoundAggregateExpression>().GetChildren()[0]->GetReturnType()));
 			NodeStatistics rows(2U, 2U);
 			auto optimize = [&]() {
-				auto &bound = aggregate.write().Cast<BoundAggregateExpression>();
-				AggregateStatsOptimizeInput input(bound, child_stats, &rows);
+				auto &bound = aggregate->Cast<BoundAggregateExpression>();
+				AggregateStatsOptimizeInput input(aggregate, child_stats, &rows);
 				auto replacement = bound.Function().GetStatsOptimizeCallback()(*con.context, input);
 				if (replacement) {
 					aggregate = std::move(replacement);

@@ -379,7 +379,7 @@ unique_ptr<BaseStatistics> PropagateNumericStats(ClientContext &context, const F
 
 //! Replaces the operator by the one without overflow check when the statistics prove that it cannot overflow
 template <class OP, class PROPAGATE, class BASEOP>
-ExpressionPtr OptimizeNumericOverflow(ClientContext &context, FunctionStatsOptimizeInput &input) {
+ExpressionPtr OptimizeNumericOverflow(ClientContext &context, const FunctionStatsOptimizeInput &input) {
 	auto &expr = input.expr;
 	Value new_min, new_max;
 	bool potential_overflow;
@@ -1670,7 +1670,7 @@ bool RangeExcludesZero(const BaseStatistics &stats) {
 
 //! Drops the zero check when statistics prove the divisor is never zero
 template <class OP>
-ExpressionPtr OptimizeFloatingZeroCheck(ClientContext &context, FunctionStatsOptimizeInput &input) {
+ExpressionPtr OptimizeFloatingZeroCheck(ClientContext &context, const FunctionStatsOptimizeInput &input) {
 	auto &rstats = input.child_stats[1];
 	auto type = input.expr.GetReturnType().InternalType();
 	if (!NumericStats::HasMinMax(rstats)) {

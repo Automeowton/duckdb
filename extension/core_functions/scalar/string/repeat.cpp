@@ -128,7 +128,7 @@ static unique_ptr<BaseStatistics> RepeatStringStats(ClientContext &, const Funct
 }
 
 //! repeat cannot exceed the maximum string size when the size of its result is bounded
-static ExpressionPtr OptimizeRepeatString(ClientContext &context, FunctionStatsOptimizeInput &input) {
+static ExpressionPtr OptimizeRepeatString(ClientContext &context, const FunctionStatsOptimizeInput &input) {
 	if (input.expr.Function().GetErrorMode() == FunctionErrors::CANNOT_ERROR) {
 		return nullptr;
 	}

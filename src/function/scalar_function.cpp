@@ -60,6 +60,11 @@ FunctionStatisticsInput::FunctionStatisticsInput(const BoundFunctionExpression &
     : expr(expr_p), bind_data(expr_p.BindInfo().get()), child_stats(child_stats_p) {
 }
 
+FunctionStatsOptimizeInput::FunctionStatsOptimizeInput(const ExpressionPtr &expr_ptr_p,
+                                                       const vector<BaseStatistics> &child_stats_p)
+    : expr_ptr(expr_ptr_p), expr(expr_ptr_p->Cast<BoundFunctionExpression>()), child_stats(child_stats_p) {
+}
+
 bool ScalarFunctionCallbacks::operator==(const ScalarFunctionCallbacks &rhs) const {
 	// like the function itself, the optimize callback changes when the function is optimized
 	return resolve_types == rhs.resolve_types && bind == rhs.bind && init_local_state == rhs.init_local_state &&

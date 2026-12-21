@@ -201,7 +201,7 @@ static auto ArrayGenericFoldStats(ClientContext &context, const FunctionStatisti
 	return new_stats.ToUnique();
 }
 
-static auto OptimizeArrayGenericFold(ClientContext &context, FunctionStatsOptimizeInput &input) -> ExpressionPtr {
+static auto OptimizeArrayGenericFold(ClientContext &context, const FunctionStatsOptimizeInput &input) -> ExpressionPtr {
 	if (input.expr.Function().GetErrorMode() == FunctionErrors::CANNOT_ERROR) {
 		return nullptr;
 	}

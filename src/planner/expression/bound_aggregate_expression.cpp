@@ -137,19 +137,20 @@ unique_ptr<Expression> BoundAggregateExpression::Copy() const {
 	return std::move(copy);
 }
 
-unique_ptr<BoundAggregateExpression> BoundAggregateExpression::ReplaceFunction(BoundAggregateFunction new_function,
-                                                                               vector<ExpressionPtr> new_children,
-                                                                               cow_ptr<FunctionData> new_bind_info) {
-	auto result = make_uniq<BoundAggregateExpression>(std::move(new_function), std::move(new_children),
-	                                                  std::move(filter), std::move(new_bind_info), aggr_type);
+unique_ptr<BoundAggregateExpression>
+BoundAggregateExpression::ReplaceFunction(BoundAggregateFunction new_function, vector<ExpressionPtr> new_children,
+                                          cow_ptr<FunctionData> new_bind_info) const {
+	auto result = make_uniq<BoundAggregateExpression>(std::move(new_function), std::move(new_children), filter,
+	                                                  std::move(new_bind_info), aggr_type);
 	result->CopyProperties(*this);
 	result->state_export_mode = state_export_mode;
-	result->order_bys = std::move(order_bys);
+	result->order_bys = order_bys ? order_bys->Copy() : nullptr;
 	return result;
 }
 
-unique_ptr<BoundAggregateExpression> BoundAggregateExpression::ReplaceFunction(BoundAggregateFunction new_function) {
-	return ReplaceFunction(std::move(new_function), std::move(children), bind_info);
+unique_ptr<BoundAggregateExpression>
+BoundAggregateExpression::ReplaceFunction(BoundAggregateFunction new_function) const {
+	return ReplaceFunction(std::move(new_function), children, bind_info);
 }
 
 void BoundAggregateExpression::Serialize(Serializer &serializer) const {

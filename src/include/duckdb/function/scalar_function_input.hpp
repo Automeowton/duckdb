@@ -63,12 +63,11 @@ struct FunctionStatisticsInput {
 
 //! The input of the optimize callback
 struct FunctionStatsOptimizeInput {
-	FunctionStatsOptimizeInput(BoundFunctionExpression &expr_p, const vector<BaseStatistics> &child_stats_p)
-	    : expr(expr_p), child_stats(child_stats_p) {
-	}
+	FunctionStatsOptimizeInput(const ExpressionPtr &expr_ptr_p, const vector<BaseStatistics> &child_stats_p);
 
-	//! The expression to optimize: only its children and bind data may be moved out, into a returned replacement
-	BoundFunctionExpression &expr;
+	//! The expression to optimize. It is shared with the plan: a replacement shares its children and bind data
+	const ExpressionPtr &expr_ptr;
+	const BoundFunctionExpression &expr;
 	const vector<BaseStatistics> &child_stats;
 };
 

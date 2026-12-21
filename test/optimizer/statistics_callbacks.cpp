@@ -33,7 +33,7 @@ TEST_CASE("Scalar statistics are propagated without changing the expression", "[
 		Planner planner(*con.context);
 		planner.CreatePlan(std::move(parser.statements[0]));
 		auto &expression = planner.plan->Cast<LogicalProjection>().expressions[0];
-		auto &function = expression.write().Cast<BoundFunctionExpression>();
+		auto &function = expression->Cast<BoundFunctionExpression>();
 		vector<BaseStatistics> child_stats;
 		for (auto &child : function.GetChildren()) {
 			if (child->GetExpressionClass() == ExpressionClass::BOUND_CONSTANT) {
@@ -55,7 +55,7 @@ TEST_CASE("Scalar statistics are propagated without changing the expression", "[
 
 		// the rewrite is left to the optimize callback, which returns a replacement
 		REQUIRE(function.Function().HasStatsOptimizeCallback());
-		FunctionStatsOptimizeInput optimize_input(function, child_stats);
+		FunctionStatsOptimizeInput optimize_input(expression, child_stats);
 		auto replacement = function.Function().GetStatsOptimizeCallback()(*con.context, optimize_input);
 		REQUIRE(replacement);
 		REQUIRE_FALSE(replacement->CanThrow());
@@ -63,10 +63,10 @@ TEST_CASE("Scalar statistics are propagated without changing the expression", "[
 
 		// a replacement is not replaced again
 		if (replacement->GetExpressionClass() == ExpressionClass::BOUND_FUNCTION) {
-			auto &replaced = replacement.write().Cast<BoundFunctionExpression>();
+			auto &replaced = replacement->Cast<BoundFunctionExpression>();
 			REQUIRE(replaced.GetChildren().size() == child_stats.size());
 			if (replaced.Function().HasStatsOptimizeCallback()) {
-				FunctionStatsOptimizeInput replaced_input(replaced, child_stats);
+				FunctionStatsOptimizeInput replaced_input(replacement, child_stats);
 				REQUIRE_FALSE(replaced.Function().GetStatsOptimizeCallback()(*con.context, replaced_input));
 			}
 		}
@@ -88,7 +88,8 @@ TEST_CASE("Aggregate statistics are propagated without changing the aggregate", 
 		REQUIRE(node->children.size() == 1);
 		node = *node->children[0];
 	}
-	auto &aggregate = node->Cast<LogicalAggregate>().expressions[0].write().Cast<BoundAggregateExpression>();
+	auto &aggregate_ptr = node->Cast<LogicalAggregate>().expressions[0];
+	auto &aggregate = aggregate_ptr->Cast<BoundAggregateExpression>();
 	vector<BaseStatistics> child_stats;
 	child_stats.push_back(SmallPositiveRange());
 	NodeStatistics rows(2U, 2U);
@@ -102,7 +103,7 @@ TEST_CASE("Aggregate statistics are propagated without changing the aggregate", 
 
 	// the sum fits in an int64: the optimize callback returns the aggregate with the implementation for that
 	REQUIRE(aggregate.Function().HasStatsOptimizeCallback());
-	AggregateStatsOptimizeInput optimize_input(aggregate, child_stats, &rows);
+	AggregateStatsOptimizeInput optimize_input(aggregate_ptr, child_stats, &rows);
 	auto replacement = aggregate.Function().GetStatsOptimizeCallback()(*con.context, optimize_input);
 	REQUIRE(replacement);
 	REQUIRE(replacement->Function().GetName() != original->Cast<BoundAggregateExpression>().Function().GetName());

@@ -186,7 +186,7 @@ unique_ptr<BaseStatistics> ListLengthPropagateStats(ClientContext &context, cons
 }
 
 //! Replaces the length of lists that all have the same length by that length, unless the list is NULL
-ExpressionPtr OptimizeListLength(ClientContext &context, FunctionStatsOptimizeInput &input) {
+ExpressionPtr OptimizeListLength(ClientContext &context, const FunctionStatsOptimizeInput &input) {
 	auto &list_stats = input.child_stats[0];
 	if (list_stats.GetStatsType() != StatisticsType::LIST_STATS) {
 		return nullptr;
@@ -199,7 +199,7 @@ ExpressionPtr OptimizeListLength(ClientContext &context, FunctionStatsOptimizeIn
 	}
 	vector<ExpressionPtr> children;
 	children.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(NumericCast<int64_t>(min_length.GetIndex()))));
-	children.push_back(std::move(input.expr.GetChildrenMutable()[0]));
+	children.push_back(input.expr.GetChildren()[0]);
 	return BindBuiltinScalarExpression(context, ConstantOrNullFun::Name, std::move(children));
 }
 

@@ -1214,20 +1214,19 @@ TEST_CASE("Unary scan specialization retains children outside its proof", "[opti
 	parent.SetFallible();
 	parent.SetStatsPropagateCallback(
 	    [](ClientContext &, const FunctionStatisticsInput &input) { return input.child_stats[0].ToUnique(); });
-	parent.SetStatsOptimizeCallback([](ClientContext &, FunctionStatsOptimizeInput &input) -> ExpressionPtr {
+	parent.SetStatsOptimizeCallback([](ClientContext &, const FunctionStatsOptimizeInput &input) -> ExpressionPtr {
 		if (input.expr.Function().GetErrorMode() == FunctionErrors::CANNOT_ERROR) {
 			return nullptr;
 		}
-		input.expr.GetChildrenMutable()[0]
-		    .write()
-		    .Cast<BoundFunctionExpression>()
-		    .FunctionMutable()
-		    .SetFunctionCallback([](DataChunk &args, ExpressionState &, Vector &result) {
-			    result.Reference(Value::INTEGER(1000), count_t(args.size()));
-		    });
 		auto function = input.expr.Function();
 		function.SetErrorMode(FunctionErrors::CANNOT_ERROR);
-		return input.expr.ReplaceFunction(std::move(function));
+		auto result = input.expr.ReplaceFunction(std::move(function));
+		auto &child = result.write().Cast<BoundFunctionExpression>().GetChildrenMutable()[0];
+		child.write().Cast<BoundFunctionExpression>().FunctionMutable().SetFunctionCallback(
+		    [](DataChunk &args, ExpressionState &, Vector &result) {
+			    result.Reference(Value::INTEGER(1000), count_t(args.size()));
+		    });
+		return result;
 	});
 	CreateScalarFunctionInfo child_info(child), parent_info(parent);
 	auto &catalog = Catalog::GetSystemCatalog(*con.context);

@@ -164,14 +164,12 @@ struct AggregateStatisticsInput {
 
 //! The input of the optimize callback
 struct AggregateStatsOptimizeInput {
-	AggregateStatsOptimizeInput(BoundAggregateExpression &expr_p, const vector<BaseStatistics> &child_stats_p,
-	                            optional_ptr<const NodeStatistics> node_stats_p)
-	    : expr(expr_p), child_stats(child_stats_p), node_stats(node_stats_p) {
-	}
+	AggregateStatsOptimizeInput(const ExpressionPtr &expr_ptr_p, const vector<BaseStatistics> &child_stats_p,
+	                            optional_ptr<const NodeStatistics> node_stats_p);
 
-	//! The aggregate to optimize: only its children, filter, order and bind data may be moved out, into a returned
-	//! replacement
-	BoundAggregateExpression &expr;
+	//! The aggregate to optimize. It is shared with the plan: a replacement shares its children, filter and bind data
+	const ExpressionPtr &expr_ptr;
+	const BoundAggregateExpression &expr;
 	const vector<BaseStatistics> &child_stats;
 	//! The statistics of the input of the aggregate operator
 	optional_ptr<const NodeStatistics> node_stats;

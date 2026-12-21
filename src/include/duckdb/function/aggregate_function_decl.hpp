@@ -70,7 +70,7 @@ typedef unique_ptr<BaseStatistics> (*aggregate_stats_propagate_t)(ClientContext 
 //! The type used to rewrite an aggregate, given the statistics of its arguments (optional).
 //! Returns the replacement, or nullptr when the aggregate stays as it is.
 typedef unique_ptr<BoundAggregateExpression> (*aggregate_stats_optimize_t)(ClientContext &context,
-                                                                           AggregateStatsOptimizeInput &input);
+                                                                           const AggregateStatsOptimizeInput &input);
 //! Binds the scalar function and creates the function data
 typedef unique_ptr<FunctionData> (*bind_aggregate_function_t)(BindAggregateFunctionInput &input);
 //! The type used for the aggregate destructor method. NOTE: this method is used in destructors and MAY NOT throw.

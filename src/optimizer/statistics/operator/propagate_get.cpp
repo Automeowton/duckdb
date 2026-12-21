@@ -337,7 +337,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::TryGetSafeValueStatistics(const
 	// The statistics may prove that the function cannot throw for these inputs.
 	ExpressionPtr scratch = expression.Copy();
 	if (function.Function().HasStatsOptimizeCallback()) {
-		FunctionStatsOptimizeInput optimize_input(scratch.write().Cast<BoundFunctionExpression>(), inputs);
+		FunctionStatsOptimizeInput optimize_input(scratch, inputs);
 		auto replacement = function.Function().GetStatsOptimizeCallback()(context, optimize_input);
 		if (replacement) {
 			scratch = std::move(replacement);

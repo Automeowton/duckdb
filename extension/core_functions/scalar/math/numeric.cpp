@@ -242,11 +242,11 @@ static unique_ptr<BaseStatistics> PropagateAbsStats(ClientContext &context, cons
 
 //! Removes abs of an argument that is never negative, and drops the overflow check when abs cannot overflow
 template <bool CHECKS_OVERFLOW>
-static ExpressionPtr OptimizeAbs(ClientContext &context, FunctionStatsOptimizeInput &input) {
+static ExpressionPtr OptimizeAbs(ClientContext &context, const FunctionStatsOptimizeInput &input) {
 	auto &expr = input.expr;
 	switch (GetAbsArgumentRange(expr.GetReturnType(), input.child_stats[0])) {
 	case AbsArgumentRange::NON_NEGATIVE:
-		return std::move(expr.GetChildrenMutable()[0]);
+		return expr.GetChildren()[0];
 	case AbsArgumentRange::CANNOT_OVERFLOW: {
 		if (!CHECKS_OVERFLOW) {
 			return nullptr;
@@ -1719,7 +1719,7 @@ static unique_ptr<BaseStatistics> PropagateIsNanStats(ClientContext &, const Fun
 	return result.ToUnique();
 }
 
-static ExpressionPtr OptimizeIsNan(ClientContext &, FunctionStatsOptimizeInput &input) {
+static ExpressionPtr OptimizeIsNan(ClientContext &, const FunctionStatsOptimizeInput &input) {
 	auto &child_stats = input.child_stats[0];
 	if (!ArgumentIsNeverNan(input.expr, child_stats) || child_stats.CanHaveNull()) {
 		return nullptr;

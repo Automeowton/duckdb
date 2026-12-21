@@ -33,7 +33,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(BoundAggreg
 
 unique_ptr<BaseStatistics> StatisticsPropagator::PropagateAggregate(ExpressionPtr &expr_ptr,
                                                                     const vector<BaseStatistics> &stats) {
-	auto &aggr = expr_ptr.write().Cast<BoundAggregateExpression>();
+	auto &aggr = expr_ptr->Cast<BoundAggregateExpression>();
 	auto &function = aggr.Function();
 	unique_ptr<BaseStatistics> result;
 	if (function.HasStatsPropagateCallback()) {
@@ -41,7 +41,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateAggregate(ExpressionPt
 		result = function.GetStatsPropagateCallback()(context, input);
 	}
 	if (function.HasStatsOptimizeCallback()) {
-		AggregateStatsOptimizeInput input(aggr, stats, node_stats.get());
+		AggregateStatsOptimizeInput input(expr_ptr, stats, node_stats.get());
 		const idx_t child_count = aggr.GetChildren().size();
 		auto replacement = function.GetStatsOptimizeCallback()(context, input);
 		if (replacement) {

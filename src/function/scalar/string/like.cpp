@@ -627,7 +627,7 @@ void ILikeEscapeFunction(DataChunk &args, ExpressionState &state, Vector &result
 
 // the ASCII operator lowercases byte-wise, so neither the string nor the pattern may contain unicode
 template <class ASCII_OP>
-ExpressionPtr OptimizeILike(ClientContext &context, FunctionStatsOptimizeInput &input) {
+ExpressionPtr OptimizeILike(ClientContext &context, const FunctionStatsOptimizeInput &input) {
 	return OptimizeASCIIFunction<ScalarFunction::BinaryFunction<string_t, string_t, bool, ASCII_OP>, 2>(context, input);
 }
 

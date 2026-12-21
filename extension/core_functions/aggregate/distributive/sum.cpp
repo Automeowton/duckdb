@@ -561,7 +561,7 @@ unique_ptr<BaseStatistics> SumPropagateStats(ClientContext &context, const Aggre
 }
 
 //! Marks a HUGEINT sum that cannot overflow as such, and replaces a sum that fits in an int64 by sum_no_overflow
-unique_ptr<BoundAggregateExpression> SumOptimize(ClientContext &context, AggregateStatsOptimizeInput &input) {
+unique_ptr<BoundAggregateExpression> SumOptimize(ClientContext &context, const AggregateStatsOptimizeInput &input) {
 	auto &expr = input.expr;
 	auto internal_type = input.child_stats[0].GetType().InternalType();
 	auto bounds = SumAccumulatorBounds::TryGet(input.child_stats, input.node_stats);

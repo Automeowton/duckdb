@@ -478,7 +478,7 @@ static auto VertexExtractStats(ClientContext &context, const FunctionStatisticsI
 	return nullptr;
 }
 
-static auto OptimizeVertexExtract(ClientContext &context, FunctionStatsOptimizeInput &input) -> ExpressionPtr {
+static auto OptimizeVertexExtract(ClientContext &context, const FunctionStatsOptimizeInput &input) -> ExpressionPtr {
 	const auto &bind_data = input.expr.BindInfo()->Cast<VertexExtractBindData>();
 	if (!VertexExtractIsAlwaysNull(bind_data, input.child_stats[0])) {
 		return nullptr;

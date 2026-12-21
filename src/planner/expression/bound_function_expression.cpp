@@ -150,14 +150,14 @@ unique_ptr<Expression> BoundFunctionExpression::Copy() const {
 }
 
 ExpressionPtr BoundFunctionExpression::ReplaceFunction(BoundScalarFunction new_function,
-                                                       cow_ptr<FunctionData> new_bind_info) {
-	auto result = make_uniq<BoundFunctionExpression>(std::move(new_function), std::move(children),
-	                                                 std::move(new_bind_info), is_operator);
+                                                       cow_ptr<FunctionData> new_bind_info) const {
+	auto result =
+	    make_uniq<BoundFunctionExpression>(std::move(new_function), children, std::move(new_bind_info), is_operator);
 	result->CopyProperties(*this);
 	return std::move(result);
 }
 
-ExpressionPtr BoundFunctionExpression::ReplaceFunction(BoundScalarFunction new_function) {
+ExpressionPtr BoundFunctionExpression::ReplaceFunction(BoundScalarFunction new_function) const {
 	return ReplaceFunction(std::move(new_function), bind_info);
 }
 

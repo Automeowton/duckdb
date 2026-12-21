@@ -29,7 +29,7 @@ FilterPropagateResult PrefixFilterPrune(const FunctionStatisticsPruneInput &inpu
 
 //! Optimize callback that swaps in ASCII_FUNCTION when none of the first STRING_ARGUMENTS arguments holds unicode
 template <void (*ASCII_FUNCTION)(DataChunk &, ExpressionState &, Vector &), idx_t STRING_ARGUMENTS = 1>
-ExpressionPtr OptimizeASCIIFunction(ClientContext &context, FunctionStatsOptimizeInput &input) {
+ExpressionPtr OptimizeASCIIFunction(ClientContext &context, const FunctionStatsOptimizeInput &input) {
 	for (idx_t i = 0; i < STRING_ARGUMENTS; i++) {
 		if (StringStats::CanContainUnicode(input.child_stats[i])) {
 			return nullptr;
