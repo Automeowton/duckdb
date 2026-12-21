@@ -135,14 +135,11 @@ static void CaseConvertFunctionASCII(DataChunk &args, ExpressionState &state, Ve
 }
 
 template <bool IS_UPPER>
-static unique_ptr<BaseStatistics> CaseConvertPropagateStats(ClientContext &context, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> CaseConvertPropagateStats(ClientContext &context,
+                                                            const FunctionStatisticsInput &input) {
 	auto &child_stats = input.child_stats;
 	auto &expr = input.expr;
 	D_ASSERT(child_stats.size() == 1);
-	// can only propagate stats if the children have stats
-	if (!StringStats::CanContainUnicode(child_stats[0])) {
-		expr.FunctionMutable().SetFunctionCallback(CaseConvertFunctionASCII<IS_UPPER>);
-	}
 	// case conversion is not order- or length-preserving, but it never turns a valid string into NULL
 	auto result = StringStats::CreateUnknown(expr.GetReturnType());
 	result.CopyValidity(child_stats[0]);
@@ -182,6 +179,7 @@ static unique_ptr<BaseStatistics> CaseConvertPropagateStats(ClientContext &conte
 ScalarFunction LowerFun::GetFunction() {
 	ScalarFunction fun("lower", {}, LogicalType::VARCHAR, CaseConvertFunction<false>, nullptr,
 	                   CaseConvertPropagateStats<false>);
+	fun.SetStatsOptimizeCallback(OptimizeASCIIFunction<CaseConvertFunctionASCII<false>>);
 	fun.GetSignature().AddParameter("string", LogicalType::VARCHAR);
 	return fun;
 }
@@ -189,6 +187,7 @@ ScalarFunction LowerFun::GetFunction() {
 ScalarFunction UpperFun::GetFunction() {
 	ScalarFunction fun("upper", {}, LogicalType::VARCHAR, CaseConvertFunction<true>, nullptr,
 	                   CaseConvertPropagateStats<true>);
+	fun.SetStatsOptimizeCallback(OptimizeASCIIFunction<CaseConvertFunctionASCII<true>>);
 	fun.GetSignature().AddParameter("string", LogicalType::VARCHAR);
 	return fun;
 }

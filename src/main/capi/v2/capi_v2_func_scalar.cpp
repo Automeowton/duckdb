@@ -187,7 +187,7 @@ public:
 	CV2Stats result_stats;
 	//! What the engine's own propagation reads
 	optional_ptr<ClientContext> context;
-	optional_ptr<FunctionStatisticsInput> input;
+	optional_ptr<const FunctionStatisticsInput> input;
 };
 
 static auto Convert(duckdb_v2_scalar_function_stats_info_handle info) -> CV2ScalarStatsInfo * {
@@ -431,7 +431,7 @@ static auto CV2ScalarExec(DataChunk &input, ExpressionState &state, Vector &resu
 	FlatVector::DropAllValidMasks(result);
 }
 
-static auto CV2ScalarStats(ClientContext &context, FunctionStatisticsInput &input) -> unique_ptr<BaseStatistics> {
+static auto CV2ScalarStats(ClientContext &context, const FunctionStatisticsInput &input) -> unique_ptr<BaseStatistics> {
 	const auto &function = input.expr.Function();
 	const auto &info = function.GetExtraFunctionInfo().Cast<CV2ScalarFunctionInfo>();
 
@@ -559,7 +559,7 @@ private:
 			function.SetInitStateCallback(CV2ScalarInit);
 		}
 		if (function_info.stats_cb) {
-			function.SetStatisticsCallback(CV2ScalarStats);
+			function.SetStatsPropagateCallback(CV2ScalarStats);
 		}
 		function_info.schema = schema;
 		function.SetExtraFunctionInfo<CV2ScalarFunctionInfo>(std::move(function_info));

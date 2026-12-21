@@ -329,7 +329,7 @@ void LeastGreatestNestedFunction(DataChunk &args, ExpressionState &state, Vector
 }
 
 template <class LEAST_GREATER_OP>
-unique_ptr<BaseStatistics> PropagateLeastGreatestStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> PropagateLeastGreatestStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &child_stats = input.child_stats;
 	auto &expr = input.expr;
 	auto &return_type = expr.GetReturnType();

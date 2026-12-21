@@ -51,9 +51,15 @@ AggregateFunctionUnbindInput::AggregateFunctionUnbindInput(const BoundAggregateE
 AggregateFunctionUnbindInput::~AggregateFunctionUnbindInput() {
 }
 
+AggregateStatisticsInput::AggregateStatisticsInput(const BoundAggregateExpression &expr_p,
+                                                   const vector<BaseStatistics> &child_stats_p,
+                                                   optional_ptr<const NodeStatistics> node_stats_p)
+    : expr(expr_p), bind_data(expr_p.BindInfo().get()), child_stats(child_stats_p), node_stats(node_stats_p) {
+}
+
 unique_ptr<BaseStatistics> AggregateFunction::PropagateInputValueStats(ClientContext &context,
-                                                                       BoundAggregateExpression &expr,
-                                                                       AggregateStatisticsInput &input) {
+                                                                       const AggregateStatisticsInput &input) {
+	auto &expr = input.expr;
 	if (input.child_stats.empty() || expr.StateExportMode() == AggregateStateExportMode::STATE_EXPORT) {
 		return nullptr;
 	}
@@ -243,7 +249,8 @@ bool AggregateFunctionCallbacks::operator==(const AggregateFunctionCallbacks &rh
 	       combine == rhs.combine && finalize == rhs.finalize &&
 	       init_local_state_finalize == rhs.init_local_state_finalize && cluster_update == rhs.cluster_update &&
 	       window == rhs.window && window_init == rhs.window_init && window_batch == rhs.window_batch &&
-	       bind == rhs.bind && unbind == rhs.unbind && destructor == rhs.destructor && statistics == rhs.statistics &&
+	       bind == rhs.bind && unbind == rhs.unbind && destructor == rhs.destructor &&
+	       stats_propagate == rhs.stats_propagate && stats_optimize == rhs.stats_optimize &&
 	       serialize == rhs.serialize && deserialize == rhs.deserialize && direct_rewrite == rhs.direct_rewrite &&
 	       rewrite == rhs.rewrite && rewrite_policy == rhs.rewrite_policy &&
 	       rewrite_optimizer_type == rhs.rewrite_optimizer_type && rewrite_cost == rhs.rewrite_cost &&

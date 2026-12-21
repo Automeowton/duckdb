@@ -1446,11 +1446,15 @@ TEST_CASE("Mapped verification annotations follow reordered conjunction children
 	con.BeginTransaction();
 	ScalarFunction identity("reorder_statistics", {LogicalType::BOOLEAN}, LogicalType::BOOLEAN,
 	                        [](DataChunk &args, ExpressionState &, Vector &result) { result.Reference(args.data[0]); });
-	identity.SetStatisticsCallback([](ClientContext &, FunctionStatisticsInput &input) -> unique_ptr<BaseStatistics> {
+	identity.SetStatsPropagateCallback(
+	    [](ClientContext &, const FunctionStatisticsInput &input) { return input.child_stats[0].ToUnique(); });
+	identity.SetStatsOptimizeCallback([](ClientContext &, FunctionStatsOptimizeInput &input) -> ExpressionPtr {
 		auto &children =
 		    input.expr.GetChildrenMutable()[0].write().Cast<BoundConjunctionExpression>().GetChildrenMutable();
 		std::swap(children[0], children[1]);
-		return input.child_stats[0].ToUnique();
+		auto function = input.expr.Function();
+		function.SetStatsOptimizeCallback(nullptr);
+		return input.expr.ReplaceFunction(std::move(function));
 	});
 	CreateScalarFunctionInfo info(identity);
 	Catalog::GetSystemCatalog(*con.context).CreateFunction(*con.context, info);
@@ -1677,23 +1681,27 @@ TEST_CASE("Mapped scan specialization retains children outside its proof", "[opt
 	con.BeginTransaction();
 	ScalarFunction child("scan_child", {LogicalType::INTEGER}, LogicalType::INTEGER,
 	                     [](DataChunk &args, ExpressionState &, Vector &result) { result.Reference(args.data[0]); });
-	child.SetStatisticsCallback(
-	    [](ClientContext &, FunctionStatisticsInput &input) { return input.child_stats[0].ToUnique(); });
+	child.SetStatsPropagateCallback(
+	    [](ClientContext &, const FunctionStatisticsInput &input) { return input.child_stats[0].ToUnique(); });
 	ScalarFunction parent("scan_parent", {LogicalType::INTEGER}, LogicalType::INTEGER,
 	                      [](DataChunk &args, ExpressionState &, Vector &result) { result.Reference(args.data[0]); });
 	parent.SetFallible();
-	parent.SetStatisticsCallback([](ClientContext &, FunctionStatisticsInput &input) {
-		if (input.expr.Function().GetErrorMode() != FunctionErrors::CANNOT_ERROR) {
-			input.expr.GetChildrenMutable()[0]
-			    .write()
-			    .Cast<BoundFunctionExpression>()
-			    .FunctionMutable()
-			    .SetFunctionCallback([](DataChunk &args, ExpressionState &, Vector &result) {
-				    result.Reference(Value::INTEGER(1000), count_t(args.size()));
-			    });
-			input.expr.FunctionMutable().SetErrorMode(FunctionErrors::CANNOT_ERROR);
+	parent.SetStatsPropagateCallback(
+	    [](ClientContext &, const FunctionStatisticsInput &input) { return input.child_stats[0].ToUnique(); });
+	parent.SetStatsOptimizeCallback([](ClientContext &, FunctionStatsOptimizeInput &input) -> ExpressionPtr {
+		if (input.expr.Function().GetErrorMode() == FunctionErrors::CANNOT_ERROR) {
+			return nullptr;
 		}
-		return input.child_stats[0].ToUnique();
+		input.expr.GetChildrenMutable()[0]
+		    .write()
+		    .Cast<BoundFunctionExpression>()
+		    .FunctionMutable()
+		    .SetFunctionCallback([](DataChunk &args, ExpressionState &, Vector &result) {
+			    result.Reference(Value::INTEGER(1000), count_t(args.size()));
+		    });
+		auto function = input.expr.Function();
+		function.SetErrorMode(FunctionErrors::CANNOT_ERROR);
+		return input.expr.ReplaceFunction(std::move(function));
 	});
 	CreateScalarFunctionInfo child_info(child), parent_info(parent);
 	auto &catalog = Catalog::GetSystemCatalog(*con.context);

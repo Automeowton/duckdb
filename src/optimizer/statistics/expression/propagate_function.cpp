@@ -231,7 +231,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateMonotoneBounds(ClientC
 }
 
 unique_ptr<BaseStatistics> StatisticsPropagator::PropagateFiniteMonotoneBounds(ClientContext &context,
-                                                                               FunctionStatisticsInput &input) {
+                                                                               const FunctionStatisticsInput &input) {
 	// -infinity gives NULL, and it can lie between the bounds of an argument
 	for (auto &stats : input.child_stats) {
 		if (stats.GetStatsType() == StatisticsType::NUMERIC_STATS && NumericStats::HasMinMax(stats) &&
@@ -289,11 +289,23 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(BoundFuncti
 	if (constant_stats) {
 		return constant_stats;
 	}
-	if (func.Function().HasStatisticsCallback()) {
-		FunctionStatisticsInput input(func, func.BindInfoMutable(), stats, &expr_ptr);
-		return func.Function().GetStatisticsCallback()(context, input);
+	unique_ptr<BaseStatistics> result;
+	if (func.Function().HasStatsPropagateCallback()) {
+		FunctionStatisticsInput input(func, stats);
+		result = func.Function().GetStatsPropagateCallback()(context, input);
+	} else {
+		result = PropagateMonotoneBounds(context, func, stats);
 	}
-	return PropagateMonotoneBounds(context, func, stats);
+	if (func.Function().HasStatsOptimizeCallback()) {
+		FunctionStatsOptimizeInput input(func, stats);
+		auto replacement = func.Function().GetStatsOptimizeCallback()(context, input);
+		if (replacement) {
+			// the replacement produces the same values, so the statistics hold for it
+			D_ASSERT(replacement->GetReturnType() == func.GetReturnType());
+			expr_ptr = std::move(replacement);
+		}
+	}
+	return result;
 }
 
 } // namespace duckdb

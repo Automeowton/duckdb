@@ -55,7 +55,7 @@ static void LeftFunction(DataChunk &args, ExpressionState &state, Vector &result
 	    str_vec, pos_vec, result, [&](string_t str, int64_t pos) { return LeftScalarFunction<OP>(result, str, pos); });
 }
 
-static unique_ptr<BaseStatistics> LeftPropagateStats(ClientContext &context, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> LeftPropagateStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &children = input.expr.GetChildren();
 	D_ASSERT(children.size() == 2);
 	if (children[1]->GetExpressionClass() != ExpressionClass::BOUND_CONSTANT) {

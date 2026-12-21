@@ -32,6 +32,7 @@ add_library_unity(
   scan_filter_binding.cpp
   shared_expression_visit.cpp
   source_cardinality_bounds.cpp
+  statistics_callbacks.cpp
   unchecked_cast.cpp
   union_alls.cpp)
 

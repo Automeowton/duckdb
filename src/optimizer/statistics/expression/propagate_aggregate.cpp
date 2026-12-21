@@ -28,13 +28,30 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpression(BoundAggreg
 			stats.push_back(stat->Copy());
 		}
 	}
-	if (!aggr.Function().GetCallbacks().HasStatisticsCallback()) {
-		return nullptr;
+	return PropagateAggregate(expr_ptr, stats);
+}
+
+unique_ptr<BaseStatistics> StatisticsPropagator::PropagateAggregate(ExpressionPtr &expr_ptr,
+                                                                    const vector<BaseStatistics> &stats) {
+	auto &aggr = expr_ptr.write().Cast<BoundAggregateExpression>();
+	auto &function = aggr.Function();
+	unique_ptr<BaseStatistics> result;
+	if (function.HasStatsPropagateCallback()) {
+		AggregateStatisticsInput input(aggr, stats, node_stats.get());
+		result = function.GetStatsPropagateCallback()(context, input);
 	}
-	AggregateStatisticsInput input(aggr.BindInfoMutable(), stats, node_stats.get());
-	const idx_t child_count = aggr.GetChildren().size();
-	auto result = aggr.Function().GetCallbacks().GetStatisticsCallback()(context, aggr, input);
-	removed_expressions |= aggr.GetChildren().size() < child_count;
+	if (function.HasStatsOptimizeCallback()) {
+		AggregateStatsOptimizeInput input(aggr, stats, node_stats.get());
+		const idx_t child_count = aggr.GetChildren().size();
+		auto replacement = function.GetStatsOptimizeCallback()(context, input);
+		if (replacement) {
+			// the replacement produces the same values, so the statistics hold for it
+			D_ASSERT(replacement->GetReturnType() == aggr.GetReturnType());
+			// the columns that only a removed argument read can be pruned from the scan
+			removed_expressions |= replacement->GetChildren().size() < child_count;
+			expr_ptr = std::move(replacement);
+		}
+	}
 	return result;
 }
 

@@ -85,7 +85,7 @@ public:
 	                                                          const vector<BaseStatistics> &child_stats);
 	//! Statistics callback for monotone functions that return NULL for infinite arguments
 	DUCKDB_API static unique_ptr<BaseStatistics> PropagateFiniteMonotoneBounds(ClientContext &context,
-	                                                                           FunctionStatisticsInput &input);
+	                                                                           const FunctionStatisticsInput &input);
 	//! The statistics of a column emitted by a scan, or nullptr if the scan has none for it
 	static unique_ptr<BaseStatistics> GetColumnStatistics(ClientContext &context, LogicalGet &get,
 	                                                      const ColumnIndex &column_index);
@@ -203,6 +203,9 @@ private:
 	unique_ptr<BaseStatistics> PropagateExpression(BoundConstantExpression &expr, ExpressionPtr &expr_ptr);
 	unique_ptr<BaseStatistics> PropagateExpression(BoundColumnRefExpression &expr, ExpressionPtr &expr_ptr);
 	unique_ptr<BaseStatistics> PropagateExpression(BoundOperatorExpression &expr, ExpressionPtr &expr_ptr);
+
+	//! Run the statistics callbacks of the aggregate in expr_ptr, given the statistics of its arguments
+	unique_ptr<BaseStatistics> PropagateAggregate(ExpressionPtr &expr_ptr, const vector<BaseStatistics> &stats);
 
 	unique_ptr<BaseStatistics> PropagateComparison(BoundFunctionExpression &expr, ExpressionPtr &expr_ptr);
 	enum class ComparisonContext { SCALAR, JOIN };

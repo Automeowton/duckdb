@@ -68,14 +68,11 @@ struct BitStringLenOperator {
 };
 
 template <bool COUNTS_CODEPOINTS>
-unique_ptr<BaseStatistics> LengthPropagateStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> LengthPropagateStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &child_stats = input.child_stats;
 	auto &expr = input.expr;
 	D_ASSERT(child_stats.size() == 1);
 	const bool can_contain_unicode = StringStats::CanContainUnicode(child_stats[0]);
-	if (!can_contain_unicode) {
-		expr.FunctionMutable().SetFunctionCallback(ScalarFunction::UnaryFunction<string_t, int64_t, StrLenOperator>);
-	}
 	if (!StringStats::HasMaxStringLength(child_stats[0])) {
 		return nullptr;
 	}
@@ -105,7 +102,7 @@ unique_ptr<BaseStatistics> LengthPropagateStats(ClientContext &context, Function
 	return result.ToUnique();
 }
 
-unique_ptr<BaseStatistics> StringSizePropagateStats(FunctionStatisticsInput &input, int64_t multiplier) {
+unique_ptr<BaseStatistics> StringSizePropagateStats(const FunctionStatisticsInput &input, int64_t multiplier) {
 	auto &child_stats = input.child_stats;
 	auto &expr = input.expr;
 	D_ASSERT(child_stats.size() == 1);
@@ -126,11 +123,11 @@ unique_ptr<BaseStatistics> StringSizePropagateStats(FunctionStatisticsInput &inp
 	return result.ToUnique();
 }
 
-unique_ptr<BaseStatistics> ByteLengthPropagateStats(ClientContext &, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> ByteLengthPropagateStats(ClientContext &, const FunctionStatisticsInput &input) {
 	return StringSizePropagateStats(input, /*multiplier=*/1);
 }
 
-unique_ptr<BaseStatistics> BitLengthPropagateStats(ClientContext &, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> BitLengthPropagateStats(ClientContext &, const FunctionStatisticsInput &input) {
 	return StringSizePropagateStats(input, /*multiplier=*/8);
 }
 
@@ -167,7 +164,7 @@ void ArrayLengthFunction(DataChunk &args, ExpressionState &state, Vector &result
 	}
 }
 
-unique_ptr<BaseStatistics> ListLengthPropagateStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> ListLengthPropagateStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &list_stats = input.child_stats[0];
 	if (list_stats.GetStatsType() != StatisticsType::LIST_STATS) {
 		return nullptr;
@@ -185,15 +182,25 @@ unique_ptr<BaseStatistics> ListLengthPropagateStats(ClientContext &context, Func
 	NumericStats::SetMin(result, Value::BIGINT(NumericCast<int64_t>(min_length.GetIndex())));
 	NumericStats::SetMax(result, Value::BIGINT(NumericCast<int64_t>(max_length.GetIndex())));
 	result.CopyValidity(list_stats);
-	if (min_length.GetIndex() == max_length.GetIndex() && input.expr_ptr) {
-		// all lists have the same length, so the result is that length unless the list is NULL
-		vector<ExpressionPtr> children;
-		children.push_back(
-		    make_uniq<BoundConstantExpression>(Value::BIGINT(NumericCast<int64_t>(min_length.GetIndex()))));
-		children.push_back(std::move(input.expr.GetChildrenMutable()[0]));
-		*input.expr_ptr = BindBuiltinScalarExpression(context, ConstantOrNullFun::Name, std::move(children));
-	}
 	return result.ToUnique();
+}
+
+//! Replaces the length of lists that all have the same length by that length, unless the list is NULL
+ExpressionPtr OptimizeListLength(ClientContext &context, FunctionStatsOptimizeInput &input) {
+	auto &list_stats = input.child_stats[0];
+	if (list_stats.GetStatsType() != StatisticsType::LIST_STATS) {
+		return nullptr;
+	}
+	auto min_length = ListStats::MinListLength(list_stats);
+	auto max_length = ListStats::MaxListLength(list_stats);
+	if (!min_length.IsValid() || !max_length.IsValid() || min_length.GetIndex() != max_length.GetIndex() ||
+	    max_length.GetIndex() > NumericCast<idx_t>(NumericLimits<int64_t>::Maximum())) {
+		return nullptr;
+	}
+	vector<ExpressionPtr> children;
+	children.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(NumericCast<int64_t>(min_length.GetIndex()))));
+	children.push_back(std::move(input.expr.GetChildrenMutable()[0]));
+	return BindBuiltinScalarExpression(context, ConstantOrNullFun::Name, std::move(children));
 }
 
 void ArrayOrListLengthResolveTypes(ResolveScalarFunctionTypesInput &input) {
@@ -319,6 +326,8 @@ ScalarFunctionSet LengthFun::GetFunctions() {
 	ScalarFunction string_fun({}, LogicalType::BIGINT,
 	                          ScalarFunction::UnaryFunction<string_t, int64_t, StringLengthOperator>, nullptr,
 	                          LengthPropagateStats<true>);
+	string_fun.SetStatsOptimizeCallback(
+	    OptimizeASCIIFunction<ScalarFunction::UnaryFunction<string_t, int64_t, StrLenOperator>>);
 	string_fun.GetSignature().AddParameter("string", LogicalType::VARCHAR);
 	length.AddFunction(string_fun);
 
@@ -329,7 +338,8 @@ ScalarFunctionSet LengthFun::GetFunctions() {
 
 	ScalarFunction list_fun({}, LogicalType::BIGINT, nullptr);
 	list_fun.SetResolveTypesCallback(ArrayOrListLengthResolveTypes);
-	list_fun.SetStatisticsCallback(ListLengthPropagateStats);
+	list_fun.SetStatsPropagateCallback(ListLengthPropagateStats);
+	list_fun.SetStatsOptimizeCallback(OptimizeListLength);
 	list_fun.GetSignature().AddParameter("list", LogicalType::LIST(LogicalType::ANY));
 	length.AddFunction(list_fun);
 
@@ -340,6 +350,8 @@ ScalarFunctionSet LengthGraphemeFun::GetFunctions() {
 	ScalarFunctionSet length_grapheme("length_grapheme");
 	ScalarFunction fun({}, LogicalType::BIGINT, ScalarFunction::UnaryFunction<string_t, int64_t, GraphemeCountOperator>,
 	                   nullptr, LengthPropagateStats<false>);
+	fun.SetStatsOptimizeCallback(
+	    OptimizeASCIIFunction<ScalarFunction::UnaryFunction<string_t, int64_t, StrLenOperator>>);
 	fun.GetSignature().AddParameter("string", LogicalType::VARCHAR);
 	length_grapheme.AddFunction(fun);
 	return (length_grapheme);
@@ -350,7 +362,8 @@ ScalarFunctionSet ArrayLengthFun::GetFunctions() {
 
 	ScalarFunction unary({}, LogicalType::BIGINT, nullptr);
 	unary.SetResolveTypesCallback(ArrayOrListLengthResolveTypes);
-	unary.SetStatisticsCallback(ListLengthPropagateStats);
+	unary.SetStatsPropagateCallback(ListLengthPropagateStats);
+	unary.SetStatsOptimizeCallback(OptimizeListLength);
 	unary.GetSignature().AddParameter("list", LogicalType::LIST(LogicalType::ANY));
 	array_length.AddFunction(unary);
 

@@ -31,17 +31,22 @@ unique_ptr<FunctionData> StatsBind(BindScalarFunctionInput &input) {
 	return make_uniq<StatsBindData>();
 }
 
-unique_ptr<BaseStatistics> StatsPropagateStats(ClientContext &context, FunctionStatisticsInput &input) {
-	auto &child_stats = input.child_stats;
-	auto &info = input.bind_data.write().Cast<StatsBindData>();
-	info.stats = child_stats[0].ToStruct().CastAs(context, LogicalType::VARIANT());
-	return nullptr;
+//! Records the statistics of the argument in the bind data
+ExpressionPtr StatsOptimize(ClientContext &context, FunctionStatsOptimizeInput &input) {
+	auto stats = input.child_stats[0].ToStruct().CastAs(context, LogicalType::VARIANT());
+	auto &info = input.expr.BindInfo()->Cast<StatsBindData>();
+	if (Value::NotDistinctFrom(info.stats, stats)) {
+		return nullptr;
+	}
+	unique_ptr<FunctionData> bind_data = make_uniq<StatsBindData>(std::move(stats));
+	return input.expr.ReplaceFunction(input.expr.Function(), std::move(bind_data));
 }
 
 } // namespace
 
 ScalarFunction StatsFun::GetFunction() {
-	ScalarFunction stats({}, LogicalType::VARIANT(), StatsFunction, StatsBind, StatsPropagateStats);
+	ScalarFunction stats({}, LogicalType::VARIANT(), StatsFunction, StatsBind);
+	stats.SetStatsOptimizeCallback(StatsOptimize);
 	stats.GetSignature().AddParameter("expression", LogicalType::ANY);
 	stats.SetNullHandling(FunctionNullHandling::SPECIAL_HANDLING);
 	stats.SetStability(FunctionStability::VOLATILE);

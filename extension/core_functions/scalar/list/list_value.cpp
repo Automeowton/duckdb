@@ -277,7 +277,7 @@ void UnpivotResolveTypes(ResolveScalarFunctionTypesInput &input) {
 	bound_function.SetReturnType(LogicalType::LIST(child_type));
 }
 
-unique_ptr<BaseStatistics> ListValueStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> ListValueStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &child_stats = input.child_stats;
 	auto &expr = input.expr;
 	auto list_stats = ListStats::CreateEmpty(expr.GetReturnType());

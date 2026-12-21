@@ -2,6 +2,8 @@
 
 #include "duckdb/common/typedefs.hpp"
 #include "duckdb/function/scalar_function.hpp"
+#include "duckdb/planner/expression/bound_function_expression.hpp"
+#include "duckdb/storage/statistics/string_stats.hpp"
 #include "utf8proc_wrapper.hpp"
 
 namespace duckdb {
@@ -20,10 +22,25 @@ string_t SubstringUnicode(Vector &result, string_t input, int64_t offset, int64_
 string_t SubstringGrapheme(Vector &result, string_t input, int64_t offset, int64_t length);
 //! Whether the offset and length are within the range supported by substring - it throws for values outside of it
 bool SubstringInSupportedRange(int64_t offset, int64_t length);
-unique_ptr<BaseStatistics> PropagateStringSliceStats(FunctionStatisticsInput &input, idx_t start_character_index,
+unique_ptr<BaseStatistics> PropagateStringSliceStats(const FunctionStatisticsInput &input, idx_t start_character_index,
                                                      optional_idx character_count);
 //! Common util zonemap pruning for `prefix(s, constant)`.
 FilterPropagateResult PrefixFilterPrune(const FunctionStatisticsPruneInput &input);
+
+//! Optimize callback that swaps in ASCII_FUNCTION when none of the first STRING_ARGUMENTS arguments holds unicode
+template <void (*ASCII_FUNCTION)(DataChunk &, ExpressionState &, Vector &), idx_t STRING_ARGUMENTS = 1>
+ExpressionPtr OptimizeASCIIFunction(ClientContext &context, FunctionStatsOptimizeInput &input) {
+	for (idx_t i = 0; i < STRING_ARGUMENTS; i++) {
+		if (StringStats::CanContainUnicode(input.child_stats[i])) {
+			return nullptr;
+		}
+	}
+	auto function = input.expr.Function();
+	function.SetFunctionCallback(ASCII_FUNCTION);
+	// the ASCII implementation has nothing left to replace
+	function.SetStatsOptimizeCallback(nullptr);
+	return input.expr.ReplaceFunction(std::move(function));
+}
 
 ScalarFunction GetStringContains();
 DUCKDB_API bool Glob(const char *s, idx_t slen, const char *pattern, idx_t plen, bool allow_question_mark = true);

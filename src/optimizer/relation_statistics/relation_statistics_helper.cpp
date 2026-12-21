@@ -382,14 +382,13 @@ shared_ptr<BaseStatistics> RelationStatisticsHelper::DeriveListStats(Expression 
 			return shared_ptr<BaseStatistics>(DeriveArrayToListStats(expr, source_stats, context).release());
 		}
 	}
-	// callbacks run outside the statistics propagator (expr_ptr is null): keep to LIST-returning functions,
-	// e.g. list_sort forwards its input statistics unchanged
+	// keep to LIST-returning functions, e.g. list_sort forwards its input statistics unchanged
 	if (expr.GetExpressionClass() != ExpressionClass::BOUND_FUNCTION ||
 	    expr.GetReturnType().id() != LogicalTypeId::LIST) {
 		return nullptr;
 	}
 	auto &bound_function = expr.Cast<BoundFunctionExpression>();
-	if (!bound_function.Function().HasStatisticsCallback() || !ExpressionTypesResolved(expr)) {
+	if (!bound_function.Function().HasStatsPropagateCallback() || !ExpressionTypesResolved(expr)) {
 		return nullptr;
 	}
 	vector<BaseStatistics> callback_child_stats;
@@ -398,10 +397,8 @@ shared_ptr<BaseStatistics> RelationStatisticsHelper::DeriveListStats(Expression 
 		callback_child_stats.push_back(child_stats ? child_stats->Copy()
 		                                           : BaseStatistics::CreateUnknown(function_child->GetReturnType()));
 	}
-	// a shared copy: a callback that writes its bind data detaches it instead of mutating the plan
-	auto callback_bind_data = bound_function.BindInfo();
-	FunctionStatisticsInput callback_input(bound_function, callback_bind_data, callback_child_stats, nullptr);
-	auto callback_stats = bound_function.Function().GetStatisticsCallback()(context, callback_input);
+	FunctionStatisticsInput callback_input(bound_function, callback_child_stats);
+	auto callback_stats = bound_function.Function().GetStatsPropagateCallback()(context, callback_input);
 	if (!callback_stats || callback_stats->GetStatsType() != StatisticsType::LIST_STATS) {
 		return nullptr;
 	}

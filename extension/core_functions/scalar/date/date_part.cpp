@@ -93,7 +93,7 @@ string DatePartUnaryFunctionName(DatePartSpecifier part) {
 }
 
 template <int64_t MIN, int64_t MAX, class T>
-unique_ptr<BaseStatistics> PropagateSimpleDatePartStatistics(vector<BaseStatistics> &child_stats) {
+unique_ptr<BaseStatistics> PropagateSimpleDatePartStatistics(const vector<BaseStatistics> &child_stats) {
 	// we can only propagate simple date part statistics if the child has stats
 	auto &nstats = child_stats[0];
 	if (!NumericStats::HasMinMax(nstats)) {
@@ -156,7 +156,7 @@ struct DatePart {
 	}
 
 	template <class T, class OP, class TR = int64_t>
-	static unique_ptr<BaseStatistics> PropagateDatePartStatistics(vector<BaseStatistics> &child_stats,
+	static unique_ptr<BaseStatistics> PropagateDatePartStatistics(const vector<BaseStatistics> &child_stats,
 	                                                              const LogicalType &stats_type = LogicalType::BIGINT) {
 		// we can only propagate complex date part stats if the child has stats
 		auto &nstats = child_stats[0];
@@ -189,7 +189,7 @@ struct DatePart {
 	//! Some parts (e.g. month) are monotone as long as the input stays within a single parent period (e.g. year)
 	//! If so, evaluating the part at the endpoints gives exact bounds - otherwise fall back to the fixed [MIN, MAX]
 	template <int64_t MIN, int64_t MAX, class T, class OP, class PARENT_OP>
-	static unique_ptr<BaseStatistics> PropagatePartWithinParentStatistics(vector<BaseStatistics> &child_stats) {
+	static unique_ptr<BaseStatistics> PropagatePartWithinParentStatistics(const vector<BaseStatistics> &child_stats) {
 		auto &nstats = child_stats[0];
 		if (!NumericStats::HasMinMax(nstats)) {
 			return nullptr;
@@ -247,7 +247,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateDatePartStatistics<T, YearOperator>(input.child_stats);
 		}
 	};
@@ -259,7 +260,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			// min/max of month operator is [1, 12]
 			return PropagatePartWithinParentStatistics<1, 12, T, MonthOperator, YearOperator>(input.child_stats);
 		}
@@ -280,7 +282,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			// min/max of day operator is [1, 31]
 			return PropagatePartWithinParentStatistics<1, 31, T, DayOperator, YearMonthParentOperator>(
 			    input.child_stats);
@@ -300,7 +303,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateDatePartStatistics<T, DecadeOperator>(input.child_stats);
 		}
 	};
@@ -328,7 +332,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateDatePartStatistics<T, CenturyOperator>(input.child_stats);
 		}
 	};
@@ -350,7 +355,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateDatePartStatistics<T, MillenniumOperator>(input.child_stats);
 		}
 	};
@@ -367,7 +373,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			// min/max of quarter operator is [1, 4]
 			return PropagatePartWithinParentStatistics<1, 4, T, QuarterOperator, YearOperator>(input.child_stats);
 		}
@@ -387,7 +394,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateSimpleDatePartStatistics<0, 6, T>(input.child_stats);
 		}
 	};
@@ -400,7 +408,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateSimpleDatePartStatistics<1, 7, T>(input.child_stats);
 		}
 	};
@@ -412,7 +421,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagatePartWithinParentStatistics<1, 366, T, DayOfYearOperator, YearOperator>(input.child_stats);
 		}
 	};
@@ -424,7 +434,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagatePartWithinParentStatistics<1, 53, T, WeekOperator, ISOYearOperator>(input.child_stats);
 		}
 	};
@@ -436,7 +447,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateDatePartStatistics<T, ISOYearOperator>(input.child_stats);
 		}
 	};
@@ -468,7 +480,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			// Endpoint bounds do not contain the values in between once the range reaches the
 			// subtracted-week encoding. Positive ISO years are non-decreasing in the date.
 			auto &nstats = input.child_stats[0];
@@ -498,7 +511,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateDatePartStatistics<T, EpochNanosecondsOperator>(input.child_stats);
 		}
 	};
@@ -517,7 +531,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateDatePartStatistics<T, EpochMicrosecondsOperator>(input.child_stats);
 		}
 	};
@@ -529,7 +544,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateDatePartStatistics<T, EpochMillisOperator>(input.child_stats);
 		}
 
@@ -551,7 +567,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagatePartWithinParentStatistics<0, 59999999999, T, NanosecondsOperator,
 			                                           DayHourMinuteParentOperator>(input.child_stats);
 		}
@@ -564,7 +581,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagatePartWithinParentStatistics<0, 59999999, T, MicrosecondsOperator,
 			                                           DayHourMinuteParentOperator>(input.child_stats);
 		}
@@ -577,7 +595,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagatePartWithinParentStatistics<0, 59999, T, MillisecondsOperator, DayHourMinuteParentOperator>(
 			    input.child_stats);
 		}
@@ -590,7 +609,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagatePartWithinParentStatistics<0, 59, T, SecondsOperator, DayHourMinuteParentOperator>(
 			    input.child_stats);
 		}
@@ -603,7 +623,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagatePartWithinParentStatistics<0, 59, T, MinutesOperator, DayHourParentOperator>(
 			    input.child_stats);
 		}
@@ -616,7 +637,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagatePartWithinParentStatistics<0, 24, T, HoursOperator, DayParentOperator>(input.child_stats);
 		}
 	};
@@ -650,7 +672,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateDatePartStatistics<T, EpochOperator, double>(input.child_stats, LogicalType::DOUBLE);
 		}
 	};
@@ -667,7 +690,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateSimpleDatePartStatistics<0, 1, T>(input.child_stats);
 		}
 	};
@@ -702,7 +726,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateSimpleDatePartStatistics<0, 0, T>(input.child_stats);
 		}
 	};
@@ -715,7 +740,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateSimpleDatePartStatistics<0, 0, T>(input.child_stats);
 		}
 	};
@@ -728,7 +754,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateSimpleDatePartStatistics<0, 0, T>(input.child_stats);
 		}
 	};
@@ -740,7 +767,8 @@ struct DatePart {
 		}
 
 		template <class T>
-		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context, FunctionStatisticsInput &input) {
+		static unique_ptr<BaseStatistics> PropagateStatistics(ClientContext &context,
+		                                                      const FunctionStatisticsInput &input) {
 			return PropagateDatePartStatistics<T, JulianDayOperator, double>(input.child_stats, LogicalType::DOUBLE);
 		}
 	};
@@ -1658,8 +1686,8 @@ double DatePart::EpochOperator::Operation(interval_t input) {
 
 //	TODO: We can't propagate interval statistics because we can't easily compare interval_t for order.
 template <>
-unique_ptr<BaseStatistics> DatePart::EpochOperator::PropagateStatistics<interval_t>(ClientContext &context,
-                                                                                    FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics>
+DatePart::EpochOperator::PropagateStatistics<interval_t>(ClientContext &context, const FunctionStatisticsInput &input) {
 	return nullptr;
 }
 
@@ -1680,7 +1708,7 @@ double DatePart::EpochOperator::Operation(dtime_tz_t input) {
 
 template <>
 unique_ptr<BaseStatistics> DatePart::EpochOperator::PropagateStatistics<dtime_t>(ClientContext &context,
-                                                                                 FunctionStatisticsInput &input) {
+                                                                                 const FunctionStatisticsInput &input) {
 	auto result = NumericStats::CreateEmpty(LogicalType::DOUBLE);
 	result.CopyValidity(input.child_stats[0]);
 	NumericStats::SetMin(result, Value::DOUBLE(0));
@@ -1735,8 +1763,9 @@ int64_t DatePart::TimezoneOperator::Operation(dtime_tz_t input) {
 }
 
 template <>
-unique_ptr<BaseStatistics> DatePart::TimezoneOperator::PropagateStatistics<dtime_tz_t>(ClientContext &context,
-                                                                                       FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics>
+DatePart::TimezoneOperator::PropagateStatistics<dtime_tz_t>(ClientContext &context,
+                                                            const FunctionStatisticsInput &input) {
 	return PropagateSimpleDatePartStatistics<-16 * 60 * 60 + 1, 16 * 60 * 60 - 1, dtime_tz_t>(input.child_stats);
 }
 
@@ -1758,7 +1787,7 @@ int64_t DatePart::TimezoneHourOperator::Operation(dtime_tz_t input) {
 template <>
 unique_ptr<BaseStatistics>
 DatePart::TimezoneHourOperator::PropagateStatistics<dtime_tz_t>(ClientContext &context,
-                                                                FunctionStatisticsInput &input) {
+                                                                const FunctionStatisticsInput &input) {
 	return PropagateSimpleDatePartStatistics<-15, 15, dtime_tz_t>(input.child_stats);
 }
 
@@ -1780,7 +1809,7 @@ int64_t DatePart::TimezoneMinuteOperator::Operation(dtime_tz_t input) {
 template <>
 unique_ptr<BaseStatistics>
 DatePart::TimezoneMinuteOperator::PropagateStatistics<dtime_tz_t>(ClientContext &context,
-                                                                  FunctionStatisticsInput &input) {
+                                                                  const FunctionStatisticsInput &input) {
 	return PropagateSimpleDatePartStatistics<-59, 59, dtime_tz_t>(input.child_stats);
 }
 
@@ -2167,8 +2196,8 @@ ExpressionPtr DatePartBindExpression(FunctionBindExpressionInput &input) {
 
 ScalarFunctionSet GetGenericDatePartFunction(scalar_function_t date_func, scalar_function_t ts_func,
                                              scalar_function_t ts_ns_func, scalar_function_t interval_func,
-                                             function_statistics_t date_stats, function_statistics_t ts_stats,
-                                             function_statistics_t ts_ns_stats) {
+                                             function_stats_propagate_t date_stats, function_stats_propagate_t ts_stats,
+                                             function_stats_propagate_t ts_ns_stats) {
 	ScalarFunctionSet operator_set;
 	ScalarFunction date_fun({}, LogicalType::BIGINT, std::move(date_func), nullptr, date_stats);
 	date_fun.GetSignature().AddParameter("ts", LogicalType::DATE);
@@ -2195,14 +2224,14 @@ ScalarFunctionSet GetDatePartFunction() {
 	    OP::template PropagateStatistics<timestamp_ns_t>);
 }
 
-ScalarFunctionSet GetGenericTimePartFunction(const LogicalType &result_type, scalar_function_t date_func,
-                                             scalar_function_t ts_func, scalar_function_t ts_ns_func,
-                                             scalar_function_t interval_func, scalar_function_t time_func,
-                                             scalar_function_t time_ns_func, scalar_function_t timetz_func,
-                                             function_statistics_t date_stats, function_statistics_t ts_stats,
-                                             function_statistics_t ts_ns_stats, function_statistics_t time_stats,
-                                             function_statistics_t time_ns_stats, function_statistics_t timetz_stats,
-                                             const Identifier &param_name = "ts") {
+ScalarFunctionSet
+GetGenericTimePartFunction(const LogicalType &result_type, scalar_function_t date_func, scalar_function_t ts_func,
+                           scalar_function_t ts_ns_func, scalar_function_t interval_func, scalar_function_t time_func,
+                           scalar_function_t time_ns_func, scalar_function_t timetz_func,
+                           function_stats_propagate_t date_stats, function_stats_propagate_t ts_stats,
+                           function_stats_propagate_t ts_ns_stats, function_stats_propagate_t time_stats,
+                           function_stats_propagate_t time_ns_stats, function_stats_propagate_t timetz_stats,
+                           const Identifier &param_name = "ts") {
 	ScalarFunctionSet operator_set;
 	ScalarFunction date_fun({}, result_type, std::move(date_func), nullptr, date_stats);
 	date_fun.GetSignature().AddParameter(param_name, LogicalType::DATE);
@@ -2708,7 +2737,7 @@ ScalarFunctionSet LastDayFun::GetFunctions() {
 	last_day.AddFunction(ts_fun);
 	last_day.SetFallible();
 	last_day.SetUnaryArgProperties(ArgProperties().NonDecreasing());
-	last_day.SetStatisticsCallback(StatisticsPropagator::PropagateFiniteMonotoneBounds);
+	last_day.SetStatsPropagateCallback(StatisticsPropagator::PropagateFiniteMonotoneBounds);
 	return last_day;
 }
 

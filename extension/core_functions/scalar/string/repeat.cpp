@@ -95,7 +95,7 @@ static void RepeatListFunction(DataChunk &args, ExpressionState &, Vector &resul
 	result.Verify();
 }
 
-static unique_ptr<BaseStatistics> RepeatStringStats(ClientContext &, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> RepeatStringStats(ClientContext &, const FunctionStatisticsInput &input) {
 	auto &children = input.expr.GetChildren();
 	if (children[1]->GetExpressionClass() != ExpressionClass::BOUND_CONSTANT ||
 	    !StringStats::HasMaxStringLength(input.child_stats[0])) {
@@ -124,18 +124,33 @@ static unique_ptr<BaseStatistics> RepeatStringStats(ClientContext &, FunctionSta
 	if (!input.child_stats[1].CanHaveNoNull()) {
 		result.Set(StatsInfo::CANNOT_HAVE_VALID_VALUES);
 	}
-	input.expr.FunctionMutable().SetErrorMode(FunctionErrors::CANNOT_ERROR);
 	return result.ToUnique();
+}
+
+//! repeat cannot exceed the maximum string size when the size of its result is bounded
+static ExpressionPtr OptimizeRepeatString(ClientContext &context, FunctionStatsOptimizeInput &input) {
+	if (input.expr.Function().GetErrorMode() == FunctionErrors::CANNOT_ERROR) {
+		return nullptr;
+	}
+	FunctionStatisticsInput statistics_input(input.expr, input.child_stats);
+	if (!RepeatStringStats(context, statistics_input)) {
+		return nullptr;
+	}
+	auto function = input.expr.Function();
+	function.SetErrorMode(FunctionErrors::CANNOT_ERROR);
+	return input.expr.ReplaceFunction(std::move(function));
 }
 
 ScalarFunctionSet RepeatFun::GetFunctions() {
 	ScalarFunctionSet repeat;
 
 	ScalarFunction string_fun({}, LogicalType::VARCHAR, RepeatFunction, nullptr, RepeatStringStats);
+	string_fun.SetStatsOptimizeCallback(OptimizeRepeatString);
 	string_fun.GetSignature().AddParameter("string", LogicalType::VARCHAR).AddParameter("count", LogicalType::BIGINT);
 	repeat.AddFunction(string_fun);
 
 	ScalarFunction blob_fun({}, LogicalType::BLOB, RepeatFunction, nullptr, RepeatStringStats);
+	blob_fun.SetStatsOptimizeCallback(OptimizeRepeatString);
 	blob_fun.GetSignature().AddParameter("blob", LogicalType::BLOB).AddParameter("count", LogicalType::BIGINT);
 	repeat.AddFunction(blob_fun);
 

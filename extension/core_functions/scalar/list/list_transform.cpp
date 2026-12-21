@@ -43,7 +43,7 @@ static bool IsMonotoneInElement(const Expression &expr) {
 	}
 	auto &func = expr.Cast<BoundFunctionExpression>();
 	auto &children = func.GetChildren();
-	if (children.size() != 1 || func.Function().HasStatisticsCallback()) {
+	if (children.size() != 1 || func.Function().HasStatsPropagateCallback()) {
 		return false;
 	}
 	auto monotonicity = func.Function().GetArgProperties(0).monotonicity;
@@ -54,7 +54,7 @@ static bool IsMonotoneInElement(const Expression &expr) {
 }
 
 //! The elements of the result have the statistics of the lambda applied to the elements of the list
-static unique_ptr<BaseStatistics> ListTransformStats(ClientContext &context, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> ListTransformStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	// only a lambda that reads the element alone, without its index or other columns
 	if (!input.bind_data || input.child_stats.size() != 2) {
 		return nullptr;
@@ -108,7 +108,7 @@ ScalarFunction ListTransformFun::GetFunction() {
 	fun.SetSerializeCallback(ListLambdaBindData::Serialize);
 	fun.SetDeserializeCallback(ListLambdaBindData::Deserialize);
 	fun.SetBindLambdaCallback(ListTransformBindLambda);
-	fun.SetStatisticsCallback(ListTransformStats);
+	fun.SetStatsPropagateCallback(ListTransformStats);
 	// the lambda expression that is executed for every element can throw
 	fun.SetFallible();
 

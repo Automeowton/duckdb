@@ -1291,7 +1291,8 @@ void ExportAggregateFunction::SetStateExport(BoundAggregateExpression &aggregate
 	                                            ? bound_function.GetExportAggregateStateCallback()
 	                                            : ExportAggregateFinalize);
 	// statistics propagation is no longer correct post
-	bound_function.SetStatisticsCallback(nullptr);
+	bound_function.SetStatsPropagateCallback(nullptr);
+	bound_function.SetStatsOptimizeCallback(nullptr);
 	bound_function.SetReturnType(state_layout);
 	// exported state always produces a valid (non-NULL) struct even for empty inputs
 	bound_function.SetNullHandling(FunctionNullHandling::SPECIAL_HANDLING);

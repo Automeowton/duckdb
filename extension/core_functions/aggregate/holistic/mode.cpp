@@ -632,7 +632,7 @@ unique_ptr<FunctionData> BindModeAggregate(BindAggregateFunctionInput &input) {
 	function.ReplaceImplementation(GetModeAggregate(arguments[0]->GetReturnType()));
 	function.SetName("mode");
 	function.SetRewriteCallback(RewriteMode, AggregateRewritePolicy::MANDATORY);
-	function.SetStatisticsCallback(AggregateFunction::PropagateInputValueStats);
+	function.SetStatsPropagateCallback(AggregateFunction::PropagateInputValueStats);
 	return nullptr;
 }
 

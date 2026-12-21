@@ -625,23 +625,17 @@ void ILikeEscapeFunction(DataChunk &args, ExpressionState &state, Vector &result
 	}
 }
 
+// the ASCII operator lowercases byte-wise, so neither the string nor the pattern may contain unicode
 template <class ASCII_OP>
-unique_ptr<BaseStatistics> ILikePropagateStats(ClientContext &context, FunctionStatisticsInput &input) {
-	auto &child_stats = input.child_stats;
-	auto &expr = input.expr;
-	D_ASSERT(child_stats.size() >= 2);
-	// the ASCII operator lowercases byte-wise, so neither the string nor the pattern may contain unicode
-	if (!StringStats::CanContainUnicode(child_stats[0]) && !StringStats::CanContainUnicode(child_stats[1])) {
-		expr.FunctionMutable().SetFunctionCallback(ScalarFunction::BinaryFunction<string_t, string_t, bool, ASCII_OP>);
-	}
-	return nullptr;
+ExpressionPtr OptimizeILike(ClientContext &context, FunctionStatsOptimizeInput &input) {
+	return OptimizeASCIIFunction<ScalarFunction::BinaryFunction<string_t, string_t, bool, ASCII_OP>, 2>(context, input);
 }
 
 // Execution function for ILIKE / NOT ILIKE on the (possibly) Unicode path.
 // When the pattern is constant we lowercase it exactly once instead of once per row, and we reuse a single
 // scratch buffer to lowercase each string value instead of heap-allocating per row. This avoids two heap
 // allocations + a redundant pattern case-fold on every row that the generic ILikeOperatorFunction incurs.
-// (The ASCII-only fast path installed by ILikePropagateStats already avoids allocations, so it is unaffected.)
+// (The ASCII-only fast path installed by OptimizeILike already avoids allocations, so it is unaffected.)
 template <class OP, bool INVERT>
 void ILikeFunction(DataChunk &input, ExpressionState &state, Vector &result) {
 	auto &pattern_vec = input.data[1];
@@ -716,7 +710,8 @@ ScalarFunction GlobPatternFun::GetFunction() {
 
 ScalarFunction ILikeFun::GetFunction() {
 	ScalarFunction ilike("~~*", {LogicalType::VARCHAR, LogicalType::VARCHAR}, LogicalType::BOOLEAN,
-	                     ILikeFunction<ILikeOperator, false>, nullptr, ILikePropagateStats<ILikeOperatorASCII>);
+	                     ILikeFunction<ILikeOperator, false>);
+	ilike.SetStatsOptimizeCallback(OptimizeILike<ILikeOperatorASCII>);
 	ilike.SetCollationHandling(FunctionCollationHandling::PUSH_COMBINABLE_COLLATIONS);
 	ilike.GetSignature().GetParameter(0).SetName("string");
 	ilike.GetSignature().GetParameter(1).SetName("pattern");
@@ -725,8 +720,8 @@ ScalarFunction ILikeFun::GetFunction() {
 
 ScalarFunction NotILikeFun::GetFunction() {
 	ScalarFunction not_ilike("!~~*", {LogicalType::VARCHAR, LogicalType::VARCHAR}, LogicalType::BOOLEAN,
-	                         ILikeFunction<NotILikeOperator, true>, nullptr,
-	                         ILikePropagateStats<NotILikeOperatorASCII>);
+	                         ILikeFunction<NotILikeOperator, true>);
+	not_ilike.SetStatsOptimizeCallback(OptimizeILike<NotILikeOperatorASCII>);
 	not_ilike.SetCollationHandling(FunctionCollationHandling::PUSH_COMBINABLE_COLLATIONS);
 	not_ilike.GetSignature().GetParameter(0).SetName("string");
 	not_ilike.GetSignature().GetParameter(1).SetName("pattern");

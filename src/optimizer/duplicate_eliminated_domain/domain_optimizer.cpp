@@ -62,7 +62,7 @@ static bool CanOptimizeDomains(const LogicalOperator &op) {
 			} else if (expression.GetExpressionClass() == ExpressionClass::BOUND_WINDOW) {
 				function = expression.Cast<BoundWindowExpression>().AggregateFunction().get();
 			}
-			if (function && function->GetName() == "bitstring_agg" && function->HasStatisticsCallback()) {
+			if (function && function->GetName() == "bitstring_agg" && function->HasStatsOptimizeCallback()) {
 				return false;
 			}
 			ExpressionIterator::EnumerateChildren(expression,

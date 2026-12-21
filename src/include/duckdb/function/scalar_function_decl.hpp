@@ -28,6 +28,7 @@ struct FunctionUnbindInput;
 struct FunctionBindExpressionInput;
 struct FunctionModifiedDatabasesInput;
 struct FunctionStatisticsInput;
+struct FunctionStatsOptimizeInput;
 struct FunctionStatisticsPruneInput;
 struct BindLambdaContext;
 class BaseStatistics;
@@ -70,8 +71,12 @@ typedef idx_t (*scalar_function_select_t)(DataChunk &args, ExpressionState &stat
                                           optional_ptr<const SelectionVector> sel,
                                           optional_ptr<SelectionVector> true_sel,
                                           optional_ptr<SelectionVector> false_sel);
-//! The type to propagate statistics for this scalar function
-typedef unique_ptr<BaseStatistics> (*function_statistics_t)(ClientContext &context, FunctionStatisticsInput &input);
+//! The type to derive the statistics of this scalar function from the statistics of its arguments
+typedef unique_ptr<BaseStatistics> (*function_stats_propagate_t)(ClientContext &context,
+                                                                 const FunctionStatisticsInput &input);
+//! The type to rewrite a call of this scalar function, given the statistics of its arguments.
+//! Returns the replacement, or nullptr when the expression stays as it is.
+typedef ExpressionPtr (*function_stats_optimize_t)(ClientContext &context, FunctionStatsOptimizeInput &input);
 
 //! The type to bind lambda-specific parameter types
 typedef LogicalType (*bind_lambda_function_t)(ClientContext &context, const vector<LogicalType> &function_child_types,
@@ -115,7 +120,9 @@ public:
 	//! Init thread local state for the function (if any)
 	init_local_state_t init_local_state = nullptr;
 	//! The statistics propagation function (if any)
-	function_statistics_t statistics = nullptr;
+	function_stats_propagate_t stats_propagate = nullptr;
+	//! The statistics-based rewrite of the function expression (if any)
+	function_stats_optimize_t stats_optimize = nullptr;
 	//! The lambda bind function (if any)
 	bind_lambda_function_t bind_lambda = nullptr;
 	//! Function to bind the result function expression directly (if any)
@@ -216,9 +223,13 @@ public: // Callbacks
 	auto GetInitStateCallback() const -> init_local_state_t { return callbacks.init_local_state; }
 	auto SetInitStateCallback(init_local_state_t callback) -> void { callbacks.init_local_state = callback; }
 
-	auto HasStatisticsCallback() const -> bool { return callbacks.statistics != nullptr; }
-	auto GetStatisticsCallback() const -> function_statistics_t { return callbacks.statistics; }
-	auto SetStatisticsCallback(function_statistics_t callback) -> void { callbacks.statistics = callback; }
+	auto HasStatsPropagateCallback() const -> bool { return callbacks.stats_propagate != nullptr; }
+	auto GetStatsPropagateCallback() const -> function_stats_propagate_t { return callbacks.stats_propagate; }
+	auto SetStatsPropagateCallback(function_stats_propagate_t callback) -> void { callbacks.stats_propagate = callback; }
+
+	auto HasStatsOptimizeCallback() const -> bool { return callbacks.stats_optimize != nullptr; }
+	auto GetStatsOptimizeCallback() const -> function_stats_optimize_t { return callbacks.stats_optimize; }
+	auto SetStatsOptimizeCallback(function_stats_optimize_t callback) -> void { callbacks.stats_optimize = callback; }
 
 	auto HasModifiedDatabasesCallback() const -> bool { return callbacks.get_modified_databases != nullptr; }
 	auto GetModifiedDatabasesCallback() const -> get_modified_databases_t { return callbacks.get_modified_databases; }
@@ -360,14 +371,16 @@ public:
 	DUCKDB_API ScalarFunction(Identifier name, FunctionSignature sig, scalar_function_t function);
 	DUCKDB_API ScalarFunction(Identifier name, vector<LogicalType> arguments, LogicalType return_type,
 	                          scalar_function_t function, bind_scalar_function_t bind = nullptr,
-	                          function_statistics_t statistics = nullptr, init_local_state_t init_local_state = nullptr,
+	                          function_stats_propagate_t stats_propagate = nullptr,
+	                          init_local_state_t init_local_state = nullptr,
 	                          LogicalType varargs = LogicalType(LogicalTypeId::INVALID),
 	                          FunctionStability stability = FunctionStability::CONSISTENT,
 	                          FunctionNullHandling null_handling = FunctionNullHandling::DEFAULT_NULL_HANDLING,
 	                          bind_lambda_function_t bind_lambda = nullptr);
 
 	DUCKDB_API ScalarFunction(vector<LogicalType> arguments, LogicalType return_type, scalar_function_t function,
-	                          bind_scalar_function_t bind = nullptr, function_statistics_t statistics = nullptr,
+	                          bind_scalar_function_t bind = nullptr,
+	                          function_stats_propagate_t stats_propagate = nullptr,
 	                          init_local_state_t init_local_state = nullptr,
 	                          LogicalType varargs = LogicalType(LogicalTypeId::INVALID),
 	                          FunctionStability stability = FunctionStability::CONSISTENT,
@@ -376,7 +389,8 @@ public:
 
 	DUCKDB_API ScalarFunction(Identifier name, std::initializer_list<FunctionParameter> params, LogicalType return_type,
 	                          scalar_function_t function, bind_scalar_function_t bind = nullptr,
-	                          function_statistics_t statistics = nullptr, init_local_state_t init_local_state = nullptr,
+	                          function_stats_propagate_t stats_propagate = nullptr,
+	                          init_local_state_t init_local_state = nullptr,
 	                          LogicalType varargs = LogicalType(LogicalTypeId::INVALID),
 	                          FunctionStability stability = FunctionStability::CONSISTENT,
 	                          FunctionNullHandling null_handling = FunctionNullHandling::DEFAULT_NULL_HANDLING,
@@ -384,7 +398,8 @@ public:
 
 	DUCKDB_API ScalarFunction(std::initializer_list<FunctionParameter> params, LogicalType return_type,
 	                          scalar_function_t function, bind_scalar_function_t bind = nullptr,
-	                          function_statistics_t statistics = nullptr, init_local_state_t init_local_state = nullptr,
+	                          function_stats_propagate_t stats_propagate = nullptr,
+	                          init_local_state_t init_local_state = nullptr,
 	                          LogicalType varargs = LogicalType(LogicalTypeId::INVALID),
 	                          FunctionStability stability = FunctionStability::CONSISTENT,
 	                          FunctionNullHandling null_handling = FunctionNullHandling::DEFAULT_NULL_HANDLING,

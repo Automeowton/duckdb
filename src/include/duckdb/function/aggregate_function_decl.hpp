@@ -30,6 +30,7 @@ struct AggregateInputData;
 struct AggregateFinalizeInputData;
 struct AggregateFinalizeData;
 struct AggregateStatisticsInput;
+struct AggregateStatsOptimizeInput;
 struct AggregateImportInputData;
 struct ClusteredAggr;
 struct WindowPartitionInput;
@@ -64,8 +65,12 @@ typedef void (*aggregate_finalize_t)(Vector &state, AggregateFinalizeInputData &
 typedef unique_ptr<FunctionLocalState> (*aggregate_init_local_state_finalize_t)(
     const BoundAggregateFunction &function, optional_ptr<const FunctionData> bind_data);
 //! The type used for propagating statistics in aggregate functions (optional)
-typedef unique_ptr<BaseStatistics> (*aggregate_statistics_t)(ClientContext &context, BoundAggregateExpression &expr,
-                                                             AggregateStatisticsInput &input);
+typedef unique_ptr<BaseStatistics> (*aggregate_stats_propagate_t)(ClientContext &context,
+                                                                  const AggregateStatisticsInput &input);
+//! The type used to rewrite an aggregate, given the statistics of its arguments (optional).
+//! Returns the replacement, or nullptr when the aggregate stays as it is.
+typedef unique_ptr<BoundAggregateExpression> (*aggregate_stats_optimize_t)(ClientContext &context,
+                                                                           AggregateStatsOptimizeInput &input);
 //! Binds the scalar function and creates the function data
 typedef unique_ptr<FunctionData> (*bind_aggregate_function_t)(BindAggregateFunctionInput &input);
 //! The type used for the aggregate destructor method. NOTE: this method is used in destructors and MAY NOT throw.
@@ -208,9 +213,13 @@ public:
 	aggregate_init_window_state_t GetInitWindowStateCallback() const { return init_window_state; }
 	void SetInitWindowStateCallback(aggregate_init_window_state_t callback) { init_window_state = callback; }
 
-	bool HasStatisticsCallback() const { return statistics != nullptr; }
-	aggregate_statistics_t GetStatisticsCallback() const { return statistics; }
-	void SetStatisticsCallback(aggregate_statistics_t callback) { statistics = callback; }
+	bool HasStatsPropagateCallback() const { return stats_propagate != nullptr; }
+	aggregate_stats_propagate_t GetStatsPropagateCallback() const { return stats_propagate; }
+	void SetStatsPropagateCallback(aggregate_stats_propagate_t callback) { stats_propagate = callback; }
+
+	bool HasStatsOptimizeCallback() const { return stats_optimize != nullptr; }
+	aggregate_stats_optimize_t GetStatsOptimizeCallback() const { return stats_optimize; }
+	void SetStatsOptimizeCallback(aggregate_stats_optimize_t callback) { stats_optimize = callback; }
 
 	bool HasSerializationCallbacks() const { return serialize != nullptr && deserialize != nullptr; }
 	void SetSerializeCallback(aggregate_serialize_t callback) { serialize = callback; }
@@ -263,7 +272,9 @@ public:
 	aggregate_destructor_t destructor = nullptr;
 
 	//! The statistics propagation function (may be null)
-	aggregate_statistics_t statistics = nullptr;
+	aggregate_stats_propagate_t stats_propagate = nullptr;
+	//! The statistics-based rewrite of the aggregate (may be null)
+	aggregate_stats_optimize_t stats_optimize = nullptr;
 
 	aggregate_serialize_t serialize = nullptr;
 
@@ -441,9 +452,13 @@ public: // Callbacks
 	aggregate_init_window_state_t GetInitWindowStateCallback() const { return callbacks.init_window_state; }
 	void SetInitWindowStateCallback(aggregate_init_window_state_t callback) { callbacks.init_window_state = callback; }
 
-	auto HasStatisticsCallback() const -> bool { return callbacks.statistics != nullptr; }
-	auto GetStatisticsCallback() const -> aggregate_statistics_t { return callbacks.statistics; }
-	auto SetStatisticsCallback(aggregate_statistics_t callback) -> void { callbacks.statistics = callback; }
+	auto HasStatsPropagateCallback() const -> bool { return callbacks.stats_propagate != nullptr; }
+	auto GetStatsPropagateCallback() const -> aggregate_stats_propagate_t { return callbacks.stats_propagate; }
+	auto SetStatsPropagateCallback(aggregate_stats_propagate_t callback) -> void { callbacks.stats_propagate = callback; }
+
+	auto HasStatsOptimizeCallback() const -> bool { return callbacks.stats_optimize != nullptr; }
+	auto GetStatsOptimizeCallback() const -> aggregate_stats_optimize_t { return callbacks.stats_optimize; }
+	auto SetStatsOptimizeCallback(aggregate_stats_optimize_t callback) -> void { callbacks.stats_optimize = callback; }
 
 	auto HasSerializationCallbacks() const -> bool { return callbacks.serialize != nullptr && callbacks.deserialize != nullptr; }
 	auto SetSerializeCallback(aggregate_serialize_t callback) -> void { callbacks.serialize = callback; }
@@ -530,7 +545,8 @@ public:
 	                  aggregate_combine_t combine, aggregate_finalize_t finalize,
 	                  FunctionNullHandling null_handling = FunctionNullHandling::DEFAULT_NULL_HANDLING,
 	                  aggregate_cluster_update_t cluster_update_p = nullptr, bind_aggregate_function_t bind = nullptr,
-	                  aggregate_destructor_t destructor = nullptr, aggregate_statistics_t statistics = nullptr,
+	                  aggregate_destructor_t destructor = nullptr,
+	                  aggregate_stats_propagate_t stats_propagate = nullptr,
 	                  aggregate_window_batch_t window_batch = nullptr, aggregate_serialize_t serialize = nullptr,
 	                  aggregate_deserialize_t deserialize = nullptr)
 	    : SimpleFunction(name, arguments, return_type) {
@@ -545,7 +561,7 @@ public:
 		callbacks.window_batch = window_batch;
 		callbacks.bind = bind;
 		callbacks.destructor = destructor;
-		callbacks.statistics = statistics;
+		callbacks.stats_propagate = stats_propagate;
 		callbacks.serialize = serialize;
 		callbacks.deserialize = deserialize;
 	}
@@ -554,7 +570,8 @@ public:
 	                  aggregate_size_t state_size, aggregate_initialize_t initialize, aggregate_update_t update,
 	                  aggregate_combine_t combine, aggregate_finalize_t finalize,
 	                  aggregate_cluster_update_t cluster_update_p = nullptr, bind_aggregate_function_t bind = nullptr,
-	                  aggregate_destructor_t destructor = nullptr, aggregate_statistics_t statistics = nullptr,
+	                  aggregate_destructor_t destructor = nullptr,
+	                  aggregate_stats_propagate_t stats_propagate = nullptr,
 	                  aggregate_window_batch_t window_batch = nullptr, aggregate_serialize_t serialize = nullptr,
 	                  aggregate_deserialize_t deserialize = nullptr)
 	    : SimpleFunction(name, arguments, return_type) {
@@ -566,7 +583,7 @@ public:
 		callbacks.cluster_update = cluster_update_p;
 		callbacks.bind = bind;
 		callbacks.destructor = destructor;
-		callbacks.statistics = statistics;
+		callbacks.stats_propagate = stats_propagate;
 		callbacks.window_batch = window_batch;
 		callbacks.serialize = serialize;
 		callbacks.deserialize = deserialize;
@@ -577,11 +594,11 @@ public:
 	                  aggregate_finalize_t finalize,
 	                  FunctionNullHandling null_handling = FunctionNullHandling::DEFAULT_NULL_HANDLING,
 	                  aggregate_cluster_update_t cluster_update_p = nullptr, bind_aggregate_function_t bind = nullptr,
-	                  aggregate_destructor_t destructor = nullptr, aggregate_statistics_t statistics = nullptr,
-	                  aggregate_window_batch_t window = nullptr, aggregate_serialize_t serialize = nullptr,
-	                  aggregate_deserialize_t deserialize = nullptr)
+	                  aggregate_destructor_t destructor = nullptr,
+	                  aggregate_stats_propagate_t stats_propagate = nullptr, aggregate_window_batch_t window = nullptr,
+	                  aggregate_serialize_t serialize = nullptr, aggregate_deserialize_t deserialize = nullptr)
 	    : AggregateFunction(Identifier(), arguments, return_type, state_size, initialize, update, combine, finalize,
-	                        null_handling, cluster_update_p, bind, destructor, statistics, window, serialize,
+	                        null_handling, cluster_update_p, bind, destructor, stats_propagate, window, serialize,
 	                        deserialize) {
 	}
 
@@ -589,19 +606,20 @@ public:
 	                  aggregate_initialize_t initialize, aggregate_update_t update, aggregate_combine_t combine,
 	                  aggregate_finalize_t finalize, aggregate_cluster_update_t cluster_update_p = nullptr,
 	                  bind_aggregate_function_t bind = nullptr, aggregate_destructor_t destructor = nullptr,
-	                  aggregate_statistics_t statistics = nullptr, aggregate_window_batch_t window = nullptr,
+	                  aggregate_stats_propagate_t stats_propagate = nullptr, aggregate_window_batch_t window = nullptr,
 	                  aggregate_serialize_t serialize = nullptr, aggregate_deserialize_t deserialize = nullptr)
 	    : AggregateFunction(Identifier(), arguments, return_type, state_size, initialize, update, combine, finalize,
-	                        FunctionNullHandling::DEFAULT_NULL_HANDLING, cluster_update_p, bind, destructor, statistics,
-	                        window, serialize, deserialize) {
+	                        FunctionNullHandling::DEFAULT_NULL_HANDLING, cluster_update_p, bind, destructor,
+	                        stats_propagate, window, serialize, deserialize) {
 	}
 
 	// Window constructor
 	AggregateFunction(const vector<LogicalType> &arguments, const LogicalType &return_type, aggregate_size_t state_size,
 	                  aggregate_initialize_t initialize, aggregate_wininit_t window_init,
 	                  aggregate_window_batch_t window_batch, bind_aggregate_function_t bind = nullptr,
-	                  aggregate_destructor_t destructor = nullptr, aggregate_statistics_t statistics = nullptr,
-	                  aggregate_serialize_t serialize = nullptr, aggregate_deserialize_t deserialize = nullptr)
+	                  aggregate_destructor_t destructor = nullptr,
+	                  aggregate_stats_propagate_t stats_propagate = nullptr, aggregate_serialize_t serialize = nullptr,
+	                  aggregate_deserialize_t deserialize = nullptr)
 	    : SimpleFunction(Identifier(), arguments, return_type) {
 		callbacks.state_size = state_size;
 		callbacks.initialize = initialize;
@@ -609,7 +627,7 @@ public:
 		callbacks.window_init = window_init;
 		callbacks.bind = bind;
 		callbacks.destructor = destructor;
-		callbacks.statistics = statistics;
+		callbacks.stats_propagate = stats_propagate;
 		callbacks.serialize = serialize;
 		callbacks.deserialize = deserialize;
 	}
@@ -626,8 +644,8 @@ public:
 
 	//! Statistics callback for aggregates whose result always lies within the range of their first
 	//! argument (e.g. min, max, first, median): the output inherits the input column statistics
-	static unique_ptr<BaseStatistics> PropagateInputValueStats(ClientContext &context, BoundAggregateExpression &expr,
-	                                                           AggregateStatisticsInput &input);
+	static unique_ptr<BaseStatistics> PropagateInputValueStats(ClientContext &context,
+	                                                           const AggregateStatisticsInput &input);
 
 	AggregateFunction &SetStructStateExport(aggregate_get_state_type_t get_state_type_callback) {
 		callbacks.get_state_type = get_state_type_callback;

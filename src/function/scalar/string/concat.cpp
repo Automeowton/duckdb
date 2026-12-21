@@ -383,7 +383,7 @@ unique_ptr<FunctionData> BindConcatOperator(BindScalarFunctionInput &input) {
 	return make_uniq<ConcatFunctionData>(input.GetBoundFunction().GetReturnType(), true);
 }
 
-unique_ptr<BaseStatistics> ListConcatStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> ListConcatStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &child_stats = input.child_stats;
 	auto stats = child_stats[0].ToUnique();
 	for (idx_t i = 1; i < child_stats.size(); i++) {
@@ -415,7 +415,7 @@ unique_ptr<BaseStatistics> ListConcatStats(ClientContext &context, FunctionStati
 }
 
 //! The concat function and operator concatenate lists if their arguments are lists
-unique_ptr<BaseStatistics> ConcatStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> ConcatStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	if (input.expr.GetReturnType().id() != LogicalTypeId::LIST) {
 		return nullptr;
 	}
@@ -454,7 +454,7 @@ ScalarFunction ConcatFun::GetFunction() {
 	concat.SetResolveTypesCallback(ConcatFunctionResolveTypes);
 	concat.SetNullHandling(FunctionNullHandling::SPECIAL_HANDLING);
 	concat.SetInitStateCallback(InitConcatState);
-	concat.SetStatisticsCallback(ConcatStats);
+	concat.SetStatsPropagateCallback(ConcatStats);
 	return concat;
 }
 
@@ -462,7 +462,7 @@ ScalarFunction ConcatOperatorFun::GetFunction() {
 	ScalarFunction concat_op = ScalarFunction("||", {}, LogicalType::ANY, ConcatFunction, BindConcatOperator);
 	concat_op.GetSignature().AddParameter("arg1", LogicalType::ANY).AddParameter("arg2", LogicalType::ANY);
 	concat_op.SetResolveTypesCallback(ConcatOperatorResolveTypes);
-	concat_op.SetStatisticsCallback(ConcatStats);
+	concat_op.SetStatsPropagateCallback(ConcatStats);
 	return concat_op;
 }
 

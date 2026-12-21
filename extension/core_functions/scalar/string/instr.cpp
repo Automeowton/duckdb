@@ -34,23 +34,12 @@ struct InstrAsciiOperator {
 	}
 };
 
-static unique_ptr<BaseStatistics> InStrPropagateStats(ClientContext &context, FunctionStatisticsInput &input) {
-	auto &child_stats = input.child_stats;
-	auto &expr = input.expr;
-	D_ASSERT(child_stats.size() == 2);
-	// can only propagate stats if the children have stats
-	// for strpos, we only care if the FIRST string has unicode or not
-	if (!StringStats::CanContainUnicode(child_stats[0])) {
-		expr.FunctionMutable().SetFunctionCallback(
-		    ScalarFunction::BinaryFunction<string_t, string_t, int64_t, InstrAsciiOperator>);
-	}
-	return nullptr;
-}
-
 ScalarFunction InstrFun::GetFunction() {
 	auto function = ScalarFunction({}, LogicalType::BIGINT,
-	                               ScalarFunction::BinaryFunction<string_t, string_t, int64_t, InstrOperator>, nullptr,
-	                               InStrPropagateStats);
+	                               ScalarFunction::BinaryFunction<string_t, string_t, int64_t, InstrOperator>);
+	// for strpos, we only care if the FIRST string has unicode or not
+	function.SetStatsOptimizeCallback(
+	    OptimizeASCIIFunction<ScalarFunction::BinaryFunction<string_t, string_t, int64_t, InstrAsciiOperator>>);
 	function.GetSignature()
 	    .AddParameter("string", LogicalType::VARCHAR)
 	    .AddParameter("search_string", LogicalType::VARCHAR);
