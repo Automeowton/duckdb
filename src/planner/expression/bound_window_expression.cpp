@@ -175,8 +175,8 @@ unique_ptr<Expression> BoundWindowExpression::Copy() const {
 	auto new_window =
 	    make_uniq<BoundWindowExpression>(return_type, std::move(agg_copy), std::move(win_copy), bind_info);
 	new_window->CopyProperties(*this);
-	new_window->children = CopyShared(children);
-	new_window->partitions = CopyShared(partitions);
+	new_window->children = children;
+	new_window->partitions = partitions;
 	for (auto &ps : partitions_stats) {
 		if (ps) {
 			new_window->partitions_stats.push_back(ps->ToUnique());
@@ -192,13 +192,13 @@ unique_ptr<Expression> BoundWindowExpression::Copy() const {
 		new_window->arg_orders.push_back(o.Copy());
 	}
 
-	new_window->filter_expr = CopyShared(filter_expr);
+	new_window->filter_expr = filter_expr;
 
 	new_window->start = start;
 	new_window->end = end;
 	new_window->exclude_clause = exclude_clause;
-	new_window->start_expr = CopyShared(start_expr);
-	new_window->end_expr = CopyShared(end_expr);
+	new_window->start_expr = start_expr;
+	new_window->end_expr = end_expr;
 	new_window->sql_range_order_type = sql_range_order_type;
 	new_window->sql_range_start_boundary =
 	    sql_range_start_boundary ? make_uniq<WindowRangeBoundary>(*sql_range_start_boundary) : nullptr;

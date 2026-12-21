@@ -8,7 +8,6 @@
 
 #pragma once
 
-#include "duckdb/common/atomic.hpp"
 #include "duckdb/parser/base_expression.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/planner/expression_ptr.hpp"
@@ -31,10 +30,6 @@ protected:
 	//! Expression statistics (if any) - ONLY USED FOR VERIFICATION
 	unique_ptr<BaseStatistics> verification_stats;
 
-private:
-	//! The number of expressions that hold verification statistics: without any, a copy shares all its children
-	static atomic<idx_t> verification_stats_count;
-
 public:
 	const LogicalType &GetReturnType() const {
 		return return_type;
@@ -50,10 +45,6 @@ public:
 		return verification_stats;
 	}
 	void SetVerificationStats(unique_ptr<BaseStatistics> stats);
-	//! Returns the expression as a child of a copy: it is shared, unless it holds verification statistics, which only
-	//! hold where they were set and are not kept by a copy
-	static ExpressionPtr CopyShared(const ExpressionPtr &expr);
-	static vector<ExpressionPtr> CopyShared(const vector<ExpressionPtr> &expressions);
 
 	bool IsAggregate() const override;
 	bool IsWindow() const override;

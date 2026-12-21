@@ -44,7 +44,7 @@ bool BoundOperatorExpression::Equals(const BaseExpression &other_p) const {
 unique_ptr<Expression> BoundOperatorExpression::Copy() const {
 	auto copy = make_uniq<BoundOperatorExpression>(type, return_type);
 	copy->CopyProperties(*this);
-	copy->children = CopyShared(children);
+	copy->children = children;
 	return std::move(copy);
 }
 

@@ -143,7 +143,7 @@ bool BoundFunctionExpression::Equals(const BaseExpression &other_p) const {
 }
 
 unique_ptr<Expression> BoundFunctionExpression::Copy() const {
-	auto new_children = CopyShared(children);
+	auto new_children = children;
 	auto copy = make_uniq<BoundFunctionExpression>(function, std::move(new_children), bind_info, is_operator);
 	copy->CopyProperties(*this);
 	return std::move(copy);

@@ -36,7 +36,7 @@ bool BoundUnnestExpression::Equals(const BaseExpression &other_p) const {
 unique_ptr<Expression> BoundUnnestExpression::Copy() const {
 	auto copy = make_uniq<BoundUnnestExpression>(return_type);
 	copy->CopyProperties(*this);
-	copy->child = CopyShared(child);
+	copy->child = child;
 	return std::move(copy);
 }
 

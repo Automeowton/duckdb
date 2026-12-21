@@ -10,7 +10,7 @@ namespace duckdb {
 
 JoinCondition JoinCondition::Copy() const {
 	if (IsComparison()) {
-		JoinCondition copy(Expression::CopyShared(left), Expression::CopyShared(right), comparison);
+		JoinCondition copy(left, right, comparison);
 		if (left_stats) {
 			copy.SetLeftStats(left_stats->ToUnique());
 		}
@@ -20,7 +20,7 @@ JoinCondition JoinCondition::Copy() const {
 		return copy;
 	}
 
-	JoinCondition copy(Expression::CopyShared(left));
+	JoinCondition copy(left);
 	const auto &expr_stats = GetExpressionStats();
 	if (expr_stats) {
 		copy.SetExpressionStats(expr_stats->ToUnique());

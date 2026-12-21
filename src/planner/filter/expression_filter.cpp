@@ -1490,16 +1490,25 @@ bool ExpressionFilter::Equals(const ExpressionFilter &other_p) const {
 	return column_indexes == other.column_indexes && other.expr->Equals(*expr);
 }
 
+//! Removes the verification statistics of an expression, copying only the expressions that hold them
+static void RemoveVerificationStats(ExpressionPtr &expr) {
+	if (expr->GetVerificationStats()) {
+		expr.write().SetVerificationStats(nullptr);
+	}
+	ExpressionIterator::EnumerateChildren(expr, [](ExpressionPtr &child) { RemoveVerificationStats(child); });
+}
+
 unique_ptr<ExpressionFilter> ExpressionFilter::Copy() const {
-	return make_uniq<ExpressionFilter>(expr->Copy(), column_indexes);
+	auto copy = expr;
+	RemoveVerificationStats(copy);
+	return make_uniq<ExpressionFilter>(std::move(copy), column_indexes);
 }
 
 unique_ptr<ExpressionFilter> ExpressionFilter::CopyWithVerificationStats() const {
-	auto copy = Copy();
-	if (!IsOptionalExpression(*expr)) {
-		CopyVerificationStats(*expr, copy->expr);
+	if (IsOptionalExpression(*expr)) {
+		return Copy();
 	}
-	return copy;
+	return make_uniq<ExpressionFilter>(expr, column_indexes);
 }
 
 ExpressionPtr ExpressionFilter::CopyForScanInput(idx_t input_count) const {

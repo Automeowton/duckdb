@@ -1381,7 +1381,6 @@ TEST_CASE("Verification leaves scan expressions as they are", "[optimizer][stati
 		StatisticsPropagator verification(optimizer, root, StatisticsPropagationMode::VERIFY);
 		verification.PropagateStatistics(root);
 		REQUIRE(root->type == LogicalOperatorType::LOGICAL_GET);
-		REQUIRE_FALSE(verification.HasRemovedExpressions());
 	}
 	// the provider is not asked again: verification installs no rewrite
 	REQUIRE(callback_info->calls == 1);

@@ -19,9 +19,9 @@ BoundOrderByNode::BoundOrderByNode(OrderType type, OrderByNullType null_order, E
 
 BoundOrderByNode BoundOrderByNode::Copy() const {
 	if (stats) {
-		return BoundOrderByNode(type, null_order, Expression::CopyShared(expression), stats->ToUnique());
+		return BoundOrderByNode(type, null_order, expression, stats->ToUnique());
 	} else {
-		return BoundOrderByNode(type, null_order, Expression::CopyShared(expression));
+		return BoundOrderByNode(type, null_order, expression);
 	}
 }
 

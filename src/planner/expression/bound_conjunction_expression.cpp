@@ -42,7 +42,7 @@ bool BoundConjunctionExpression::PropagatesNullValues() const {
 
 unique_ptr<Expression> BoundConjunctionExpression::Copy() const {
 	auto copy = make_uniq<BoundConjunctionExpression>(type);
-	copy->children = CopyShared(children);
+	copy->children = children;
 	copy->CopyProperties(*this);
 	return std::move(copy);
 }
