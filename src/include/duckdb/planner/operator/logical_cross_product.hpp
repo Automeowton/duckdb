@@ -26,6 +26,9 @@ public:
 public:
 	static LogicalOperatorPtr Create(LogicalOperatorPtr left, LogicalOperatorPtr right);
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalCrossProduct>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 };

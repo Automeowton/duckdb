@@ -27,6 +27,7 @@ public:
 
 public:
 	LogicalAggregate(TableIndex group_index, TableIndex aggregate_index, vector<ExpressionPtr> select_list);
+	LogicalAggregate(const LogicalAggregate &other);
 
 	//! The table index for the groups of the LogicalAggregate
 	TableIndex group_index;
@@ -52,6 +53,9 @@ public:
 
 	vector<ColumnBinding> GetColumnBindings() const override;
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalAggregate>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 	idx_t EstimateCardinality(ClientContext &context) override;

@@ -60,6 +60,9 @@ public:
 	idx_t EstimateCardinality(ClientContext &context) override;
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalSecureView>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 

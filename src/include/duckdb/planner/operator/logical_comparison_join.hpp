@@ -26,6 +26,8 @@ public:
 public:
 	explicit LogicalComparisonJoin(JoinType type,
 	                               LogicalOperatorType logical_type = LogicalOperatorType::LOGICAL_COMPARISON_JOIN);
+	//! Throws for a join that has join filters to push down
+	LogicalComparisonJoin(const LogicalComparisonJoin &other);
 
 	//! The conditions of the join
 	vector<JoinCondition> conditions;
@@ -41,6 +43,9 @@ public:
 public:
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalComparisonJoin>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 

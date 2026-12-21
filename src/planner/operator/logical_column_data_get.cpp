@@ -43,6 +43,20 @@ LogicalColumnDataGet::LogicalColumnDataGet(TableIndex table_index, vector<Logica
 	SetColumnIds(GenerateColumnDataColumnIds(chunk_types.size()));
 }
 
+static optionally_owned_ptr<ColumnDataCollection>
+CopyCollectionReference(const optionally_owned_ptr<ColumnDataCollection> &collection) {
+	if (collection.get_owned_unique()) {
+		throw NotImplementedException("A LogicalColumnDataGet that is the only owner of its collection cannot be "
+		                              "copied");
+	}
+	return collection.share();
+}
+
+LogicalColumnDataGet::LogicalColumnDataGet(const LogicalColumnDataGet &other)
+    : LogicalOperator(other), table_index(other.table_index), chunk_types(other.chunk_types),
+      column_ids(other.column_ids), collection(CopyCollectionReference(other.collection)) {
+}
+
 void LogicalColumnDataGet::SetColumnIds(vector<column_t> column_ids_p) {
 	for (auto column_id : column_ids_p) {
 		if (column_id >= chunk_types.size()) {

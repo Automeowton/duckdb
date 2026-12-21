@@ -11,7 +11,7 @@ LogicalOperatorDeepCopy::LogicalOperatorDeepCopy(Binder &binder, optional_ptr<bo
 }
 
 LogicalOperatorPtr LogicalOperatorDeepCopy::DeepCopy(const LogicalOperatorPtr &op) {
-	auto copy = op->Copy(binder.context);
+	auto copy = op->DeepCopy(binder.context);
 	VisitOperator(*copy);
 	TableBindingReplacer replacer(table_idx_replacements, parameter_data);
 	replacer.VisitOperator(*copy);

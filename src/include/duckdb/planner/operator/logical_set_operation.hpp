@@ -64,6 +64,9 @@ public:
 	                                     LogicalOperatorType type, bool setop_all, LogicalOperatorPtr left,
 	                                     LogicalOperatorPtr right, idx_t correlated_column_count = 0);
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalSetOperation>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 

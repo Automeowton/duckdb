@@ -107,7 +107,7 @@ TEST_CASE("Logical plan SQL export copies owned chunk data and selected columns"
 			get->SetColumnIds({2, 0, 2, 1});
 			LogicalOperatorPtr plan = std::move(get);
 			if (binary) {
-				plan = plan->Copy(*connection.context);
+				plan = plan->DeepCopy(*connection.context);
 				plan->ResolveOperatorTypes();
 			}
 			auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);

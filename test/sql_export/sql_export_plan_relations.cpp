@@ -80,7 +80,7 @@ TEST_CASE("Logical plan SQL export preserves qualified identities through binary
 		auto live = LogicalPlanSQLExporter::Export(*connection.context, *plan);
 		REQUIRE(live.IsSuccess());
 		owned_query = live.GetValue().query->Copy();
-		auto restored = plan->Copy(*connection.context);
+		auto restored = plan->DeepCopy(*connection.context);
 		auto copied = LogicalPlanSQLExporter::Export(*connection.context, *restored);
 		REQUIRE(copied.IsSuccess());
 		REQUIRE_NO_FAIL(connection.Query(copied.GetValue().query->ToString()));
@@ -198,7 +198,7 @@ TEST_CASE("Logical plan SQL export preserves empty filter projection maps", "[sq
 		filter->ResolveOperatorTypes();
 		auto exported = LogicalPlanSQLExporter::Export(*connection.context, *filter);
 		REQUIRE(exported.IsSuccess());
-		auto copied = filter->Copy(*connection.context);
+		auto copied = filter->DeepCopy(*connection.context);
 		auto copied_export = LogicalPlanSQLExporter::Export(*connection.context, *copied);
 		REQUIRE(copied_export.IsSuccess());
 		auto text = exported.GetValue().query->ToString();
@@ -245,7 +245,7 @@ TEST_CASE("Window SQL range origins survive copies and optional serialization fi
 			if (route == 1) {
 				op->expressions[0] = op->expressions[0]->Copy();
 			} else if (route == 2) {
-				plan = plan->Copy(*connection.context);
+				plan = plan->DeepCopy(*connection.context);
 				op = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_WINDOW);
 			}
 			auto &window = op->expressions[0].write().Cast<BoundWindowExpression>();
@@ -256,7 +256,7 @@ TEST_CASE("Window SQL range origins survive copies and optional serialization fi
 			window.SQLRangeStartBoundaryMutable().reset();
 			window.SQLRangeEndBoundaryMutable().reset();
 			window.SQLRangeOrderCastsMutable().clear();
-			auto legacy = plan->Copy(*connection.context);
+			auto legacy = plan->DeepCopy(*connection.context);
 			auto without_origin = LogicalPlanSQLExporter::Export(*connection.context, *legacy);
 			REQUIRE(without_origin.HasError());
 			REQUIRE(without_origin.GetIssues()[0].construct->identifier == "window_range_offset");
@@ -395,7 +395,7 @@ TEST_CASE("Window SQL export retains logical signatures and context boundaries",
 	const vector<LogicalType> arguments {LogicalType::INTEGER, LogicalType::BIGINT, LogicalType::INTEGER};
 	REQUIRE(function.GetLogicalArguments() == arguments);
 	REQUIRE(function.GetLogicalReturnType() == LogicalType::INTEGER);
-	auto copy = plan->Copy(*connection.context);
+	auto copy = plan->DeepCopy(*connection.context);
 	auto copied_op = FindLogicalPlanExportOperator(*copy, LogicalOperatorType::LOGICAL_WINDOW);
 	REQUIRE(copied_op);
 	auto &copied = *copied_op->expressions[0]->Cast<BoundWindowExpression>().WindowFunction();
@@ -458,7 +458,7 @@ TEST_CASE("Logical plan SQL export rejects nonrepeatable seeded sampling",
 	sample.sample_options->repeatable = false;
 	for (bool binary : {false, true}) {
 		CAPTURE(binary);
-		auto copy = binary ? sample.Copy(*connection.context) : nullptr;
+		auto copy = binary ? sample.DeepCopy(*connection.context) : nullptr;
 		auto exported = LogicalPlanSQLExporter::Export(*connection.context, copy ? *copy : sample);
 		REQUIRE(exported.HasError());
 		REQUIRE(exported.IsValid());
@@ -483,7 +483,7 @@ TEST_CASE("Logical plan SQL export discards extracted scan order hints",
 	    FindLogicalPlanExportOperator(*ordered_plan, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 	REQUIRE(ordered_get.row_group_order_options);
 	for (bool binary : {false, true}) {
-		auto copy = binary ? ordered_get.Copy(*connection.context) : nullptr;
+		auto copy = binary ? ordered_get.DeepCopy(*connection.context) : nullptr;
 		auto ordered_export = LogicalPlanSQLExporter::Export(*connection.context, copy ? *copy : ordered_get);
 		INFO((ordered_export.HasError() ? ordered_export.GetIssues()[0].message : string()));
 		REQUIRE(ordered_export.IsSuccess());
@@ -594,7 +594,7 @@ TEST_CASE("SQL export preserves ordinary functions with compression-like names",
 			auto sql = string("SELECT ") + name + "(i) FROM range(2)t(i)";
 			auto plan = OptimizeLogicalPlanExportQuery(connection, sql);
 			if (binary_copy) {
-				plan = plan->Copy(*connection.context);
+				plan = plan->DeepCopy(*connection.context);
 			}
 			auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
 			INFO((exported.HasError() ? exported.GetIssues()[0].message : string()));

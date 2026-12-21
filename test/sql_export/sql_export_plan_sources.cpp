@@ -87,7 +87,7 @@ TEST_CASE("Logical plan SQL export rejects opaque table sources",
 		auto get = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET);
 		REQUIRE(get);
 		auto parameters = get->Cast<LogicalGet>().parameters;
-		auto copy = plan->Copy(*connection.context);
+		auto copy = plan->DeepCopy(*connection.context);
 		auto copied_get = FindLogicalPlanExportOperator(*copy, LogicalOperatorType::LOGICAL_GET);
 		REQUIRE(copied_get);
 		REQUIRE(copied_get->Cast<LogicalGet>().parameters == parameters);
@@ -166,7 +166,7 @@ TEST_CASE("Source SQL callbacks preserve centrally applied scan modifiers",
 	for (bool copy : {false, true}) {
 		CAPTURE(copy);
 		if (copy) {
-			plan = plan->Copy(*connection.context);
+			plan = plan->DeepCopy(*connection.context);
 			plan->ResolveOperatorTypes();
 		}
 		auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
@@ -250,7 +250,7 @@ TEST_CASE("Logical plan SQL export retains consumed file predicates",
 	auto &info = get->Cast<LogicalGet>().extra_info;
 	REQUIRE(info.file_filter_expressions);
 	REQUIRE_FALSE(info.file_filter_expressions->empty());
-	auto copy = plan->Copy(*connection.context);
+	auto copy = plan->DeepCopy(*connection.context);
 	auto copied_get = FindLogicalPlanExportOperator(*copy, LogicalOperatorType::LOGICAL_GET);
 	REQUIRE(copied_get);
 	auto &copied_info = copied_get->Cast<LogicalGet>().extra_info;
@@ -280,7 +280,7 @@ TEST_CASE("Logical plan SQL export renders the retained table AT clause",
 	REQUIRE(get);
 	// Native tables reject time travel, so the clause an external catalog would bind is attached directly
 	get->Cast<LogicalGet>().at_clause = make_uniq<BoundAtClause>(Identifier("VERSION"), Value::BIGINT(3));
-	auto copy = plan->Copy(*connection.context);
+	auto copy = plan->DeepCopy(*connection.context);
 	auto copied_get = FindLogicalPlanExportOperator(*copy, LogicalOperatorType::LOGICAL_GET);
 	REQUIRE(copied_get);
 	REQUIRE(copied_get->Cast<LogicalGet>().at_clause);
@@ -319,7 +319,7 @@ TEST_CASE("Table row number SQL export retains stream effects",
 				           (consumption == 1 ? " LIMIT 1" : "");
 				auto plan = OptimizeLogicalPlanExportQuery(connection, sql);
 				if (route == 4) {
-					plan = plan->Copy(*connection.context);
+					plan = plan->DeepCopy(*connection.context);
 					plan->ResolveOperatorTypes();
 				}
 				auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
@@ -397,7 +397,7 @@ TEST_CASE("Table row number SQL export guards filtered numbering",
 		REQUIRE(filtered_get.table_filters.HasFilters());
 		get.table_filters = std::move(filtered_get.table_filters);
 		if (copy) {
-			plan = plan->Copy(*connection.context);
+			plan = plan->DeepCopy(*connection.context);
 			plan->ResolveOperatorTypes();
 		}
 		auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
@@ -442,7 +442,7 @@ TEST_CASE("Table SQL export distinguishes pruning hints from row filters",
 				    ExpressionFilter::CreateOptionalFilter(filter.expr->Copy(), filter.GetColumnIndexes()));
 			}
 			if (binary) {
-				plan = plan->Copy(*connection.context);
+				plan = plan->DeepCopy(*connection.context);
 				plan->ResolveOperatorTypes();
 			}
 			auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
@@ -476,7 +476,7 @@ TEST_CASE("Table SQL export distinguishes pruning hints from row filters",
 		auto &get = FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 		REQUIRE(get.table_filters.HasMultiColumnFilters());
 		if (binary) {
-			plan = plan->Copy(*connection.context);
+			plan = plan->DeepCopy(*connection.context);
 			plan->ResolveOperatorTypes();
 		}
 		auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
@@ -504,7 +504,7 @@ TEST_CASE("Table SQL export distinguishes pruning hints from row filters",
 		adaptive_get.table_filters.PushFilter(make_uniq<ExpressionFilter>(
 		    std::move(adaptive), vector<ProjectionIndex> {ProjectionIndex(0), ProjectionIndex(1)}));
 		if (binary) {
-			adaptive_plan = adaptive_plan->Copy(*connection.context);
+			adaptive_plan = adaptive_plan->DeepCopy(*connection.context);
 			adaptive_plan->ResolveOperatorTypes();
 		}
 		// The adaptive hint is redundant with the mandatory predicates in the complete plan.
@@ -575,7 +575,7 @@ TEST_CASE("Table SQL export preserves raw mapped comparisons over collated colum
 		REQUIRE(get.BindPushdownExpression(*connection.context, *logical_predicate));
 		get.table_filters.PushFilter(std::move(filter));
 		if (binary) {
-			plan = plan->Copy(*connection.context);
+			plan = plan->DeepCopy(*connection.context);
 			plan->ResolveOperatorTypes();
 		}
 		auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
@@ -616,7 +616,7 @@ TEST_CASE("Table SQL export preserves required predicates mixed with optional hi
 			             : CreateOptionalFilterExpression(std::move(predicate), LogicalType::BIGINT);
 			get.table_filters.PushFilter(ProjectionIndex(0), make_uniq<ExpressionFilter>(std::move(optional)));
 			if (binary) {
-				plan = plan->Copy(*connection.context);
+				plan = plan->DeepCopy(*connection.context);
 				plan->ResolveOperatorTypes();
 			}
 			auto &copied_get =

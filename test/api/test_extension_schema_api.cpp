@@ -67,7 +67,7 @@ static void CheckTableFunctionQualification(Connection &connection, const string
 	REQUIRE(definition.GetQualifiedName() == name);
 	definition.SetName(Identifier("renamed_function"));
 	REQUIRE(definition.GetQualifiedName() == name.WithName("renamed_function"));
-	auto copy = planner.plan->Copy(*connection.context);
+	auto copy = planner.plan->DeepCopy(*connection.context);
 	copy->ResolveOperatorTypes();
 	auto copied_get = FindQualifiedTableFunction(*copy);
 	REQUIRE(copied_get);

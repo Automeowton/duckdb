@@ -34,6 +34,9 @@ public:
 	shared_ptr<PreparedStatementData> prepared;
 
 public:
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalPrepare>(*this);
+	}
 	idx_t EstimateCardinality(ClientContext &context) override;
 	//! Skips the serialization check in VerifyPlan
 	bool SupportSerialization() const override {

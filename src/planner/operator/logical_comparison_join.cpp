@@ -9,6 +9,14 @@ LogicalComparisonJoin::LogicalComparisonJoin(JoinType join_type, LogicalOperator
     : LogicalJoin(join_type, logical_type) {
 }
 
+LogicalComparisonJoin::LogicalComparisonJoin(const LogicalComparisonJoin &other)
+    : LogicalJoin(other), conditions(other.conditions), mark_types(other.mark_types),
+      duplicate_eliminated_columns(other.duplicate_eliminated_columns), delim_flipped(other.delim_flipped) {
+	if (other.filter_pushdown) {
+		throw NotImplementedException("A join that has join filters to push down cannot be copied");
+	}
+}
+
 InsertionOrderPreservingMap<string> LogicalComparisonJoin::ParamsToString() const {
 	InsertionOrderPreservingMap<string> result;
 	result["Join Type"] = EnumUtil::ToChars(join_type);

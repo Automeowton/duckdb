@@ -19,7 +19,7 @@ SampleOptions::SampleOptions(int64_t seed_) {
 	method = SampleMethod::INVALID;
 }
 
-unique_ptr<SampleOptions> SampleOptions::Copy() {
+unique_ptr<SampleOptions> SampleOptions::Copy() const {
 	auto result = make_uniq<SampleOptions>();
 	result->sample_size = sample_size;
 	result->is_percentage = is_percentage;

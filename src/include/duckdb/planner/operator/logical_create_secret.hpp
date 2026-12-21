@@ -26,6 +26,9 @@ public:
 	CreateSecretInput secret_input;
 
 public:
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalCreateSecret>(*this);
+	}
 	idx_t EstimateCardinality(ClientContext &context) override {
 		return 1;
 	};

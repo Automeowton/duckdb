@@ -35,7 +35,7 @@ public:
 	bool repeatable;
 	double sample_rate = -1.0;
 
-	unique_ptr<SampleOptions> Copy();
+	unique_ptr<SampleOptions> Copy() const;
 	void SetSeed(idx_t new_seed);
 	static bool Equals(SampleOptions *a, SampleOptions *b);
 	void Serialize(Serializer &serializer) const;

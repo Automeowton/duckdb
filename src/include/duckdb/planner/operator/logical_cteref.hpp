@@ -48,6 +48,9 @@ public:
 	vector<ColumnBinding> GetColumnBindings() const override {
 		return GenerateColumnBindings(table_index, chunk_types.size());
 	}
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalCTERef>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 	vector<TableIndex> GetTableIndex() const override;

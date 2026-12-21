@@ -41,6 +41,11 @@ public:
 	LogicalOperator(LogicalOperatorType type, vector<ExpressionPtr> expressions);
 	virtual ~LogicalOperator();
 
+protected:
+	//! Copies an operator: the copy shares the expressions and has copies of the children
+	LogicalOperator(const LogicalOperator &other);
+
+public:
 	//! The type of the logical operator
 	LogicalOperatorType type;
 	//! The set of children of the operator
@@ -100,7 +105,11 @@ public:
 	virtual void Serialize(Serializer &serializer) const;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
-	virtual LogicalOperatorPtr Copy(ClientContext &context) const;
+	//! Copies this operator: the copy shares the expressions and has copies of the children.
+	//! Throws for the operators that do not support it.
+	virtual unique_ptr<LogicalOperator> Copy() const;
+	//! Copies this operator and everything below it by serializing and deserializing it
+	virtual LogicalOperatorPtr DeepCopy(ClientContext &context) const;
 
 	virtual bool RequireOptimizer() const {
 		return true;

@@ -365,7 +365,7 @@ TEST_CASE("Stored required mapped filters install the accepted unary binding", "
 	LogicalOperatorPtr restored;
 	if (serialized) {
 		get.ResolveOperatorTypes();
-		restored = get.Copy(*con.context);
+		restored = get.DeepCopy(*con.context);
 	} else {
 		REQUIRE(get.RebindTableFilters(*con.context));
 	}
@@ -1719,7 +1719,7 @@ TEST_CASE("Arity-changing scan rewrites preserve protected predecessor evaluatio
 		REQUIRE(get.table_filters.ColumnFilterCount() == 1);
 	}
 	// The receiving provider must be able to read the binding this optimizer emits.
-	root = root->Copy(*con.context);
+	root = root->DeepCopy(*con.context);
 	root->ResolveOperatorTypes();
 	auto result = con.Query(make_uniq<LogicalPlanStatement>(std::move(root)));
 	if (protected_sibling) {
@@ -1754,7 +1754,7 @@ TEST_CASE("Supplied degenerate mapped bindings cannot cross protected predecesso
 	root->ResolveOperatorTypes();
 	if (serialized) {
 		REQUIRE_THROWS_MATCHES(
-		    root->Copy(*con.context), std::exception,
+		    root->DeepCopy(*con.context), std::exception,
 		    ExceptionMatches(ExceptionType::SERIALIZATION, Catch::Contains("multi-column row filter")));
 	} else {
 		LogicalPlanStatement statement(std::move(root));
@@ -1877,7 +1877,7 @@ TEST_CASE("Supplied and restored mapped IN programs remain enforceable", "[optim
 	    columns));
 	root->ResolveOperatorTypes();
 	if (restored) {
-		root = root->Copy(*con.context);
+		root = root->DeepCopy(*con.context);
 	} else {
 		LogicalPlanStatement statement(std::move(root));
 		auto binder = Binder::CreateBinder(*con.context);
@@ -2123,7 +2123,7 @@ TEST_CASE("Statistics simplification readmits adaptive predicates before changin
 	// Declined admission or a protected change of input frame must retain the original conjunction.
 	REQUIRE(before->Equals(get.table_filters.GetMultiColumnFilters()[0]->Cast<ExpressionFilter>()));
 	REQUIRE(get.RebindTableFilters(*con.context));
-	root = root->Copy(*con.context);
+	root = root->DeepCopy(*con.context);
 	root->ResolveOperatorTypes();
 	auto result = con.Query(make_uniq<LogicalPlanStatement>(std::move(root)));
 	REQUIRE_NO_FAIL(*result);

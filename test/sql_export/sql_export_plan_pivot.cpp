@@ -37,7 +37,7 @@ static void RequirePivotStreamingEffects(Connection &connection) {
 		} else {
 			auto plan = OptimizeLogicalPlanExportQuery(connection, sql);
 			if (route == 3) {
-				plan = plan->Copy(*connection.context);
+				plan = plan->DeepCopy(*connection.context);
 			}
 			auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
 			if (exported.HasError()) {
@@ -212,7 +212,7 @@ TEST_CASE("Logical plan SQL export validates noncanonical PIVOT defaults and lis
 			CAPTURE(binary);
 			auto plan = OptimizeLogicalPlanExportQuery(connection, sql);
 			if (binary) {
-				plan = plan->Copy(*connection.context);
+				plan = plan->DeepCopy(*connection.context);
 				plan->ResolveOperatorTypes();
 			}
 			require_default(connection, std::move(plan), sql);
@@ -268,7 +268,7 @@ TEST_CASE("Logical plan SQL export validates noncanonical PIVOT defaults and lis
 				CAPTURE(binary);
 				auto plan = OptimizeLogicalPlanExportQuery(connection, test.sql);
 				if (binary) {
-					plan = plan->Copy(*connection.context);
+					plan = plan->DeepCopy(*connection.context);
 					plan->ResolveOperatorTypes();
 				}
 				require_default(connection, std::move(plan), test.sql);
@@ -298,7 +298,7 @@ TEST_CASE("Logical plan SQL export validates noncanonical PIVOT defaults and lis
 			for (bool binary : {false, true}) {
 				auto plan = OptimizeLogicalPlanExportQuery(connection, sql);
 				if (binary) {
-					plan = plan->Copy(*connection.context);
+					plan = plan->DeepCopy(*connection.context);
 					plan->ResolveOperatorTypes();
 				}
 				RequirePivotSQLExportFailure(connection, std::move(plan), "before query execution");
@@ -326,15 +326,15 @@ TEST_CASE("Logical plan SQL export validates noncanonical PIVOT defaults and lis
 				auto original = OptimizeLogicalPlanExportQuery(connection, pivot_sql);
 				auto pivot = FindLogicalPlanExportOperator(*original, LogicalOperatorType::LOGICAL_PIVOT);
 				REQUIRE(pivot);
-				auto plan = pivot->Copy(*connection.context);
+				auto plan = pivot->DeepCopy(*connection.context);
 				plan->Cast<LogicalPivot>().pivot_index = TableIndex(100000);
 				plan->children[0] = OptimizeLogicalPlanExportQuery(connection, child_sql);
 				plan->ResolveOperatorTypes();
 				if (binary) {
-					plan = plan->Copy(*connection.context);
+					plan = plan->DeepCopy(*connection.context);
 					plan->ResolveOperatorTypes();
 				}
-				auto native_plan = plan->Copy(*connection.context);
+				auto native_plan = plan->DeepCopy(*connection.context);
 				native_plan->ResolveOperatorTypes();
 				auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
 				INFO((exported.HasError() ? exported.GetIssues()[0].message : string()));

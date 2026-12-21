@@ -30,6 +30,9 @@ public:
 	static unique_ptr<LogicalProjection> CreateIdentity(TableIndex table_index, LogicalOperatorPtr child);
 
 	vector<ColumnBinding> GetColumnBindings() const override;
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalProjection>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 

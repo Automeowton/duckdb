@@ -41,6 +41,9 @@ public:
 		return children[0]->GetColumnBindings();
 	}
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalTopN>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 

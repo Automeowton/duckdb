@@ -41,6 +41,9 @@ public:
 		return GenerateColumnBindings(table_index, column_count);
 	}
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalRecursiveCTE>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 

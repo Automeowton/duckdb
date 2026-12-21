@@ -28,6 +28,11 @@ public:
 	JoinCondition() : comparison(ExpressionType::INVALID) {
 	}
 
+	JoinCondition(const JoinCondition &other);
+	JoinCondition &operator=(const JoinCondition &other);
+	JoinCondition(JoinCondition &&other) = default;
+	JoinCondition &operator=(JoinCondition &&other) = default;
+
 	bool IsComparison() const {
 		return comparison != ExpressionType::INVALID;
 	}

@@ -36,6 +36,9 @@ public:
 	vector<ColumnBinding> GetColumnBindings() const override {
 		return bindings;
 	}
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalEmptyResult>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 	idx_t EstimateCardinality(ClientContext &context) override {

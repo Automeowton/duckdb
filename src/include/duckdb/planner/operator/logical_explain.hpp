@@ -32,6 +32,9 @@ public:
 	bool allow_unsupported_sql = false;
 
 public:
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalExplain>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 

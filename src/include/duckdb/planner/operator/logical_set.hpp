@@ -31,6 +31,9 @@ public:
 	SetScope scope;
 
 public:
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalSet>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 

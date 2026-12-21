@@ -37,6 +37,9 @@ public:
 public:
 	vector<ColumnBinding> GetColumnBindings() const override;
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalWindow>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 	vector<TableIndex> GetTableIndex() const override;

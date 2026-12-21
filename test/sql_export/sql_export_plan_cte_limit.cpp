@@ -114,7 +114,7 @@ TEST_CASE("SQL export retains unpruned offsets through LIMIT and TopN copies",
 		CAPTURE(sql);
 		auto original = OptimizeLogicalPlanExportQuery(connection, sql);
 		for (bool binary : {false, true}) {
-			auto copy = binary ? original->Copy(*connection.context) : nullptr;
+			auto copy = binary ? original->DeepCopy(*connection.context) : nullptr;
 			auto &plan = copy ? *copy : *original;
 			auto &get = FindLogicalPlanExportOperator(plan, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 			REQUIRE(get.row_group_order_options);

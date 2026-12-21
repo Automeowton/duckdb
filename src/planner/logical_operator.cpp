@@ -27,6 +27,15 @@ LogicalOperator::LogicalOperator(LogicalOperatorType type, vector<ExpressionPtr>
     : type(type), expressions(std::move(expressions)), estimated_cardinality(0), has_estimated_cardinality(false) {
 }
 
+LogicalOperator::LogicalOperator(const LogicalOperator &other)
+    : type(other.type), expressions(other.expressions), types(other.types),
+      estimated_cardinality(other.estimated_cardinality), has_estimated_cardinality(other.has_estimated_cardinality) {
+	children.reserve(other.children.size());
+	for (auto &child : other.children) {
+		children.push_back(child->Copy());
+	}
+}
+
 LogicalOperator::~LogicalOperator() {
 }
 
@@ -347,7 +356,11 @@ vector<TableIndex> LogicalOperator::GetTableIndex() const {
 	return vector<TableIndex> {};
 }
 
-LogicalOperatorPtr LogicalOperator::Copy(ClientContext &context) const {
+unique_ptr<LogicalOperator> LogicalOperator::Copy() const {
+	throw NotImplementedException("Logical operator %s cannot be copied", GetName());
+}
+
+LogicalOperatorPtr LogicalOperator::DeepCopy(ClientContext &context) const {
 	MemoryStream stream(Allocator::Get(context));
 	SerializationOptions options;
 	options.storage_compatibility = StorageCompatibility::Latest();

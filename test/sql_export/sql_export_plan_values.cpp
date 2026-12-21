@@ -168,7 +168,7 @@ TEST_CASE("Logical plan SQL export verifies unordered VALUES list canonicalizers
 				REQUIRE(AddValuesRows(plan, 3));
 				plan->ResolveOperatorTypes();
 				if (binary) {
-					plan = plan->Copy(*connection.context);
+					plan = plan->DeepCopy(*connection.context);
 					plan->ResolveOperatorTypes();
 				}
 				CheckValuesRoundTrip(connection, std::move(plan));
@@ -189,10 +189,10 @@ TEST_CASE("Logical plan SQL export verifies unordered VALUES list canonicalizers
 			REQUIRE(AddValuesRows(plan, 3));
 			plan->ResolveOperatorTypes();
 			if (binary) {
-				plan = plan->Copy(*connection.context);
+				plan = plan->DeepCopy(*connection.context);
 				plan->ResolveOperatorTypes();
 			}
-			auto native_plan = plan->Copy(*connection.context);
+			auto native_plan = plan->DeepCopy(*connection.context);
 			native_plan->ResolveOperatorTypes();
 			auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
 			auto direct = connection.Query(make_uniq<LogicalPlanStatement>(std::move(native_plan)));
@@ -259,7 +259,7 @@ TEST_CASE("Logical plan SQL export verifies unordered VALUES list canonicalizers
 					plan->ResolveOperatorTypes();
 					REQUIRE_NO_FAIL(
 					    connection.Query(bind_nocase ? "SET default_collation=''" : "SET default_collation='nocase'"));
-					plan = plan->Copy(*connection.context);
+					plan = plan->DeepCopy(*connection.context);
 					plan->ResolveOperatorTypes();
 					REQUIRE_NO_FAIL(connection.Query("SET debug_disable_optimizer=true"));
 					auto direct = connection.Query(make_uniq<LogicalPlanStatement>(std::move(plan)));
@@ -285,7 +285,7 @@ TEST_CASE("Logical plan SQL export verifies unordered VALUES list canonicalizers
 					REQUIRE(AddValuesRows(plan, 3));
 					plan->ResolveOperatorTypes();
 					if (binary) {
-						plan = plan->Copy(*connection.context);
+						plan = plan->DeepCopy(*connection.context);
 						plan->ResolveOperatorTypes();
 					}
 					REQUIRE_NO_FAIL(

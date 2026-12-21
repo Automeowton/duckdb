@@ -201,7 +201,7 @@ TEST_CASE("Current list serialization preserves bound ordering across repeated c
 		                                 "SET default_null_order='NULLS LAST'"));
 		auto plan = std::move(planner.plan);
 		for (idx_t copy = 0; copy < 2; copy++) {
-			plan = plan->Copy(*connection.context);
+			plan = plan->DeepCopy(*connection.context);
 		}
 		plan->ResolveOperatorTypes();
 		auto actual = connection.Query(make_uniq<LogicalPlanStatement>(std::move(plan)));
@@ -297,7 +297,7 @@ TEST_CASE("Secure-view caller predicates retain source positions across pruning 
 			    references++;
 		    });
 		REQUIRE(references == 1);
-		plan = plan->Copy(*connection.context);
+		plan = plan->DeepCopy(*connection.context);
 		plan->ResolveOperatorTypes();
 	}
 	REQUIRE_NO_FAIL(connection.Query("SET debug_disable_optimizer=true"));
@@ -350,7 +350,7 @@ TEST_CASE("Secure-view source positions survive window column pruning", "[serial
 				matches++;
 			}
 			REQUIRE(matches == 1);
-			plan = plan->Copy(*connection.context);
+			plan = plan->DeepCopy(*connection.context);
 			plan->ResolveOperatorTypes();
 		}
 	}
@@ -420,8 +420,8 @@ TEST_CASE("Nested function qualification survives plan copies", "[serialization]
 	parser.ParseQuery(sql);
 	Planner planner(context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto copy = planner.plan->Copy(context);
-	copy = copy->Copy(context);
+	auto copy = planner.plan->DeepCopy(context);
+	copy = copy->DeepCopy(context);
 	copy->ResolveOperatorTypes();
 	auto expected = connection.Query(sql);
 	auto actual = connection.Query(make_uniq<LogicalPlanStatement>(std::move(copy)));
@@ -451,7 +451,7 @@ TEST_CASE("Custom scan serialization retains invocation inputs", "[serialization
 	};
 	check(*plan);
 	for (idx_t i = 0; i < 2; i++) {
-		plan = plan->Copy(*connection.context);
+		plan = plan->DeepCopy(*connection.context);
 		check(*plan);
 	}
 	connection.Rollback();

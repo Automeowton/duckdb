@@ -30,6 +30,8 @@ public:
 	LogicalColumnDataGet(TableIndex table_index, vector<LogicalType> types, ColumnDataCollection &to_scan);
 	LogicalColumnDataGet(TableIndex table_index, vector<LogicalType> types,
 	                     optionally_owned_ptr<ColumnDataCollection> to_scan);
+	//! Throws for an operator that is the only owner of its collection
+	LogicalColumnDataGet(const LogicalColumnDataGet &other);
 
 	//! The table index in the current bind context
 	TableIndex table_index;
@@ -45,6 +47,9 @@ public:
 	const vector<column_t> &GetColumnIds() const;
 	vector<ColumnBinding> GetColumnBindings() const override;
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalColumnDataGet>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 

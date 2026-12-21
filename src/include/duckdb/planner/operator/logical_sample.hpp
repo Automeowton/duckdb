@@ -23,6 +23,7 @@ public:
 
 public:
 	LogicalSample(unique_ptr<SampleOptions> sample_options_p, LogicalOperatorPtr child);
+	LogicalSample(const LogicalSample &other);
 
 	//! The sample options
 	unique_ptr<SampleOptions> sample_options;
@@ -31,6 +32,9 @@ public:
 	vector<ColumnBinding> GetColumnBindings() const override;
 	idx_t EstimateCardinality(ClientContext &context) override;
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalSample>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 

@@ -59,7 +59,7 @@ TEST_CASE("Mapped adaptive predicates preserve errors across sibling proofs", "[
 	    std::move(impossible), vector<ProjectionIndex> {ProjectionIndex(0), ProjectionIndex(2)}));
 	root->ResolveOperatorTypes();
 	if (copied) {
-		root = root->Copy(*con.context);
+		root = root->DeepCopy(*con.context);
 	}
 	Optimizer optimizer(*planner.binder, *con.context);
 	StatisticsPropagator statistics(optimizer, root);
@@ -113,7 +113,7 @@ TEST_CASE("Metadata aggregates preserve active mapped adaptive filters", "[optim
 			get.table_filters.PushFilter(
 			    make_uniq<ExpressionFilter>(std::move(adaptive), vector<ProjectionIndex> {input, unused}));
 			if (copied) {
-				planner.plan = planner.plan->Copy(*con.context);
+				planner.plan = planner.plan->DeepCopy(*con.context);
 			}
 			planner.plan->ResolveOperatorTypes();
 			auto result = con.Query(make_uniq<LogicalPlanStatement>(std::move(planner.plan)));

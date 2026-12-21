@@ -52,6 +52,9 @@ public:
 
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalTopKeyFilter>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 

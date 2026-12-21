@@ -24,6 +24,7 @@ public:
 public:
 	explicit LogicalDistinct(DistinctType distinct_type);
 	explicit LogicalDistinct(vector<ExpressionPtr> targets, DistinctType distinct_type);
+	LogicalDistinct(const LogicalDistinct &other);
 
 	//! Whether or not this is a DISTINCT or DISTINCT ON
 	DistinctType distinct_type;
@@ -39,6 +40,9 @@ public:
 		return children[0]->GetColumnBindings();
 	}
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalDistinct>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 

@@ -46,6 +46,11 @@ public:
 	                 LogicalOperatorType::LOGICAL_MATERIALIZED_CTE),
 	      materialize(materialize) {
 	}
+	LogicalMaterializedCTE(const LogicalMaterializedCTE &other)
+	    : LogicalCTE(other), materialize(other.materialize),
+	      filter_dependency(other.filter_dependency ? make_uniq<CTEFilterDependency>(*other.filter_dependency)
+	                                                : nullptr) {
+	}
 
 	CTEMaterialize materialize = CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
 	//! Valid only for the original generated consumers, until CTE filter pushdown. Deliberately not serialized.
@@ -57,6 +62,9 @@ public:
 		return children[1]->GetColumnBindings();
 	}
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalMaterializedCTE>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 

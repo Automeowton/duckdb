@@ -75,13 +75,13 @@ public:
 	//! The scan consumed a projection whose source expression is no longer retained.
 	bool has_pushed_projection = false;
 	//! The effective AT clause the table was looked up with, retained for SQL reconstruction
-	unique_ptr<BoundAtClause> at_clause;
+	cow_ptr<BoundAtClause> at_clause;
 	//! Contains a reference to dynamically generated table filters (through e.g. a join up in the tree)
 	shared_ptr<DynamicTableFilterSet> dynamic_filters;
 	//! Information for WITH ORDINALITY
 	optional_idx ordinality_idx;
 	//! Row group order options (if set)
-	unique_ptr<RowGroupOrderOptions> row_group_order_options;
+	cow_ptr<RowGroupOrderOptions> row_group_order_options;
 	//! Partition indices to scan, empty means scan all
 	vector<idx_t> scan_partition_indices;
 
@@ -137,6 +137,9 @@ public:
 		return function.bind && (!bind_data || bind_data->SupportStatementCache());
 	}
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalGet>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
 	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 	//! Validate restored filters and bind row predicates with the receiving reader.
