@@ -34,7 +34,8 @@ bool VariantExtractBindData::Equals(const FunctionData &other) const {
 	return component == bind_data.component;
 }
 
-static unique_ptr<BaseStatistics> VariantExtractPropagateStats(ClientContext &context, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> VariantExtractPropagateStats(ClientContext &context,
+                                                               const FunctionStatisticsInput &input) {
 	auto &child_stats = input.child_stats;
 	auto &bind_data = input.bind_data;
 

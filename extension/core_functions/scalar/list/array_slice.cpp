@@ -399,7 +399,7 @@ bool TryGetConstantSliceIndex(const Expression &expression, int64_t &result) {
 	return true;
 }
 
-unique_ptr<BaseStatistics> ArraySlicePropagateStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> ArraySlicePropagateStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &expr = input.expr;
 	auto &children = expr.GetChildren();
 	if (expr.GetReturnType().id() != LogicalTypeId::VARCHAR || children.size() != 3 || !input.bind_data) {
@@ -469,7 +469,7 @@ ScalarFunctionSet ListSliceFun::GetFunctions() {
 	    .AddParameter("begin", LogicalType::ANY)
 	    .AddParameter("end", LogicalType::ANY);
 	fun.SetResolveTypesCallback(ArraySliceResolveTypes);
-	fun.SetStatisticsCallback(ArraySlicePropagateStats);
+	fun.SetStatsPropagateCallback(ArraySlicePropagateStats);
 	fun.SetUnbindCallback(ArraySliceUnbind);
 	fun.SetNullHandling(FunctionNullHandling::SPECIAL_HANDLING);
 	fun.SetFallible();

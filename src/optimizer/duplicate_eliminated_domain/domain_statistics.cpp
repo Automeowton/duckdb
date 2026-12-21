@@ -322,7 +322,8 @@ void DomainStatistics::CaptureBounds(LogicalOperator &op, Estimate &result) {
 			auto maximum = Get(*op.children[0]).maximum_rows;
 			if (copy->GetExpressionClass() == ExpressionClass::BOUND_AGGREGATE && maximum.IsValid()) {
 				auto &bound = copy->Cast<BoundAggregateExpression>();
-				if (bound.Function().HasStatisticsCallback()) {
+				auto &function = bound.Function();
+				if (function.HasStatsPropagateCallback() || function.HasStatsOptimizeCallback()) {
 					vector<BaseStatistics> children;
 					for (auto &child : bound.GetChildren()) {
 						auto stats = ExpressionBounds(*child);
@@ -330,8 +331,18 @@ void DomainStatistics::CaptureBounds(LogicalOperator &op, Estimate &result) {
 						                         : BaseStatistics::CreateUnknown(child->GetReturnType()));
 					}
 					NodeStatistics rows(maximum.GetIndex(), maximum.GetIndex());
-					AggregateStatisticsInput statistics(bound.BindInfoMutable(), children, &rows);
-					bounds = bound.Function().GetCallbacks().GetStatisticsCallback()(context, bound, statistics);
+					if (function.HasStatsPropagateCallback()) {
+						AggregateStatisticsInput statistics(bound, children, &rows);
+						bounds = function.GetStatsPropagateCallback()(context, statistics);
+					}
+					if (function.HasStatsOptimizeCallback()) {
+						// the statistics may prove that the aggregate cannot throw
+						AggregateStatsOptimizeInput optimize(bound, children, &rows);
+						auto replacement = function.GetStatsOptimizeCallback()(context, optimize);
+						if (replacement) {
+							copy = std::move(replacement);
+						}
+					}
 				}
 			}
 			result.aggregate_can_expand &= !copy->CanThrow();

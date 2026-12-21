@@ -76,7 +76,7 @@ void ArrayValueResolveTypes(ResolveScalarFunctionTypesInput &input) {
 	bound_function.SetReturnType(LogicalType::ARRAY(child_type, arguments.size()));
 }
 
-unique_ptr<BaseStatistics> ArrayValueStats(ClientContext &context, FunctionStatisticsInput &input) {
+unique_ptr<BaseStatistics> ArrayValueStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	auto &child_stats = input.child_stats;
 	auto &expr = input.expr;
 	auto list_stats = ArrayStats::CreateEmpty(expr.GetReturnType());

@@ -55,11 +55,18 @@ vector<LogicalType> ResolveScalarFunctionTypesInput::GetArgumentTypes() const {
 	return result;
 }
 
+FunctionStatisticsInput::FunctionStatisticsInput(const BoundFunctionExpression &expr_p,
+                                                 const vector<BaseStatistics> &child_stats_p)
+    : expr(expr_p), bind_data(expr_p.BindInfo().get()), child_stats(child_stats_p) {
+}
+
 bool ScalarFunctionCallbacks::operator==(const ScalarFunctionCallbacks &rhs) const {
+	// like the function itself, the optimize callback changes when the function is optimized
 	return resolve_types == rhs.resolve_types && bind == rhs.bind && init_local_state == rhs.init_local_state &&
-	       statistics == rhs.statistics && bind_lambda == rhs.bind_lambda && bind_expression == rhs.bind_expression &&
-	       get_modified_databases == rhs.get_modified_databases && serialize == rhs.serialize &&
-	       deserialize == rhs.deserialize && filter_prune == rhs.filter_prune && unbind == rhs.unbind;
+	       stats_propagate == rhs.stats_propagate && bind_lambda == rhs.bind_lambda &&
+	       bind_expression == rhs.bind_expression && get_modified_databases == rhs.get_modified_databases &&
+	       serialize == rhs.serialize && deserialize == rhs.deserialize && filter_prune == rhs.filter_prune &&
+	       unbind == rhs.unbind;
 }
 
 bool ScalarFunctionCallbacks::operator!=(const ScalarFunctionCallbacks &rhs) const {
@@ -79,7 +86,7 @@ ScalarFunction::ScalarFunction(Identifier name, FunctionSignature sig, scalar_fu
 
 ScalarFunction::ScalarFunction(Identifier name, vector<LogicalType> arguments, LogicalType return_type,
                                scalar_function_t function, bind_scalar_function_t bind,
-                               function_statistics_t statistics, init_local_state_t init_local_state,
+                               function_stats_propagate_t stats_propagate, init_local_state_t init_local_state,
                                LogicalType varargs, FunctionStability side_effects, FunctionNullHandling null_handling,
                                bind_lambda_function_t bind_lambda)
     : SimpleFunction(std::move(name), std::move(arguments), std::move(return_type), std::move(varargs)) {
@@ -89,22 +96,22 @@ ScalarFunction::ScalarFunction(Identifier name, vector<LogicalType> arguments, L
 	SetFunctionCallback(std::move(function));
 	callbacks.bind = bind;
 	callbacks.init_local_state = init_local_state;
-	callbacks.statistics = statistics;
+	callbacks.stats_propagate = stats_propagate;
 	callbacks.bind_lambda = bind_lambda;
 }
 
 ScalarFunction::ScalarFunction(vector<LogicalType> arguments, LogicalType return_type, scalar_function_t function,
-                               bind_scalar_function_t bind, function_statistics_t statistics,
+                               bind_scalar_function_t bind, function_stats_propagate_t stats_propagate,
                                init_local_state_t init_local_state, LogicalType varargs, FunctionStability side_effects,
                                FunctionNullHandling null_handling, bind_lambda_function_t bind_lambda)
-    : ScalarFunction(Identifier(), std::move(arguments), std::move(return_type), std::move(function), bind, statistics,
-                     init_local_state, std::move(varargs), side_effects, null_handling, bind_lambda) {
+    : ScalarFunction(Identifier(), std::move(arguments), std::move(return_type), std::move(function), bind,
+                     stats_propagate, init_local_state, std::move(varargs), side_effects, null_handling, bind_lambda) {
 }
 
 // (we take an initializer list to ensure that the function is not ambiguous with the other constructor)
 ScalarFunction::ScalarFunction(Identifier name, std::initializer_list<FunctionParameter> params,
                                LogicalType return_type, scalar_function_t function, bind_scalar_function_t bind,
-                               function_statistics_t statistics, init_local_state_t init_local_state,
+                               function_stats_propagate_t stats_propagate, init_local_state_t init_local_state,
                                LogicalType varargs, FunctionStability side_effects, FunctionNullHandling null_handling,
                                bind_lambda_function_t bind_lambda)
     : SimpleFunction(std::move(name), FunctionSignature(params, std::move(return_type))) {
@@ -117,16 +124,16 @@ ScalarFunction::ScalarFunction(Identifier name, std::initializer_list<FunctionPa
 	SetFunctionCallback(std::move(function));
 	callbacks.bind = bind;
 	callbacks.init_local_state = init_local_state;
-	callbacks.statistics = statistics;
+	callbacks.stats_propagate = stats_propagate;
 	callbacks.bind_lambda = bind_lambda;
 }
 
 ScalarFunction::ScalarFunction(std::initializer_list<FunctionParameter> params, LogicalType return_type,
                                scalar_function_t function, bind_scalar_function_t bind,
-                               function_statistics_t statistics, init_local_state_t init_local_state,
+                               function_stats_propagate_t stats_propagate, init_local_state_t init_local_state,
                                LogicalType varargs, FunctionStability side_effects, FunctionNullHandling null_handling,
                                bind_lambda_function_t bind_lambda)
-    : ScalarFunction(Identifier(), params, std::move(return_type), std::move(function), bind, statistics,
+    : ScalarFunction(Identifier(), params, std::move(return_type), std::move(function), bind, stats_propagate,
                      init_local_state, std::move(varargs), side_effects, null_handling, bind_lambda) {
 }
 

@@ -459,7 +459,7 @@ ScalarFunctionSet DateDiffFun::GetFunctions() {
 	date_diff.SetFallible();
 	date_diff.SetArgProperties(1, ArgProperties().NonIncreasing());
 	date_diff.SetArgProperties(2, ArgProperties().NonDecreasing());
-	date_diff.SetStatisticsCallback(StatisticsPropagator::PropagateFiniteMonotoneBounds);
+	date_diff.SetStatsPropagateCallback(StatisticsPropagator::PropagateFiniteMonotoneBounds);
 	return date_diff;
 }
 

@@ -320,7 +320,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::TryGetSafeValueStatistics(const
 		return nullptr;
 	}
 	const auto &function = expression.Cast<BoundFunctionExpression>();
-	if (!function.Function().HasStatisticsCallback() || function.Function().HasBindLambdaCallback()) {
+	if (!function.Function().HasStatsPropagateCallback() || function.Function().HasBindLambdaCallback()) {
 		return nullptr;
 	}
 	vector<BaseStatistics> inputs;
@@ -333,13 +333,19 @@ unique_ptr<BaseStatistics> StatisticsPropagator::TryGetSafeValueStatistics(const
 		}
 		inputs.push_back(std::move(*stats));
 	}
+	FunctionStatisticsInput input(function, inputs);
+	auto result = function.Function().GetStatsPropagateCallback()(context, input);
+	// The statistics may prove that the function cannot throw for these inputs.
 	auto scratch = expression.Copy();
-	optional_ptr<Expression> original = scratch.get();
-	auto &copy = scratch->Cast<BoundFunctionExpression>();
-	FunctionStatisticsInput input(copy, copy.BindInfoMutable(), inputs, &scratch);
-	auto result = function.Function().GetStatisticsCallback()(context, input);
-	// A replacement's error mode says nothing about evaluating the original operation.
-	if (scratch.get() != original.get() || scratch->GetExpressionClass() != ExpressionClass::BOUND_FUNCTION ||
+	if (function.Function().HasStatsOptimizeCallback()) {
+		FunctionStatsOptimizeInput optimize_input(scratch->Cast<BoundFunctionExpression>(), inputs);
+		auto replacement = function.Function().GetStatsOptimizeCallback()(context, optimize_input);
+		if (replacement) {
+			scratch = std::move(replacement);
+		}
+	}
+	// Only the same function over the same arguments says something about evaluating the original operation.
+	if (scratch->GetExpressionClass() != ExpressionClass::BOUND_FUNCTION ||
 	    scratch->GetReturnType() != expression.GetReturnType()) {
 		return nullptr;
 	}

@@ -84,7 +84,7 @@ static unique_ptr<FunctionData> StructConcatBind(BindScalarFunctionInput &input)
 	return nullptr;
 }
 
-static unique_ptr<BaseStatistics> StructConcatStats(ClientContext &context, FunctionStatisticsInput &input) {
+static unique_ptr<BaseStatistics> StructConcatStats(ClientContext &context, const FunctionStatisticsInput &input) {
 	const auto &expr = input.expr;
 
 	auto &arg_stats = input.child_stats;
