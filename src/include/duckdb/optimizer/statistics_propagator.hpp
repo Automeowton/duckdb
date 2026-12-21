@@ -20,6 +20,7 @@
 #include "duckdb/storage/statistics/base_statistics.hpp"
 #include "duckdb/storage/statistics/node_statistics.hpp"
 #include "duckdb/common/array_ptr.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -56,11 +57,11 @@ struct VerificationStatsGuard {
 
 class StatisticsPropagator {
 public:
-	StatisticsPropagator(Optimizer &optimizer, unique_ptr<LogicalOperator> &root,
+	StatisticsPropagator(Optimizer &optimizer, LogicalOperatorPtr &root,
 	                     StatisticsPropagationMode mode = StatisticsPropagationMode::FULL);
 
 	//! Propagate bottom-up, returning a subtree with resolved types (including any replacement operators).
-	unique_ptr<NodeStatistics> PropagateStatistics(unique_ptr<LogicalOperator> &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalOperatorPtr &node_ptr);
 	//! Propagate statistics through a standalone expression, given the statistics of the columns it references
 	unique_ptr<BaseStatistics>
 	PropagateExpressionStatistics(ExpressionPtr &expr,
@@ -106,29 +107,29 @@ private:
 	static void UpdateExpressionFilterStatistics(BaseStatistics &input, const Expression &expr);
 
 	//! Propagate statistics through an operator
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalOperator &node, unique_ptr<LogicalOperator> &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalOperator &node, LogicalOperatorPtr &node_ptr);
 
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalCopyToFile &op, unique_ptr<LogicalOperator> &node_ptr);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalCTERef &op, unique_ptr<LogicalOperator> &node_ptr);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalMaterializedCTE &op, unique_ptr<LogicalOperator> &node_ptr);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalFilter &op, unique_ptr<LogicalOperator> &node_ptr);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalGet &op, unique_ptr<LogicalOperator> &node_ptr);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalJoin &op, unique_ptr<LogicalOperator> &node_ptr);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalPositionalJoin &op, unique_ptr<LogicalOperator> &node_ptr);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalProjection &op, unique_ptr<LogicalOperator> &node_ptr);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalSecureView &op, unique_ptr<LogicalOperator> &node_ptr);
-	void PropagateStatistics(LogicalComparisonJoin &op, unique_ptr<LogicalOperator> &node_ptr);
-	void PropagateStatistics(LogicalAnyJoin &op, unique_ptr<LogicalOperator> &node_ptr);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalSetOperation &op, unique_ptr<LogicalOperator> &node_ptr);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalAggregate &op, unique_ptr<LogicalOperator> &node_ptr,
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalCopyToFile &op, LogicalOperatorPtr &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalCTERef &op, LogicalOperatorPtr &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalMaterializedCTE &op, LogicalOperatorPtr &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalFilter &op, LogicalOperatorPtr &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalGet &op, LogicalOperatorPtr &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalJoin &op, LogicalOperatorPtr &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalPositionalJoin &op, LogicalOperatorPtr &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalProjection &op, LogicalOperatorPtr &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalSecureView &op, LogicalOperatorPtr &node_ptr);
+	void PropagateStatistics(LogicalComparisonJoin &op, LogicalOperatorPtr &node_ptr);
+	void PropagateStatistics(LogicalAnyJoin &op, LogicalOperatorPtr &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalSetOperation &op, LogicalOperatorPtr &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalAggregate &op, LogicalOperatorPtr &node_ptr,
 	                                               optional_idx &input_max_cardinality);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalCrossProduct &op, unique_ptr<LogicalOperator> &node_ptr);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalLimit &op, unique_ptr<LogicalOperator> &node_ptr);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalOrder &op, unique_ptr<LogicalOperator> &node_ptr);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalWindow &op, unique_ptr<LogicalOperator> &node_ptr);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalUnnest &op, unique_ptr<LogicalOperator> &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalCrossProduct &op, LogicalOperatorPtr &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalLimit &op, LogicalOperatorPtr &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalOrder &op, LogicalOperatorPtr &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalWindow &op, LogicalOperatorPtr &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(LogicalUnnest &op, LogicalOperatorPtr &node_ptr);
 
-	unique_ptr<NodeStatistics> PropagateChildren(LogicalOperator &node, unique_ptr<LogicalOperator> &node_ptr);
+	unique_ptr<NodeStatistics> PropagateChildren(LogicalOperator &node, LogicalOperatorPtr &node_ptr);
 
 	//! Return statistics from a constant value
 	unique_ptr<BaseStatistics> StatisticsFromValue(const Value &input);
@@ -161,9 +162,9 @@ private:
 	//! Propagate a filter condition
 	FilterPropagateResult HandleFilter(ExpressionPtr &condition);
 	//! Rewrite a join whose condition can never match; returns true if the operator was replaced
-	bool HandleJoinNeverMatches(LogicalJoin &join, unique_ptr<LogicalOperator> &node_ptr);
+	bool HandleJoinNeverMatches(LogicalJoin &join, LogicalOperatorPtr &node_ptr);
 	//! Rewrite a join whose condition always matches; returns true if the operator was replaced
-	bool HandleJoinAlwaysMatches(LogicalJoin &join, unique_ptr<LogicalOperator> &node_ptr);
+	bool HandleJoinAlwaysMatches(LogicalJoin &join, LogicalOperatorPtr &node_ptr);
 
 	//! Run a comparison between the statistics and the table filter; returns the prune result
 	FilterPropagateResult PropagateTableFilter(LogicalGet &get, const ExpressionFilter &filter,
@@ -192,8 +193,8 @@ private:
 	//! joins/cross products
 	void MultiplyCardinalities(unique_ptr<NodeStatistics> &stats, NodeStatistics &new_stats);
 	//! Creates and pushes down a filter based on join statistics
-	void CreateFilterFromJoinStats(unique_ptr<LogicalOperator> &child, ExpressionPtr &expr,
-	                               const BaseStatistics &stats_before, const BaseStatistics &stats_after);
+	void CreateFilterFromJoinStats(LogicalOperatorPtr &child, ExpressionPtr &expr, const BaseStatistics &stats_before,
+	                               const BaseStatistics &stats_after);
 
 	unique_ptr<BaseStatistics> PropagateExpression(ExpressionPtr &expr);
 	unique_ptr<BaseStatistics> PropagateExpression(Expression &expr, ExpressionPtr &expr_ptr);
@@ -218,8 +219,8 @@ private:
 	                                                 ComparisonContext context);
 
 	//! Try to execute aggregates using only the statistics, resolving any replacement subtree before returning.
-	void TryExecuteAggregates(LogicalAggregate &op, unique_ptr<LogicalOperator> &node_ptr);
-	void ReplaceWithEmptyResult(unique_ptr<LogicalOperator> &node);
+	void TryExecuteAggregates(LogicalAggregate &op, LogicalOperatorPtr &node_ptr);
+	void ReplaceWithEmptyResult(LogicalOperatorPtr &node);
 
 	//! Whether the propagated statistics are used to change the plan
 	bool ChangesPlan() const {
@@ -230,14 +231,14 @@ private:
 	bool ExpressionIsConstant(const Expression &expr, const Value &val);
 	bool ExpressionIsConstantOrNull(const Expression &expr, const Value &val);
 
-	unique_ptr<NodeStatistics> PropagateUnion(LogicalSetOperation &setop, unique_ptr<LogicalOperator> &node_ptr);
+	unique_ptr<NodeStatistics> PropagateUnion(LogicalSetOperation &setop, LogicalOperatorPtr &node_ptr);
 
 private:
 	Optimizer &optimizer;
 	ClientContext &context;
 	StatisticsPropagationMode mode;
 	//! Reference to the owning pointer so root replacements remain visible
-	unique_ptr<LogicalOperator> &root;
+	LogicalOperatorPtr &root;
 	//! The map of ColumnBinding -> statistics for the various nodes
 	column_binding_map_t<unique_ptr<BaseStatistics>> statistics_map;
 	//! The statistics of a materialized CTE definition, which hold for every reference to it
@@ -260,7 +261,7 @@ private:
 	//! Whether propagated statistics are attached to the expressions as verification statistics
 	bool attach_verification_stats = true;
 	//! The chain of operators from the root down to the operator currently being propagated
-	vector<reference<unique_ptr<LogicalOperator>>> propagation_path;
+	vector<reference<LogicalOperatorPtr>> propagation_path;
 };
 
 } // namespace duckdb

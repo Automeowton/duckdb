@@ -40,7 +40,7 @@ bool InClauseRewriter::HasRewritableInClause(const Expression &expr) {
 	return result;
 }
 
-unique_ptr<LogicalOperator> InClauseRewriter::Rewrite(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr InClauseRewriter::Rewrite(LogicalOperatorPtr op) {
 	switch (op->type) {
 	case LogicalOperatorType::LOGICAL_PROJECTION:
 	case LogicalOperatorType::LOGICAL_FILTER: {

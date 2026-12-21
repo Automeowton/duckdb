@@ -25,10 +25,9 @@ public:
 	static constexpr const LogicalOperatorType TYPE = LogicalOperatorType::LOGICAL_INVALID;
 
 public:
-	LogicalSetOperation(TableIndex table_index, idx_t column_count, unique_ptr<LogicalOperator> top,
-	                    unique_ptr<LogicalOperator> bottom, LogicalOperatorType type, bool setop_all,
-	                    bool allow_out_of_order = true);
-	LogicalSetOperation(TableIndex table_index, idx_t column_count, vector<unique_ptr<LogicalOperator>> children,
+	LogicalSetOperation(TableIndex table_index, idx_t column_count, LogicalOperatorPtr top, LogicalOperatorPtr bottom,
+	                    LogicalOperatorType type, bool setop_all, bool allow_out_of_order = true);
+	LogicalSetOperation(TableIndex table_index, idx_t column_count, vector<LogicalOperatorPtr> children,
 	                    LogicalOperatorType type, bool setop_all, bool allow_out_of_order = true);
 
 	TableIndex table_index;
@@ -61,13 +60,12 @@ public:
 	//! row_number() over all columns that is compared as well, so that the n-th copies of a row match each other.
 	//! The last correlated_column_count columns are compared as they are, the others under their collations.
 	//! The result is a projection of the left columns with the table index of the set operation.
-	static unique_ptr<LogicalOperator> CreateJoin(Binder &binder, const vector<LogicalType> &types,
-	                                              TableIndex setop_index, LogicalOperatorType type, bool setop_all,
-	                                              unique_ptr<LogicalOperator> left, unique_ptr<LogicalOperator> right,
-	                                              idx_t correlated_column_count = 0);
+	static LogicalOperatorPtr CreateJoin(Binder &binder, const vector<LogicalType> &types, TableIndex setop_index,
+	                                     LogicalOperatorType type, bool setop_all, LogicalOperatorPtr left,
+	                                     LogicalOperatorPtr right, idx_t correlated_column_count = 0);
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
 	vector<TableIndex> GetTableIndex() const override;
 	string GetName() const override;

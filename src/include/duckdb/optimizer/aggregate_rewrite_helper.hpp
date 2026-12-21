@@ -20,13 +20,12 @@ struct AggregateRewriteHelper {
 	static vector<Identifier> GenerateColumnNames(const string &prefix, idx_t column_count);
 	static ExpressionPtr CopyAndRebind(const Expression &expr,
 	                                   const column_binding_map_t<ColumnBinding> &replacement_map);
-	static void StageVolatileAggregateInputs(Optimizer &optimizer, LogicalAggregate &aggr,
-	                                         unique_ptr<LogicalOperator> &child);
-	static unique_ptr<LogicalOperator> CreateCTERef(Optimizer &optimizer, TableIndex cte_index,
-	                                                const vector<LogicalType> &input_types,
-	                                                const vector<Identifier> &input_names,
-	                                                const vector<ColumnBinding> &input_bindings,
-	                                                column_binding_map_t<ColumnBinding> &replacement_map);
+	static void StageVolatileAggregateInputs(Optimizer &optimizer, LogicalAggregate &aggr, LogicalOperatorPtr &child);
+	static LogicalOperatorPtr CreateCTERef(Optimizer &optimizer, TableIndex cte_index,
+	                                       const vector<LogicalType> &input_types,
+	                                       const vector<Identifier> &input_names,
+	                                       const vector<ColumnBinding> &input_bindings,
+	                                       column_binding_map_t<ColumnBinding> &replacement_map);
 };
 
 } // namespace duckdb

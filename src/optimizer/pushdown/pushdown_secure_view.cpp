@@ -28,7 +28,7 @@ static bool RetainSecureViewFilter(ExpressionPtr &expression, const LogicalSecur
 	return valid;
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownSecureView(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushdownSecureView(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_SECURE_VIEW);
 	// filters can be pushed into a secure view, but only if evaluating them on rows that the view does not emit
 	// cannot be observed from the outside. Expressions that can throw an error or have side effects are wrapped in

@@ -13,6 +13,7 @@
 #include "duckdb/storage/table/scan_state.hpp"
 
 #include "duckdb/storage/table/row_group_order_options.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 class ClientContext;
@@ -24,7 +25,7 @@ public:
 	explicit RowGroupPruner(ClientContext &context);
 
 	//! Reorder and try to prune row groups in queries with LIMIT or simple aggregates
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr op);
 	//! Whether we can perform the optimization on this operator
 	bool TryOptimize(LogicalOperator &op) const;
 

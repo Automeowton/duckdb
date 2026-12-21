@@ -53,7 +53,7 @@ public:
 	vector<ColumnBinding> GetColumnBindings() override;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 	idx_t EstimateCardinality(ClientContext &context) override;
 	vector<TableIndex> GetTableIndex() const override;
 	string GetName() const override;

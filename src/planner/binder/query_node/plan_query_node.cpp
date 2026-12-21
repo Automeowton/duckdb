@@ -64,9 +64,8 @@ static void ReplaceTableIndex(BoundOrderModifier &modifier, TableIndex old_index
 	}
 }
 
-unique_ptr<LogicalOperator> Binder::PlanDistinct(BoundDistinctModifier &distinct,
-                                                 optional_ptr<BoundOrderModifier> order,
-                                                 unique_ptr<LogicalOperator> root) {
+LogicalOperatorPtr Binder::PlanDistinct(BoundDistinctModifier &distinct, optional_ptr<BoundOrderModifier> order,
+                                        LogicalOperatorPtr root) {
 	// the result of the DISTINCT has the table index of the input so that the remainder of the plan remains valid
 	auto child_index = GenerateTableIndex();
 	auto result_index = RenameResultIndex(*root, child_index);
@@ -155,8 +154,8 @@ unique_ptr<LogicalOperator> Binder::PlanDistinct(BoundDistinctModifier &distinct
 	return std::move(projection);
 }
 
-unique_ptr<LogicalOperator> Binder::PlanLimitBy(BoundLimitByModifier &limit_by, const BoundOrderModifier &order,
-                                                unique_ptr<LogicalOperator> root) {
+LogicalOperatorPtr Binder::PlanLimitBy(BoundLimitByModifier &limit_by, const BoundOrderModifier &order,
+                                       LogicalOperatorPtr root) {
 	vector<BoundOrderByNode> orders;
 	for (auto &order_node : order.orders) {
 		orders.push_back(order_node.Copy());
@@ -167,7 +166,7 @@ unique_ptr<LogicalOperator> Binder::PlanLimitBy(BoundLimitByModifier &limit_by, 
 	                                            std::move(limit_by.targets), std::move(orders), std::move(root));
 }
 
-unique_ptr<LogicalOperator> Binder::VisitQueryNode(BoundQueryNode &node, unique_ptr<LogicalOperator> root) {
+LogicalOperatorPtr Binder::VisitQueryNode(BoundQueryNode &node, LogicalOperatorPtr root) {
 	D_ASSERT(root);
 	for (idx_t mod_idx = 0; mod_idx < node.modifiers.size(); mod_idx++) {
 		auto &mod = node.modifiers[mod_idx];

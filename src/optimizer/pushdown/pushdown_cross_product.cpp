@@ -55,7 +55,7 @@ static bool HasTransitiveJoinBounds(const vector<unique_ptr<Filter>> &filters) {
 	return false;
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownCrossProduct(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushdownCrossProduct(LogicalOperatorPtr op) {
 	D_ASSERT(op->children.size() > 1);
 	auto left_pushdown = CreateChildPushdown();
 	auto right_pushdown = CreateChildPushdown();
@@ -109,7 +109,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownCrossProduct(unique_ptr<Logi
 	op->children[0] = left_pushdown.Rewrite(std::move(op->children[0]));
 	op->children[1] = right_pushdown.Rewrite(std::move(op->children[1]));
 
-	unique_ptr<LogicalOperator> result;
+	LogicalOperatorPtr result;
 	if (!join_expressions.empty()) {
 		// join conditions found: turn into inner join
 		// extract join conditions

@@ -20,10 +20,9 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> DuckCatalog::BindAlterAddIndex(Binder &binder, TableCatalogEntry &table_entry,
-                                                           unique_ptr<LogicalOperator> plan,
-                                                           unique_ptr<CreateIndexInfo> create_info,
-                                                           unique_ptr<AlterTableInfo> alter_info) {
+LogicalOperatorPtr DuckCatalog::BindAlterAddIndex(Binder &binder, TableCatalogEntry &table_entry,
+                                                  LogicalOperatorPtr plan, unique_ptr<CreateIndexInfo> create_info,
+                                                  unique_ptr<AlterTableInfo> alter_info) {
 	D_ASSERT(plan->type == LogicalOperatorType::LOGICAL_GET);
 	IndexBinder index_binder(binder, binder.context);
 	return index_binder.BindCreateIndex(binder.context, std::move(create_info), table_entry, std::move(plan),

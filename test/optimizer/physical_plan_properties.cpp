@@ -23,11 +23,11 @@ namespace {
 
 enum class PlanningMutation { REPLACE_BODY, ADD_SIDE_EFFECTS, ADD_RECURSION };
 
-unique_ptr<LogicalOperator> PlanningDummy(idx_t index) {
+LogicalOperatorPtr PlanningDummy(idx_t index) {
 	return make_uniq<LogicalDummyScan>(TableIndex(index));
 }
 
-unique_ptr<LogicalOperator> MismatchedPlanningUnion() {
+LogicalOperatorPtr MismatchedPlanningUnion() {
 	auto left = PlanningDummy(20);
 	auto right = PlanningDummy(21);
 	left->types = {LogicalType::INTEGER};
@@ -130,7 +130,7 @@ TEST_CASE("Catalog planning can replace logical descendants before re-entry", "[
 	                                             CTEMaterialize::CTE_MATERIALIZE_ALWAYS);
 	auto deletion = make_uniq<LogicalDelete>(table, TableIndex(5));
 	deletion->children.push_back(std::move(cte));
-	unique_ptr<LogicalOperator> root = make_uniq<LogicalCrossProduct>(std::move(deletion), PlanningDummy(6));
+	LogicalOperatorPtr root = make_uniq<LogicalCrossProduct>(std::move(deletion), PlanningDummy(6));
 	root->ResolveOperatorTypes();
 	PhysicalPlanGenerator planner(*con.context);
 	planner.ArenaRef();

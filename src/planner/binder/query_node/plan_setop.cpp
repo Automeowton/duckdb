@@ -10,9 +10,8 @@
 namespace duckdb {
 
 // Optionally push a PROJECTION operator
-unique_ptr<LogicalOperator> Binder::CastLogicalOperatorToTypes(const vector<LogicalType> &source_types,
-                                                               const vector<LogicalType> &target_types,
-                                                               unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr Binder::CastLogicalOperatorToTypes(const vector<LogicalType> &source_types,
+                                                      const vector<LogicalType> &target_types, LogicalOperatorPtr op) {
 	D_ASSERT(op);
 	D_ASSERT(source_types.size() == target_types.size());
 	auto node = op.get();
@@ -70,10 +69,10 @@ unique_ptr<LogicalOperator> Binder::CastLogicalOperatorToTypes(const vector<Logi
 	}
 }
 
-unique_ptr<LogicalOperator> Binder::CreatePlan(BoundSetOperationNode &node) {
+LogicalOperatorPtr Binder::CreatePlan(BoundSetOperationNode &node) {
 	// Generate the logical plan for the children of the set operation
 	D_ASSERT(node.bound_children.size() >= 2);
-	auto children = vector<unique_ptr<LogicalOperator>>::WithCapacity(node.bound_children.size());
+	auto children = vector<LogicalOperatorPtr>::WithCapacity(node.bound_children.size());
 	for (auto &child : node.bound_children) {
 		// construct the logical plan for the child node
 		auto child_node = std::move(child.plan);
@@ -81,7 +80,7 @@ unique_ptr<LogicalOperator> Binder::CreatePlan(BoundSetOperationNode &node) {
 		child_node = CastLogicalOperatorToTypes(child.types, node.types, std::move(child_node));
 		children.push_back(std::move(child_node));
 	}
-	unique_ptr<LogicalOperator> root;
+	LogicalOperatorPtr root;
 	switch (node.setop_type) {
 	case SetOperationType::UNION:
 	case SetOperationType::UNION_BY_NAME:

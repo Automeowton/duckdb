@@ -67,7 +67,7 @@ static BindingReplacementGraph CreateConstructedBindingReplacements(const vector
 	return result;
 }
 
-static idx_t RewriteDelimScanReferences(unique_ptr<LogicalOperator> &op, TableIndex delim_scan_index) {
+static idx_t RewriteDelimScanReferences(LogicalOperatorPtr &op, TableIndex delim_scan_index) {
 	if (op->type == LogicalOperatorType::LOGICAL_DELIM_JOIN) {
 		if (!op->children.empty()) {
 			return RewriteDelimScanReferences(op->children[0], delim_scan_index);
@@ -97,7 +97,7 @@ static optional_idx FindBindingIndex(const vector<ColumnBinding> &bindings, cons
 	return NumericCast<idx_t>(entry - bindings.begin());
 }
 
-static void AddFilterToOperator(unique_ptr<LogicalOperator> &child, ExpressionPtr filter) {
+static void AddFilterToOperator(LogicalOperatorPtr &child, ExpressionPtr filter) {
 	if (child->type == LogicalOperatorType::LOGICAL_FILTER && !child->HasProjectionMap()) {
 		child->Cast<LogicalFilter>().expressions.push_back(std::move(filter));
 		return;
@@ -383,7 +383,7 @@ static bool RewriteFilterThroughProjections(ExpressionPtr &expr,
 	return true;
 }
 
-static bool PushEligibleFilterExpressionsIntoDelimJoinInputs(unique_ptr<LogicalOperator> &plan) {
+static bool PushEligibleFilterExpressionsIntoDelimJoinInputs(LogicalOperatorPtr &plan) {
 	auto &filter = plan->Cast<LogicalFilter>();
 	if (filter.HasProjectionMap()) {
 		return false;
@@ -444,7 +444,7 @@ static bool PushEligibleFilterExpressionsIntoDelimJoinInputs(unique_ptr<LogicalO
 	return changed;
 }
 
-static bool PushEligibleFiltersIntoDelimJoinInputs(unique_ptr<LogicalOperator> &plan) {
+static bool PushEligibleFiltersIntoDelimJoinInputs(LogicalOperatorPtr &plan) {
 	bool changed = false;
 	for (auto &child : plan->children) {
 		changed = PushEligibleFiltersIntoDelimJoinInputs(child) || changed;
@@ -1226,7 +1226,7 @@ struct GeneratedDomainReplacement {
 		return true;
 	}
 
-	void Apply(Binder &binder, unique_ptr<LogicalOperator> &op, idx_t base_side, const GeneratedDomainRef &domain,
+	void Apply(Binder &binder, LogicalOperatorPtr &op, idx_t base_side, const GeneratedDomainRef &domain,
 	           GeneratedDomainAction action, LogicalOperator &root, BindingReplacementGraph &replacements) {
 		if (!op->HasProjectionMap()) {
 			ApplyUnprojected(op, base_side, domain, action, root, replacements);
@@ -1251,7 +1251,7 @@ struct GeneratedDomainReplacement {
 		replacements.Merge(boundary_replacements);
 	}
 
-	void ApplyUnprojected(unique_ptr<LogicalOperator> &op, idx_t base_side, const GeneratedDomainRef &domain,
+	void ApplyUnprojected(LogicalOperatorPtr &op, idx_t base_side, const GeneratedDomainRef &domain,
 	                      GeneratedDomainAction action, LogicalOperator &root, BindingReplacementGraph &replacements) {
 		const auto replaces_root = &root == op.get();
 		optional_ptr<LogicalOperator> stop;
@@ -1288,7 +1288,7 @@ enum class EvidenceDomainPreservation { NONE, PRESERVE, SIMPLE_NEGATED_FILTER };
 
 class GeneratedDedupRefEliminator {
 public:
-	GeneratedDedupRefEliminator(Binder &binder, unique_ptr<LogicalOperator> &delim_join_op, TableIndex dedup_cte_index,
+	GeneratedDedupRefEliminator(Binder &binder, LogicalOperatorPtr &delim_join_op, TableIndex dedup_cte_index,
 	                            idx_t dedup_ref_count, LogicalOperator &rewrite_root,
 	                            EvidenceDomainPreservation evidence_preservation, bool preserve_nested_evidence_side);
 
@@ -1299,20 +1299,18 @@ public:
 private:
 	unique_ptr<GeneratedDomainRef> GetGeneratedDedupRef(LogicalOperator &op, bool collect_filters = false,
 	                                                    bool allow_projection = false) const;
-	bool RewriteSubtree(unique_ptr<LogicalOperator> &op, bool preserve_selected_domain,
-	                    BindingReplacementGraph &replacements, bool under_aggregate = false,
-	                    bool under_evidence_side = false);
+	bool RewriteSubtree(LogicalOperatorPtr &op, bool preserve_selected_domain, BindingReplacementGraph &replacements,
+	                    bool under_aggregate = false, bool under_evidence_side = false);
 	idx_t CountGeneratedDedupRefs(LogicalOperator &op) const;
 	bool RemoveInequalityJoinConditions(LogicalOperator &target_op, const vector<JoinCondition> &join_conditions,
 	                                    idx_t dedup_idx);
-	bool RewriteJoin(unique_ptr<LogicalOperator> &join, BindingReplacementGraph &replacements,
-	                 GeneratedDomainAction action);
+	bool RewriteJoin(LogicalOperatorPtr &join, BindingReplacementGraph &replacements, GeneratedDomainAction action);
 	bool CanRemoveNegatedMembership(LogicalOperator &input, const GeneratedDomainRef &domain,
 	                                const vector<JoinCondition> &conditions) const;
 
 private:
 	Binder &binder;
-	unique_ptr<LogicalOperator> &delim_join_op;
+	LogicalOperatorPtr &delim_join_op;
 	LogicalComparisonJoin &delim_join;
 	TableIndex dedup_cte_index;
 	idx_t dedup_ref_count;
@@ -1322,7 +1320,7 @@ private:
 	vector<pair<reference<LogicalOperator>, idx_t>> consumer_path;
 };
 
-GeneratedDedupRefEliminator::GeneratedDedupRefEliminator(Binder &binder, unique_ptr<LogicalOperator> &delim_join_op,
+GeneratedDedupRefEliminator::GeneratedDedupRefEliminator(Binder &binder, LogicalOperatorPtr &delim_join_op,
                                                          TableIndex dedup_cte_index, idx_t dedup_ref_count,
                                                          LogicalOperator &rewrite_root,
                                                          EvidenceDomainPreservation evidence_preservation,
@@ -1411,7 +1409,7 @@ unique_ptr<GeneratedDomainRef> GeneratedDedupRefEliminator::GetGeneratedDedupRef
 	return duckdb::GetGeneratedDedupRef(op, {dedup_cte_index}, collect_filters, allow_projection);
 }
 
-bool GeneratedDedupRefEliminator::RewriteSubtree(unique_ptr<LogicalOperator> &op, bool preserve_selected_domain,
+bool GeneratedDedupRefEliminator::RewriteSubtree(LogicalOperatorPtr &op, bool preserve_selected_domain,
                                                  BindingReplacementGraph &replacements, bool under_aggregate,
                                                  bool under_evidence_side) {
 	if (op->type == LogicalOperatorType::LOGICAL_DELIM_JOIN) {
@@ -1640,7 +1638,7 @@ bool GeneratedDedupRefEliminator::CanRemoveNegatedMembership(LogicalOperator &in
 	return true;
 }
 
-bool GeneratedDedupRefEliminator::RewriteJoin(unique_ptr<LogicalOperator> &op, BindingReplacementGraph &replacements,
+bool GeneratedDedupRefEliminator::RewriteJoin(LogicalOperatorPtr &op, BindingReplacementGraph &replacements,
                                               GeneratedDomainAction action) {
 	optional_ptr<LogicalFilter> filter;
 	optional_ptr<LogicalOperator> join_op = op.get();
@@ -1782,7 +1780,7 @@ idx_t GeneratedDedupRefEliminator::Remove(BindingReplacementGraph &exported_repl
 
 class GeneratedDomainJoinEliminator {
 public:
-	GeneratedDomainJoinEliminator(Binder &binder, unique_ptr<LogicalOperator> &rewrite_root,
+	GeneratedDomainJoinEliminator(Binder &binder, LogicalOperatorPtr &rewrite_root,
 	                              const vector<TableIndex> &generated_dedup_cte_indexes,
 	                              const set<TableIndex> &preserve_marker_indexes);
 
@@ -1791,9 +1789,8 @@ public:
 private:
 	void CollectCTEs(LogicalOperator &op);
 	optional_ptr<LogicalCTE> FindCTE(TableIndex cte_index) const;
-	bool TryRewriteOnce(unique_ptr<LogicalOperator> &op, BindingReplacementGraph &replacements,
-	                    bool under_aggregate = false, bool under_evidence_side = false,
-	                    bool negated_marker_filter_above = false);
+	bool TryRewriteOnce(LogicalOperatorPtr &op, BindingReplacementGraph &replacements, bool under_aggregate = false,
+	                    bool under_evidence_side = false, bool negated_marker_filter_above = false);
 
 	unique_ptr<GeneratedDomainRef> GetGeneratedDedupRef(LogicalOperator &op, bool collect_filters = false,
 	                                                    bool allow_projection = false) const;
@@ -1804,20 +1801,20 @@ private:
 
 	bool ContainsRecursiveCTERef(LogicalOperator &op) const;
 
-	bool RemoveGeneratedDedupJoin(unique_ptr<LogicalOperator> &join, BindingReplacementGraph &replacements,
-	                              bool under_aggregate, bool under_evidence_side);
-	bool RemoveGeneratedDomainJoin(unique_ptr<LogicalOperator> &join, BindingReplacementGraph &replacements,
+	bool RemoveGeneratedDedupJoin(LogicalOperatorPtr &join, BindingReplacementGraph &replacements, bool under_aggregate,
+	                              bool under_evidence_side);
+	bool RemoveGeneratedDomainJoin(LogicalOperatorPtr &join, BindingReplacementGraph &replacements,
 	                               bool under_aggregate, bool under_evidence_side);
 
 private:
 	Binder &binder;
-	unique_ptr<LogicalOperator> &rewrite_root;
+	LogicalOperatorPtr &rewrite_root;
 	const vector<TableIndex> &generated_dedup_cte_indexes;
 	const set<TableIndex> &preserve_marker_indexes;
 	vector<reference<LogicalCTE>> ctes;
 };
 
-GeneratedDomainJoinEliminator::GeneratedDomainJoinEliminator(Binder &binder, unique_ptr<LogicalOperator> &rewrite_root,
+GeneratedDomainJoinEliminator::GeneratedDomainJoinEliminator(Binder &binder, LogicalOperatorPtr &rewrite_root,
                                                              const vector<TableIndex> &generated_dedup_cte_indexes,
                                                              const set<TableIndex> &preserve_marker_indexes)
     : binder(binder), rewrite_root(rewrite_root), generated_dedup_cte_indexes(generated_dedup_cte_indexes),
@@ -1929,7 +1926,7 @@ bool GeneratedDomainJoinEliminator::ContainsRecursiveCTERef(LogicalOperator &op)
 	return false;
 }
 
-bool GeneratedDomainJoinEliminator::RemoveGeneratedDedupJoin(unique_ptr<LogicalOperator> &join,
+bool GeneratedDomainJoinEliminator::RemoveGeneratedDedupJoin(LogicalOperatorPtr &join,
                                                              BindingReplacementGraph &replacements,
                                                              bool under_aggregate, bool under_evidence_side) {
 	auto &comparison_join = join->Cast<LogicalComparisonJoin>();
@@ -1964,7 +1961,7 @@ bool GeneratedDomainJoinEliminator::RemoveGeneratedDedupJoin(unique_ptr<LogicalO
 	return true;
 }
 
-bool GeneratedDomainJoinEliminator::RemoveGeneratedDomainJoin(unique_ptr<LogicalOperator> &join,
+bool GeneratedDomainJoinEliminator::RemoveGeneratedDomainJoin(LogicalOperatorPtr &join,
                                                               BindingReplacementGraph &replacements,
                                                               bool under_aggregate, bool under_evidence_side) {
 	auto &comparison_join = join->Cast<LogicalComparisonJoin>();
@@ -2009,9 +2006,9 @@ bool GeneratedDomainJoinEliminator::RemoveGeneratedDomainJoin(unique_ptr<Logical
 	return true;
 }
 
-bool GeneratedDomainJoinEliminator::TryRewriteOnce(unique_ptr<LogicalOperator> &op,
-                                                   BindingReplacementGraph &replacements, bool under_aggregate,
-                                                   bool under_evidence_side, bool negated_marker_filter_above) {
+bool GeneratedDomainJoinEliminator::TryRewriteOnce(LogicalOperatorPtr &op, BindingReplacementGraph &replacements,
+                                                   bool under_aggregate, bool under_evidence_side,
+                                                   bool negated_marker_filter_above) {
 	auto child_under_aggregate = under_aggregate || op->type == LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY;
 	for (idx_t child_idx = 0; child_idx < op->children.size(); child_idx++) {
 		auto &child = op->children[child_idx];
@@ -2219,7 +2216,7 @@ struct DelimJoinCTERewriter::RewriteResult {
 };
 
 DelimJoinCTERewriter::RewriteResult
-DelimJoinCTERewriter::MaterializeDelimJoinAsCTE(unique_ptr<LogicalOperator> &plan, LogicalOperator &rewrite_root,
+DelimJoinCTERewriter::MaterializeDelimJoinAsCTE(LogicalOperatorPtr &plan, LogicalOperator &rewrite_root,
                                                 bool null_rejecting_filter_above, bool preserve_evidence_side,
                                                 bool preserve_nested_evidence_side,
                                                 optional_ptr<LogicalMaterializedCTE> input_domain) {
@@ -2425,7 +2422,7 @@ static bool CanShareMarkDomain(const LogicalComparisonJoin &upper, const set<Tab
 	       upper_key->GetReturnType().EqualsIncludingCollation(lower_key->GetReturnType());
 }
 
-DelimJoinCTERewriter::RewriteResult DelimJoinCTERewriter::RewriteDelimJoinsToCTEs(unique_ptr<LogicalOperator> &plan,
+DelimJoinCTERewriter::RewriteResult DelimJoinCTERewriter::RewriteDelimJoinsToCTEs(LogicalOperatorPtr &plan,
                                                                                   LogicalOperator &rewrite_root,
                                                                                   bool null_rejecting_filter_above,
                                                                                   bool preserve_evidence_side) {
@@ -2486,12 +2483,12 @@ DelimJoinCTERewriter::RewriteResult DelimJoinCTERewriter::RewriteDelimJoinsToCTE
 	return result;
 }
 
-void DelimJoinCTERewriter::Rewrite(Binder &binder, unique_ptr<LogicalOperator> &plan) {
+void DelimJoinCTERewriter::Rewrite(Binder &binder, LogicalOperatorPtr &plan) {
 	DelimJoinCTERewriter rewriter(binder);
 	rewriter.Rewrite(plan);
 }
 
-void DelimJoinCTERewriter::Rewrite(unique_ptr<LogicalOperator> &plan) {
+void DelimJoinCTERewriter::Rewrite(LogicalOperatorPtr &plan) {
 	marker_indexes.clear();
 	preserve_marker_indexes.clear();
 	preserve_nested_marker_indexes.clear();

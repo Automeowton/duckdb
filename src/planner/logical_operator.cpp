@@ -320,7 +320,7 @@ void LogicalOperator::Verify(ClientContext &context) {
 #endif
 }
 
-void LogicalOperator::AddChild(unique_ptr<LogicalOperator> child) {
+void LogicalOperator::AddChild(LogicalOperatorPtr child) {
 	D_ASSERT(child);
 	children.push_back(std::move(child));
 }
@@ -347,7 +347,7 @@ vector<TableIndex> LogicalOperator::GetTableIndex() const {
 	return vector<TableIndex> {};
 }
 
-unique_ptr<LogicalOperator> LogicalOperator::Copy(ClientContext &context) const {
+LogicalOperatorPtr LogicalOperator::Copy(ClientContext &context) const {
 	MemoryStream stream(Allocator::Get(context));
 	SerializationOptions options;
 	options.storage_compatibility = StorageCompatibility::Latest();

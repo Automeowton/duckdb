@@ -114,7 +114,7 @@ bool WindowJoinPushdown::CanOptimize(const LogicalOperator &op) {
 	return false;
 }
 
-unique_ptr<LogicalOperator> WindowJoinPushdown::OptimizeInternal(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr WindowJoinPushdown::OptimizeInternal(LogicalOperatorPtr op) {
 	if (!CanOptimize(*op)) {
 		for (auto &child : op->children) {
 			child = OptimizeInternal(std::move(child));
@@ -150,7 +150,7 @@ unique_ptr<LogicalOperator> WindowJoinPushdown::OptimizeInternal(unique_ptr<Logi
 	return std::move(new_window);
 }
 
-unique_ptr<LogicalOperator> WindowJoinPushdown::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr WindowJoinPushdown::Optimize(LogicalOperatorPtr op) {
 	return OptimizeInternal(std::move(op));
 }
 

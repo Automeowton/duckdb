@@ -165,9 +165,9 @@ void TopN::PushdownDynamicFilters(LogicalTopN &op) {
 	    PushDynamicFilterIntoScans(context, *op.children[0], colref.Binding(), type, nulls_first, comparison_type);
 }
 
-unique_ptr<LogicalOperator> TopN::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr TopN::Optimize(LogicalOperatorPtr op) {
 	if (CanOptimize(*op, &context)) {
-		vector<unique_ptr<LogicalOperator>> projections;
+		vector<LogicalOperatorPtr> projections;
 
 		// traverse operator tree and collect all projection nodes until we reach
 		// the order by operator

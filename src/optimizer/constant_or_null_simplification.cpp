@@ -97,7 +97,7 @@ ExpressionPtr ConstantOrNullSimplification::SimplifyExpression(LogicalOperator &
 	return expr;
 }
 
-void ConstantOrNullSimplification::OptimizeFilter(unique_ptr<LogicalOperator> &op, bool plan_has_side_effects,
+void ConstantOrNullSimplification::OptimizeFilter(LogicalOperatorPtr &op, bool plan_has_side_effects,
                                                   NotNullExpressionAnalyzer &analyzer) {
 	auto &filter = op->Cast<LogicalFilter>();
 	if (filter.children.size() != 1) {
@@ -143,14 +143,14 @@ void ConstantOrNullSimplification::OptimizeFilter(unique_ptr<LogicalOperator> &o
 	filter.expressions = std::move(remaining_expressions);
 }
 
-unique_ptr<LogicalOperator> ConstantOrNullSimplification::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr ConstantOrNullSimplification::Optimize(LogicalOperatorPtr op) {
 	const bool has_side_effects = op->HasSideEffects();
 	NotNullExpressionAnalyzer analyzer(context, *op);
 	OptimizeInternal(op, has_side_effects, analyzer);
 	return op;
 }
 
-void ConstantOrNullSimplification::OptimizeInternal(unique_ptr<LogicalOperator> &op, bool plan_has_side_effects,
+void ConstantOrNullSimplification::OptimizeInternal(LogicalOperatorPtr &op, bool plan_has_side_effects,
                                                     NotNullExpressionAnalyzer &analyzer) {
 	for (auto &child : op->children) {
 		OptimizeInternal(child, plan_has_side_effects, analyzer);

@@ -32,7 +32,7 @@ public:
 	explicit ScalarAggregateMerger(Optimizer &optimizer);
 
 	//! Rewrites every eligible group of siblings in the plan
-	void Optimize(unique_ptr<LogicalOperator> &plan);
+	void Optimize(LogicalOperatorPtr &plan);
 
 public:
 	struct Branch;
@@ -42,17 +42,17 @@ private:
 	class ConjunctIndex;
 	class ScanCollection;
 
-	void VisitOperator(unique_ptr<LogicalOperator> &op);
+	void VisitOperator(LogicalOperatorPtr &op);
 	//! Merges the eligible leaves of the cross-product tree rooted at `op`
-	void MergeCrossProduct(unique_ptr<LogicalOperator> &op);
+	void MergeCrossProduct(LogicalOperatorPtr &op);
 	//! Appends leaves[leaf_index] to branches when it has the shape of a branch
-	static void TryMatchBranch(const vector<reference<unique_ptr<LogicalOperator>>> &leaves, idx_t leaf_index,
+	static void TryMatchBranch(const vector<reference<LogicalOperatorPtr>> &leaves, idx_t leaf_index,
 	                           vector<Branch> &branches);
 	//! Whether the scans of `branch` cost enough for the merge to pay off: a table function (files, remote sources)
 	//! or a table of at least scalar_aggregate_merge_threshold rows
 	bool IsWorthMerging(const Branch &branch);
 	//! The merged leaf that replaces the branches of `group`, or null when the group cannot be merged
-	unique_ptr<LogicalOperator> MergeBranches(vector<Branch> &branches, const vector<idx_t> &group);
+	LogicalOperatorPtr MergeBranches(vector<Branch> &branches, const vector<idx_t> &group);
 
 private:
 	Optimizer &optimizer;

@@ -57,7 +57,7 @@ static bool KeepsEqualRowsTogether(const Expression &filter, const vector<JoinCo
 	return plain_columns;
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownSetOperation(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushdownSetOperation(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_UNION || op->type == LogicalOperatorType::LOGICAL_EXCEPT ||
 	         op->type == LogicalOperatorType::LOGICAL_INTERSECT);
 	auto &setop = op->Cast<LogicalSetOperation>();

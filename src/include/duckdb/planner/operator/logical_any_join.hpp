@@ -10,6 +10,7 @@
 
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/planner/operator/logical_join.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -21,7 +22,7 @@ public:
 public:
 	explicit LogicalAnyJoin(JoinType type);
 	//! Convert a stable, non-volatile ANY join into a comparison join when possible.
-	static void TrySpecialize(unique_ptr<LogicalOperator> &op);
+	static void TrySpecialize(LogicalOperatorPtr &op);
 
 	//! The JoinCondition on which this join is performed
 	ExpressionPtr condition;
@@ -30,7 +31,7 @@ public:
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 };
 
 } // namespace duckdb

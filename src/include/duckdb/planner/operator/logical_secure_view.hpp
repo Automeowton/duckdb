@@ -26,9 +26,9 @@ public:
 	static constexpr const LogicalOperatorType TYPE = LogicalOperatorType::LOGICAL_SECURE_VIEW;
 
 public:
-	LogicalSecureView(string view_name, unique_ptr<LogicalOperator> child);
+	LogicalSecureView(string view_name, LogicalOperatorPtr child);
 	LogicalSecureView(string view_name, QualifiedName source_name, vector<LogicalType> source_types,
-	                  optional_ptr<BoundAtClause> at_clause, unique_ptr<LogicalOperator> child);
+	                  optional_ptr<BoundAtClause> at_clause, LogicalOperatorPtr child);
 
 	//! The name of the view - used for printing the plan
 	string view_name;
@@ -61,7 +61,7 @@ public:
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
 protected:
 	void ResolveTypes() override;

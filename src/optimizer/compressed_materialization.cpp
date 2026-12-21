@@ -62,7 +62,7 @@ struct CMHelper {
 	static bool TypeRequiresRestore(CompressedMaterializationType materialization_type);
 
 	//! Construct a projection with resolved output types over an already resolved child.
-	static unique_ptr<LogicalProjection> CreateProjection(const Optimizer &optimizer, unique_ptr<LogicalOperator> child,
+	static unique_ptr<LogicalProjection> CreateProjection(const Optimizer &optimizer, LogicalOperatorPtr child,
 	                                                      vector<ExpressionPtr> projections);
 	static ExpressionPtr CreateStatsAwareCast(ClientContext &context, ExpressionPtr input,
 	                                          const LogicalType &target_type, const BaseStatistics &input_stats,
@@ -114,7 +114,7 @@ bool CMHelper::TypeRequiresRestore(CompressedMaterializationType materialization
 	return materialization_type != CompressedMaterializationType::INVALID;
 }
 
-unique_ptr<LogicalProjection> CMHelper::CreateProjection(const Optimizer &optimizer, unique_ptr<LogicalOperator> child,
+unique_ptr<LogicalProjection> CMHelper::CreateProjection(const Optimizer &optimizer, LogicalOperatorPtr child,
                                                          vector<ExpressionPtr> projections) {
 	const auto table_index = optimizer.binder.GenerateTableIndex();
 	auto projection = make_uniq<LogicalProjection>(table_index, std::move(projections));
@@ -355,7 +355,7 @@ unique_ptr<CompressExpression> CMHelper::CreateIntegralFunctionCompress(Expressi
 // CompressedMaterialization
 //===--------------------------------------------------------------------===//
 CompressedMaterialization::CompressedMaterialization(Optimizer &optimizer_p, LogicalOperator &root_p,
-                                                     const vector<reference<unique_ptr<LogicalOperator>>> &ancestors_p,
+                                                     const vector<reference<LogicalOperatorPtr>> &ancestors_p,
                                                      statistics_map_t &statistics_map_p)
     : optimizer(optimizer_p), context(optimizer.context), root(&root_p), ancestors(ancestors_p),
       statistics_map(statistics_map_p) {
@@ -439,7 +439,7 @@ void CompressedMaterialization::UpdateBindingInfo(CompressedMaterializationInfo 
 	}
 }
 
-void CompressedMaterialization::Compress(unique_ptr<LogicalOperator> &op, optional_idx input_max_cardinality) {
+void CompressedMaterialization::Compress(LogicalOperatorPtr &op, optional_idx input_max_cardinality) {
 	if (TopN::CanOptimize(*op)) { // Let's not mess with the TopN optimizer
 		return;
 	}
@@ -459,8 +459,7 @@ void CompressedMaterialization::Compress(unique_ptr<LogicalOperator> &op, option
 	}
 }
 
-void CompressedMaterialization::CreateProjections(unique_ptr<LogicalOperator> &op,
-                                                  CompressedMaterializationInfo &info) {
+void CompressedMaterialization::CreateProjections(LogicalOperatorPtr &op, CompressedMaterializationInfo &info) {
 	auto &materializing_op = *op;
 
 	bool compressed_anything = false;
@@ -512,7 +511,7 @@ bool CompressedMaterialization::TryCompressChild(CompressedMaterializationInfo &
 	return compressed_anything;
 }
 
-void CompressedMaterialization::CreateCompressProjection(unique_ptr<LogicalOperator> &child_op,
+void CompressedMaterialization::CreateCompressProjection(LogicalOperatorPtr &child_op,
                                                          vector<unique_ptr<CompressExpression>> compress_exprs,
                                                          CompressedMaterializationInfo &info, CMChildInfo &child_info) {
 	// Replace child op with a projection
@@ -579,7 +578,7 @@ ExpressionPtr CompressedMaterialization::CreateRestoreExpression(ExpressionPtr i
 	}
 }
 
-void CompressedMaterialization::CreateDecompressProjection(unique_ptr<LogicalOperator> &op,
+void CompressedMaterialization::CreateDecompressProjection(LogicalOperatorPtr &op,
                                                            CompressedMaterializationInfo &info) {
 	const auto bindings = op->GetColumnBindings();
 	op->ResolveOperatorTypesFromChildren();

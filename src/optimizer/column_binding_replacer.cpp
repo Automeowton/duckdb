@@ -376,8 +376,7 @@ void ColumnBindingRewrite::ApplyToOperatorBindings(LogicalOperator &op, const Bi
 	replacer.VisitOperatorBindings(op);
 }
 
-void ColumnBindingRewrite::ReplaceOutputBindings(unique_ptr<LogicalOperator> &op,
-                                                 const vector<ColumnBinding> &old_bindings,
+void ColumnBindingRewrite::ReplaceOutputBindings(LogicalOperatorPtr &op, const vector<ColumnBinding> &old_bindings,
                                                  BindingReplacementGraph &replacements) {
 	auto new_bindings = op->GetColumnBindings();
 	if (old_bindings.size() != new_bindings.size()) {
@@ -404,12 +403,12 @@ void ColumnBindingRewrite::ReplaceOutputBindings(unique_ptr<LogicalOperator> &op
 	}
 }
 
-void LayoutPreservingRewriter::RewritePlan(unique_ptr<LogicalOperator> &op) {
+void LayoutPreservingRewriter::RewritePlan(LogicalOperatorPtr &op) {
 	struct Frame {
-		explicit Frame(unique_ptr<LogicalOperator> &op_p) : op(op_p) {
+		explicit Frame(LogicalOperatorPtr &op_p) : op(op_p) {
 		}
 
-		reference<unique_ptr<LogicalOperator>> op;
+		reference<LogicalOperatorPtr> op;
 		idx_t child_index = 0;
 	};
 	if (!EnterOperator(*op)) {
@@ -512,8 +511,8 @@ void ColumnBindingRewrite::ValidateOutput(const vector<ColumnBinding> &old_outpu
 }
 
 void ColumnBindingRewrite::RewriteChild(
-    unique_ptr<LogicalOperator> &op, idx_t child_index,
-    const std::function<void(unique_ptr<LogicalOperator> &, BindingReplacementGraph &)> &rewrite) {
+    LogicalOperatorPtr &op, idx_t child_index,
+    const std::function<void(LogicalOperatorPtr &, BindingReplacementGraph &)> &rewrite) {
 	if (child_index >= op->children.size()) {
 		throw InternalException("Binding rewrite child index %llu out of range", child_index);
 	}
@@ -536,7 +535,7 @@ void ColumnBindingRewrite::RewriteChild(
 	ApplyToChild(op, child_index, std::move(old_child_bindings), replacements);
 }
 
-void ColumnBindingRewrite::ApplyToChild(unique_ptr<LogicalOperator> &op, idx_t child_index,
+void ColumnBindingRewrite::ApplyToChild(LogicalOperatorPtr &op, idx_t child_index,
                                         vector<ColumnBinding> old_child_bindings,
                                         const BindingReplacementGraph &replacements) {
 	if (child_index >= op->children.size()) {

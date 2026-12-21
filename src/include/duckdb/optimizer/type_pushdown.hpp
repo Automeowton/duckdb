@@ -107,7 +107,7 @@ struct GetBinding {
 optional<GetBinding> Resolve(ColumnBinding binding, Analyses &analyses, const Projections &projections);
 
 template <class Collect, class Replace>
-unique_ptr<LogicalOperator> PushdownOptimize(ClientContext &context, unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr PushdownOptimize(ClientContext &context, LogicalOperatorPtr op) {
 	Analyses analyses;
 	Projections projections;
 	FindGetsAndProjections(*op, analyses, projections);
@@ -148,7 +148,7 @@ class TypePushdown {
 public:
 	explicit inline TypePushdown(ClientContext &context) : context(context) {
 	}
-	inline unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op) {
+	inline LogicalOperatorPtr Optimize(LogicalOperatorPtr op) {
 		return PushdownOptimize<CastCollect, CastReplace>(context, std::move(op));
 	}
 

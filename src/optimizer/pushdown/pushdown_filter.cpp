@@ -19,7 +19,7 @@ static bool HasConstantBehindVolatile(const vector<ExpressionPtr> &expressions) 
 	return false;
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownFilter(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushdownFilter(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_FILTER);
 	auto &filter = op->Cast<LogicalFilter>();
 	if (filter.HasProjectionMap()) {

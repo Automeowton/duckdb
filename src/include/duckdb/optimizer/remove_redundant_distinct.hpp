@@ -10,6 +10,7 @@
 
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/optimizer/relation_properties.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -23,7 +24,7 @@ public:
 	RemoveRedundantDistinct() : properties(DistinctnessPropagation::UNARY_OPERATORS_AND_JOINS) {
 	}
 
-	void VisitOperator(unique_ptr<LogicalOperator> &op);
+	void VisitOperator(LogicalOperatorPtr &op);
 
 private:
 	//! The operators are visited bottom-up, so the unique sets of an operator are only computed (and cached) after

@@ -4,6 +4,7 @@
 #include "test_helpers.hpp"
 #include "duckdb/planner/sql_export_helpers.hpp"
 #include "duckdb/planner/bound_expression_sql_exporter.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 #include <cmath>
 #include <cstring>
 
@@ -13,9 +14,9 @@ using namespace duckdb;
 
 using ExportResult = LogicalPlanVerificationResult<unique_ptr<ParsedExpression>>;
 
-unique_ptr<LogicalOperator> OptimizeExportQuery(Connection &connection, const string &query);
+LogicalOperatorPtr OptimizeExportQuery(Connection &connection, const string &query);
 
-unique_ptr<LogicalOperator> BindExportQuery(Connection &connection, const string &query);
+LogicalOperatorPtr BindExportQuery(Connection &connection, const string &query);
 
 optional_ptr<const Expression> FindExpression(const Expression &expression,
                                               const std::function<bool(const Expression &)> &matches);

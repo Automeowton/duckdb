@@ -36,7 +36,7 @@ bool LimitPushdown::CanOptimize(duckdb::LogicalOperator &op) {
 	return false;
 }
 
-unique_ptr<LogicalOperator> LimitPushdown::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr LimitPushdown::Optimize(LogicalOperatorPtr op) {
 	if (CanOptimize(*op)) {
 		auto projection = std::move(op->children[0]);
 		op->children[0] = std::move(projection->children[0]);

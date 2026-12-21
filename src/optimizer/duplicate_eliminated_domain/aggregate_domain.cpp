@@ -188,8 +188,7 @@ static bool CopyExactFixedKeys(LogicalOperator &op, idx_t key, const LogicalType
 	}
 }
 
-static unique_ptr<LogicalAggregate> CreateKeyDomain(Optimizer &optimizer, unique_ptr<LogicalOperator> input,
-                                                    ExpressionPtr key) {
+static unique_ptr<LogicalAggregate> CreateKeyDomain(Optimizer &optimizer, LogicalOperatorPtr input, ExpressionPtr key) {
 	auto domain = make_uniq<LogicalAggregate>(optimizer.binder.GenerateTableIndex(),
 	                                          optimizer.binder.GenerateTableIndex(), vector<ExpressionPtr>());
 	domain->groups.push_back(std::move(key));
@@ -421,7 +420,7 @@ static unique_ptr<DomainProducer> ChooseRuntimeProducer(Optimizer &optimizer, Ag
 }
 
 static BindingReplacementGraph MaterializeRuntimeDomain(Optimizer &optimizer, const DomainAnalysis &analysis,
-                                                        unique_ptr<LogicalOperator> &op, idx_t demand_side,
+                                                        LogicalOperatorPtr &op, idx_t demand_side,
                                                         const LogicalCTERef &domain) {
 	BindingReplacementGraph replacements;
 	auto definition = std::move(op->children[demand_side]);
@@ -438,9 +437,9 @@ static BindingReplacementGraph MaterializeRuntimeDomain(Optimizer &optimizer, co
 	return replacements;
 }
 
-bool DuplicateEliminatedDomainOptimizer::TryOptimizeRuntimeDomain(unique_ptr<LogicalOperator> &op,
-                                                                  LogicalAggregate &aggregate, idx_t aggregate_side,
-                                                                  idx_t demand_index, ExpressionType comparison,
+bool DuplicateEliminatedDomainOptimizer::TryOptimizeRuntimeDomain(LogicalOperatorPtr &op, LogicalAggregate &aggregate,
+                                                                  idx_t aggregate_side, idx_t demand_index,
+                                                                  ExpressionType comparison,
                                                                   BindingReplacementGraph &replacements) {
 	auto &join = op->Cast<LogicalComparisonJoin>();
 	auto &demand = *join.children[1 - aggregate_side];
@@ -473,7 +472,7 @@ bool DuplicateEliminatedDomainOptimizer::TryOptimizeRuntimeDomain(unique_ptr<Log
 	return true;
 }
 
-bool DuplicateEliminatedDomainOptimizer::TryOptimizeDomain(unique_ptr<LogicalOperator> &op, idx_t aggregate_side,
+bool DuplicateEliminatedDomainOptimizer::TryOptimizeDomain(LogicalOperatorPtr &op, idx_t aggregate_side,
                                                            idx_t condition_index,
                                                            BindingReplacementGraph &replacements) {
 	auto &join = op->Cast<LogicalComparisonJoin>();

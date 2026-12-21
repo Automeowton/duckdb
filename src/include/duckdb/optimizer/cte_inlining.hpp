@@ -24,13 +24,13 @@ struct BoundParameterData;
 class CTEInlining {
 public:
 	explicit CTEInlining(Optimizer &optimizer);
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr op);
 	static bool IsAggregateOrWindow(const LogicalOperator &op);
 	static bool EndsInAggregateOrDistinct(const LogicalOperator &op);
 
 private:
-	void TryInlining(unique_ptr<LogicalOperator> &op);
-	bool Inline(unique_ptr<LogicalOperator> &op, LogicalOperator &materialized_cte, bool requires_copy = true);
+	void TryInlining(LogicalOperatorPtr &op);
+	bool Inline(LogicalOperatorPtr &op, LogicalOperator &materialized_cte, bool requires_copy = true);
 
 private:
 	//! The optimizer

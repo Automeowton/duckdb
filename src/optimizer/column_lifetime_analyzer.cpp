@@ -202,7 +202,7 @@ void ColumnLifetimeAnalyzer::Verify(LogicalOperator &op) {
 	}
 }
 
-void ColumnLifetimeAnalyzer::AddVerificationProjection(unique_ptr<LogicalOperator> &child,
+void ColumnLifetimeAnalyzer::AddVerificationProjection(LogicalOperatorPtr &child,
                                                        vector<ProjectionIndex> &projection_map) {
 	child->ResolveOperatorTypes();
 	const auto child_types = child->types;

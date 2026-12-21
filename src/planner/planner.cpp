@@ -37,7 +37,7 @@ Planner::Planner(ClientContext &context, PlanningMode mode)
     : binder(Binder::CreateBinder(context)), context(context), mode(mode) {
 }
 
-static void RenderSQLExplain(unique_ptr<LogicalOperator> &op, ClientContext &context, Binder &binder) {
+static void RenderSQLExplain(LogicalOperatorPtr &op, ClientContext &context, Binder &binder) {
 	if (op->type == LogicalOperatorType::LOGICAL_PREPARE) {
 		for (auto &child : op->children) {
 			RenderSQLExplain(child, context, binder);
@@ -448,8 +448,7 @@ static bool OperatorSupportsSerialization(LogicalOperator &op) {
 	return op.SupportSerialization();
 }
 
-void Planner::VerifyPlan(ClientContext &context, unique_ptr<LogicalOperator> &op,
-                         optional_ptr<bound_parameter_map_t> map) {
+void Planner::VerifyPlan(ClientContext &context, LogicalOperatorPtr &op, optional_ptr<bound_parameter_map_t> map) {
 	if (!op) {
 		return;
 	}

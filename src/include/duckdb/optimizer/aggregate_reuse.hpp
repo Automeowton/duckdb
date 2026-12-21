@@ -9,6 +9,7 @@
 
 #include "duckdb/planner/column_binding_map.hpp"
 #include "duckdb/planner/logical_operator_visitor.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -21,12 +22,12 @@ public:
 	explicit AggregateReuseOptimizer(Optimizer &optimizer);
 
 	void CollectCTEs(LogicalOperator &op);
-	void VisitOperator(unique_ptr<LogicalOperator> &op) override;
+	void VisitOperator(LogicalOperatorPtr &op) override;
 
 private:
 	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expression) override;
-	bool TryReuseSemiAggregate(unique_ptr<LogicalOperator> &op);
-	bool TryReuseMaterializedAggregate(unique_ptr<LogicalOperator> &op);
+	bool TryReuseSemiAggregate(LogicalOperatorPtr &op);
+	bool TryReuseMaterializedAggregate(LogicalOperatorPtr &op);
 
 private:
 	Optimizer &optimizer;

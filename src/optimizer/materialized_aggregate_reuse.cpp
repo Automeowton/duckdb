@@ -486,7 +486,7 @@ static ExpressionPtr RewriteToCTE(const Expression &expression, LogicalOperator 
 	return success ? std::move(result) : nullptr;
 }
 
-bool AggregateReuseOptimizer::TryReuseMaterializedAggregate(unique_ptr<LogicalOperator> &op) {
+bool AggregateReuseOptimizer::TryReuseMaterializedAggregate(LogicalOperatorPtr &op) {
 	if (op->type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
 		return false;
 	}

@@ -38,8 +38,8 @@ using namespace duckdb;
 
 namespace logical_plan_sql_export_test {
 
-static unique_ptr<LogicalOperator> OptimizeLogicalPlanExportQueryWithRepeatedPruning(Connection &connection,
-                                                                                     const string &query) {
+static LogicalOperatorPtr OptimizeLogicalPlanExportQueryWithRepeatedPruning(Connection &connection,
+                                                                            const string &query) {
 	Parser parser(*connection.context);
 	parser.ParseQuery(query);
 	REQUIRE(parser.statements.size() == 1);
@@ -835,7 +835,7 @@ TEST_CASE("Resolved subtree export preserves its original plan", "[sql_export][l
 	connection.Rollback();
 }
 
-static unique_ptr<LogicalOperator> BindResolvedReplacementPlan(Connection &connection, const string &sql) {
+static LogicalOperatorPtr BindResolvedReplacementPlan(Connection &connection, const string &sql) {
 	Parser parser(*connection.context);
 	parser.ParseQuery(sql);
 	Planner planner(*connection.context);

@@ -26,7 +26,7 @@
 
 namespace duckdb {
 
-static void RewriteAggregateCallbacks(Optimizer &optimizer, unique_ptr<LogicalOperator> &op) {
+static void RewriteAggregateCallbacks(Optimizer &optimizer, LogicalOperatorPtr &op) {
 	if (op->type == LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
 		auto &aggregate_op = op->Cast<LogicalAggregate>();
 		for (auto &expr : aggregate_op.expressions) {
@@ -1067,7 +1067,7 @@ private:
 	};
 
 public:
-	void Optimize(unique_ptr<LogicalOperator> &op) {
+	void Optimize(LogicalOperatorPtr &op) {
 		if (op->type == LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
 			RewriteAggregates(op);
 		}
@@ -1135,7 +1135,7 @@ private:
 		return true;
 	}
 
-	void RewriteAggregates(unique_ptr<LogicalOperator> &op) {
+	void RewriteAggregates(LogicalOperatorPtr &op) {
 		auto &aggr = op->Cast<LogicalAggregate>();
 		if (rule && rule->ShouldSkip(aggr)) {
 			return;
@@ -1273,7 +1273,7 @@ AggregateFunctionRewriter::AggregateFunctionRewriter(Optimizer &optimizer) : opt
 AggregateFunctionRewriter::~AggregateFunctionRewriter() {
 }
 
-void AggregateFunctionRewriter::Optimize(unique_ptr<LogicalOperator> &op) {
+void AggregateFunctionRewriter::Optimize(LogicalOperatorPtr &op) {
 	RewriteAggregateCallbacks(optimizer, op);
 	DistinctListLengthRule lengths(optimizer);
 	lengths.PrepareRewrites(*op);
@@ -1292,7 +1292,7 @@ void AggregateFunctionRewriter::Optimize(unique_ptr<LogicalOperator> &op) {
 	}
 }
 
-void AggregateFunctionRewriter::RewriteCaseToFilter(unique_ptr<LogicalOperator> &op, bool use_statistics) {
+void AggregateFunctionRewriter::RewriteCaseToFilter(LogicalOperatorPtr &op, bool use_statistics) {
 	CaseToFilterRule rule(optimizer, *op, use_statistics);
 	AggregateFunctionRewriterInternal rewriter(optimizer, rule);
 	rewriter.Optimize(op);

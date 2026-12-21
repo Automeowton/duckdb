@@ -91,8 +91,7 @@ static void StateBinaryCollation(Expression &key) {
 	}
 }
 
-static ExpressionPtr PlanExtremumRewrite(Binder &binder, BoundSubqueryExpression &expr,
-                                         unique_ptr<LogicalOperator> &plan) {
+static ExpressionPtr PlanExtremumRewrite(Binder &binder, BoundSubqueryExpression &expr, LogicalOperatorPtr &plan) {
 	auto &child_type = expr.GetChildTypes()[0];
 	auto plan_columns = plan->GetColumnBindings();
 	D_ASSERT(plan_columns.size() == 1);
@@ -250,8 +249,8 @@ static bool IsMultiColumnComparison(const BoundSubqueryExpression &expr) {
 	return false;
 }
 
-static ExpressionPtr PlanUncorrelatedSubquery(Binder &binder, BoundSubqueryExpression &expr,
-                                              unique_ptr<LogicalOperator> &root, unique_ptr<LogicalOperator> plan) {
+static ExpressionPtr PlanUncorrelatedSubquery(Binder &binder, BoundSubqueryExpression &expr, LogicalOperatorPtr &root,
+                                              LogicalOperatorPtr plan) {
 	D_ASSERT(!expr.IsCorrelated());
 	switch (expr.GetSubqueryType()) {
 	case SubqueryType::EXISTS: {
@@ -459,7 +458,7 @@ static ExpressionPtr PlanUncorrelatedSubquery(Binder &binder, BoundSubqueryExpre
 
 static unique_ptr<LogicalDependentJoin> CreateDuplicateEliminatedJoin(const CorrelatedColumns &correlated_columns,
                                                                       JoinType join_type,
-                                                                      unique_ptr<LogicalOperator> original_plan,
+                                                                      LogicalOperatorPtr original_plan,
                                                                       bool perform_delim) {
 	auto delim_join = make_uniq<LogicalDependentJoin>(join_type);
 	delim_join->correlated_columns = correlated_columns;
@@ -510,8 +509,8 @@ static bool PerformDuplicateElimination(Binder &binder, CorrelatedColumns &corre
 	return false;
 }
 
-static ExpressionPtr PlanCorrelatedSubquery(Binder &binder, BoundSubqueryExpression &expr,
-                                            unique_ptr<LogicalOperator> &root, unique_ptr<LogicalOperator> plan) {
+static ExpressionPtr PlanCorrelatedSubquery(Binder &binder, BoundSubqueryExpression &expr, LogicalOperatorPtr &root,
+                                            LogicalOperatorPtr plan) {
 	auto &correlated_columns = expr.GetBinder()->correlated_columns;
 	// Preserve the existing duplicate-elimination path for deterministic ANY queries. Volatile ANY queries require
 	// row identity for the same reason as other correlated subqueries: sharing one result between equal outer values
@@ -633,7 +632,7 @@ static JoinSide GetCurrentJoinSide(LogicalJoin &join, const Expression &expr) {
 	return JoinSide::GetCurrentJoinSide(expr, left_bindings, right_bindings);
 }
 
-static unique_ptr<LogicalOperator> &GetJoinSideRoot(LogicalJoin &join, JoinSide side, JoinSide uncorrelated_side) {
+static LogicalOperatorPtr &GetJoinSideRoot(LogicalJoin &join, JoinSide side, JoinSide uncorrelated_side) {
 	if (side == JoinSide::NONE) {
 		side = uncorrelated_side;
 	}
@@ -728,7 +727,7 @@ static void CollectDummyScanBindings(LogicalOperator &op, column_binding_set_t &
 	}
 }
 
-BindingReplacementGraph RecursiveDependentJoinPlanner::NormalizeJoinConditionOperands(unique_ptr<LogicalOperator> &op) {
+BindingReplacementGraph RecursiveDependentJoinPlanner::NormalizeJoinConditionOperands(LogicalOperatorPtr &op) {
 	BindingReplacementGraph result;
 	if (op->type != LogicalOperatorType::LOGICAL_COMPARISON_JOIN &&
 	    op->type != LogicalOperatorType::LOGICAL_ASOF_JOIN) {
@@ -899,7 +898,7 @@ static bool IsLateralUnnestFunction(LogicalOperator &op) {
 //! DUMMY_SCAN, and the projections pass the columns of the left side through. These columns get new bindings, which
 //! are returned as replacements.
 //! Any other join is left to the general decorrelation.
-static BindingReplacementGraph PlanLateralUnnest(Binder &binder, unique_ptr<LogicalOperator> &op) {
+static BindingReplacementGraph PlanLateralUnnest(Binder &binder, LogicalOperatorPtr &op) {
 	BindingReplacementGraph replacements;
 	if (op->type != LogicalOperatorType::LOGICAL_DEPENDENT_JOIN) {
 		return replacements;
@@ -979,7 +978,7 @@ static BindingReplacementGraph PlanLateralUnnest(Binder &binder, unique_ptr<Logi
 		return replacements;
 	}
 
-	auto operators = vector<unique_ptr<LogicalOperator>>::WithCapacity(operator_count);
+	auto operators = vector<LogicalOperatorPtr>::WithCapacity(operator_count);
 	auto right = std::move(join.children[1]);
 	for (idx_t i = 0; i < operator_count; i++) {
 		auto child = std::move(right->children[0]);
@@ -1037,7 +1036,7 @@ static BindingReplacementGraph PlanLateralUnnest(Binder &binder, unique_ptr<Logi
 	return replacements;
 }
 
-BindingReplacementGraph RecursiveDependentJoinPlanner::PlanOperator(unique_ptr<LogicalOperator> &op_ptr) {
+BindingReplacementGraph RecursiveDependentJoinPlanner::PlanOperator(LogicalOperatorPtr &op_ptr) {
 	PlanJoinChildFilters(*op_ptr);
 	if (op_ptr->type == LogicalOperatorType::LOGICAL_ANY_JOIN &&
 	    op_ptr->Cast<LogicalAnyJoin>().condition->HasSubquery()) {
@@ -1066,7 +1065,7 @@ BindingReplacementGraph RecursiveDependentJoinPlanner::PlanOperator(unique_ptr<L
 		for (idx_t i = 0; i < op_ptr->children.size(); i++) {
 			D_ASSERT(op_ptr->children[i]);
 			ColumnBindingRewrite::RewriteChild(
-			    op_ptr, i, [&](unique_ptr<LogicalOperator> &child, BindingReplacementGraph &child_replacements) {
+			    op_ptr, i, [&](LogicalOperatorPtr &child, BindingReplacementGraph &child_replacements) {
 				    child_replacements = PlanOperator(child);
 				    operator_replacements.Merge(child_replacements);
 			    });
@@ -1080,16 +1079,16 @@ BindingReplacementGraph RecursiveDependentJoinPlanner::PlanOperator(unique_ptr<L
 	return operator_replacements;
 }
 
-BindingReplacementGraph RecursiveDependentJoinPlanner::PlanAnyJoinCondition(unique_ptr<LogicalOperator> &op_ptr) {
+BindingReplacementGraph RecursiveDependentJoinPlanner::PlanAnyJoinCondition(LogicalOperatorPtr &op_ptr) {
 	auto old_output = op_ptr->GetColumnBindings();
 	BindingReplacementGraph operator_replacements;
 
 	for (idx_t child_index = 0; child_index < op_ptr->children.size(); child_index++) {
-		ColumnBindingRewrite::RewriteChild(
-		    op_ptr, child_index, [&](unique_ptr<LogicalOperator> &child, BindingReplacementGraph &child_replacements) {
-			    child_replacements = PlanOperator(child);
-			    operator_replacements.Merge(child_replacements);
-		    });
+		ColumnBindingRewrite::RewriteChild(op_ptr, child_index,
+		                                   [&](LogicalOperatorPtr &child, BindingReplacementGraph &child_replacements) {
+			                                   child_replacements = PlanOperator(child);
+			                                   operator_replacements.Merge(child_replacements);
+		                                   });
 	}
 
 	BindingReplacementGraph pair_replacements;
@@ -1105,17 +1104,17 @@ BindingReplacementGraph RecursiveDependentJoinPlanner::PlanAnyJoinCondition(uniq
 	D_ASSERT(join.condition);
 	PlanJoinSubqueries(join, join.condition, JoinSide::LEFT);
 	for (idx_t child_index = 0; child_index < join.children.size(); child_index++) {
-		ColumnBindingRewrite::RewriteChild(
-		    op_ptr, child_index, [&](unique_ptr<LogicalOperator> &child, BindingReplacementGraph &child_replacements) {
-			    child_replacements = PlanOperator(child);
-			    operator_replacements.Merge(child_replacements);
-		    });
+		ColumnBindingRewrite::RewriteChild(op_ptr, child_index,
+		                                   [&](LogicalOperatorPtr &child, BindingReplacementGraph &child_replacements) {
+			                                   child_replacements = PlanOperator(child);
+			                                   operator_replacements.Merge(child_replacements);
+		                                   });
 	}
 	ColumnBindingRewrite::ValidateOutput(old_output, op_ptr->GetColumnBindings(), operator_replacements);
 	return operator_replacements;
 }
 
-void RecursiveDependentJoinPlanner::Plan(Binder &binder, unique_ptr<LogicalOperator> &op) {
+void RecursiveDependentJoinPlanner::Plan(Binder &binder, LogicalOperatorPtr &op) {
 	RecursiveDependentJoinPlanner planner(binder);
 	planner.PlanOperator(op);
 }
@@ -1170,7 +1169,7 @@ static ExpressionPtr CreateTryErrorRethrow(Binder &binder, ExpressionPtr subquer
 	return BindTryRethrowFunction(binder, TryRethrowFun::Name, std::move(rethrow_children));
 }
 
-ExpressionPtr Binder::PlanSubquery(BoundSubqueryExpression &expr, unique_ptr<LogicalOperator> &root) {
+ExpressionPtr Binder::PlanSubquery(BoundSubqueryExpression &expr, LogicalOperatorPtr &root) {
 	D_ASSERT(root);
 	// first we translate the QueryNode of the subquery into a logical plan
 	auto subquery_root = std::move(expr.SubqueryMutable().plan);
@@ -1198,7 +1197,7 @@ ExpressionPtr Binder::PlanSubquery(BoundSubqueryExpression &expr, unique_ptr<Log
 	return result_expression;
 }
 
-void Binder::PlanSubqueries(ExpressionPtr &expr_ptr, unique_ptr<LogicalOperator> &root) {
+void Binder::PlanSubqueries(ExpressionPtr &expr_ptr, LogicalOperatorPtr &root) {
 	if (!expr_ptr) {
 		return;
 	}
@@ -1214,9 +1213,8 @@ void Binder::PlanSubqueries(ExpressionPtr &expr_ptr, unique_ptr<LogicalOperator>
 	}
 }
 
-unique_ptr<LogicalOperator> Binder::PlanLateralJoin(unique_ptr<LogicalOperator> left, unique_ptr<LogicalOperator> right,
-                                                    CorrelatedColumns &correlated, JoinType join_type,
-                                                    ExpressionPtr condition) {
+LogicalOperatorPtr Binder::PlanLateralJoin(LogicalOperatorPtr left, LogicalOperatorPtr right,
+                                           CorrelatedColumns &correlated, JoinType join_type, ExpressionPtr condition) {
 	// scan the right operator for correlated columns
 	// correlated LATERAL JOIN
 	if (condition) {

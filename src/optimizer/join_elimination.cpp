@@ -42,7 +42,7 @@ void JoinElimination::OptimizeChild(LogicalOperator &op, idx_t child_idx, JoinEl
 	}
 }
 
-void JoinElimination::OptimizeJoin(unique_ptr<LogicalOperator> &op) {
+void JoinElimination::OptimizeJoin(LogicalOperatorPtr &op) {
 	while (true) {
 		auto &join = *op;
 		// the pipelines of the two sides inherit the references of the operators above
@@ -103,7 +103,7 @@ void JoinElimination::OptimizeJoinChild(LogicalOperator &join, idx_t child_idx, 
 	child.removed_joins += nested->removed_joins;
 }
 
-void JoinElimination::OptimizeOperator(unique_ptr<LogicalOperator> &op_ptr, bool replaceable) {
+void JoinElimination::OptimizeOperator(LogicalOperatorPtr &op_ptr, bool replaceable) {
 	if (op_ptr->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		if (replaceable) {
 			OptimizeJoin(op_ptr);
@@ -145,7 +145,7 @@ void JoinElimination::OptimizeOperator(unique_ptr<LogicalOperator> &op_ptr, bool
 	}
 }
 
-unique_ptr<LogicalOperator> JoinElimination::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr JoinElimination::Optimize(LogicalOperatorPtr op) {
 	effects = make_shared_ptr<RemovedSubtreeEffects>(*op);
 	OptimizeOperator(op, false);
 	return op;
@@ -155,7 +155,7 @@ bool JoinElimination::RemovedJoin() const {
 	return removed_joins > 0;
 }
 
-bool JoinElimination::TryEliminateJoin(unique_ptr<LogicalOperator> &op) {
+bool JoinElimination::TryEliminateJoin(LogicalOperatorPtr &op) {
 	auto &join = op->Cast<LogicalComparisonJoin>();
 	idx_t inner_idx = 1;
 	idx_t outer_idx = 0;

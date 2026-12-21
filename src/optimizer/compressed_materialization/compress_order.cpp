@@ -4,7 +4,7 @@
 
 namespace duckdb {
 
-void CompressedMaterialization::CompressOrder(unique_ptr<LogicalOperator> &op) {
+void CompressedMaterialization::CompressOrder(LogicalOperatorPtr &op) {
 	auto &order = op->Cast<LogicalOrder>();
 
 	// Find all bindings referenced by non-colref expressions in the order nodes
@@ -41,7 +41,7 @@ void CompressedMaterialization::CompressOrder(unique_ptr<LogicalOperator> &op) {
 	UpdateOrderStats(op);
 }
 
-void CompressedMaterialization::UpdateOrderStats(unique_ptr<LogicalOperator> &op) {
+void CompressedMaterialization::UpdateOrderStats(LogicalOperatorPtr &op) {
 	if (op->type != LogicalOperatorType::LOGICAL_PROJECTION) {
 		return;
 	}

@@ -309,7 +309,7 @@ struct ScalarAggregateMerger::Branch {
 	optional_ptr<LogicalProjection> projection;
 	reference<LogicalAggregate> aggregate;
 	//! The slot under the filters: the scan, or the cross product of scans of different tables (a FROM list)
-	reference<unique_ptr<LogicalOperator>> relation;
+	reference<LogicalOperatorPtr> relation;
 	ScanCollection scans;
 	//! The filters' predicates, with ANDs split into their conjuncts
 	vector<reference<const Expression>> conjuncts;
@@ -467,7 +467,7 @@ static bool TreeHasProjectionMap(const LogicalOperator &op) {
 ScalarAggregateMerger::ScalarAggregateMerger(Optimizer &optimizer) : optimizer(optimizer) {
 }
 
-void ScalarAggregateMerger::Optimize(unique_ptr<LogicalOperator> &plan) {
+void ScalarAggregateMerger::Optimize(LogicalOperatorPtr &plan) {
 	// Merging or removing leaves moves the positions a projection map names: only plans without them.
 	if (TreeHasProjectionMap(*plan)) {
 		return;
@@ -483,7 +483,7 @@ void ScalarAggregateMerger::Optimize(unique_ptr<LogicalOperator> &plan) {
 	plan->ResolveOperatorTypes();
 }
 
-void ScalarAggregateMerger::VisitOperator(unique_ptr<LogicalOperator> &op) {
+void ScalarAggregateMerger::VisitOperator(LogicalOperatorPtr &op) {
 	if (op->type == LogicalOperatorType::LOGICAL_CROSS_PRODUCT) {
 		MergeCrossProduct(op);
 		return;
@@ -493,7 +493,7 @@ void ScalarAggregateMerger::VisitOperator(unique_ptr<LogicalOperator> &op) {
 	}
 }
 
-static void CollectLeaves(unique_ptr<LogicalOperator> &op, vector<reference<unique_ptr<LogicalOperator>>> &leaves) {
+static void CollectLeaves(LogicalOperatorPtr &op, vector<reference<LogicalOperatorPtr>> &leaves) {
 	if (op->type == LogicalOperatorType::LOGICAL_CROSS_PRODUCT) {
 		for (auto &child : op->children) {
 			CollectLeaves(child, leaves);
@@ -504,7 +504,7 @@ static void CollectLeaves(unique_ptr<LogicalOperator> &op, vector<reference<uniq
 }
 
 //! Remove empty cross products and collapse those with only one surviving child.
-static void PruneCrossProduct(unique_ptr<LogicalOperator> &op) {
+static void PruneCrossProduct(LogicalOperatorPtr &op) {
 	if (!op || op->type != LogicalOperatorType::LOGICAL_CROSS_PRODUCT) {
 		return;
 	}
@@ -531,8 +531,8 @@ bool ScalarAggregateMerger::IsWorthMerging(const Branch &branch) {
 	return false;
 }
 
-void ScalarAggregateMerger::MergeCrossProduct(unique_ptr<LogicalOperator> &op) {
-	vector<reference<unique_ptr<LogicalOperator>>> leaves;
+void ScalarAggregateMerger::MergeCrossProduct(LogicalOperatorPtr &op) {
+	vector<reference<LogicalOperatorPtr>> leaves;
 	CollectLeaves(op, leaves);
 	for (auto &leaf : leaves) {
 		VisitOperator(leaf.get());
@@ -561,7 +561,7 @@ void ScalarAggregateMerger::MergeCrossProduct(unique_ptr<LogicalOperator> &op) {
 		}
 	}
 	// the merged leaf takes the place of a group's first branch; the other branches' leaves go
-	vector<unique_ptr<LogicalOperator>> merged_leaves(leaves.size());
+	vector<LogicalOperatorPtr> merged_leaves(leaves.size());
 	vector<bool> removed(leaves.size(), false);
 	bool changed = false;
 	for (auto &group : groups) {
@@ -594,8 +594,8 @@ void ScalarAggregateMerger::MergeCrossProduct(unique_ptr<LogicalOperator> &op) {
 	D_ASSERT(op);
 }
 
-void ScalarAggregateMerger::TryMatchBranch(const vector<reference<unique_ptr<LogicalOperator>>> &leaves,
-                                           idx_t leaf_index, vector<Branch> &branches) {
+void ScalarAggregateMerger::TryMatchBranch(const vector<reference<LogicalOperatorPtr>> &leaves, idx_t leaf_index,
+                                           vector<Branch> &branches) {
 	reference<LogicalOperator> op = *leaves[leaf_index].get();
 	optional_ptr<LogicalProjection> projection;
 	if (op.get().type == LogicalOperatorType::LOGICAL_PROJECTION) {
@@ -617,7 +617,7 @@ void ScalarAggregateMerger::TryMatchBranch(const vector<reference<unique_ptr<Log
 		}
 	}
 	vector<reference<const Expression>> conjuncts;
-	reference<unique_ptr<LogicalOperator>> relation = aggregate.children[0];
+	reference<LogicalOperatorPtr> relation = aggregate.children[0];
 	while (relation.get()->type == LogicalOperatorType::LOGICAL_FILTER) {
 		for (auto &expr : relation.get()->Cast<LogicalFilter>().expressions) {
 			SplitConjunction(*expr, conjuncts);
@@ -636,7 +636,7 @@ void ScalarAggregateMerger::TryMatchBranch(const vector<reference<unique_ptr<Log
 	branches.push_back(Branch {leaf_index, projection, aggregate, relation, std::move(scans), std::move(conjuncts)});
 }
 
-unique_ptr<LogicalOperator> ScalarAggregateMerger::MergeBranches(vector<Branch> &branches, const vector<idx_t> &group) {
+LogicalOperatorPtr ScalarAggregateMerger::MergeBranches(vector<Branch> &branches, const vector<idx_t> &group) {
 	auto &binder = optimizer.binder;
 	auto &first = branches[group[0]];
 	// every branch's scan bindings land on the first branch's scan of the same table, which gains the columns it
@@ -796,7 +796,7 @@ unique_ptr<LogicalOperator> ScalarAggregateMerger::MergeBranches(vector<Branch> 
 	}
 
 	// projection -> aggregate -> filter [shared AND (OR of the branches' own predicates)] -> the first branch's scan(s)
-	unique_ptr<LogicalOperator> relation = std::move(first.relation.get());
+	LogicalOperatorPtr relation = std::move(first.relation.get());
 	vector<ExpressionPtr> filters = std::move(shared);
 	if (every_branch_restricted) {
 		// branches with the same predicate (q9 has three per range) contribute one alternative

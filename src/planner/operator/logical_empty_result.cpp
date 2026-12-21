@@ -2,7 +2,7 @@
 
 namespace duckdb {
 
-LogicalEmptyResult::LogicalEmptyResult(unique_ptr<LogicalOperator> op)
+LogicalEmptyResult::LogicalEmptyResult(LogicalOperatorPtr op)
     : LogicalOperator(LogicalOperatorType::LOGICAL_EMPTY_RESULT) {
 	this->bindings = op->GetColumnBindings();
 

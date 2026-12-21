@@ -25,8 +25,7 @@ public:
 
 public:
 	LogicalRecursiveCTE(Identifier ctename_p, TableIndex table_index, idx_t column_count, bool union_all,
-	                    vector<ExpressionPtr> key_targets, unique_ptr<LogicalOperator> top,
-	                    unique_ptr<LogicalOperator> bottom);
+	                    vector<ExpressionPtr> key_targets, LogicalOperatorPtr top, LogicalOperatorPtr bottom);
 
 	bool union_all;
 	// Flag if recurring table is referenced, if not we do not copy ht into ColumnDataCollection
@@ -43,7 +42,7 @@ public:
 	}
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
 	vector<TableIndex> GetTableIndex() const override;
 	string GetName() const override;

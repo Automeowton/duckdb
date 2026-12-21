@@ -52,11 +52,10 @@ void LogicalLimit::WarnUnorderedOffset(ClientContext &context) {
 	                   "preserve_insertion_order=false. Add an ORDER BY to make the result deterministic.");
 }
 
-unique_ptr<LogicalOperator> LogicalLimit::CreatePartitionedLimit(Binder &binder, const BoundLimitNode &limit_val,
-                                                                 const BoundLimitNode &offset_val,
-                                                                 vector<ExpressionPtr> partitions,
-                                                                 vector<BoundOrderByNode> orders,
-                                                                 unique_ptr<LogicalOperator> child) {
+LogicalOperatorPtr LogicalLimit::CreatePartitionedLimit(Binder &binder, const BoundLimitNode &limit_val,
+                                                        const BoundLimitNode &offset_val,
+                                                        vector<ExpressionPtr> partitions,
+                                                        vector<BoundOrderByNode> orders, LogicalOperatorPtr child) {
 	auto child_column_count = child->GetColumnBindings().size();
 
 	auto window_index = binder.GenerateTableIndex();

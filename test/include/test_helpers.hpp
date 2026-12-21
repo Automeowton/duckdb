@@ -25,6 +25,7 @@
 #include "duckdb/common/string_util.hpp"
 #include "duckdb/common/enum_util.hpp"
 #include "duckdb/common/types.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 #include "test_config.hpp"
 #include <sstream>
 #include <iostream>
@@ -190,7 +191,7 @@ duckdb::unique_ptr<duckdb::QueryResultStream<>> OpenStream(duckdb::Connection &c
 duckdb::unique_ptr<duckdb::QueryResult> DrainStream(duckdb::QueryResultStream<> &stream);
 void CreateViewOver(Connection &con, unique_ptr<TableRef> table_ref, const string &name, bool replace, bool temporary);
 //! Plan and optimize a single statement, returning the logical plan for inspection
-unique_ptr<LogicalOperator> TestExtractPlan(Connection &con, const string &query);
+LogicalOperatorPtr TestExtractPlan(Connection &con, const string &query);
 
 #define REQUIRE_NO_FAIL(result) REQUIRE(NO_FAIL((result)))
 #define REQUIRE_FAIL(result)    REQUIRE((result)->HasError())

@@ -13,6 +13,7 @@
 #include "duckdb/common/vector.hpp"
 #include "duckdb/common/enums/set_operation_type.hpp"
 #include "duckdb/common/shared_ptr.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -32,7 +33,7 @@ struct ExtraBoundInfo {
 };
 
 struct BoundStatement {
-	unique_ptr<LogicalOperator> plan;
+	LogicalOperatorPtr plan;
 	vector<LogicalType> types;
 	vector<Identifier> names;
 	ExtraBoundInfo extra_info;

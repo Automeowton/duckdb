@@ -108,7 +108,7 @@ static bool CanRemoveRepeatedFilter(const Expression &expr) {
 }
 
 static void RemoveEnforcedConjuncts(const LogicalFilter &restriction, const vector<ColumnBinding> &producer_bindings,
-                                    const vector<reference<unique_ptr<LogicalOperator>>> &reader_filters) {
+                                    const vector<reference<LogicalOperatorPtr>> &reader_filters) {
 	expression_set_t enforced;
 	for (auto &expr : restriction.expressions) {
 		if (CanRemoveRepeatedFilter(*expr)) {
@@ -163,14 +163,14 @@ class FilterPushdown::CTEFilterRewriter {
 		CTEFilterInfo info;
 		idx_t recursive_depth;
 		reference_set_t<LogicalCTERef> conditional_consumers;
-		vector<reference<unique_ptr<LogicalOperator>>> reader_filters;
+		vector<reference<LogicalOperatorPtr>> reader_filters;
 	};
 
 public:
 	explicit CTEFilterRewriter(FilterPushdown &pushdown) : pushdown(pushdown) {
 	}
 
-	void Rewrite(unique_ptr<LogicalOperator> &op) {
+	void Rewrite(LogicalOperatorPtr &op) {
 		Initialize(*op);
 		Visit(op, nullptr);
 #ifdef DEBUG
@@ -221,7 +221,7 @@ private:
 		return properties;
 	}
 
-	void Visit(unique_ptr<LogicalOperator> &node, optional_ptr<unique_ptr<LogicalOperator>> parent) {
+	void Visit(LogicalOperatorPtr &node, optional_ptr<LogicalOperatorPtr> parent) {
 		auto &op = *node;
 		if (op.type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE) {
 			VisitCTE(op.Cast<LogicalMaterializedCTE>());
@@ -290,8 +290,7 @@ private:
 	}
 };
 
-unique_ptr<LogicalOperator> FilterPushdown::RewriteAndRestrictCTEs(Optimizer &optimizer,
-                                                                   unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::RewriteAndRestrictCTEs(Optimizer &optimizer, LogicalOperatorPtr op) {
 	if (optimizer.OptimizerDisabled(OptimizerType::FILTER_PUSHDOWN)) {
 		return op;
 	}
@@ -307,7 +306,7 @@ unique_ptr<LogicalOperator> FilterPushdown::RewriteAndRestrictCTEs(Optimizer &op
 	return op;
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownMaterializedCTE(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushdownMaterializedCTE(LogicalOperatorPtr op) {
 	if (cte_state) {
 		// The later entrypoint settles consumers before rewriting their producers.
 		cte_state->deferred_producers[op->Cast<LogicalMaterializedCTE>().table_index] = projection_mode;

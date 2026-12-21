@@ -15,8 +15,8 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> RecursiveDependentJoinPlanner::PlanPairDependentLateralJoin(
-    Binder &binder, unique_ptr<LogicalOperator> left, unique_ptr<LogicalOperator> right, ExpressionPtr condition,
+LogicalOperatorPtr RecursiveDependentJoinPlanner::PlanPairDependentLateralJoin(
+    Binder &binder, LogicalOperatorPtr left, LogicalOperatorPtr right, ExpressionPtr condition,
     const unordered_set<TableIndex> &left_bindings, JoinType join_type) {
 	auto filter = make_uniq<LogicalFilter>(std::move(condition));
 	filter->AddChild(std::move(right));
@@ -71,9 +71,9 @@ bool RecursiveDependentJoinPlanner::CanRewritePairDependentJoinCondition(Logical
 	return HasPairDependentSubquery(*join.condition, left_bindings, right_bindings);
 }
 
-static unique_ptr<LogicalOperator> RestoreJoinOutput(Binder &binder, unique_ptr<LogicalOperator> plan,
-                                                     const vector<ColumnBinding> &expected_bindings,
-                                                     BindingReplacementGraph &replacements) {
+static LogicalOperatorPtr RestoreJoinOutput(Binder &binder, LogicalOperatorPtr plan,
+                                            const vector<ColumnBinding> &expected_bindings,
+                                            BindingReplacementGraph &replacements) {
 	plan->ResolveOperatorTypes();
 	auto output = ColumnBindingLayout(plan->GetColumnBindings(), "normalized pair-dependent join output");
 	if (output.HasSameLayout(expected_bindings)) {
@@ -94,8 +94,7 @@ static unique_ptr<LogicalOperator> RestoreJoinOutput(Binder &binder, unique_ptr<
 	return std::move(projection);
 }
 
-bool RecursiveDependentJoinPlanner::TryRewritePairDependentJoinCondition(Binder &binder,
-                                                                         unique_ptr<LogicalOperator> &op,
+bool RecursiveDependentJoinPlanner::TryRewritePairDependentJoinCondition(Binder &binder, LogicalOperatorPtr &op,
                                                                          BindingReplacementGraph &replacements) {
 	if (!op || !CanRewritePairDependentJoinCondition(*op)) {
 		return false;

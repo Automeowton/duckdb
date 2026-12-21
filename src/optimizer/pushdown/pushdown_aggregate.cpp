@@ -37,7 +37,7 @@ void FilterPushdown::ExtractFilterBindings(const Expression &expr, vector<Column
 	    expr, [&](const BoundColumnRefExpression &colref) { bindings.push_back(colref.Binding()); });
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownAggregate(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushdownAggregate(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY);
 	auto &aggr = op->Cast<LogicalAggregate>();
 

@@ -8,7 +8,7 @@
 
 namespace duckdb {
 
-void Binder::BindVacuumTable(LogicalVacuum &vacuum, unique_ptr<LogicalOperator> &root) {
+void Binder::BindVacuumTable(LogicalVacuum &vacuum, LogicalOperatorPtr &root) {
 	auto &info = vacuum.GetInfo();
 	if (!info.has_table) {
 		return;
@@ -82,7 +82,7 @@ void Binder::BindVacuumTable(LogicalVacuum &vacuum, unique_ptr<LogicalOperator> 
 BoundStatement Binder::Bind(VacuumStatement &stmt) {
 	BoundStatement result;
 
-	unique_ptr<LogicalOperator> root;
+	LogicalOperatorPtr root;
 
 	auto vacuum = make_uniq<LogicalVacuum>(std::move(stmt.info));
 	BindVacuumTable(*vacuum, root);

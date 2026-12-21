@@ -14,6 +14,7 @@
 #include "duckdb/planner/joinside.hpp"
 #include "duckdb/planner/operator/logical_join.hpp"
 #include "duckdb/execution/operator/join/join_filter_pushdown.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -41,27 +42,25 @@ public:
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
 public:
-	static unique_ptr<LogicalOperator> CreateJoin(ClientContext &context, JoinType type, JoinRefType ref_type,
-	                                              unique_ptr<LogicalOperator> left_child,
-	                                              unique_ptr<LogicalOperator> right_child, ExpressionPtr condition);
-	static unique_ptr<LogicalOperator> CreateJoin(JoinType type, JoinRefType ref_type,
-	                                              unique_ptr<LogicalOperator> left_child,
-	                                              unique_ptr<LogicalOperator> right_child,
-	                                              vector<JoinCondition> conditions);
+	static LogicalOperatorPtr CreateJoin(ClientContext &context, JoinType type, JoinRefType ref_type,
+	                                     LogicalOperatorPtr left_child, LogicalOperatorPtr right_child,
+	                                     ExpressionPtr condition);
+	static LogicalOperatorPtr CreateJoin(JoinType type, JoinRefType ref_type, LogicalOperatorPtr left_child,
+	                                     LogicalOperatorPtr right_child, vector<JoinCondition> conditions);
 
 	static void ExtractJoinConditions(ClientContext &context, JoinType type, JoinRefType ref_type,
-	                                  unique_ptr<LogicalOperator> &left_child, unique_ptr<LogicalOperator> &right_child,
+	                                  LogicalOperatorPtr &left_child, LogicalOperatorPtr &right_child,
 	                                  const unordered_set<TableIndex> &left_bindings,
 	                                  const unordered_set<TableIndex> &right_bindings,
 	                                  vector<ExpressionPtr> &expressions, vector<JoinCondition> &conditions);
 	static void ExtractJoinConditions(ClientContext &context, JoinType type, JoinRefType ref_type,
-	                                  unique_ptr<LogicalOperator> &left_child, unique_ptr<LogicalOperator> &right_child,
+	                                  LogicalOperatorPtr &left_child, LogicalOperatorPtr &right_child,
 	                                  vector<ExpressionPtr> &expressions, vector<JoinCondition> &conditions);
 	static void ExtractJoinConditions(ClientContext &context, JoinType type, JoinRefType ref_type,
-	                                  unique_ptr<LogicalOperator> &left_child, unique_ptr<LogicalOperator> &right_child,
+	                                  LogicalOperatorPtr &left_child, LogicalOperatorPtr &right_child,
 	                                  ExpressionPtr condition, vector<JoinCondition> &conditions);
 
 	bool HasEquality(idx_t &range_count) const;

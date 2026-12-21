@@ -68,7 +68,7 @@ public:
 		}
 	}
 
-	static void WaggleOptimizeFunction(OptimizerExtensionInput &input, duckdb::unique_ptr<LogicalOperator> &plan) {
+	static void WaggleOptimizeFunction(OptimizerExtensionInput &input, duckdb::LogicalOperatorPtr &plan) {
 		if (!HasParquetScan(*plan)) {
 			return;
 		}

@@ -11,6 +11,7 @@
 #include "duckdb/common/vector.hpp"
 #include "duckdb/planner/column_binding_map.hpp"
 #include "duckdb/planner/logical_operator_visitor.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -50,6 +51,6 @@ private:
 	static void GenerateProjectionMap(vector<ColumnBinding> bindings, column_binding_set_t &unused_bindings,
 	                                  vector<ProjectionIndex> &map);
 	void Verify(LogicalOperator &op);
-	void AddVerificationProjection(unique_ptr<LogicalOperator> &child, vector<ProjectionIndex> &projection_map);
+	void AddVerificationProjection(LogicalOperatorPtr &child, vector<ProjectionIndex> &projection_map);
 };
 } // namespace duckdb

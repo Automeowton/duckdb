@@ -10,6 +10,7 @@
 
 #include "duckdb/optimizer/optimizer.hpp"
 #include "duckdb/common/unordered_map.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 class TableFilterSet;
@@ -21,11 +22,11 @@ public:
 	}
 
 	Optimizer &optimizer;
-	unique_ptr<LogicalOperator> root;
+	LogicalOperatorPtr root;
 
 public:
 	//! Search for filters to be reordered
-	unique_ptr<LogicalOperator> Rewrite(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Rewrite(LogicalOperatorPtr op);
 	//! Reorder the expressions of a filter
 	void ReorderExpressions(vector<ExpressionPtr> &expressions);
 	//! Return the cost of an expression

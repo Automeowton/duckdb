@@ -7,7 +7,7 @@
 
 namespace logical_plan_sql_export_test {
 
-unique_ptr<LogicalOperator> OptimizeLogicalPlanExportQuery(Connection &connection, const string &query) {
+LogicalOperatorPtr OptimizeLogicalPlanExportQuery(Connection &connection, const string &query) {
 	Parser parser(*connection.context);
 	parser.ParseQuery(query);
 	REQUIRE(parser.statements.size() == 1);
@@ -72,7 +72,7 @@ unique_ptr<LogicalExpressionGet> IntegerValues(TableIndex table_index,
 	return result;
 }
 
-unique_ptr<LogicalProjection> PlanProjection(TableIndex table_index, unique_ptr<LogicalOperator> child,
+unique_ptr<LogicalProjection> PlanProjection(TableIndex table_index, LogicalOperatorPtr child,
                                              vector<ExpressionPtr> expressions) {
 	auto result = make_uniq<LogicalProjection>(table_index, std::move(expressions));
 	result->children.push_back(std::move(child));

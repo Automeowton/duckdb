@@ -555,11 +555,9 @@ void IndexBinder::InitCreateIndexInfo(LogicalGet &get, CreateIndexInfo &info) {
 	get.AddColumnId(COLUMN_IDENTIFIER_ROW_ID);
 }
 
-unique_ptr<LogicalOperator> IndexBinder::BindCreateIndex(ClientContext &context,
-                                                         unique_ptr<CreateIndexInfo> create_index_info,
-                                                         TableCatalogEntry &table_entry,
-                                                         unique_ptr<LogicalOperator> plan,
-                                                         unique_ptr<AlterTableInfo> alter_table_info) {
+LogicalOperatorPtr IndexBinder::BindCreateIndex(ClientContext &context, unique_ptr<CreateIndexInfo> create_index_info,
+                                                TableCatalogEntry &table_entry, LogicalOperatorPtr plan,
+                                                unique_ptr<AlterTableInfo> alter_table_info) {
 	// Add the dependencies.
 	auto &dependencies = create_index_info->dependencies;
 	auto &catalog = table_entry.ParentCatalog();

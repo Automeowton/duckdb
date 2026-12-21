@@ -11,6 +11,7 @@
 #include "duckdb/planner/column_binding_map.hpp"
 #include "duckdb/planner/expression/bound_columnref_expression.hpp"
 #include "duckdb/planner/logical_operator_visitor.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 class Optimizer;
@@ -26,12 +27,12 @@ public:
 	    Optimizer &optimizer, AggregateRewritePolicy policy, bool rewrite_distinct = false,
 	    optional_ptr<const column_binding_map_t<unique_ptr<BaseStatistics>>> statistics = nullptr);
 
-	void VisitOperator(unique_ptr<LogicalOperator> &op) override;
+	void VisitOperator(LogicalOperatorPtr &op) override;
 	bool WasChanged() const;
 	bool HasNewFilters() const;
 
 private:
-	bool TryRewrite(unique_ptr<LogicalOperator> &op);
+	bool TryRewrite(LogicalOperatorPtr &op);
 	bool ShouldRewrite(const BoundAggregateExpression &aggregate, const LogicalAggregate &op) const;
 	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override;
 

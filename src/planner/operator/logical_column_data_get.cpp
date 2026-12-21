@@ -84,7 +84,7 @@ void LogicalColumnDataGet::Serialize(Serializer &serializer) const {
 	                                                      GenerateColumnDataColumnIds(chunk_types.size()));
 }
 
-unique_ptr<LogicalOperator> LogicalColumnDataGet::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalColumnDataGet::Deserialize(Deserializer &deserializer) {
 	auto table_index = deserializer.ReadPropertyWithDefault<TableIndex>(200, "table_index");
 	auto chunk_types = deserializer.ReadPropertyWithDefault<vector<LogicalType>>(201, "chunk_types");
 	auto collection =

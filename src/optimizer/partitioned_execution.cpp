@@ -14,7 +14,7 @@
 
 namespace duckdb {
 
-PartitionedExecution::PartitionedExecution(Optimizer &optimizer_p, unique_ptr<LogicalOperator> &root_p)
+PartitionedExecution::PartitionedExecution(Optimizer &optimizer_p, LogicalOperatorPtr &root_p)
     : optimizer(optimizer_p), root(root_p),
       num_threads(TaskScheduler::GetScheduler(optimizer.context).NumberOfThreads()) {
 }
@@ -459,14 +459,13 @@ ExpressionType PartitionedExecutionGetExpressionType(PartitionedExecutionStatsTy
 	}
 }
 
-void PartitionedExecutionSplitPipeline(Optimizer &optimizer, unique_ptr<LogicalOperator> &root,
-                                       unique_ptr<LogicalOperator> &op,
+void PartitionedExecutionSplitPipeline(Optimizer &optimizer, LogicalOperatorPtr &root, LogicalOperatorPtr &op,
                                        const vector<PartitionedExecutionColumn> &columns, const idx_t &range_col_idx,
                                        const vector<PartitionedExecutionRange> &ranges) {
-	vector<unique_ptr<LogicalOperator>> children;
+	vector<LogicalOperatorPtr> children;
 	for (const auto &range : ranges) {
 		LogicalOperatorDeepCopy deep_copy(optimizer.binder, nullptr);
-		unique_ptr<LogicalOperator> copy;
+		LogicalOperatorPtr copy;
 		try {
 			copy = deep_copy.DeepCopy(op);
 		} catch (NotImplementedException &) {
@@ -480,7 +479,7 @@ void PartitionedExecutionSplitPipeline(Optimizer &optimizer, unique_ptr<LogicalO
 		}
 
 		// Create filter operator
-		unique_ptr<LogicalOperator> filter = make_uniq<LogicalFilter>();
+		LogicalOperatorPtr filter = make_uniq<LogicalFilter>();
 		const auto &column = copy_columns[columns[range_col_idx].original_idx];
 
 		// Create lower bound filter
@@ -543,7 +542,7 @@ void PartitionedExecutionSplitPipeline(Optimizer &optimizer, unique_ptr<LogicalO
 	replacer.VisitOperator(*root);
 }
 
-void PartitionedExecution::Optimize(unique_ptr<LogicalOperator> &op) {
+void PartitionedExecution::Optimize(LogicalOperatorPtr &op) {
 	for (auto &child : op->children) {
 		Optimize(child); // Depth-first
 	}

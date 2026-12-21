@@ -2,13 +2,12 @@
 
 namespace duckdb {
 
-LogicalPositionalJoin::LogicalPositionalJoin(unique_ptr<LogicalOperator> left, unique_ptr<LogicalOperator> right)
+LogicalPositionalJoin::LogicalPositionalJoin(LogicalOperatorPtr left, LogicalOperatorPtr right)
     : LogicalUnconditionalJoin(LogicalOperatorType::LOGICAL_POSITIONAL_JOIN, std::move(left), std::move(right)) {
 	SetEstimatedCardinality(MaxValue(children[0]->estimated_cardinality, children[1]->estimated_cardinality));
 }
 
-unique_ptr<LogicalOperator> LogicalPositionalJoin::Create(unique_ptr<LogicalOperator> left,
-                                                          unique_ptr<LogicalOperator> right) {
+LogicalOperatorPtr LogicalPositionalJoin::Create(LogicalOperatorPtr left, LogicalOperatorPtr right) {
 	if (left->type == LogicalOperatorType::LOGICAL_DUMMY_SCAN) {
 		return right;
 	}

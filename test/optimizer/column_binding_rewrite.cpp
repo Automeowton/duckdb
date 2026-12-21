@@ -100,7 +100,7 @@ TEST_CASE("Binding replacement graph validates output boundaries", "[optimizer][
 	REQUIRE_NOTHROW(ColumnBindingRewrite::ValidateOutput({binding_d}, {binding_d}, graph));
 }
 
-static unique_ptr<LogicalOperator> CreateBoundaryTestPlan(TableIndex child_index, ColumnBinding filter_binding) {
+static LogicalOperatorPtr CreateBoundaryTestPlan(TableIndex child_index, ColumnBinding filter_binding) {
 	vector<ExpressionPtr> child_expressions;
 	child_expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(10)));
 	child_expressions.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(20)));
@@ -122,7 +122,7 @@ TEST_CASE("Output binding replacement preserves repeated identities", "[optimize
 	expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(10)));
 	expressions.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(20)));
 	expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(10)));
-	unique_ptr<LogicalOperator> plan = make_uniq<LogicalProjection>(TableIndex(1), std::move(expressions));
+	LogicalOperatorPtr plan = make_uniq<LogicalProjection>(TableIndex(1), std::move(expressions));
 	plan->ResolveOperatorTypesFromChildren();
 
 	BindingReplacementGraph replacements;
@@ -157,7 +157,7 @@ protected:
 		return true;
 	}
 
-	void RewriteOperator(unique_ptr<LogicalOperator> &op, BindingReplacementGraph &replacements) override {
+	void RewriteOperator(LogicalOperatorPtr &op, BindingReplacementGraph &replacements) override {
 		rewritten.push_back(*op);
 		REQUIRE(!op->types.empty());
 		auto filter = make_uniq<LogicalFilter>();

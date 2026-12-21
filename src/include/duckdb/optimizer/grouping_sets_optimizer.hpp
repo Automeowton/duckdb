@@ -10,6 +10,7 @@
 #include "duckdb/planner/column_binding_map.hpp"
 #include "duckdb/planner/logical_operator_visitor.hpp"
 #include "duckdb/planner/expression/bound_columnref_expression.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 class Optimizer;
@@ -21,11 +22,11 @@ class GroupingSetsOptimizer : public LogicalOperatorVisitor {
 public:
 	explicit GroupingSetsOptimizer(Optimizer &optimizer, bool mandatory_aggregate_lowering = false);
 
-	void VisitOperator(unique_ptr<LogicalOperator> &op) override;
+	void VisitOperator(LogicalOperatorPtr &op) override;
 
 private:
-	bool TryRewriteGroupingSets(unique_ptr<LogicalOperator> &op);
-	bool TryExpandGroupingSets(unique_ptr<LogicalOperator> &op);
+	bool TryRewriteGroupingSets(LogicalOperatorPtr &op);
+	bool TryExpandGroupingSets(LogicalOperatorPtr &op);
 	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override;
 
 private:

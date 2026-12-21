@@ -15,7 +15,7 @@ namespace duckdb {
 RowGroupPruner::RowGroupPruner(ClientContext &context_p) : context(context_p) {
 }
 
-unique_ptr<LogicalOperator> RowGroupPruner::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr RowGroupPruner::Optimize(LogicalOperatorPtr op) {
 	if (!TryOptimize(*op)) {
 		for (auto &child : op->children) {
 			child = Optimize(std::move(child));

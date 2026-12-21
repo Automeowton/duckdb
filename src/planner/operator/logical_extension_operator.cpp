@@ -25,7 +25,7 @@ void LogicalExtensionOperator::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty(200, "extension_name", GetExtensionName());
 }
 
-unique_ptr<LogicalOperator> LogicalExtensionOperator::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalExtensionOperator::Deserialize(Deserializer &deserializer) {
 	auto &context = deserializer.Get<ClientContext &>();
 	auto extension_name = deserializer.ReadProperty<string>(200, "extension_name");
 	for (auto &extension : OperatorExtension::Iterate(context)) {

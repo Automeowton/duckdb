@@ -85,11 +85,11 @@ void LogicalUpdate::RewriteInPlaceUpdates(LogicalOperator &update_op) {
 	// We're looking for the GET operator that produces this rowid, and therefore produce this binding.
 	// There might be projections in between though, so we need to traverse through them.
 	auto target_binding = rowid_binding;
-	vector<reference<unique_ptr<LogicalOperator>>> stack;
+	vector<reference<LogicalOperatorPtr>> stack;
 
 	// Collect all projections along the way, as well as the GET operator, so that we can update them later.
-	vector<reference<unique_ptr<LogicalOperator>>> projections;
-	unique_ptr<LogicalOperator> *get_op = nullptr;
+	vector<reference<LogicalOperatorPtr>> projections;
+	LogicalOperatorPtr *get_op = nullptr;
 
 	stack.emplace_back(update_op.children.back());
 

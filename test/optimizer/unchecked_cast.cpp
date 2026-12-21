@@ -39,7 +39,7 @@ static BaseStatistics CreateNumericStats(const LogicalType &type, const Value &m
 	return result;
 }
 
-static unique_ptr<LogicalOperator> OptimizeQuery(Connection &connection, const string &query) {
+static LogicalOperatorPtr OptimizeQuery(Connection &connection, const string &query) {
 	Parser parser(*connection.context);
 	parser.ParseQuery(query);
 	REQUIRE(parser.statements.size() == 1);

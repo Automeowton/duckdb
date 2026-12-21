@@ -34,7 +34,7 @@ public:
 	}
 
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
 	bool SplitPredicates() {
 		return SplitPredicates(expressions);

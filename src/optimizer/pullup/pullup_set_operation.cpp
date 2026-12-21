@@ -21,7 +21,7 @@ static ExpressionPtr BindSetConstraint(ExpressionPtr filter, LogicalSetOperation
 	    });
 }
 
-unique_ptr<LogicalOperator> FilterPullup::PullupSetOperation(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPullup::PullupSetOperation(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_INTERSECT || op->type == LogicalOperatorType::LOGICAL_EXCEPT);
 	if (!context) {
 		return FinishPullup(std::move(op));
@@ -68,7 +68,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupSetOperation(unique_ptr<LogicalO
 	return ReturnConstraints(std::move(op), std::move(constraints));
 }
 
-unique_ptr<LogicalOperator> FilterPullup::PullupUnion(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPullup::PullupUnion(LogicalOperatorPtr op) {
 	if (!can_pullup) {
 		return FinishPullup(std::move(op));
 	}

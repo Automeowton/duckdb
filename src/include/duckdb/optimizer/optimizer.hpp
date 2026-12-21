@@ -25,9 +25,9 @@ public:
 	Optimizer(Binder &binder, ClientContext &context);
 
 	//! Optimize a plan by running specialized optimizers
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> plan);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr plan);
 	//! Lower aggregates whose ordinary grouped execution requires an explicit relational plan.
-	unique_ptr<LogicalOperator> LowerMandatoryAggregateRewrites(unique_ptr<LogicalOperator> plan);
+	LogicalOperatorPtr LowerMandatoryAggregateRewrites(LogicalOperatorPtr plan);
 	//! Return a reference to the client context of this optimizer
 	ClientContext &GetContext();
 	//! Whether the specific optimizer is disabled
@@ -55,7 +55,7 @@ public:
 	ExpressionPtr BindScalarFunction(const Identifier &name, ExpressionPtr c1, ExpressionPtr c2, ExpressionPtr c3);
 
 private:
-	unique_ptr<LogicalOperator> plan;
+	LogicalOperatorPtr plan;
 	//! enable_optimizer and debug_verify_column_bindings as set when this optimizer was created
 	const bool enable_optimizer;
 	const bool verify_column_bindings;

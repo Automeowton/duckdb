@@ -381,7 +381,7 @@ static bool PruneAggregatePartitions(LogicalGet &get, ClientContext &context,
 	return true;
 }
 
-void StatisticsPropagator::TryExecuteAggregates(LogicalAggregate &aggr, unique_ptr<LogicalOperator> &node_ptr) {
+void StatisticsPropagator::TryExecuteAggregates(LogicalAggregate &aggr, LogicalOperatorPtr &node_ptr) {
 	if (!aggr.groups.empty() || aggr.grouping_sets.size() > 1) {
 		// Direct execution produces one row, so it cannot preserve groups or repeated grouping sets.
 		return;
@@ -557,7 +557,7 @@ void StatisticsPropagator::TryExecuteAggregates(LogicalAggregate &aggr, unique_p
 }
 
 unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalAggregate &aggr,
-                                                                     unique_ptr<LogicalOperator> &node_ptr,
+                                                                     LogicalOperatorPtr &node_ptr,
                                                                      optional_idx &input_max_cardinality) {
 	// first propagate statistics in the child node
 	node_stats = PropagateStatistics(aggr.children[0]);

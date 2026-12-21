@@ -10,7 +10,7 @@ namespace duckdb {
 
 using Filter = FilterPushdown::Filter;
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownFilterJoin(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushdownFilterJoin(LogicalOperatorPtr op) {
 	auto &join = op->Cast<LogicalJoin>();
 
 	auto right_pushdown = CreateChildPushdown();

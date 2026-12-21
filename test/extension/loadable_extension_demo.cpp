@@ -845,7 +845,7 @@ public:
 		optimize_function = RowIdOptimizeFunction;
 	}
 
-	static void RowIdOptimizeFunction(OptimizerExtensionInput &input, duckdb::unique_ptr<LogicalOperator> &plan) {
+	static void RowIdOptimizeFunction(OptimizerExtensionInput &input, duckdb::LogicalOperatorPtr &plan) {
 		for (auto &child : plan->children) {
 			RowIdOptimizeFunction(input, child);
 		}

@@ -196,7 +196,7 @@ def is_container(type):
 
 
 def is_pointer(type):
-    return type.endswith("*") or type.startswith("shared_ptr<") or type == "ExpressionPtr"
+    return type.endswith("*") or type.startswith("shared_ptr<") or type in ["ExpressionPtr", "LogicalOperatorPtr"]
 
 
 def is_zeroable(type):
@@ -225,7 +225,8 @@ def requires_move(type):
 def replace_pointer(type):
     type = re.sub("([a-zA-Z0-9]+)[*]", "unique_ptr<\\1>", type)
     # bound expressions are owned by a copy-on-write pointer
-    return type.replace("unique_ptr<Expression>", "ExpressionPtr")
+    type = type.replace("unique_ptr<Expression>", "ExpressionPtr")
+    return type.replace("unique_ptr<LogicalOperator>", "LogicalOperatorPtr")
 
 
 def get_default_argument(default_value):

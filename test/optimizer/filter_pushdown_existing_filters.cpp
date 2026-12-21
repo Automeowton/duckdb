@@ -1228,8 +1228,7 @@ ExpressionPtr RepeatedPushdownColumn(const LogicalType &type = LogicalType::INTE
 	return make_uniq<BoundColumnRefExpression>(type, ColumnBinding(TableIndex(42), ProjectionIndex(0)));
 }
 
-unique_ptr<LogicalOperator> PushRepeatedScanFilter(Optimizer &optimizer, unique_ptr<LogicalOperator> plan,
-                                                   ExpressionPtr expression) {
+LogicalOperatorPtr PushRepeatedScanFilter(Optimizer &optimizer, LogicalOperatorPtr plan, ExpressionPtr expression) {
 	auto filter = make_uniq<LogicalFilter>(std::move(expression));
 	filter->children.push_back(std::move(plan));
 	FilterPushdown pushdown(optimizer);
@@ -1476,7 +1475,7 @@ TEST_CASE("Repeated scan pushdown separates mandatory filters from optional and 
 	}
 	scan.table_filters.PushFilter(ProjectionIndex(0), ExpressionFilter::CreateComparisonFilter(
 	                                                      ExpressionType::COMPARE_GREATERTHAN, Value::INTEGER(1)));
-	unique_ptr<LogicalOperator> plan = std::move(get);
+	LogicalOperatorPtr plan = std::move(get);
 	for (idx_t i = 0; i < 3; i++) {
 		plan = PushRepeatedScanFilter(
 		    optimizer, std::move(plan),
@@ -1544,7 +1543,7 @@ TEST_CASE("Repeated partial IN pushdown retains one scan predicate and its resid
 	}
 	auto filter = make_uniq<LogicalFilter>(std::move(in));
 	filter->children.push_back(std::move(get));
-	unique_ptr<LogicalOperator> plan = std::move(filter);
+	LogicalOperatorPtr plan = std::move(filter);
 	unique_ptr<TableFilterSet> first_filters;
 	for (idx_t i = 0; i < 3; i++) {
 		FilterPushdown pushdown(optimizer);

@@ -254,7 +254,7 @@ TEST_CASE("MARK boundaries preserve the left population and publish their marker
 	}
 }
 
-static unique_ptr<LogicalOperator> CreateProjectedDummy(TableIndex input_index, TableIndex projection_index) {
+static LogicalOperatorPtr CreateProjectedDummy(TableIndex input_index, TableIndex projection_index) {
 	auto dummy = make_uniq<LogicalDummyScan>(input_index);
 	vector<ExpressionPtr> expressions;
 	expressions.push_back(
@@ -305,7 +305,7 @@ TEST_CASE("An internal single-input filter survives join reconstruction",
 	                                      make_uniq<BoundConstantExpression>(Value::INTEGER(1))));
 	filter->children.push_back(
 	    make_uniq<LogicalCrossProduct>(std::move(cte_reference), CreateProjectedDummy(TableIndex(30), TableIndex(31))));
-	unique_ptr<LogicalOperator> plan =
+	LogicalOperatorPtr plan =
 	    make_uniq<LogicalCrossProduct>(std::move(filter), CreateProjectedDummy(TableIndex(40), TableIndex(41)));
 	JoinOrderOptimizer optimizer(*connection.context);
 	optimizer.AddMaterializedCTEStats(cte, CreateStats({ColumnBinding(cte, ProjectionIndex(0))}, {2}, 2));
@@ -338,7 +338,7 @@ TEST_CASE("Retained and reconstructed stages agree about duplicate filter occurr
 			    ExpressionType::COMPARE_EQUAL,
 			    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, ColumnBinding(input, ProjectionIndex(0))),
 			    make_uniq<BoundConstantExpression>(Value::INTEGER(42)));
-			unique_ptr<LogicalOperator> left = make_uniq<LogicalCTERef>(
+			LogicalOperatorPtr left = make_uniq<LogicalCTERef>(
 			    input, definition, vector<LogicalType> {LogicalType::INTEGER}, vector<Identifier> {"k"});
 			if (duplicate) {
 				auto filter = make_uniq<LogicalFilter>(predicate->Copy());
@@ -348,7 +348,7 @@ TEST_CASE("Retained and reconstructed stages agree about duplicate filter occurr
 			auto filter = make_uniq<LogicalFilter>(std::move(predicate));
 			filter->children.push_back(
 			    make_uniq<LogicalCrossProduct>(std::move(left), CreateProjectedDummy(TableIndex(30), TableIndex(31))));
-			unique_ptr<LogicalOperator> plan = std::move(filter);
+			LogicalOperatorPtr plan = std::move(filter);
 			plan->ResolveOperatorTypes();
 			JoinOrderOptimizer optimizer(*connection.context);
 			optimizer.AddMaterializedCTEStats(
@@ -399,7 +399,7 @@ TEST_CASE("Retained stages follow internal predicate occurrences",
 	Connection connection(db);
 	JoinOrderOptimizer optimizer(*connection.context);
 	idx_t next_input = 0;
-	auto input = [&]() -> unique_ptr<LogicalOperator> {
+	auto input = [&]() -> LogicalOperatorPtr {
 		auto table = TableIndex(10 + next_input++);
 		auto definition = TableIndex(100 + table.index);
 		optimizer.AddMaterializedCTEStats(definition,
@@ -412,7 +412,7 @@ TEST_CASE("Retained stages follow internal predicate occurrences",
 		idx_t cardinality;
 	};
 	vector<ExpectedStage> expected;
-	unique_ptr<LogicalOperator> plan;
+	LogicalOperatorPtr plan;
 	SECTION("An upper INNER ON predicate does not filter its lower CROSS") {
 		auto a = input();
 		auto b = input();
@@ -446,7 +446,7 @@ TEST_CASE("Retained stages follow internal predicate occurrences",
 		plan = make_uniq<LogicalCrossProduct>(std::move(filter), input());
 	}
 	SECTION("Disjoint duplicate FILTERs each recognize their occurrence") {
-		vector<unique_ptr<LogicalOperator>> branches;
+		vector<LogicalOperatorPtr> branches;
 		for (idx_t side = 0; side < 2; side++) {
 			auto a = input();
 			auto b = input();
@@ -484,7 +484,7 @@ TEST_CASE("A positional filter retains its column when a LEFT input is reordered
 	DuckDB db;
 	Connection connection(db);
 	JoinOrderOptimizer optimizer(*connection.context);
-	vector<unique_ptr<LogicalOperator>> inputs;
+	vector<LogicalOperatorPtr> inputs;
 	for (idx_t side = 0; side < 4; side++) {
 		auto definition = TableIndex(100 + side);
 		auto input = TableIndex(10 * (side + 1));
@@ -505,7 +505,7 @@ TEST_CASE("A positional filter retains its column when a LEFT input is reordered
 	    ExpressionType::COMPARE_EQUAL, make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 2),
 	    make_uniq<BoundConstantExpression>(Value::INTEGER(7))));
 	filter->children.push_back(std::move(join));
-	unique_ptr<LogicalOperator> plan = std::move(filter);
+	LogicalOperatorPtr plan = std::move(filter);
 	plan->ResolveOperatorTypes();
 	auto expected = ColumnBinding(TableIndex(30), ProjectionIndex(0));
 	REQUIRE(plan->GetColumnBindings()[2] == expected);
@@ -555,7 +555,7 @@ TEST_CASE("Join region filters have one statistics owner", "[optimizer][relation
 					                                        ColumnBinding(reference_index, ProjectionIndex(0))),
 					    make_uniq<BoundConstantExpression>(Value::INTEGER(10))));
 					filter->children.push_back(std::move(reference));
-					unique_ptr<LogicalOperator> plan = make_uniq<LogicalCrossProduct>(
+					LogicalOperatorPtr plan = make_uniq<LogicalCrossProduct>(
 					    std::move(filter), CreateProjectedDummy(TableIndex(30), TableIndex(31)));
 					auto join_before = plan.get();
 					double expected = 0.2;
@@ -733,7 +733,7 @@ TEST_CASE("ON predicates do not own equal WHERE expressions", "[optimizer][relat
 		    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, nullable_side ? rhs : lhs),
 		    make_uniq<BoundConstantExpression>(Value::INTEGER(5))));
 		filter->children.push_back(std::move(join));
-		unique_ptr<LogicalOperator> plan = std::move(filter);
+		LogicalOperatorPtr plan = std::move(filter);
 		plan->ResolveOperatorTypes();
 		JoinOrderOptimizer optimizer(*connection.context);
 		for (idx_t side = 0; side < 2; side++) {
@@ -762,7 +762,7 @@ TEST_CASE("Incomplete retained regions do not prepare a partial predicate model"
 	auto sample = make_uniq<LogicalSample>(std::move(options), CreateProjectedDummy(TableIndex(50), TableIndex(51)));
 	auto pair = make_uniq<LogicalCrossProduct>(CreateProjectedDummy(TableIndex(10), TableIndex(11)),
 	                                           CreateProjectedDummy(TableIndex(30), TableIndex(31)));
-	unique_ptr<LogicalOperator> plan = make_uniq<LogicalCrossProduct>(std::move(pair), std::move(sample));
+	LogicalOperatorPtr plan = make_uniq<LogicalCrossProduct>(std::move(pair), std::move(sample));
 	plan->ResolveOperatorTypes();
 	auto retained = plan.get();
 	JoinOrderOptimizer optimizer(*connection.context);
@@ -788,7 +788,7 @@ TEST_CASE("Singleton regions forward statistics without graph preparation", "[op
 	DuckDB db;
 	Connection connection(db);
 	auto cte = TableIndex(10);
-	unique_ptr<LogicalOperator> plan = make_uniq<LogicalCTERef>(
+	LogicalOperatorPtr plan = make_uniq<LogicalCTERef>(
 	    TableIndex(20), cte, vector<LogicalType> {LogicalType::INTEGER, LogicalType::LIST(LogicalType::INTEGER)},
 	    vector<Identifier> {"k", "items"});
 	auto seed =
@@ -2761,7 +2761,7 @@ TEST_CASE("Scan filters acquire hidden input columns once and apply conjunction 
 	REQUIRE(*data.calls == 1);
 }
 
-static unique_ptr<LogicalOperator> PlanStatisticsQuery(Connection &connection, const string &query) {
+static LogicalOperatorPtr PlanStatisticsQuery(Connection &connection, const string &query) {
 	Parser parser(*connection.context);
 	parser.ParseQuery(query);
 	Planner planner(*connection.context);
@@ -2940,7 +2940,7 @@ TEST_CASE("Grouped membership statistics reach enumeration and parent cost befor
 	    ExpressionType::COMPARE_EQUAL);
 	outer->children.push_back(std::move(semi));
 	outer->children.push_back(std::move(right));
-	unique_ptr<LogicalOperator> plan = std::move(outer);
+	LogicalOperatorPtr plan = std::move(outer);
 	plan->ResolveOperatorTypes();
 	JoinOrderOptimizer optimizer(*connection.context);
 	QueryGraphManager graph(*connection.context);
@@ -2998,7 +2998,7 @@ TEST_CASE("Fractional rows and domains survive materialized producer handoff",
 		    ExpressionType::COMPARE_EQUAL);
 		join->children.push_back(std::move(left));
 		join->children.push_back(std::move(right));
-		unique_ptr<LogicalOperator> plan = std::move(join);
+		LogicalOperatorPtr plan = std::move(join);
 		if (materialized) {
 			auto ref = make_uniq<LogicalCTERef>(TableIndex(40), TableIndex(30),
 			                                    vector<LogicalType> {LogicalType::INTEGER, LogicalType::INTEGER},
@@ -3077,7 +3077,7 @@ TEST_CASE("Underflowing positive statistics survive grouping materialization and
 	const idx_t domain = 1000000000000000000;
 	auto first = CreateDomainProvider(TableIndex(100), 2, DistinctCount(domain, DistinctCountSource::HLL));
 	auto key = first->GetColumnBindings()[0];
-	unique_ptr<LogicalOperator> input = std::move(first);
+	LogicalOperatorPtr input = std::move(first);
 	CardinalityValue expected = 2;
 	for (idx_t i = 1; i < 32; i++) {
 		auto next = CreateDomainProvider(TableIndex(100 + i), 2, DistinctCount(domain, DistinctCountSource::HLL));
@@ -3110,7 +3110,7 @@ TEST_CASE("Underflowing positive statistics survive grouping materialization and
 	    ExpressionType::COMPARE_EQUAL);
 	semi->children.push_back(std::move(ref));
 	semi->children.push_back(std::move(rhs_group));
-	unique_ptr<LogicalOperator> plan =
+	LogicalOperatorPtr plan =
 	    make_uniq<LogicalMaterializedCTE>(Identifier("tiny"), TableIndex(2000), 1, std::move(group), std::move(semi),
 	                                      CTEMaterialize::CTE_MATERIALIZE_ALWAYS);
 	plan->ResolveOperatorTypes();
@@ -3215,7 +3215,7 @@ TEST_CASE("Empty proofs propagate across projected materialized and aggregate bo
 	connection.Rollback();
 }
 
-static unique_ptr<LogicalOperator> CreateContributorJoin(bool projected, idx_t second_domain) {
+static LogicalOperatorPtr CreateContributorJoin(bool projected, idx_t second_domain) {
 	auto first = CreateDomainProvider(TableIndex(10), 10000, DistinctCount(50, DistinctCountSource::HLL));
 	auto second = CreateDomainProvider(TableIndex(20), 10000, DistinctCount(second_domain, DistinctCountSource::HLL));
 	auto first_binding = first->GetColumnBindings()[0];
@@ -3226,7 +3226,7 @@ static unique_ptr<LogicalOperator> CreateContributorJoin(bool projected, idx_t s
 	    ExpressionType::COMPARE_EQUAL);
 	inner->children.push_back(std::move(first));
 	inner->children.push_back(std::move(second));
-	unique_ptr<LogicalOperator> left = std::move(inner);
+	LogicalOperatorPtr left = std::move(inner);
 	if (projected) {
 		vector<ExpressionPtr> expressions;
 		expressions.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, first_binding));
@@ -3521,7 +3521,7 @@ TEST_CASE("Join source collection resolves each nested projection once", "[optim
 	for (bool computed : {false, true}) {
 		auto scan = CreateCardinalityProvider(100, 100);
 		auto calls = scan->bind_data->Cast<CardinalityProviderData>().calls;
-		unique_ptr<LogicalOperator> plan = std::move(scan);
+		LogicalOperatorPtr plan = std::move(scan);
 		vector<reference<SourceCountingProjection>> projections;
 		for (idx_t i = 0; i < 8; i++) {
 			vector<ExpressionPtr> expressions;
@@ -3589,7 +3589,7 @@ TEST_CASE("Join source summaries support new projections and appended roots with
 TEST_CASE("Nested read-only join regions share source provider calls", "[optimizer][relation_statistics]") {
 	DuckDB db;
 	Connection connection(db);
-	auto plan = unique_ptr<LogicalOperator>(CreateCardinalityProvider(100, 100));
+	auto plan = LogicalOperatorPtr(CreateCardinalityProvider(100, 100));
 	vector<shared_ptr<idx_t>> calls, column_calls;
 	for (idx_t i = 0; i < 8; i++) {
 		auto scan = CreateCardinalityProvider(100, 100);
@@ -3786,7 +3786,7 @@ TEST_CASE("UNION group refinement memoizes shared CTE expansion", "[optimizer][r
 		                                vector<LogicalType> {LogicalType::INTEGER, LogicalType::INTEGER},
 		                                vector<Identifier> {"a", "b"});
 	};
-	vector<unique_ptr<LogicalOperator>> definitions;
+	vector<LogicalOperatorPtr> definitions;
 	auto first = constant_arm();
 	auto second = constant_arm();
 	definitions.push_back(make_uniq<LogicalSetOperation>(TableIndex(table_index++), 2, std::move(first),
@@ -3834,7 +3834,7 @@ TEST_CASE("UNION group refinement bounds distinct key sets through shared CTEs",
 	idx_t table_index = 100;
 	vector<LogicalType> types(width, LogicalType::INTEGER);
 	vector<Identifier> names(width, "k");
-	vector<unique_ptr<LogicalOperator>> definitions;
+	vector<LogicalOperatorPtr> definitions;
 	definitions.push_back(
 	    make_uniq<LogicalExpressionGet>(TableIndex(table_index++), types, vector<vector<ExpressionPtr>> {}));
 	auto leaf_stats = CreateStats(definitions[0]->GetColumnBindings(), vector<idx_t>(width, 1), 1);
@@ -3891,7 +3891,7 @@ TEST_CASE("UNION group refinement bounds distinct key sets through shared CTEs",
 TEST_CASE("UNION group refinement memoizes projection and CTE reference chains", "[optimizer][relation_statistics]") {
 	DuckDB db;
 	Connection connection(db);
-	vector<unique_ptr<LogicalOperator>> definitions;
+	vector<LogicalOperatorPtr> definitions;
 	definitions.push_back(make_uniq<LogicalSetOperation>(TableIndex(10), 1, make_uniq<LogicalDummyScan>(TableIndex(11)),
 	                                                     make_uniq<LogicalDummyScan>(TableIndex(12)),
 	                                                     LogicalOperatorType::LOGICAL_UNION, true));
@@ -3942,7 +3942,7 @@ TEST_CASE("UNION group refinement shares layouts across materialized output chai
 	auto projection = make_uniq<SourceCountingProjection>(TableIndex(30), std::move(expressions));
 	auto &counted_projection = *projection;
 	projection->children.push_back(std::move(input));
-	unique_ptr<LogicalOperator> plan = std::move(projection);
+	LogicalOperatorPtr plan = std::move(projection);
 	vector<reference<LogicalOperator>> definitions;
 	vector<unique_ptr<LogicalCTERef>> readers;
 	for (idx_t depth = 0; depth < 64; depth++) {
@@ -4019,7 +4019,7 @@ TEST_CASE("UNION grouping keeps local CTE definitions scoped to their consumers"
 	}
 	RelationStatsExtractor extractor(*connection.context,
 	                                 [&](TableIndex) -> optional_ptr<LogicalOperator> { return outer_definition; });
-	unique_ptr<LogicalOperator> input = std::move(local);
+	LogicalOperatorPtr input = std::move(local);
 	if (sibling) {
 		auto sibling_reader = reader();
 		input = make_uniq<LogicalSetOperation>(TableIndex(next_index++), 1, std::move(input), std::move(sibling_reader),
@@ -5095,7 +5095,7 @@ TEST_CASE("Domain join estimates reuse scans and bound overlapping work", "[opti
 		CAPTURE(depth);
 		auto scan = CreateCardinalityProvider(100, 100);
 		auto calls = scan->bind_data->Cast<CardinalityProviderData>().calls;
-		unique_ptr<LogicalOperator> plan = std::move(scan);
+		LogicalOperatorPtr plan = std::move(scan);
 		for (idx_t index = 0; index < depth; index++) {
 			plan =
 			    make_uniq<LogicalCrossProduct>(std::move(plan), make_uniq<LogicalDummyScan>(TableIndex(100 + index)));
@@ -5307,7 +5307,7 @@ TEST_CASE("Domain scan discovery shares source estimates for converging keys", "
 			return bind_data->template Cast<CardinalityProviderData>().table;
 		};
 		auto &original_scan = *scan;
-		unique_ptr<LogicalOperator> chain = std::move(scan);
+		LogicalOperatorPtr chain = std::move(scan);
 		for (idx_t depth = 0; depth < width; depth++) {
 			auto join = make_uniq<LogicalComparisonJoin>(JoinType::INNER);
 			join->children.push_back(std::move(chain));
@@ -5333,7 +5333,7 @@ TEST_CASE("Domain scan discovery shares source estimates for converging keys", "
 		}
 		join->children.push_back(std::move(left));
 		join->children.push_back(std::move(chain));
-		unique_ptr<LogicalOperator> plan = std::move(join);
+		LogicalOperatorPtr plan = std::move(join);
 		DomainAnalysis analysis(*connection.context);
 		SummarizeDomainTestPlan(*plan, analysis);
 		REQUIRE(analysis.Stats(original_scan));

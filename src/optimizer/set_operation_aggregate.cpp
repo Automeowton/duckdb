@@ -313,7 +313,7 @@ bool SetOperationAggregate::OneSideMuchSmaller(LogicalSetOperation &setop) {
 
 //! The columns of a child followed by its side markers: in_left is TRUE for the rows of the left child and NULL for
 //! the rows of the right one, in_right the reverse
-unique_ptr<LogicalOperator> SetOperationAggregate::AddSideMarkers(unique_ptr<LogicalOperator> child, bool is_left) {
+LogicalOperatorPtr SetOperationAggregate::AddSideMarkers(LogicalOperatorPtr child, bool is_left) {
 	child->ResolveOperatorTypes();
 	auto bindings = child->GetColumnBindings();
 	vector<ExpressionPtr> select_list;
@@ -330,7 +330,7 @@ unique_ptr<LogicalOperator> SetOperationAggregate::AddSideMarkers(unique_ptr<Log
 }
 
 //! The aggregate over the union of the children of an EXCEPT ALL / INTERSECT ALL
-unique_ptr<LogicalOperator> SetOperationAggregate::CreateAggregate(LogicalSetOperation &setop) {
+LogicalOperatorPtr SetOperationAggregate::CreateAggregate(LogicalSetOperation &setop) {
 	auto &context = optimizer.context;
 	auto &binder = optimizer.binder;
 	bool is_except = setop.type == LogicalOperatorType::LOGICAL_EXCEPT;
@@ -449,7 +449,7 @@ unique_ptr<LogicalOperator> SetOperationAggregate::CreateAggregate(LogicalSetOpe
 	return std::move(projection);
 }
 
-unique_ptr<LogicalOperator> SetOperationAggregate::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr SetOperationAggregate::Optimize(LogicalOperatorPtr op) {
 	for (auto &child : op->children) {
 		child = Optimize(std::move(child));
 	}
@@ -457,7 +457,7 @@ unique_ptr<LogicalOperator> SetOperationAggregate::Optimize(unique_ptr<LogicalOp
 		return op;
 	}
 	auto &setop = op->Cast<LogicalSetOperation>();
-	unique_ptr<LogicalOperator> result;
+	LogicalOperatorPtr result;
 	if (CanUseAggregate(setop)) {
 		result = CreateAggregate(setop);
 	} else {

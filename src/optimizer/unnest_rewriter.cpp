@@ -95,9 +95,9 @@ void UnnestRewriterPlanUpdater::VisitExpression(ExpressionPtr *expression) {
 	VisitExpressionChildren(expression);
 }
 
-unique_ptr<LogicalOperator> UnnestRewriter::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr UnnestRewriter::Optimize(LogicalOperatorPtr op) {
 	UnnestRewriterPlanUpdater updater;
-	vector<reference<unique_ptr<LogicalOperator>>> candidates;
+	vector<reference<LogicalOperatorPtr>> candidates;
 	FindCandidates(op, op, candidates);
 
 	// rewrite the plan and update the bindings
@@ -119,8 +119,8 @@ unique_ptr<LogicalOperator> UnnestRewriter::Optimize(unique_ptr<LogicalOperator>
 	return op;
 }
 
-void UnnestRewriter::FindCandidates(unique_ptr<LogicalOperator> &root, unique_ptr<LogicalOperator> &op,
-                                    vector<reference<unique_ptr<LogicalOperator>>> &candidates) {
+void UnnestRewriter::FindCandidates(LogicalOperatorPtr &root, LogicalOperatorPtr &op,
+                                    vector<reference<LogicalOperatorPtr>> &candidates) {
 	// search children before adding, so that we add candidates bottom-up
 	for (auto &child : op->children) {
 		FindCandidates(root, child, candidates);
@@ -239,9 +239,8 @@ void UnnestRewriter::FindCandidates(unique_ptr<LogicalOperator> &root, unique_pt
 	}
 }
 
-static bool ConvertCTETableInOutUnnest(ClientContext &context, unique_ptr<LogicalOperator> &root,
-                                       unique_ptr<LogicalOperator> &op, TableIndex input_cte_index,
-                                       bool require_input_cte_ref = true) {
+static bool ConvertCTETableInOutUnnest(ClientContext &context, LogicalOperatorPtr &root, LogicalOperatorPtr &op,
+                                       TableIndex input_cte_index, bool require_input_cte_ref = true) {
 	if (op->type != LogicalOperatorType::LOGICAL_GET) {
 		return false;
 	}
@@ -377,7 +376,7 @@ static bool GetInlineDedupColumns(LogicalMaterializedCTE &domain_cte, LogicalOpe
 	return !dedup_columns.empty();
 }
 
-bool UnnestRewriter::RewriteCTECandidates(unique_ptr<LogicalOperator> &root, unique_ptr<LogicalOperator> &op,
+bool UnnestRewriter::RewriteCTECandidates(LogicalOperatorPtr &root, LogicalOperatorPtr &op,
                                           UnnestRewriterPlanUpdater &updater) {
 	bool changed = false;
 	for (auto &child : op->children) {
@@ -386,8 +385,7 @@ bool UnnestRewriter::RewriteCTECandidates(unique_ptr<LogicalOperator> &root, uni
 	return RewriteCTECandidate(root, op, updater) || changed;
 }
 
-bool UnnestRewriter::RewriteInlineCTEDedupCandidate(unique_ptr<LogicalOperator> &root,
-                                                    unique_ptr<LogicalOperator> &candidate,
+bool UnnestRewriter::RewriteInlineCTEDedupCandidate(LogicalOperatorPtr &root, LogicalOperatorPtr &candidate,
                                                     UnnestRewriterPlanUpdater &updater) {
 	auto &domain_cte = candidate->Cast<LogicalMaterializedCTE>();
 	if (CountCTERefs(*candidate, domain_cte.table_index) != 2) {
@@ -424,8 +422,8 @@ bool UnnestRewriter::RewriteInlineCTEDedupCandidate(unique_ptr<LogicalOperator> 
 		return false;
 	}
 
-	vector<reference<unique_ptr<LogicalOperator>>> path_to_unnest;
-	reference<unique_ptr<LogicalOperator>> current_op = join.children[other_side];
+	vector<reference<LogicalOperatorPtr>> path_to_unnest;
+	reference<LogicalOperatorPtr> current_op = join.children[other_side];
 	while (current_op.get()->type == LogicalOperatorType::LOGICAL_PROJECTION) {
 		if (current_op.get()->children.size() != 1) {
 			return false;
@@ -496,7 +494,7 @@ bool UnnestRewriter::RewriteInlineCTEDedupCandidate(unique_ptr<LogicalOperator> 
 	topmost_op.children[0] = std::move(path_to_unnest.front().get());
 
 	candidate = std::move(domain_cte.children[1]);
-	reference<unique_ptr<LogicalOperator>> rewritten_topmost_ptr = candidate;
+	reference<LogicalOperatorPtr> rewritten_topmost_ptr = candidate;
 	for (idx_t depth = 0; depth < topmost_depth; depth++) {
 		rewritten_topmost_ptr = rewritten_topmost_ptr.get()->children[0];
 	}
@@ -510,7 +508,7 @@ bool UnnestRewriter::RewriteInlineCTEDedupCandidate(unique_ptr<LogicalOperator> 
 	return true;
 }
 
-bool UnnestRewriter::RewriteCTECandidate(unique_ptr<LogicalOperator> &root, unique_ptr<LogicalOperator> &candidate,
+bool UnnestRewriter::RewriteCTECandidate(LogicalOperatorPtr &root, LogicalOperatorPtr &candidate,
                                          UnnestRewriterPlanUpdater &updater) {
 	if (candidate->type != LogicalOperatorType::LOGICAL_MATERIALIZED_CTE) {
 		return false;
@@ -588,8 +586,8 @@ bool UnnestRewriter::RewriteCTECandidate(unique_ptr<LogicalOperator> &root, uniq
 		return false;
 	}
 
-	vector<reference<unique_ptr<LogicalOperator>>> path_to_unnest;
-	reference<unique_ptr<LogicalOperator>> current_op = join.children[other_side];
+	vector<reference<LogicalOperatorPtr>> path_to_unnest;
+	reference<LogicalOperatorPtr> current_op = join.children[other_side];
 	while (current_op.get()->type == LogicalOperatorType::LOGICAL_PROJECTION) {
 		if (current_op.get()->children.size() != 1) {
 			return false;
@@ -632,7 +630,7 @@ bool UnnestRewriter::RewriteCTECandidate(unique_ptr<LogicalOperator> &root, uniq
 	return true;
 }
 
-bool UnnestRewriter::RewriteCandidate(unique_ptr<LogicalOperator> &candidate) {
+bool UnnestRewriter::RewriteCandidate(LogicalOperatorPtr &candidate) {
 	auto &topmost_op = *candidate;
 	if (!IsSupportedUnnestTop(topmost_op.type)) {
 		return false;
@@ -655,8 +653,8 @@ bool UnnestRewriter::RewriteCandidate(unique_ptr<LogicalOperator> &candidate) {
 
 	// find the LOGICAL_UNNEST
 	// and get the path down to the LOGICAL_UNNEST
-	vector<reference<unique_ptr<LogicalOperator>>> path_to_unnest;
-	reference<unique_ptr<LogicalOperator>> curr_op = delim_join.children[other_idx];
+	vector<reference<LogicalOperatorPtr>> path_to_unnest;
+	reference<LogicalOperatorPtr> curr_op = delim_join.children[other_idx];
 	while (curr_op.get()->type == LogicalOperatorType::LOGICAL_PROJECTION) {
 		path_to_unnest.push_back(curr_op);
 		curr_op = curr_op.get()->children[0];
@@ -680,13 +678,13 @@ bool UnnestRewriter::RewriteCandidate(unique_ptr<LogicalOperator> &candidate) {
 	return true;
 }
 
-void UnnestRewriter::UpdateRHSBindings(unique_ptr<LogicalOperator> &plan, unique_ptr<LogicalOperator> &candidate,
+void UnnestRewriter::UpdateRHSBindings(LogicalOperatorPtr &plan, LogicalOperatorPtr &candidate,
                                        UnnestRewriterPlanUpdater &updater) {
 	auto &topmost_op = *candidate;
 	idx_t shift = lhs_bindings.size();
 
-	vector<reference<unique_ptr<LogicalOperator>>> path_to_unnest;
-	reference<unique_ptr<LogicalOperator>> curr_op = topmost_op.children[0];
+	vector<reference<LogicalOperatorPtr>> path_to_unnest;
+	reference<LogicalOperatorPtr> curr_op = topmost_op.children[0];
 	while (curr_op.get()->type == LogicalOperatorType::LOGICAL_PROJECTION) {
 		path_to_unnest.push_back(curr_op);
 		curr_op = curr_op.get()->children[0];
@@ -811,12 +809,11 @@ void UnnestRewriter::UpdateRHSBindings(unique_ptr<LogicalOperator> &plan, unique
 	}
 }
 
-void UnnestRewriter::UpdateBoundUnnestBindings(UnnestRewriterPlanUpdater &updater,
-                                               unique_ptr<LogicalOperator> &candidate) {
+void UnnestRewriter::UpdateBoundUnnestBindings(UnnestRewriterPlanUpdater &updater, LogicalOperatorPtr &candidate) {
 	auto &topmost_op = *candidate;
 
 	// traverse LOGICAL_PROJECTION(s)
-	reference<unique_ptr<LogicalOperator>> curr_op = topmost_op.children[0];
+	reference<LogicalOperatorPtr> curr_op = topmost_op.children[0];
 	while (curr_op.get()->type == LogicalOperatorType::LOGICAL_PROJECTION) {
 		curr_op = curr_op.get()->children[0];
 	}

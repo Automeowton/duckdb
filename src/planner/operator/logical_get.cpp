@@ -504,7 +504,7 @@ void LogicalGet::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault(219, "at_clause", at_clause);
 }
 
-unique_ptr<LogicalOperator> LogicalGet::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalGet::Deserialize(Deserializer &deserializer) {
 	vector<column_t> legacy_column_ids;
 
 	auto result = unique_ptr<LogicalGet>(new LogicalGet());

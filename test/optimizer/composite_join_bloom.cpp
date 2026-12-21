@@ -156,10 +156,10 @@ TEST_CASE("Composite targets require complete same-row provenance and reader acc
 	auto capture = make_shared_ptr<CompositeTargetCapture>();
 	OptimizerExtension extension;
 	extension.optimizer_info = capture;
-	extension.pre_optimize_function = [](OptimizerExtensionInput &input, unique_ptr<LogicalOperator> &plan) {
+	extension.pre_optimize_function = [](OptimizerExtensionInput &input, LogicalOperatorPtr &plan) {
 		static_cast<CompositeTargetCapture &>(*input.info).Before(*plan);
 	};
-	extension.optimize_function = [](OptimizerExtensionInput &input, unique_ptr<LogicalOperator> &plan) {
+	extension.optimize_function = [](OptimizerExtensionInput &input, LogicalOperatorPtr &plan) {
 		auto &capture = static_cast<CompositeTargetCapture &>(*input.info);
 		capture.composite = capture.per_key = 0;
 		capture.After(*plan);

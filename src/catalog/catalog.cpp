@@ -381,18 +381,17 @@ optional_ptr<CatalogEntry> Catalog::CreateIndex(ClientContext &context, CreateIn
 	return CreateIndex(GetCatalogTransaction(context), info);
 }
 
-unique_ptr<LogicalOperator> Catalog::BindCreateIndex(Binder &binder, CreateStatement &stmt, TableCatalogEntry &table,
-                                                     unique_ptr<LogicalOperator> plan) {
+LogicalOperatorPtr Catalog::BindCreateIndex(Binder &binder, CreateStatement &stmt, TableCatalogEntry &table,
+                                            LogicalOperatorPtr plan) {
 	D_ASSERT(plan->type == LogicalOperatorType::LOGICAL_GET);
 	auto create_index_info = unique_ptr_cast<CreateInfo, CreateIndexInfo>(std::move(stmt.info));
 	IndexBinder index_binder(binder, binder.context);
 	return index_binder.BindCreateIndex(binder.context, std::move(create_index_info), table, std::move(plan), nullptr);
 }
 
-unique_ptr<LogicalOperator> Catalog::BindAlterAddIndex(Binder &binder, TableCatalogEntry &table_entry,
-                                                       unique_ptr<LogicalOperator> plan,
-                                                       unique_ptr<CreateIndexInfo> create_info,
-                                                       unique_ptr<AlterTableInfo> alter_info) {
+LogicalOperatorPtr Catalog::BindAlterAddIndex(Binder &binder, TableCatalogEntry &table_entry, LogicalOperatorPtr plan,
+                                              unique_ptr<CreateIndexInfo> create_info,
+                                              unique_ptr<AlterTableInfo> alter_info) {
 	throw NotImplementedException("BindAlterAddIndex not supported by this catalog");
 }
 

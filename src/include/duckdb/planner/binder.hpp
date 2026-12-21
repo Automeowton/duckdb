@@ -427,17 +427,15 @@ public:
 	//! Add a correlated column to this binder (if it does not exist)
 	void AddCorrelatedColumn(const CorrelatedColumnInfo &info);
 
-	unique_ptr<LogicalOperator> BindUpdateSet(LogicalOperator &op, unique_ptr<LogicalOperator> root,
-	                                          UpdateSetInfo &set_info, TableCatalogEntry &table,
-	                                          const vector<ExpressionPtr> &bound_defaults,
-	                                          vector<PhysicalIndex> &columns,
-	                                          bool prioritize_table_when_binding = false);
-	void BindUpdateSet(TableIndex proj_index, unique_ptr<LogicalOperator> &root, UpdateSetInfo &set_info,
+	LogicalOperatorPtr BindUpdateSet(LogicalOperator &op, LogicalOperatorPtr root, UpdateSetInfo &set_info,
+	                                 TableCatalogEntry &table, const vector<ExpressionPtr> &bound_defaults,
+	                                 vector<PhysicalIndex> &columns, bool prioritize_table_when_binding = false);
+	void BindUpdateSet(TableIndex proj_index, LogicalOperatorPtr &root, UpdateSetInfo &set_info,
 	                   TableCatalogEntry &table, vector<PhysicalIndex> &columns,
 	                   const vector<ExpressionPtr> &bound_defaults, vector<ExpressionPtr> &update_expressions,
 	                   vector<ExpressionPtr> &projection_expressions, bool prioritize_table_when_binding = false);
 
-	void BindVacuumTable(LogicalVacuum &vacuum, unique_ptr<LogicalOperator> &root);
+	void BindVacuumTable(LogicalVacuum &vacuum, LogicalOperatorPtr &root);
 
 	static void BindSchemaOrCatalog(ClientContext &context, Identifier &catalog, Identifier &schema);
 	static void BindSchemaOrCatalog(ClientContext &context, QualifiedName &qualified_name);
@@ -503,8 +501,8 @@ public:
 	static string ReplaceColumnsAlias(const string &alias, const string &column_name,
 	                                  optional_ptr<duckdb_re2::RE2> regex);
 
-	unique_ptr<LogicalOperator> UnionOperators(vector<unique_ptr<LogicalOperator>> nodes, idx_t column_count = 1,
-	                                           TableIndex table_index = TableIndex());
+	LogicalOperatorPtr UnionOperators(vector<LogicalOperatorPtr> nodes, idx_t column_count = 1,
+	                                  TableIndex table_index = TableIndex());
 
 	void SetSearchPath(Catalog &catalog, const vector<Identifier> &schema_path);
 	void SetSearchPath(Catalog &catalog, const Identifier &schema);
@@ -646,7 +644,7 @@ private:
 	                            vector<ExpressionPtr> &projection_expressions, LogicalOperator &target_binding);
 	BoundStatement BindReturning(vector<unique_ptr<ParsedExpression>> returning_list, TableCatalogEntry &table,
 	                             const Identifier &alias, TableIndex update_table_index,
-	                             unique_ptr<LogicalOperator> child_operator,
+	                             LogicalOperatorPtr child_operator,
 	                             virtual_column_map_t virtual_columns = virtual_column_map_t());
 
 	unique_ptr<QueryNode> BindTableMacro(FunctionExpression &function, TableMacroCatalogEntry &macro_func, idx_t depth);
@@ -683,16 +681,16 @@ private:
 	BoundStatement BindNode(MergeQueryNode &node);
 	BoundStatement BindNode(CopyQueryNode &node);
 
-	unique_ptr<LogicalOperator> VisitQueryNode(BoundQueryNode &node, unique_ptr<LogicalOperator> root);
+	LogicalOperatorPtr VisitQueryNode(BoundQueryNode &node, LogicalOperatorPtr root);
 	//! Plans a DISTINCT (ON) as an aggregate that groups on the targets and takes the first value of other columns
-	unique_ptr<LogicalOperator> PlanDistinct(BoundDistinctModifier &distinct, optional_ptr<BoundOrderModifier> order,
-	                                         unique_ptr<LogicalOperator> root);
+	LogicalOperatorPtr PlanDistinct(BoundDistinctModifier &distinct, optional_ptr<BoundOrderModifier> order,
+	                                LogicalOperatorPtr root);
 	//! Plans a LIMIT BY as a filter on a row number that is partitioned by the targets and ordered by the ORDER BY
-	unique_ptr<LogicalOperator> PlanLimitBy(BoundLimitByModifier &limit_by, const BoundOrderModifier &order,
-	                                        unique_ptr<LogicalOperator> root);
-	unique_ptr<LogicalOperator> CreatePlan(BoundSelectNode &statement);
-	unique_ptr<LogicalOperator> CreatePlan(BoundSetOperationNode &node);
-	unique_ptr<LogicalOperator> CreatePlan(BoundQueryNode &node);
+	LogicalOperatorPtr PlanLimitBy(BoundLimitByModifier &limit_by, const BoundOrderModifier &order,
+	                               LogicalOperatorPtr root);
+	LogicalOperatorPtr CreatePlan(BoundSelectNode &statement);
+	LogicalOperatorPtr CreatePlan(BoundSetOperationNode &node);
+	LogicalOperatorPtr CreatePlan(BoundQueryNode &node);
 
 	void BuildUnionByNameInfo(BoundSetOperationNode &result);
 
@@ -733,9 +731,9 @@ private:
 	                                         vector<Value> parameters, named_argument_map_t named_parameters,
 	                                         vector<LogicalType> input_table_types,
 	                                         vector<Identifier> input_table_names,
-	                                         optional_ptr<unique_ptr<LogicalOperator>> input_plan);
+	                                         optional_ptr<LogicalOperatorPtr> input_plan);
 
-	unique_ptr<LogicalOperator> CreatePlan(BoundJoinRef &ref);
+	LogicalOperatorPtr CreatePlan(BoundJoinRef &ref);
 
 	BoundStatement BindCopyTo(CopyStatement &stmt, const CopyFunction &function, CopyToType copy_to_type);
 	BoundStatement BindCopyFrom(CopyStatement &stmt, const CopyFunction &function);
@@ -754,18 +752,16 @@ private:
 	vector<ExpressionPtr> BindOrderTargets(OrderBinder &order_binder, vector<unique_ptr<ParsedExpression>> &targets,
 	                                       const string &query_component);
 
-	unique_ptr<LogicalOperator> PlanFilter(ExpressionPtr condition, unique_ptr<LogicalOperator> root);
+	LogicalOperatorPtr PlanFilter(ExpressionPtr condition, LogicalOperatorPtr root);
 
-	void PlanSubqueries(ExpressionPtr &expr, unique_ptr<LogicalOperator> &root);
-	ExpressionPtr PlanSubquery(BoundSubqueryExpression &expr, unique_ptr<LogicalOperator> &root);
-	unique_ptr<LogicalOperator> PlanLateralJoin(unique_ptr<LogicalOperator> left, unique_ptr<LogicalOperator> right,
-	                                            CorrelatedColumns &correlated_columns,
-	                                            JoinType join_type = JoinType::INNER,
-	                                            ExpressionPtr condition = nullptr);
+	void PlanSubqueries(ExpressionPtr &expr, LogicalOperatorPtr &root);
+	ExpressionPtr PlanSubquery(BoundSubqueryExpression &expr, LogicalOperatorPtr &root);
+	LogicalOperatorPtr PlanLateralJoin(LogicalOperatorPtr left, LogicalOperatorPtr right,
+	                                   CorrelatedColumns &correlated_columns, JoinType join_type = JoinType::INNER,
+	                                   ExpressionPtr condition = nullptr);
 
-	unique_ptr<LogicalOperator> CastLogicalOperatorToTypes(const vector<LogicalType> &source_types,
-	                                                       const vector<LogicalType> &target_types,
-	                                                       unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr CastLogicalOperatorToTypes(const vector<LogicalType> &source_types,
+	                                              const vector<LogicalType> &target_types, LogicalOperatorPtr op);
 
 	BindingAlias FindBinding(const Identifier &using_column, const string &join_side);
 	bool TryFindBinding(const Identifier &using_column, const string &join_side, BindingAlias &result);
@@ -800,8 +796,8 @@ private:
 
 	BoundStatement BindSelectNode(SelectNode &statement, BoundStatement from_table);
 
-	unique_ptr<LogicalOperator> BindCopyDatabaseSchema(Catalog &source_catalog, const Identifier &target_database_name);
-	unique_ptr<LogicalOperator> BindCopyDatabaseData(Catalog &source_catalog, const Identifier &target_database_name);
+	LogicalOperatorPtr BindCopyDatabaseSchema(Catalog &source_catalog, const Identifier &target_database_name);
+	LogicalOperatorPtr BindCopyDatabaseData(Catalog &source_catalog, const Identifier &target_database_name);
 
 	BoundStatement BindDescribeQuery(ShowRef &ref);
 	BoundStatement BindDescribeTable(ShowRef &ref);
@@ -821,10 +817,9 @@ private:
 	                               optional_ptr<ExpressionListRef> values_list,
 	                               const vector<LogicalIndex> &named_column_map);
 
-	unique_ptr<LogicalOperator> ResolveInputProjection(LogicalInsert &insert,
-	                                                   const IndexVector<idx_t, PhysicalIndex> &column_index_map,
-	                                                   unique_ptr<LogicalOperator> root,
-	                                                   const vector<LogicalType> &source_types);
+	LogicalOperatorPtr ResolveInputProjection(LogicalInsert &insert,
+	                                          const IndexVector<idx_t, PhysicalIndex> &column_index_map,
+	                                          LogicalOperatorPtr root, const vector<LogicalType> &source_types);
 
 	unique_ptr<BoundMergeIntoAction> BindMergeAction(LogicalMergeInto &merge_into, TableCatalogEntry &table,
 	                                                 LogicalGet &get, TableIndex proj_index,
@@ -843,7 +838,7 @@ private:
 	shared_ptr<Binder> CreateBinderWithSearchPath(const Identifier &catalog_name,
 	                                              const vector<Identifier> &schema_path);
 
-	bool DebugAggregateStateExportVerify(BoundSelectNode &statement, unique_ptr<LogicalOperator> &root);
+	bool DebugAggregateStateExportVerify(BoundSelectNode &statement, LogicalOperatorPtr &root);
 
 private:
 	Binder(ClientContext &context, shared_ptr<Binder> parent, BinderType binder_type);

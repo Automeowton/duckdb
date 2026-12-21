@@ -6,7 +6,7 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> SamplingPushdown::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr SamplingPushdown::Optimize(LogicalOperatorPtr op) {
 	if (op->type == LogicalOperatorType::LOGICAL_SAMPLE && !op->children.empty() &&
 	    op->children[0]->type == LogicalOperatorType::LOGICAL_GET && op->children[0]->children.empty()) {
 		auto &sample_op = op->Cast<LogicalSample>();

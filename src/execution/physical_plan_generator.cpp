@@ -71,7 +71,7 @@ PhysicalPlanGenerator::PhysicalPlanGenerator(ClientContext &context) : context(c
 PhysicalPlanGenerator::~PhysicalPlanGenerator() {
 }
 
-unique_ptr<PhysicalPlan> PhysicalPlanGenerator::Plan(unique_ptr<LogicalOperator> op) {
+unique_ptr<PhysicalPlan> PhysicalPlanGenerator::Plan(LogicalOperatorPtr op) {
 	auto &plan = ResolveAndPlan(*op);
 	plan.Verify();
 	return std::move(physical_plan);

@@ -14,6 +14,7 @@
 #include "duckdb/common/shared_ptr.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/planner/column_binding.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 class ClientContext;
@@ -27,7 +28,7 @@ public:
 	explicit TopN(ClientContext &context);
 
 	//! Optimize ORDER BY + LIMIT to TopN
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr op);
 	//! Whether we can perform the optimization on this operator
 	static bool CanOptimize(LogicalOperator &op, optional_ptr<ClientContext> context = nullptr);
 	//! Pushes a dynamic filter "binding <comparison_type> [boundary]" into the scans below the operator that produce

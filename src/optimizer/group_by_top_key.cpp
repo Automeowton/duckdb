@@ -256,7 +256,7 @@ GroupByTopKey::GroupByTopKey(Optimizer &optimizer) : optimizer(optimizer) {
 //===--------------------------------------------------------------------===//
 // LIMIT over a grouped aggregate
 //===--------------------------------------------------------------------===//
-unique_ptr<LogicalOperator> GroupByTopKey::LimitToTopN(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr GroupByTopKey::LimitToTopN(LogicalOperatorPtr op) {
 	auto &limit = op->Cast<LogicalLimit>();
 	if (limit.limit_val.Type() != LimitNodeType::CONSTANT_VALUE) {
 		return op;
@@ -323,7 +323,7 @@ unique_ptr<LogicalOperator> GroupByTopKey::LimitToTopN(unique_ptr<LogicalOperato
 	}
 
 	// detach the projections and the aggregate
-	vector<unique_ptr<LogicalOperator>> projections;
+	vector<LogicalOperatorPtr> projections;
 	auto node = std::move(op->children[0]);
 	while (node->type == LogicalOperatorType::LOGICAL_PROJECTION) {
 		auto next = std::move(node->children[0]);
@@ -343,7 +343,7 @@ unique_ptr<LogicalOperator> GroupByTopKey::LimitToTopN(unique_ptr<LogicalOperato
 	}
 	topn->AddChild(std::move(node));
 	topn->SetEstimatedCardinality(cardinality);
-	unique_ptr<LogicalOperator> result = std::move(topn);
+	LogicalOperatorPtr result = std::move(topn);
 	// the projections are one row in, one row out: they move above the Top-N
 	while (!projections.empty()) {
 		auto projection = std::move(projections.back());
@@ -431,9 +431,8 @@ bool GroupByTopKey::TryMatch(LogicalOperator &op, TopKeyMatch &match) {
 	return !match.prefix.empty();
 }
 
-unique_ptr<LogicalOperator> GroupByTopKey::MaterializeKeys(LogicalAggregate &aggregate,
-                                                           unique_ptr<LogicalOperator> input,
-                                                           vector<BoundOrderByNode> &keys) {
+LogicalOperatorPtr GroupByTopKey::MaterializeKeys(LogicalAggregate &aggregate, LogicalOperatorPtr input,
+                                                  vector<BoundOrderByNode> &keys) {
 	const auto projection_index = optimizer.binder.GenerateTableIndex();
 	input->ResolveOperatorTypes();
 	const auto input_bindings = input->GetColumnBindings();
@@ -507,7 +506,7 @@ void GroupByTopKey::Rewrite(LogicalAggregate &aggregate, TopKeyMatch &match) {
 	aggregate.children[0] = std::move(filter);
 }
 
-unique_ptr<LogicalOperator> GroupByTopKey::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr GroupByTopKey::Optimize(LogicalOperatorPtr op) {
 	if (op->type == LogicalOperatorType::LOGICAL_LIMIT) {
 		op = LimitToTopN(std::move(op));
 	}

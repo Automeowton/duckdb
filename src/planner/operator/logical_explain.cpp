@@ -7,13 +7,12 @@
 
 namespace duckdb {
 
-LogicalExplain::LogicalExplain(unique_ptr<LogicalOperator> plan, ExplainType explain_type,
-                               const ProfilerPrintFormat &format)
+LogicalExplain::LogicalExplain(LogicalOperatorPtr plan, ExplainType explain_type, const ProfilerPrintFormat &format)
     : LogicalOperator(LogicalOperatorType::LOGICAL_EXPLAIN), explain_type(explain_type), format(format) {
 	children.push_back(std::move(plan));
 }
 
-unique_ptr<LogicalOperator> LogicalExplain::CreateSQLResult(ClientContext &context, TableIndex table_index) {
+LogicalOperatorPtr LogicalExplain::CreateSQLResult(ClientContext &context, TableIndex table_index) {
 	D_ASSERT(explain_type == ExplainType::EXPLAIN_SQL);
 	D_ASSERT(children.size() == 1);
 	LogicalPlanSQLExportOptions options;

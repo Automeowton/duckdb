@@ -15,7 +15,7 @@ using namespace duckdb;
 
 namespace logical_plan_sql_export_test {
 
-static unique_ptr<LogicalOperator> OptimizeStatementPlan(Connection &connection, const string &query) {
+static LogicalOperatorPtr OptimizeStatementPlan(Connection &connection, const string &query) {
 	Parser parser(*connection.context);
 	parser.ParseQuery(query);
 	REQUIRE(parser.statements.size() == 1);

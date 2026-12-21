@@ -447,8 +447,7 @@ DomainChoice DomainRecovery::Choose() const {
 	return choice;
 }
 
-unique_ptr<LogicalOperator> DomainRecovery::SpliceJoin(unique_ptr<LogicalOperator> &op,
-                                                       const BindingReplacementGraph &keys) {
+LogicalOperatorPtr DomainRecovery::SpliceJoin(LogicalOperatorPtr &op, const BindingReplacementGraph &keys) {
 	auto top = std::move(outer.children[1]);
 	auto &slot = chain.back().get().children[0];
 	D_ASSERT(slot.get() == &domain_join);
@@ -487,8 +486,8 @@ void DomainRecovery::PassOuterColumns(vector<ColumnBinding> bindings, const Bind
 }
 
 //! The lifted projection emits its original RHS columns followed by the appended outer columns.
-static unique_ptr<LogicalOperator> RestoreRecoveryLayout(Optimizer &optimizer, unique_ptr<LogicalOperator> top,
-                                                         idx_t rhs_count, const vector<ProjectionIndex> &rhs_map) {
+static LogicalOperatorPtr RestoreRecoveryLayout(Optimizer &optimizer, LogicalOperatorPtr top, idx_t rhs_count,
+                                                const vector<ProjectionIndex> &rhs_map) {
 	auto table = top->Cast<LogicalProjection>().table_index;
 	vector<ExpressionPtr> expressions;
 	auto append = [&](ProjectionIndex index) {
@@ -512,7 +511,7 @@ static unique_ptr<LogicalOperator> RestoreRecoveryLayout(Optimizer &optimizer, u
 	return std::move(projection);
 }
 
-void DomainRecovery::Apply(Optimizer &optimizer, unique_ptr<LogicalOperator> &op, const DomainChoice &choice,
+void DomainRecovery::Apply(Optimizer &optimizer, LogicalOperatorPtr &op, const DomainChoice &choice,
                            BindingReplacementGraph &replacements) {
 	D_ASSERT(choice.restriction == RestrictionAction::KEEP || choice.restriction == RestrictionAction::REMOVE);
 	if (restriction && choice.restriction == RestrictionAction::REMOVE) {
@@ -541,7 +540,7 @@ void DomainRecovery::Apply(Optimizer &optimizer, unique_ptr<LogicalOperator> &op
 	ColumnBindingRewrite::ReplaceOutputBindings(op, old_bindings, replacements);
 }
 
-bool DuplicateEliminatedDomainOptimizer::TryPullUpOuterDomainJoin(unique_ptr<LogicalOperator> &op,
+bool DuplicateEliminatedDomainOptimizer::TryPullUpOuterDomainJoin(LogicalOperatorPtr &op,
                                                                   BindingReplacementGraph &replacements) {
 	auto recovery = DomainRecovery::Match(analysis, op->Cast<LogicalComparisonJoin>());
 	if (!recovery) {

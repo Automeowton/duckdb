@@ -236,9 +236,8 @@ static void PushDownComparisonFilters(vector<unique_ptr<Filter>> &filters, const
 	}
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownOuterJoin(unique_ptr<LogicalOperator> op,
-                                                              unordered_set<TableIndex> &left_bindings,
-                                                              unordered_set<TableIndex> &right_bindings) {
+LogicalOperatorPtr FilterPushdown::PushdownOuterJoin(LogicalOperatorPtr op, unordered_set<TableIndex> &left_bindings,
+                                                     unordered_set<TableIndex> &right_bindings) {
 	if (filters.empty() || (op->type != LogicalOperatorType::LOGICAL_COMPARISON_JOIN &&
 	                        op->type != LogicalOperatorType::LOGICAL_ANY_JOIN)) {
 		return FinishPushdown(std::move(op));

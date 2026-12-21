@@ -136,14 +136,13 @@ struct LiftPlacementGroup {
 	}
 };
 
-static unique_ptr<LogicalOperator> &GetPathTarget(const vector<PathStep> &path) {
+static LogicalOperatorPtr &GetPathTarget(const vector<PathStep> &path) {
 	D_ASSERT(!path.empty());
 	auto &last_step = path.back();
 	return last_step.op.get().children[last_step.child_index];
 }
 
-static unique_ptr<LogicalOperator> &GetPathOperator(unique_ptr<LogicalOperator> &root, const vector<PathStep> &path,
-                                                    idx_t index) {
+static LogicalOperatorPtr &GetPathOperator(LogicalOperatorPtr &root, const vector<PathStep> &path, idx_t index) {
 	D_ASSERT(index < path.size());
 	auto &op = index == 0 ? root : path[index - 1].op.get().children[path[index - 1].child_index];
 	D_ASSERT(RefersToSameObject(*op, path[index].op.get()));
@@ -534,7 +533,7 @@ static void SetProjectionTypes(LogicalProjection &projection) {
 }
 
 //! Wrap an owning slot and finish local metadata before exposing the new projection to its caller.
-static LogicalProjection &WrapLiftProjection(Optimizer &optimizer, unique_ptr<LogicalOperator> &op,
+static LogicalProjection &WrapLiftProjection(Optimizer &optimizer, LogicalOperatorPtr &op,
                                              vector<ExpressionPtr> expressions) {
 	auto projection = make_uniq<LogicalProjection>(optimizer.binder.GenerateTableIndex(), std::move(expressions));
 	SetProjectionTypes(*projection);
@@ -564,10 +563,11 @@ static void UpdateLiftTypes(LogicalOperator &op) {
 	}
 }
 
-static ProjectionRewrite
-RebuildProjection(Optimizer &optimizer, column_binding_map_t<unique_ptr<BaseStatistics>> &statistics_map,
-                  unique_ptr<LogicalOperator> &op, const column_binding_set_t &removed_bindings,
-                  vector<LiftDependency> &dependencies, BindingReplacementGraph &binding_replacements) {
+static ProjectionRewrite RebuildProjection(Optimizer &optimizer,
+                                           column_binding_map_t<unique_ptr<BaseStatistics>> &statistics_map,
+                                           LogicalOperatorPtr &op, const column_binding_set_t &removed_bindings,
+                                           vector<LiftDependency> &dependencies,
+                                           BindingReplacementGraph &binding_replacements) {
 	auto &projection = op->Cast<LogicalProjection>();
 	auto old_bindings = projection.GetColumnBindings();
 	vector<ExpressionPtr> expressions;
@@ -703,7 +703,7 @@ struct LiftRewriteResult {
 
 static LiftRewriteResult RestoreLiftedOutputs(Optimizer &optimizer,
                                               column_binding_map_t<unique_ptr<BaseStatistics>> &statistics_map,
-                                              unique_ptr<LogicalOperator> &target, const LiftPlacementGroup &group,
+                                              LogicalOperatorPtr &target, const LiftPlacementGroup &group,
                                               const BindingReplacementGraph &binding_replacements,
                                               vector<ExpressionPtr> expressions,
                                               const vector<LogicalType> &target_types) {
@@ -792,7 +792,7 @@ static LiftRewriteResult RestoreLiftedOutputs(Optimizer &optimizer,
 
 static LiftRewriteResult RewriteLiftPlacementGroup(Optimizer &optimizer,
                                                    column_binding_map_t<unique_ptr<BaseStatistics>> &statistics_map,
-                                                   unique_ptr<LogicalOperator> &target, LiftPlacementGroup &group) {
+                                                   LogicalOperatorPtr &target, LiftPlacementGroup &group) {
 	D_ASSERT(!group.expressions.empty());
 	D_ASSERT(RefersToSameObject(*target, group.path.back().op.get()));
 	auto &source = group.path.front().op.get().children[group.path.front().child_index]->Cast<LogicalProjection>();
@@ -816,25 +816,25 @@ static LiftRewriteResult RewriteLiftPlacementGroup(Optimizer &optimizer,
 class LiftTraversal {
 public:
 	LiftTraversal(Optimizer &optimizer, column_binding_map_t<unique_ptr<BaseStatistics>> &statistics_map,
-	              unique_ptr<LogicalOperator> &root)
+	              LogicalOperatorPtr &root)
 	    : optimizer(optimizer), statistics_map(statistics_map), root(root) {
 	}
 
 	void Optimize();
 
 private:
-	unique_ptr<LogicalOperator> &GetOperator(idx_t depth);
+	LogicalOperatorPtr &GetOperator(idx_t depth);
 	void Apply(LiftPlacementGroup &group);
 	bool InvalidateInputs(LogicalOperator &op, const column_binding_set_t &bindings);
 
 	Optimizer &optimizer;
 	column_binding_map_t<unique_ptr<BaseStatistics>> &statistics_map;
-	unique_ptr<LogicalOperator> &root;
+	LogicalOperatorPtr &root;
 	vector<PathStep> ancestors;
 	reference_set_t<LogicalOperator> completed;
 };
 
-unique_ptr<LogicalOperator> &LiftTraversal::GetOperator(idx_t depth) {
+LogicalOperatorPtr &LiftTraversal::GetOperator(idx_t depth) {
 	if (depth == 0) {
 		return root;
 	}
@@ -1015,7 +1015,7 @@ static bool FindPlacement(LogicalProjection &projection, idx_t expression_index,
 	}
 
 	ExpressionPtr current_expression = expression.Copy();
-	reference<unique_ptr<LogicalOperator>> current = projection.children[0];
+	reference<LogicalOperatorPtr> current = projection.children[0];
 	vector<PathStep> path;
 	double transport_cardinality = 0;
 	double input_transport_savings_cardinality = 0;
@@ -1186,7 +1186,7 @@ static void ApplyPlacementGroup(Optimizer &optimizer, column_binding_map_t<uniqu
 
 static void LowerProfitableExpressions(Optimizer &optimizer,
                                        column_binding_map_t<unique_ptr<BaseStatistics>> &statistics_map,
-                                       unique_ptr<LogicalOperator> &op) {
+                                       LogicalOperatorPtr &op) {
 	for (auto &child : op->children) {
 		LowerProfitableExpressions(optimizer, statistics_map, child);
 	}
@@ -1223,7 +1223,7 @@ ProjectionPlacementOptimizer::ProjectionPlacementOptimizer(
     : optimizer(optimizer_p), statistics_map(statistics_map_p) {
 }
 
-void ProjectionPlacementOptimizer::Optimize(unique_ptr<LogicalOperator> &plan) {
+void ProjectionPlacementOptimizer::Optimize(LogicalOperatorPtr &plan) {
 	LiftTraversal(optimizer, statistics_map, plan).Optimize();
 	LowerProfitableExpressions(optimizer, statistics_map, plan);
 	plan->ResolveOperatorTypes();

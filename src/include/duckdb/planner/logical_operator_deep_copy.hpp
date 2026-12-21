@@ -15,6 +15,7 @@
 #include "duckdb/planner/logical_operator_visitor.hpp"
 #include "duckdb/planner/binder.hpp"
 #include "duckdb/planner/bound_parameter_map.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -28,7 +29,7 @@ class LogicalOperatorDeepCopy : public LogicalOperatorVisitor {
 public:
 	LogicalOperatorDeepCopy(Binder &binder, optional_ptr<bound_parameter_map_t> parameter_data);
 
-	unique_ptr<LogicalOperator> DeepCopy(const unique_ptr<LogicalOperator> &op);
+	LogicalOperatorPtr DeepCopy(const LogicalOperatorPtr &op);
 
 private:
 	void VisitOperator(LogicalOperator &op) override;

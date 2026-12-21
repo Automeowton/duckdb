@@ -140,17 +140,16 @@ class ColumnBindingRewrite {
 public:
 	//! Map corresponding output positions after a value/type-preserving replacement of the same arity.
 	//! Restore repeated binding identities with a selection if the replacement gave them distinct bindings.
-	static void ReplaceOutputBindings(unique_ptr<LogicalOperator> &op, const vector<ColumnBinding> &old_bindings,
+	static void ReplaceOutputBindings(LogicalOperatorPtr &op, const vector<ColumnBinding> &old_bindings,
 	                                  BindingReplacementGraph &replacements);
 	//! Rewrite a child, preserving the parent's explicit and implicit projection selections and updating its bindings.
 	//! The callback may replace or wrap the child and must record its binding replacements in the supplied graph.
 	//! Callers must still rewrite affected ancestors and resolve operator types after the complete transformation.
-	static void
-	RewriteChild(unique_ptr<LogicalOperator> &op, idx_t child_index,
-	             const std::function<void(unique_ptr<LogicalOperator> &, BindingReplacementGraph &)> &rewrite);
+	static void RewriteChild(LogicalOperatorPtr &op, idx_t child_index,
+	                         const std::function<void(LogicalOperatorPtr &, BindingReplacementGraph &)> &rewrite);
 	//! Apply the output-boundary view of a complete replacement graph to one parent-child edge.
-	static void ApplyToChild(unique_ptr<LogicalOperator> &op, idx_t child_index,
-	                         vector<ColumnBinding> old_child_bindings, const BindingReplacementGraph &replacements);
+	static void ApplyToChild(LogicalOperatorPtr &op, idx_t child_index, vector<ColumnBinding> old_child_bindings,
+	                         const BindingReplacementGraph &replacements);
 	static void ApplyToOperatorBindings(LogicalOperator &op, const BindingReplacementGraph &replacements);
 	//! Verify that every previous public output binding is still reachable at the rewritten output boundary.
 	static void ValidateOutput(const vector<ColumnBinding> &old_output, const vector<ColumnBinding> &new_output,
@@ -169,7 +168,7 @@ public:
 	virtual ~LayoutPreservingRewriter() = default;
 
 	//! Repair each original operator's bindings and types before rewriting it; skip generated subtrees.
-	void RewritePlan(unique_ptr<LogicalOperator> &op);
+	void RewritePlan(LogicalOperatorPtr &op);
 
 protected:
 	//! Return false to skip this operator and its subtree. Entry hooks must not change the tree.
@@ -180,7 +179,7 @@ protected:
 	}
 	//! Preserve public output values/types by position and record their renames for original consumers.
 	//! Mutate only this subtree, preserve repeated binding identities and resolve new/modified operator types.
-	virtual void RewriteOperator(unique_ptr<LogicalOperator> &op, BindingReplacementGraph &replacements) = 0;
+	virtual void RewriteOperator(LogicalOperatorPtr &op, BindingReplacementGraph &replacements) = 0;
 };
 
 } // namespace duckdb

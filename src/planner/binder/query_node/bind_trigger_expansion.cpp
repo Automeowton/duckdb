@@ -686,7 +686,7 @@ BoundStatement Binder::ExpandRowTriggers(QueryNode &node, vector<unique_ptr<Pars
 	auto row_scope_name = RowScopeName(event_type);
 	auto new_scope_binder = SetupRowScope(proj_idx, col_names, col_types, row_scope_name);
 
-	unique_ptr<LogicalOperator> trigger_plan = std::move(new_rows_proj);
+	LogicalOperatorPtr trigger_plan = std::move(new_rows_proj);
 	for (idx_t i = 0; i < triggers.size(); i++) {
 		auto &trigger = triggers[i].get();
 

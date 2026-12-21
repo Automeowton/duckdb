@@ -6,7 +6,7 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownUnnest(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushdownUnnest(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_UNNEST);
 	auto &unnest = op->Cast<LogicalUnnest>();
 	// push filter through logical projection

@@ -11,7 +11,7 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> ExpressionHeuristics::Rewrite(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr ExpressionHeuristics::Rewrite(LogicalOperatorPtr op) {
 	VisitOperator(*op);
 	return op;
 }

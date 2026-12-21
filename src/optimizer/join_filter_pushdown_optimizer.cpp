@@ -996,7 +996,7 @@ void JoinFilterPushdownOptimizer::GetCTEFilterTargets(
 	}
 }
 
-bool JoinFilterPushdownOptimizer::IsFiltering(const unique_ptr<LogicalOperator> &op, GroupingTraversal grouping) {
+bool JoinFilterPushdownOptimizer::IsFiltering(const LogicalOperatorPtr &op, GroupingTraversal grouping) {
 	if (grouping == GroupingTraversal::STOP && (op->type == LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY ||
 	                                            op->type == LogicalOperatorType::LOGICAL_DISTINCT)) {
 		return false;
@@ -1013,7 +1013,7 @@ bool JoinFilterPushdownOptimizer::IsFiltering(const unique_ptr<LogicalOperator> 
 		return true;
 	}
 	default:
-		for (const unique_ptr<LogicalOperator> &child : op->children) {
+		for (const LogicalOperatorPtr &child : op->children) {
 			if (IsFiltering(child, grouping)) {
 				return true;
 			}

@@ -381,8 +381,8 @@ public:
 		return result;
 	}
 
-	static unique_ptr<LogicalOperator> &SlotAt(unique_ptr<LogicalOperator> &op, const vector<idx_t> &path) {
-		reference<unique_ptr<LogicalOperator>> slot = op;
+	static LogicalOperatorPtr &SlotAt(LogicalOperatorPtr &op, const vector<idx_t> &path) {
+		reference<LogicalOperatorPtr> slot = op;
 		for (auto child : path) {
 			slot = slot.get()->children[child];
 		}
@@ -461,7 +461,7 @@ public:
 	}
 
 	//! A relation of the region that only filters one other relation of it
-	bool FindRewrite(unique_ptr<LogicalOperator> &op, bool ignores, const table_set_t &used, const vector<Leaf> &leaves,
+	bool FindRewrite(LogicalOperatorPtr &op, bool ignores, const table_set_t &used, const vector<Leaf> &leaves,
 	                 const vector<Predicate> &predicates, Rewrite &rewrite) const {
 		if (leaves.size() < 2) {
 			return false;
@@ -582,7 +582,7 @@ public:
 	}
 
 	//! A filter of the region that lost every predicate goes
-	static void RemoveEmptyFilters(unique_ptr<LogicalOperator> &op) {
+	static void RemoveEmptyFilters(LogicalOperatorPtr &op) {
 		while (op->type == LogicalOperatorType::LOGICAL_FILTER && IsRegionNode(*op) && op->expressions.empty()) {
 			auto child = std::move(op->children[0]);
 			op = std::move(child);
@@ -595,7 +595,7 @@ public:
 	}
 
 	//! Applies one rewrite to the region rooted at `op`; returns whether it did
-	bool RewriteRegion(unique_ptr<LogicalOperator> &op, bool ignores, const table_set_t &used) {
+	bool RewriteRegion(LogicalOperatorPtr &op, bool ignores, const table_set_t &used) {
 		vector<Leaf> leaves;
 		vector<Predicate> predicates;
 		vector<idx_t> path;
@@ -676,7 +676,7 @@ bool JoinToSemiJoin::IsRegionNode(const LogicalOperator &op) {
 	return JoinRegionRewriter::IsRegionNode(op);
 }
 
-bool JoinToSemiJoin::RewriteRegion(unique_ptr<LogicalOperator> &op, bool ignores_duplicates,
+bool JoinToSemiJoin::RewriteRegion(LogicalOperatorPtr &op, bool ignores_duplicates,
                                    const unordered_set<TableIndex> &read_tables) {
 	return rewriter->RewriteRegion(op, ignores_duplicates, read_tables);
 }

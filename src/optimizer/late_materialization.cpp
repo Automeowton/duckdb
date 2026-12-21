@@ -25,7 +25,7 @@ LateMaterialization::LateMaterialization(Optimizer &optimizer) : optimizer(optim
 	max_row_count = Settings::Get<LateMaterializationMaxRowsSetting>(optimizer.context);
 }
 
-vector<ColumnBinding> LateMaterialization::ConstructRHS(unique_ptr<LogicalOperator> &op) {
+vector<ColumnBinding> LateMaterialization::ConstructRHS(LogicalOperatorPtr &op) {
 	// traverse down until we reach the LogicalGet
 	vector<reference<LogicalOperator>> stack;
 	reference<LogicalOperator> child = *op->children[0];
@@ -159,7 +159,7 @@ void LateMaterialization::ReplaceExpressionReferences(LogicalOperator &next_op, 
 	});
 }
 
-bool LateMaterialization::TryLateMaterialization(unique_ptr<LogicalOperator> &op) {
+bool LateMaterialization::TryLateMaterialization(LogicalOperatorPtr &op) {
 	// check if we can benefit from late materialization
 	// we need to see how many columns we require in the pipeline versus how many columns we emit in the scan
 	// for example, in a query like SELECT * FROM tbl ORDER BY ts LIMIT 5, the top-n only needs the "ts" column
@@ -419,7 +419,7 @@ bool LateMaterialization::OptimizeLargeLimit(LogicalLimit &limit, idx_t limit_va
 	return true;
 }
 
-unique_ptr<LogicalOperator> LateMaterialization::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr LateMaterialization::Optimize(LogicalOperatorPtr op) {
 	switch (op->type) {
 	case LogicalOperatorType::LOGICAL_LIMIT: {
 		auto &limit = op->Cast<LogicalLimit>();

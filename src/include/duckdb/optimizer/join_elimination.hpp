@@ -58,7 +58,7 @@ public:
 	//       conditions compare (RelationProperties: a DISTINCT / GROUP BY, a PRIMARY KEY, also below filters and as the
 	//       result of an aggregate that was split into aggregates over a materialized CTE). This holds whatever is
 	//       above the join. A SINGLE join is only removed by this proof: it raises an error on a second match.
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr op);
 	//! Whether Optimize removed a join
 	bool RemovedJoin() const;
 	void VisitExpression(const BoundColumnRefExpression &expr) override;
@@ -74,15 +74,15 @@ private:
 	//! Analyses the operators of this pipeline from `op` down. A join is replaced in place, through `op`, by its outer
 	//! side when it can be removed; `replaceable`: whether `op` itself may be replaced (false for the root of the
 	//! plan and for the children of operators that may read their columns by position)
-	void OptimizeOperator(unique_ptr<LogicalOperator> &op, bool replaceable);
+	void OptimizeOperator(LogicalOperatorPtr &op, bool replaceable);
 	//! Analyses child `child_idx` of `op` with `child_optimizer` and keeps the projection map `op` has for that child
 	//! valid when a join was removed below
 	void OptimizeChild(LogicalOperator &op, idx_t child_idx, JoinElimination &child_optimizer, bool replaceable);
 	//! Analyses the join `op` of this pipeline and both of its sides, and removes it when it can
-	void OptimizeJoin(unique_ptr<LogicalOperator> &op);
+	void OptimizeJoin(LogicalOperatorPtr &op);
 	void OptimizeJoinChild(LogicalOperator &join, idx_t child_idx, JoinElimination &child);
 	//! Replaces the join `op` by its outer side when it can; returns whether it did
-	bool TryEliminateJoin(unique_ptr<LogicalOperator> &op);
+	bool TryEliminateJoin(LogicalOperatorPtr &op);
 
 	PipelineInfo pipe_info;
 	//! Shared by the optimizers of all pipelines of one plan

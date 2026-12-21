@@ -29,8 +29,7 @@ const shared_ptr<const JoinOrderSourceStats> &JoinOrderOptimizer::GetSourceStats
 	return source_stats;
 }
 
-unique_ptr<LogicalOperator> JoinOrderOptimizer::Optimize(unique_ptr<LogicalOperator> plan,
-                                                         optional_ptr<RelationStats> stats) {
+LogicalOperatorPtr JoinOrderOptimizer::Optimize(LogicalOperatorPtr plan, optional_ptr<RelationStats> stats) {
 	if (depth > MAX_RECURSION_DEPTH) {
 		// Very deep plans will eventually consume quite some stack space
 		// Returning the current plan is always a valid choice
@@ -46,7 +45,7 @@ unique_ptr<LogicalOperator> JoinOrderOptimizer::Optimize(unique_ptr<LogicalOpera
 	auto graph = make_uniq<QueryGraphManager>(context);
 	bool reorderable = graph->Build(*this, op);
 
-	unique_ptr<LogicalOperator> new_logical_plan = nullptr;
+	LogicalOperatorPtr new_logical_plan = nullptr;
 	RelationStats output_stats;
 
 	auto &relation_manager = graph->relation_manager;

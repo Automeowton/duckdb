@@ -79,7 +79,7 @@ optional_ptr<unordered_map<TableIndex, MaterializedCTEInfo>> RemoveUnusedColumns
 	return root.root_cte_map.get();
 }
 
-void RemoveUnusedColumns::GatherRecursiveDependencies(unique_ptr<LogicalOperator> &bottom, TableIndex cte_index,
+void RemoveUnusedColumns::GatherRecursiveDependencies(LogicalOperatorPtr &bottom, TableIndex cte_index,
                                                       const unordered_set<ProjectionIndex> &required_columns,
                                                       unordered_set<ProjectionIndex> &recursive_dependencies) {
 	auto bindings = bottom->GetColumnBindings();
@@ -593,7 +593,7 @@ static bool IsDuplicateCondition(const vector<JoinCondition> &conditions, const 
 	return false;
 }
 
-void RemoveUnusedColumns::VisitOperator(unique_ptr<LogicalOperator> &op_ref) {
+void RemoveUnusedColumns::VisitOperator(LogicalOperatorPtr &op_ref) {
 	const bool analyze = mode == RemoveUnusedColumnsMode::ANALYZE;
 	auto &op = *op_ref;
 	vector<pair<ColumnBinding, idx_t>> join_key_replacements;
@@ -1472,7 +1472,7 @@ void RemoveUnusedColumns::RegisterScanFilterColumns(LogicalGet &get, vector<Scan
 	}
 }
 
-void RemoveUnusedColumns::RemoveColumnsFromLogicalGet(LogicalGet &get, unique_ptr<LogicalOperator> &op_ref) {
+void RemoveUnusedColumns::RemoveColumnsFromLogicalGet(LogicalGet &get, LogicalOperatorPtr &op_ref) {
 	D_ASSERT(mode == RemoveUnusedColumnsMode::APPLY);
 	if (everything_referenced) {
 		return;

@@ -76,7 +76,7 @@ unique_ptr<BoundMergeIntoAction> Binder::BindMergeAction(LogicalMergeInto &merge
 				action.update_info->expressions = GenerateColumnReferences(*this, source_aliases, source_names);
 			}
 		}
-		unique_ptr<LogicalOperator> fake_root;
+		LogicalOperatorPtr fake_root;
 		BindUpdateSet(proj_index, fake_root, *action.update_info, table, result->columns, merge_into.bound_defaults,
 		              result->expressions, expressions);
 
@@ -449,7 +449,7 @@ BoundStatement Binder::BindNode(MergeQueryNode &node) {
 
 	if (!node.returning_list.empty()) {
 		auto merge_table_index = merge_into->table_index;
-		unique_ptr<LogicalOperator> index_as_logicaloperator = std::move(merge_into);
+		LogicalOperatorPtr index_as_logicaloperator = std::move(merge_into);
 
 		// add the merge_action virtual column
 		virtual_column_map_t virtual_columns;

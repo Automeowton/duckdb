@@ -64,7 +64,7 @@ bool RowNumberRewriter::CanOptimize(LogicalOperator &op) {
 	return true;
 }
 
-unique_ptr<LogicalOperator> RowNumberRewriter::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr RowNumberRewriter::Optimize(LogicalOperatorPtr op) {
 	BindingReplacementGraph replacements;
 	op = RewritePlan(std::move(op), replacements);
 
@@ -76,8 +76,7 @@ unique_ptr<LogicalOperator> RowNumberRewriter::Optimize(unique_ptr<LogicalOperat
 	return op;
 }
 
-unique_ptr<LogicalOperator> RowNumberRewriter::RewriteGet(unique_ptr<LogicalOperator> op,
-                                                          BindingReplacementGraph &replacements) {
+LogicalOperatorPtr RowNumberRewriter::RewriteGet(LogicalOperatorPtr op, BindingReplacementGraph &replacements) {
 	auto &window = op->Cast<LogicalWindow>();
 	auto &child = window.children[0];
 	auto &get = child->Cast<LogicalGet>();
@@ -95,8 +94,7 @@ unique_ptr<LogicalOperator> RowNumberRewriter::RewriteGet(unique_ptr<LogicalOper
 	return std::move(window.children[0]);
 }
 
-unique_ptr<LogicalOperator> RowNumberRewriter::RewritePlan(unique_ptr<LogicalOperator> op,
-                                                           BindingReplacementGraph &replacements) {
+LogicalOperatorPtr RowNumberRewriter::RewritePlan(LogicalOperatorPtr op, BindingReplacementGraph &replacements) {
 	if (CanOptimize(*op)) {
 		return RewriteGet(std::move(op), replacements);
 	}

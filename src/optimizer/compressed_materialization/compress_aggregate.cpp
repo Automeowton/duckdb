@@ -5,7 +5,7 @@
 
 namespace duckdb {
 
-void CompressedMaterialization::CompressAggregate(unique_ptr<LogicalOperator> &op, optional_idx input_max_cardinality) {
+void CompressedMaterialization::CompressAggregate(LogicalOperatorPtr &op, optional_idx input_max_cardinality) {
 	auto &aggregate = op->Cast<LogicalAggregate>();
 	auto &groups = aggregate.groups;
 	column_binding_set_t group_binding_set;
@@ -146,7 +146,7 @@ void CompressedMaterialization::CompressAggregate(unique_ptr<LogicalOperator> &o
 	UpdateAggregateStats(op);
 }
 
-void CompressedMaterialization::UpdateAggregateStats(unique_ptr<LogicalOperator> &op) {
+void CompressedMaterialization::UpdateAggregateStats(LogicalOperatorPtr &op) {
 	if (op->type != LogicalOperatorType::LOGICAL_PROJECTION) {
 		return;
 	}

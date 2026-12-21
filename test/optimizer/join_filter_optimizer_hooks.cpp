@@ -29,7 +29,7 @@ struct JoinFilterHookTest : OptimizerExtensionInfo {
 		}
 	}
 
-	static void Optimize(OptimizerExtensionInput &input, unique_ptr<LogicalOperator> &plan) {
+	static void Optimize(OptimizerExtensionInput &input, LogicalOperatorPtr &plan) {
 		auto &info = static_cast<JoinFilterHookTest &>(*input.info);
 		info.join_filters = 0;
 		info.cte_alternatives = 0;

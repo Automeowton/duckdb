@@ -62,7 +62,7 @@ public:
 	}
 
 public:
-	bool Apply(unique_ptr<LogicalOperator> &op);
+	bool Apply(LogicalOperatorPtr &op);
 
 private:
 	bool MatchRecovery(LogicalComparisonJoin &join, ExistenceMatch &match);
@@ -358,7 +358,7 @@ DomainChoice ExistenceDomainUse::Choose(LogicalComparisonJoin &join, const Exist
 	                                        DomainCostModel::EstimateReleasedWork(analysis, released));
 }
 
-bool ExistenceDomainUse::Apply(unique_ptr<LogicalOperator> &op) {
+bool ExistenceDomainUse::Apply(LogicalOperatorPtr &op) {
 	if (op->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		auto &join = op->Cast<LogicalComparisonJoin>();
 		ExistenceMatch match;
@@ -383,7 +383,7 @@ bool ExistenceDomainUse::Apply(unique_ptr<LogicalOperator> &op) {
 	return false;
 }
 
-bool DuplicateEliminatedDomainOptimizer::TryOptimizeExistence(unique_ptr<LogicalOperator> &op) {
+bool DuplicateEliminatedDomainOptimizer::TryOptimizeExistence(LogicalOperatorPtr &op) {
 	ExistenceDomainUse use(analysis);
 	return use.Apply(op);
 }

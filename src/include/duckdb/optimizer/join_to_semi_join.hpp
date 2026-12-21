@@ -11,6 +11,7 @@
 #include "duckdb/common/table_index.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/unordered_set.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -34,8 +35,7 @@ public:
 	//! Applies one rewrite to the region rooted at `op` and returns whether it did. `ignores_duplicates`: the
 	//! operators above give the same result over the rows of the region with or without repeats; `read_tables`: the
 	//! tables they read through expressions
-	bool RewriteRegion(unique_ptr<LogicalOperator> &op, bool ignores_duplicates,
-	                   const unordered_set<TableIndex> &read_tables);
+	bool RewriteRegion(LogicalOperatorPtr &op, bool ignores_duplicates, const unordered_set<TableIndex> &read_tables);
 	//! To be called for a materialized CTE before its references are visited
 	void VisitMaterializedCTE(const LogicalOperator &op);
 

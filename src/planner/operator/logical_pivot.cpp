@@ -7,7 +7,7 @@ namespace duckdb {
 LogicalPivot::LogicalPivot() : LogicalOperator(LogicalOperatorType::LOGICAL_PIVOT) {
 }
 
-LogicalPivot::LogicalPivot(TableIndex pivot_idx, unique_ptr<LogicalOperator> plan, BoundPivotInfo info_p)
+LogicalPivot::LogicalPivot(TableIndex pivot_idx, LogicalOperatorPtr plan, BoundPivotInfo info_p)
     : LogicalOperator(LogicalOperatorType::LOGICAL_PIVOT), pivot_index(pivot_idx), bound_pivot(std::move(info_p)) {
 	D_ASSERT(plan);
 	children.push_back(std::move(plan));

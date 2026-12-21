@@ -29,9 +29,8 @@ static bool HasComputedEqualityKey(const LogicalOperator &op) {
 	return false;
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownInnerJoin(unique_ptr<LogicalOperator> op,
-                                                              unordered_set<TableIndex> &left_bindings,
-                                                              unordered_set<TableIndex> &right_bindings) {
+LogicalOperatorPtr FilterPushdown::PushdownInnerJoin(LogicalOperatorPtr op, unordered_set<TableIndex> &left_bindings,
+                                                     unordered_set<TableIndex> &right_bindings) {
 	auto &join = op->Cast<LogicalJoin>();
 	D_ASSERT(join.join_type == JoinType::INNER);
 	if (op->type == LogicalOperatorType::LOGICAL_DELIM_JOIN) {

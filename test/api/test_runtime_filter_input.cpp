@@ -71,7 +71,7 @@ ExpressionPtr RuntimeFilterKey(ColumnBinding binding) {
 	return make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, binding);
 }
 
-unique_ptr<LogicalAggregate> CreateRuntimeFilterGroup(idx_t index, unique_ptr<LogicalOperator> child) {
+unique_ptr<LogicalAggregate> CreateRuntimeFilterGroup(idx_t index, LogicalOperatorPtr child) {
 	auto result = make_uniq<LogicalAggregate>(TableIndex(index), TableIndex(index + 1000), vector<ExpressionPtr> {});
 	result->groups.push_back(RuntimeFilterKey(child->GetColumnBindings()[0]));
 	result->children.push_back(std::move(child));
@@ -91,8 +91,7 @@ bool LegacyRuntimeFilterTargets(LogicalAggregate &aggregate, bool cross_secure_v
 	return !targets.empty();
 }
 
-unique_ptr<LogicalComparisonJoin> CreateRuntimeFilterEquality(unique_ptr<LogicalOperator> left,
-                                                              unique_ptr<LogicalOperator> right) {
+unique_ptr<LogicalComparisonJoin> CreateRuntimeFilterEquality(LogicalOperatorPtr left, LogicalOperatorPtr right) {
 	auto result = make_uniq<LogicalComparisonJoin>(JoinType::INNER);
 	result->conditions.emplace_back(RuntimeFilterKey(left->GetColumnBindings()[0]),
 	                                RuntimeFilterKey(right->GetColumnBindings()[0]), ExpressionType::COMPARE_EQUAL);
@@ -199,7 +198,7 @@ TEST_CASE("Runtime filter target cache reuses nested aggregate answers", "[api][
 			CAPTURE(supported, depth);
 			auto state = make_shared_ptr<RuntimeFilterTargetState>();
 			state->supported = supported;
-			unique_ptr<LogicalOperator> plan = CreateRuntimeFilterTargetScan(10, state);
+			LogicalOperatorPtr plan = CreateRuntimeFilterTargetScan(10, state);
 			vector<reference<LogicalAggregate>> groups;
 			for (idx_t index = 0; index < depth; index++) {
 				auto group = CreateRuntimeFilterGroup(100 + index, std::move(plan));
@@ -264,7 +263,7 @@ TEST_CASE("Runtime filter target cache refreshes equality targets after descenda
 TEST_CASE("Right-side runtime filter targets cannot skip volatile or CTE inputs", "[api][runtime_filter_input]") {
 	for (idx_t mode = 0; mode < 3; mode++) {
 		CAPTURE(mode);
-		unique_ptr<LogicalOperator> left = make_uniq<LogicalDummyScan>(TableIndex(10));
+		LogicalOperatorPtr left = make_uniq<LogicalDummyScan>(TableIndex(10));
 		if (mode == 1) {
 			vector<ExpressionPtr> expressions;
 			expressions.push_back(RuntimeFilterKey(left->GetColumnBindings()[0]));

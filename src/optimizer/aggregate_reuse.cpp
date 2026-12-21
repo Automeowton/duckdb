@@ -271,7 +271,7 @@ static bool SameReusableAggregate(const BoundAggregateExpression &outer, Logical
 	return outer_origin && inner_origin && ColumnOriginHelper::SameOrigin(*outer_origin, *inner_origin);
 }
 
-static optional<ColumnBinding> PromoteReusableAggregate(Optimizer &optimizer, unique_ptr<LogicalOperator> &op,
+static optional<ColumnBinding> PromoteReusableAggregate(Optimizer &optimizer, LogicalOperatorPtr &op,
                                                         ColumnBinding key_binding, LogicalOperator &outer_probe,
                                                         const TableColumnOrigin &outer_key_origin,
                                                         const BoundAggregateExpression &outer_aggregate,
@@ -449,7 +449,7 @@ void AggregateReuseOptimizer::CollectCTEs(LogicalOperator &op) {
 	}
 }
 
-void AggregateReuseOptimizer::VisitOperator(unique_ptr<LogicalOperator> &op) {
+void AggregateReuseOptimizer::VisitOperator(LogicalOperatorPtr &op) {
 	LogicalOperatorVisitor::VisitOperator(op);
 	if (!TryReuseMaterializedAggregate(op)) {
 		TryReuseSemiAggregate(op);
@@ -464,7 +464,7 @@ ExpressionPtr AggregateReuseOptimizer::VisitReplace(const BoundColumnRefExpressi
 	return nullptr;
 }
 
-bool AggregateReuseOptimizer::TryReuseSemiAggregate(unique_ptr<LogicalOperator> &op) {
+bool AggregateReuseOptimizer::TryReuseSemiAggregate(LogicalOperatorPtr &op) {
 	if (op->type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
 		return false;
 	}

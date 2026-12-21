@@ -11,6 +11,7 @@
 #include "duckdb/planner/operator/logical_expression_get.hpp"
 #include "duckdb/planner/operator/logical_extension_operator.hpp"
 #include "duckdb/planner/operator/logical_projection.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 #include <stdexcept>
 #include <type_traits>
 
@@ -23,7 +24,7 @@ using PlanExportResult = LogicalPlanVerificationResult<LogicalPlanSQLExportRelat
 static_assert(!std::is_copy_constructible<LogicalPlanSQLExportRelation>::value,
               "Logical plan SQL export relations must remain move-only");
 
-unique_ptr<LogicalOperator> OptimizeLogicalPlanExportQuery(Connection &connection, const string &query);
+LogicalOperatorPtr OptimizeLogicalPlanExportQuery(Connection &connection, const string &query);
 
 optional_ptr<LogicalOperator> FindLogicalPlanExportOperator(LogicalOperator &op, LogicalOperatorType type);
 
@@ -38,7 +39,7 @@ ExpressionPtr PlanIntegerConstant(int32_t value);
 unique_ptr<LogicalExpressionGet> IntegerValues(TableIndex table_index,
                                                std::initializer_list<std::initializer_list<int32_t>> input_rows);
 
-unique_ptr<LogicalProjection> PlanProjection(TableIndex table_index, unique_ptr<LogicalOperator> child,
+unique_ptr<LogicalProjection> PlanProjection(TableIndex table_index, LogicalOperatorPtr child,
                                              vector<ExpressionPtr> expressions);
 
 class SQLExportExtensionOperator : public LogicalExtensionOperator {

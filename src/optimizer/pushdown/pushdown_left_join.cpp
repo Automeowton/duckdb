@@ -73,9 +73,8 @@ bool FilterPushdown::FilterRemovesNull(Optimizer &optimizer, const Expression &e
 	return false;
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownLeftJoin(unique_ptr<LogicalOperator> op,
-                                                             unordered_set<TableIndex> &left_bindings,
-                                                             unordered_set<TableIndex> &right_bindings) {
+LogicalOperatorPtr FilterPushdown::PushdownLeftJoin(LogicalOperatorPtr op, unordered_set<TableIndex> &left_bindings,
+                                                    unordered_set<TableIndex> &right_bindings) {
 	auto &join = op->Cast<LogicalJoin>();
 	auto left_pushdown = CreateChildPushdown();
 	auto right_pushdown = CreateChildPushdown();

@@ -46,8 +46,7 @@ optional_ptr<LogicalOperator> ProjectionPullup::FindParent(LogicalOperator &targ
 	return nullptr;
 }
 
-void ProjectionPullup::InsertProjectionBelowOp(unique_ptr<LogicalOperator> &op, unique_ptr<LogicalOperator> &child,
-                                               bool stop_at_op) {
+void ProjectionPullup::InsertProjectionBelowOp(LogicalOperatorPtr &op, LogicalOperatorPtr &child, bool stop_at_op) {
 	// Insertion rewrites bindings eagerly, and the child starts an independent replacement scope.
 	FlushReplacements();
 	if (child->type != LogicalOperatorType::LOGICAL_PROJECTION) {
@@ -81,7 +80,7 @@ void ProjectionPullup::InsertProjectionBelowOp(unique_ptr<LogicalOperator> &op, 
 	OptimizeSubtree(optimizer, child, child->children[0]);
 }
 
-void ProjectionPullup::RemoveProjection(unique_ptr<LogicalOperator> &op, LogicalProjection &proj,
+void ProjectionPullup::RemoveProjection(LogicalOperatorPtr &op, LogicalProjection &proj,
                                         vector<ColumnBinding> &proj_bindings) {
 	for (idx_t i = 0; i < proj.expressions.size(); i++) {
 		if (proj.expressions[i]->GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
@@ -100,7 +99,7 @@ void ProjectionPullup::RemoveProjection(unique_ptr<LogicalOperator> &op, Logical
 
 	return;
 }
-void ProjectionPullup::PullUpNonColrefProjection(unique_ptr<LogicalOperator> &op, LogicalProjection &proj,
+void ProjectionPullup::PullUpNonColrefProjection(LogicalOperatorPtr &op, LogicalProjection &proj,
                                                  vector<ColumnBinding> &proj_bindings, idx_t pull_up_to_here) {
 	// Moving a projection inspects output layouts and performs its own eager binding rewrites.
 	FlushReplacements();
@@ -293,12 +292,11 @@ void ProjectionPullup::CanPullThrough(column_binding_map_t<ExpressionPtr> &proje
 	}
 }
 
-void ProjectionPullup::Optimize(Optimizer &optimizer, unique_ptr<LogicalOperator> &op) {
+void ProjectionPullup::Optimize(Optimizer &optimizer, LogicalOperatorPtr &op) {
 	OptimizeSubtree(optimizer, op, op);
 }
 
-void ProjectionPullup::OptimizeSubtree(Optimizer &optimizer, unique_ptr<LogicalOperator> &root,
-                                       unique_ptr<LogicalOperator> &op) {
+void ProjectionPullup::OptimizeSubtree(Optimizer &optimizer, LogicalOperatorPtr &root, LogicalOperatorPtr &op) {
 	BindingReplacementGraph pending;
 	ProjectionPullup next(optimizer, root, pending);
 	next.VisitOperator(op);
@@ -314,7 +312,7 @@ void ProjectionPullup::FlushReplacements() {
 	replacements = BindingReplacementGraph();
 }
 
-void ProjectionPullup::VisitOperator(unique_ptr<LogicalOperator> &op) {
+void ProjectionPullup::VisitOperator(LogicalOperatorPtr &op) {
 	ColumnBindingRewrite::ApplyToOperatorBindings(*op, replacements);
 	switch (op->type) {
 	// These operators depend on column order.

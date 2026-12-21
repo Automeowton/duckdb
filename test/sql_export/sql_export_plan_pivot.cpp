@@ -79,8 +79,7 @@ static BoundAggregateExpression &PivotAggregate(LogicalOperator &plan, idx_t agg
 	return aggregates[aggregate_idx].write().Cast<BoundAggregateExpression>();
 }
 
-static void RequirePivotSQLExportFailure(Connection &connection, unique_ptr<LogicalOperator> plan,
-                                         const string &message) {
+static void RequirePivotSQLExportFailure(Connection &connection, LogicalOperatorPtr plan, const string &message) {
 	auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
 	REQUIRE(exported.HasError());
 	REQUIRE(exported.GetIssues().size() == 1);
@@ -178,7 +177,7 @@ TEST_CASE("Logical plan SQL export reconstructs list PIVOT barriers",
 
 TEST_CASE("Logical plan SQL export validates noncanonical PIVOT defaults and list sources",
           "[sql_export][logical_plan_sql_export][pivot_sql_export]") {
-	auto require_default = [](Connection &connection, unique_ptr<LogicalOperator> plan, const string &sql) {
+	auto require_default = [](Connection &connection, LogicalOperatorPtr plan, const string &sql) {
 		auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
 		INFO((exported.HasError() ? exported.GetIssues()[0].message : string()));
 		REQUIRE(exported.IsSuccess());

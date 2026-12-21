@@ -21,7 +21,7 @@ LogicalSetOperation::LogicalSetOperation(TableIndex table_index, idx_t column_co
 }
 
 LogicalSetOperation::LogicalSetOperation(TableIndex table_index, idx_t column_count,
-                                         vector<unique_ptr<LogicalOperator>> children_p, LogicalOperatorType type,
+                                         vector<LogicalOperatorPtr> children_p, LogicalOperatorType type,
                                          bool setop_all, bool allow_out_of_order)
     : LogicalOperator(type), table_index(table_index), column_count(column_count), setop_all(setop_all),
       allow_out_of_order(allow_out_of_order) {
@@ -30,8 +30,8 @@ LogicalSetOperation::LogicalSetOperation(TableIndex table_index, idx_t column_co
 	children = std::move(children_p);
 }
 
-LogicalSetOperation::LogicalSetOperation(TableIndex table_index, idx_t column_count, unique_ptr<LogicalOperator> top,
-                                         unique_ptr<LogicalOperator> bottom, LogicalOperatorType type, bool setop_all,
+LogicalSetOperation::LogicalSetOperation(TableIndex table_index, idx_t column_count, LogicalOperatorPtr top,
+                                         LogicalOperatorPtr bottom, LogicalOperatorType type, bool setop_all,
                                          bool allow_out_of_order)
     : LogicalOperator(type), table_index(table_index), column_count(column_count), setop_all(setop_all),
       allow_out_of_order(allow_out_of_order) {
@@ -79,8 +79,8 @@ vector<JoinCondition> LogicalSetOperation::GetComparisons(ClientContext &context
 }
 
 //! Numbers the rows that are equal in all columns, so that EXCEPT ALL and INTERSECT ALL match the n-th copies of a row
-static unique_ptr<LogicalOperator> AddRowNumber(Binder &binder, const vector<LogicalType> &types,
-                                                idx_t correlated_column_count, unique_ptr<LogicalOperator> child) {
+static LogicalOperatorPtr AddRowNumber(Binder &binder, const vector<LogicalType> &types, idx_t correlated_column_count,
+                                       LogicalOperatorPtr child) {
 	auto &context = binder.context;
 	auto bindings = child->GetColumnBindings();
 	auto row_number = GetBuiltinWindowFunction(context, RowNumberFun::Name, {})->Bind(context);
@@ -99,11 +99,10 @@ static unique_ptr<LogicalOperator> AddRowNumber(Binder &binder, const vector<Log
 	return std::move(window);
 }
 
-unique_ptr<LogicalOperator> LogicalSetOperation::CreateJoin(Binder &binder, const vector<LogicalType> &types,
-                                                            TableIndex setop_index, LogicalOperatorType type,
-                                                            bool setop_all, unique_ptr<LogicalOperator> left,
-                                                            unique_ptr<LogicalOperator> right,
-                                                            idx_t correlated_column_count) {
+LogicalOperatorPtr LogicalSetOperation::CreateJoin(Binder &binder, const vector<LogicalType> &types,
+                                                   TableIndex setop_index, LogicalOperatorType type, bool setop_all,
+                                                   LogicalOperatorPtr left, LogicalOperatorPtr right,
+                                                   idx_t correlated_column_count) {
 	D_ASSERT(type == LogicalOperatorType::LOGICAL_EXCEPT || type == LogicalOperatorType::LOGICAL_INTERSECT);
 	D_ASSERT(correlated_column_count <= types.size());
 	auto compared_types = types;

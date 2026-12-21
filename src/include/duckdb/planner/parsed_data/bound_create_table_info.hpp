@@ -39,7 +39,7 @@ struct BoundCreateTableInfo {
 	//! The existing table data on disk (if any)
 	unique_ptr<PersistentTableData> data;
 	//! CREATE TABLE from QUERY
-	unique_ptr<LogicalOperator> query;
+	LogicalOperatorPtr query;
 	//! Indexes created by this table
 	vector<IndexStorageInfo> indexes;
 

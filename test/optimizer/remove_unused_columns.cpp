@@ -35,7 +35,7 @@ static void ResolveTypes(LogicalOperator &op) {
 	op.ResolveOperatorTypes();
 }
 
-static void ApplyColumnPruning(Connection &connection, unique_ptr<LogicalOperator> &plan) {
+static void ApplyColumnPruning(Connection &connection, LogicalOperatorPtr &plan) {
 	connection.BeginTransaction();
 	ResolveTypes(*plan);
 	ColumnBindingResolver initial_resolver(true);
@@ -52,7 +52,7 @@ static void ApplyColumnPruning(Connection &connection, unique_ptr<LogicalOperato
 	connection.Rollback();
 }
 
-static unique_ptr<LogicalOperator> PlanUnusedColumnsQuery(Connection &connection, const string &query) {
+static LogicalOperatorPtr PlanUnusedColumnsQuery(Connection &connection, const string &query) {
 	Parser parser(*connection.context);
 	parser.ParseQuery(query);
 	REQUIRE(parser.statements.size() == 1);
@@ -92,7 +92,7 @@ TEST_CASE("Column pruning removes dead projection map entries", "[optimizer][unu
 	    make_uniq<BoundColumnRefExpression>(LogicalType::BOOLEAN, ColumnBinding(child_table, ProjectionIndex(0))));
 	auto output = make_uniq<LogicalProjection>(output_table, std::move(output_expressions));
 	output->children.push_back(std::move(filter));
-	unique_ptr<LogicalOperator> plan = std::move(output);
+	LogicalOperatorPtr plan = std::move(output);
 
 	ApplyColumnPruning(connection, plan);
 
@@ -121,7 +121,7 @@ TEST_CASE("Column pruning remaps retained projection map entries", "[optimizer][
 	    make_uniq<BoundColumnRefExpression>(LogicalType::BOOLEAN, ColumnBinding(child_table, ProjectionIndex(2))));
 	auto output = make_uniq<LogicalProjection>(output_table, std::move(output_expressions));
 	output->children.push_back(std::move(filter));
-	unique_ptr<LogicalOperator> plan = std::move(output);
+	LogicalOperatorPtr plan = std::move(output);
 
 	ApplyColumnPruning(connection, plan);
 
@@ -171,7 +171,7 @@ TEST_CASE("Column pruning composes join key substitution with projection maps", 
 	output_expressions.push_back(column(left_table, 2));
 	auto output = make_uniq<LogicalProjection>(output_table, std::move(output_expressions));
 	output->children.push_back(std::move(filter));
-	unique_ptr<LogicalOperator> plan = std::move(output);
+	LogicalOperatorPtr plan = std::move(output);
 
 	ApplyColumnPruning(connection, plan);
 
@@ -198,7 +198,7 @@ TEST_CASE("Column pruning follows replacements before matching projection map bi
 	    make_uniq<BoundColumnRefExpression>(LogicalType::BOOLEAN, ColumnBinding(child_table, ProjectionIndex(1))));
 	auto output = make_uniq<LogicalProjection>(output_table, std::move(output_expressions));
 	output->children.push_back(std::move(filter));
-	unique_ptr<LogicalOperator> plan = std::move(output);
+	LogicalOperatorPtr plan = std::move(output);
 
 	ApplyColumnPruning(connection, plan);
 
@@ -228,7 +228,7 @@ TEST_CASE("Column pruning retains a minimum layout for removed projection map en
 	output_expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(42)));
 	auto output = make_uniq<LogicalProjection>(output_table, std::move(output_expressions));
 	output->children.push_back(std::move(filter));
-	unique_ptr<LogicalOperator> plan = std::move(output);
+	LogicalOperatorPtr plan = std::move(output);
 
 	ApplyColumnPruning(connection, plan);
 
@@ -259,7 +259,7 @@ TEST_CASE("Column pruning distinguishes removed projection map entries from shif
 	output_expressions.push_back(make_uniq<BoundConstantExpression>(Value::INTEGER(42)));
 	auto output = make_uniq<LogicalProjection>(output_table, std::move(output_expressions));
 	output->children.push_back(std::move(filter));
-	unique_ptr<LogicalOperator> plan = std::move(output);
+	LogicalOperatorPtr plan = std::move(output);
 
 	ApplyColumnPruning(connection, plan);
 

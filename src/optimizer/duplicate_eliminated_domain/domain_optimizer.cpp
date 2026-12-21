@@ -76,7 +76,7 @@ static bool CanOptimizeDomains(const LogicalOperator &op) {
 	return has_grouped_input || (has_groups && has_shared_input);
 }
 
-void DuplicateEliminatedDomainOptimizer::Optimize(unique_ptr<LogicalOperator> &op) {
+void DuplicateEliminatedDomainOptimizer::Optimize(LogicalOperatorPtr &op) {
 	// Implicit bitstring bounds depend on statistics, including those propagated through CTE references.
 	if (CanOptimizeDomains(*op)) {
 		analysis.Initialize(*op);
@@ -93,7 +93,7 @@ void DuplicateEliminatedDomainOptimizer::EnterChild(LogicalOperator &op, idx_t c
 	analysis.EnterChild(op, child_index);
 }
 
-bool DuplicateEliminatedDomainOptimizer::OptimizeConsumer(unique_ptr<LogicalOperator> &op,
+bool DuplicateEliminatedDomainOptimizer::OptimizeConsumer(LogicalOperatorPtr &op,
                                                           BindingReplacementGraph &replacements) {
 	if (op->type != LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		return false;
@@ -138,7 +138,7 @@ bool DuplicateEliminatedDomainOptimizer::OptimizeConsumer(unique_ptr<LogicalOper
 	return false;
 }
 
-void DuplicateEliminatedDomainOptimizer::RewriteOperator(unique_ptr<LogicalOperator> &op,
+void DuplicateEliminatedDomainOptimizer::RewriteOperator(LogicalOperatorPtr &op,
                                                          BindingReplacementGraph &replacements) {
 	analysis.Refresh(*op);
 	// Consumer rewrites preserve this node, possibly below a new parent.

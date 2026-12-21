@@ -21,7 +21,7 @@ void StatisticsPropagator::AddCardinalities(unique_ptr<NodeStatistics> &stats, N
 }
 
 unique_ptr<NodeStatistics> StatisticsPropagator::PropagateUnion(LogicalSetOperation &setop,
-                                                                unique_ptr<LogicalOperator> &node_ptr) {
+                                                                LogicalOperatorPtr &node_ptr) {
 	// first propagate statistics in the child nodes
 	vector<unique_ptr<NodeStatistics>> stats;
 	for (auto &child : setop.children) {
@@ -68,7 +68,7 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateUnion(LogicalSetOperat
 }
 
 unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalSetOperation &setop,
-                                                                     unique_ptr<LogicalOperator> &node_ptr) {
+                                                                     LogicalOperatorPtr &node_ptr) {
 	if (setop.type == LogicalOperatorType::LOGICAL_UNION) {
 		return PropagateUnion(setop, node_ptr);
 	}

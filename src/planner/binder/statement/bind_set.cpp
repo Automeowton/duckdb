@@ -16,7 +16,7 @@ BoundStatement Binder::Bind(SetVariableStatement &stmt) {
 
 	// evaluate the scalar value
 	Value value;
-	unique_ptr<LogicalOperator> op;
+	LogicalOperatorPtr op;
 	if (stmt.scope != SetScope::VARIABLE) {
 		ConstantBinder default_binder(*this, context, "SET value");
 		auto bound_value = default_binder.Bind(*stmt.value);

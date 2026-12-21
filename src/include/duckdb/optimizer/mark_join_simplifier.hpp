@@ -20,16 +20,16 @@ class Optimizer;
 class MarkJoinSimplifier {
 public:
 	explicit MarkJoinSimplifier(Optimizer &optimizer);
-	void OptimizeConstantInput(unique_ptr<LogicalOperator> &plan);
-	void Optimize(unique_ptr<LogicalOperator> &plan);
+	void OptimizeConstantInput(LogicalOperatorPtr &plan);
+	void Optimize(LogicalOperatorPtr &plan);
 
 private:
 	class RewriteState;
-	bool TrySimplifyConstantInput(unique_ptr<LogicalOperator> &op, BindingReplacementGraph &replacements);
-	bool TrySimplify(unique_ptr<LogicalOperator> &op, NotNullExpressionAnalyzer &nullability,
+	bool TrySimplifyConstantInput(LogicalOperatorPtr &op, BindingReplacementGraph &replacements);
+	bool TrySimplify(LogicalOperatorPtr &op, NotNullExpressionAnalyzer &nullability,
 	                 BindingReplacementGraph &replacements);
 
-	bool TrySimplifyDisjunction(unique_ptr<LogicalOperator> &op, NotNullExpressionAnalyzer &nullability,
+	bool TrySimplifyDisjunction(LogicalOperatorPtr &op, NotNullExpressionAnalyzer &nullability,
 	                            const vector<reference<LogicalOperator>> &ancestors,
 	                            BindingReplacementGraph &replacements);
 

@@ -649,8 +649,7 @@ BoundStatement Binder::BindCopyTo(CopyStatement &stmt, const CopyFunction &funct
 	return result;
 }
 
-static optional_ptr<unique_ptr<LogicalOperator>> FindCopySource(unique_ptr<LogicalOperator> &op,
-                                                                ColumnDataCollection &copy_source) {
+static optional_ptr<LogicalOperatorPtr> FindCopySource(LogicalOperatorPtr &op, ColumnDataCollection &copy_source) {
 	if (op->type == LogicalOperatorType::LOGICAL_CHUNK_GET &&
 	    op->Cast<LogicalColumnDataGet>().collection.get() == &copy_source) {
 		return op;

@@ -20,7 +20,7 @@ namespace duckdb {
 CTEInlining::CTEInlining(Optimizer &optimizer_p) : optimizer(optimizer_p) {
 }
 
-unique_ptr<LogicalOperator> CTEInlining::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr CTEInlining::Optimize(LogicalOperatorPtr op) {
 	TryInlining(op);
 	return op;
 }
@@ -137,7 +137,7 @@ static bool HasCTEReferenceBelowDelimJoin(const LogicalOperator &op, TableIndex 
 	return false;
 }
 
-void CTEInlining::TryInlining(unique_ptr<LogicalOperator> &op) {
+void CTEInlining::TryInlining(LogicalOperatorPtr &op) {
 	if (op->type == LogicalOperatorType::LOGICAL_PREPARE) {
 		// we are in a prepare statement, if we have to copy an operator during inlining,
 		// we have to be careful to use the correct parameter data
@@ -238,13 +238,13 @@ void CTEInlining::TryInlining(unique_ptr<LogicalOperator> &op) {
 	}
 }
 
-bool CTEInlining::Inline(unique_ptr<LogicalOperator> &op, LogicalOperator &materialized_cte, bool requires_copy) {
+bool CTEInlining::Inline(LogicalOperatorPtr &op, LogicalOperator &materialized_cte, bool requires_copy) {
 	if (op->type == LogicalOperatorType::LOGICAL_CTE_REF) {
 		auto &cteref = op->Cast<LogicalCTERef>();
 		auto &cte = materialized_cte.Cast<LogicalCTE>();
 		if (cteref.cte_index == cte.table_index) {
-			unique_ptr<LogicalOperator> &definition = cte.children[0];
-			unique_ptr<LogicalOperator> copy;
+			LogicalOperatorPtr &definition = cte.children[0];
+			LogicalOperatorPtr copy;
 			if (requires_copy) {
 				// there are multiple references to the CTE, we need to copy it
 				LogicalOperatorDeepCopy deep_copy(optimizer.binder, parameter_data);

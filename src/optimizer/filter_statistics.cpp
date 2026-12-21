@@ -196,7 +196,7 @@ bool FilterStatisticsOptimizer::ComparesAllNullColumn(LogicalOperator &plan) con
 	return ScansAllNullBinding(optimizer.context, plan, bindings);
 }
 
-bool FilterStatisticsOptimizer::Optimize(unique_ptr<LogicalOperator> &plan) {
+bool FilterStatisticsOptimizer::Optimize(LogicalOperatorPtr &plan) {
 	if (ContainsDelimJoin(*plan)) {
 		return false;
 	}

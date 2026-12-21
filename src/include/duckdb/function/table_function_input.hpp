@@ -14,6 +14,7 @@
 #include "duckdb/common/projection_index.hpp"
 #include "duckdb/parallel/async_result.hpp"
 #include "duckdb/common/enums/pipeline_execution_order.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -61,7 +62,7 @@ struct TableFunctionBindInput {
 	                       vector<LogicalType> &input_table_types, vector<Identifier> &input_table_names,
 	                       optional_ptr<TableFunctionInfo> info, optional_ptr<Binder> binder,
 	                       BoundTableFunction &table_function, const TableFunctionRef &ref,
-	                       optional_ptr<unique_ptr<LogicalOperator>> input_plan = nullptr)
+	                       optional_ptr<LogicalOperatorPtr> input_plan = nullptr)
 	    : inputs(inputs), named_parameters(named_parameters), input_table_types(input_table_types),
 	      input_table_names(input_table_names), info(info), binder(binder), table_function(table_function), ref(ref),
 	      input_plan(input_plan) {
@@ -75,7 +76,7 @@ struct TableFunctionBindInput {
 	optional_ptr<Binder> binder;
 	BoundTableFunction &table_function;
 	const TableFunctionRef &ref;
-	optional_ptr<unique_ptr<LogicalOperator>> input_plan;
+	optional_ptr<LogicalOperatorPtr> input_plan;
 	//! (Optional) Set when a multi-file scan binds this function to read one of its files
 	optional_ptr<const TableFunctionFileBindInput> multi_file_input;
 	//! (Optional) The columns the caller wants the function to produce, e.g. the columns of the target of a COPY FROM

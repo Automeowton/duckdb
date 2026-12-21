@@ -128,8 +128,8 @@ TEST_CASE("Logical plan SQL export preserves join output maps and empty sides",
 	                  JoinType::RIGHT_SEMI, JoinType::RIGHT_ANTI, JoinType::MARK, JoinType::SINGLE}) {
 		for (idx_t empty_mask : {0, 1, 2, 3}) {
 			CAPTURE(type, empty_mask);
-			unique_ptr<LogicalOperator> left = IntegerValues(TableIndex(1010), {{1, 10}, {2, 20}, {2, 21}});
-			unique_ptr<LogicalOperator> right = IntegerValues(TableIndex(1011), {{2, 100}, {3, 200}});
+			LogicalOperatorPtr left = IntegerValues(TableIndex(1010), {{1, 10}, {2, 20}, {2, 21}});
+			LogicalOperatorPtr right = IntegerValues(TableIndex(1011), {{2, 100}, {3, 200}});
 			if (empty_mask & 1) {
 				left = make_uniq<LogicalEmptyResult>(std::move(left));
 			}

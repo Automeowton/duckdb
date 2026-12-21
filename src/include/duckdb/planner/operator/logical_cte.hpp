@@ -23,8 +23,8 @@ public:
 	static constexpr const LogicalOperatorType TYPE = LogicalOperatorType::LOGICAL_INVALID;
 
 public:
-	explicit LogicalCTE(Identifier ctename_p, TableIndex table_index, idx_t column_count,
-	                    unique_ptr<LogicalOperator> top, unique_ptr<LogicalOperator> bottom,
+	explicit LogicalCTE(Identifier ctename_p, TableIndex table_index, idx_t column_count, LogicalOperatorPtr top,
+	                    LogicalOperatorPtr bottom,
 	                    LogicalOperatorType logical_type = LogicalOperatorType::LOGICAL_INVALID)
 	    : LogicalOperator(logical_type), ctename(std::move(ctename_p)), table_index(table_index),
 	      column_count(column_count) {

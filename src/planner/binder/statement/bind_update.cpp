@@ -19,7 +19,7 @@
 
 namespace duckdb {
 
-void Binder::BindUpdateSet(TableIndex proj_index, unique_ptr<LogicalOperator> &root, UpdateSetInfo &set_info,
+void Binder::BindUpdateSet(TableIndex proj_index, LogicalOperatorPtr &root, UpdateSetInfo &set_info,
                            TableCatalogEntry &table, vector<PhysicalIndex> &columns,
                            const vector<ExpressionPtr> &bound_defaults, vector<ExpressionPtr> &update_expressions,
                            vector<ExpressionPtr> &projection_expressions, bool prioritize_table_when_binding) {
@@ -84,10 +84,9 @@ void Binder::BindUpdateSet(TableIndex proj_index, unique_ptr<LogicalOperator> &r
 
 // This creates a LogicalProjection and moves 'root' into it as a child
 // unless there are no expressions to project, in which case it just returns 'root'
-unique_ptr<LogicalOperator> Binder::BindUpdateSet(LogicalOperator &op, unique_ptr<LogicalOperator> root,
-                                                  UpdateSetInfo &set_info, TableCatalogEntry &table,
-                                                  const vector<ExpressionPtr> &bound_defaults,
-                                                  vector<PhysicalIndex> &columns, bool prioritize_table_when_binding) {
+LogicalOperatorPtr Binder::BindUpdateSet(LogicalOperator &op, LogicalOperatorPtr root, UpdateSetInfo &set_info,
+                                         TableCatalogEntry &table, const vector<ExpressionPtr> &bound_defaults,
+                                         vector<PhysicalIndex> &columns, bool prioritize_table_when_binding) {
 	auto proj_index = GenerateTableIndex();
 
 	vector<ExpressionPtr> projection_expressions;
@@ -161,7 +160,7 @@ BoundStatement Binder::Bind(UpdateStatement &stmt) {
 }
 
 BoundStatement Binder::BindNode(UpdateQueryNode &node) {
-	unique_ptr<LogicalOperator> root;
+	LogicalOperatorPtr root;
 
 	// visit the table reference
 	auto bound_table = Bind(*node.table);
@@ -248,7 +247,7 @@ BoundStatement Binder::BindNode(UpdateQueryNode &node) {
 	update->table_index = update_table_index;
 	if (!node.returning_list.empty()) {
 		bool capture_old = update->capture_old_rows;
-		unique_ptr<LogicalOperator> update_as_logicaloperator = std::move(update);
+		LogicalOperatorPtr update_as_logicaloperator = std::move(update);
 
 		auto returning_result = BindReturning(std::move(node.returning_list), table, node.table->alias,
 		                                      update_table_index, std::move(update_as_logicaloperator));

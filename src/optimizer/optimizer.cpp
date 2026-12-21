@@ -637,7 +637,7 @@ void Optimizer::RunBuiltInOptimizers() {
 	});
 }
 
-unique_ptr<LogicalOperator> Optimizer::LowerMandatoryAggregateRewrites(unique_ptr<LogicalOperator> plan_p) {
+LogicalOperatorPtr Optimizer::LowerMandatoryAggregateRewrites(LogicalOperatorPtr plan_p) {
 	Verify(*plan_p);
 	GroupingSetsOptimizer grouping_sets_optimizer(*this, true);
 	grouping_sets_optimizer.VisitOperator(plan_p);
@@ -647,7 +647,7 @@ unique_ptr<LogicalOperator> Optimizer::LowerMandatoryAggregateRewrites(unique_pt
 	return plan_p;
 }
 
-unique_ptr<LogicalOperator> Optimizer::Optimize(unique_ptr<LogicalOperator> plan_p) {
+LogicalOperatorPtr Optimizer::Optimize(LogicalOperatorPtr plan_p) {
 	plan_p = LowerMandatoryAggregateRewrites(std::move(plan_p));
 	if (!enable_optimizer) {
 		CTEFilterDependency::Clear(*plan_p);

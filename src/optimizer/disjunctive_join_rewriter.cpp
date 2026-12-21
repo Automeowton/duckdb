@@ -24,20 +24,20 @@ TableIndex DisjunctiveJoinRewriter::NewTableIndex() {
 	return binder.GenerateTableIndex();
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::Optimize(LogicalOperatorPtr op) {
 	op->ResolveOperatorTypes();
 	BindingReplacementGraph replacements;
 	return OptimizeInternal(std::move(op), replacements);
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::OptimizeInternal(unique_ptr<LogicalOperator> op,
-                                                                      BindingReplacementGraph &replacements) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::OptimizeInternal(LogicalOperatorPtr op,
+                                                             BindingReplacementGraph &replacements) {
 	for (idx_t child_idx = 0; child_idx < op->children.size(); child_idx++) {
-		ColumnBindingRewrite::RewriteChild(
-		    op, child_idx, [&](unique_ptr<LogicalOperator> &child, BindingReplacementGraph &child_replacements) {
-			    child = OptimizeInternal(std::move(child), child_replacements);
-			    replacements.Merge(child_replacements);
-		    });
+		ColumnBindingRewrite::RewriteChild(op, child_idx,
+		                                   [&](LogicalOperatorPtr &child, BindingReplacementGraph &child_replacements) {
+			                                   child = OptimizeInternal(std::move(child), child_replacements);
+			                                   replacements.Merge(child_replacements);
+		                                   });
 	}
 
 	if (op->type != LogicalOperatorType::LOGICAL_ANY_JOIN) {
@@ -69,7 +69,7 @@ unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::OptimizeInternal(unique_ptr
 	CTEInfo left_cte {left_cte_idx, left_child->types, left_child->GetColumnBindings()};
 	CTEInfo right_cte {right_cte_idx, right_child->types, right_child->GetColumnBindings()};
 
-	unique_ptr<LogicalOperator> epilogue;
+	LogicalOperatorPtr epilogue;
 	switch (join.join_type) {
 	case JoinType::INNER:
 		epilogue = BuildInnerJoin(left_cte, right_cte, branches);
@@ -197,34 +197,34 @@ bool DisjunctiveJoinRewriter::FlattenOR(const Expression &expr, const unordered_
 	return true;
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::BuildInnerJoin(const CTEInfo &left_cte, const CTEInfo &right_cte,
-                                                                    const vector<Branch> &branches) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::BuildInnerJoin(const CTEInfo &left_cte, const CTEInfo &right_cte,
+                                                           const vector<Branch> &branches) {
 	auto children = CreateMatchedBranches(left_cte, right_cte, branches);
 	return CreateUnionAll(std::move(children), left_cte.output_types.size() + right_cte.output_types.size());
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::BuildLeftJoin(const CTEInfo &left_cte, const CTEInfo &right_cte,
-                                                                   const vector<Branch> &branches) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::BuildLeftJoin(const CTEInfo &left_cte, const CTEInfo &right_cte,
+                                                          const vector<Branch> &branches) {
 	auto children = CreateMatchedBranches(left_cte, right_cte, branches);
 	children.push_back(CreateUnmatchedProbeSide(left_cte, right_cte, branches));
 	return CreateUnionAll(std::move(children), left_cte.output_types.size() + right_cte.output_types.size());
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::BuildRightJoin(const CTEInfo &left_cte, const CTEInfo &right_cte,
-                                                                    const vector<Branch> &branches) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::BuildRightJoin(const CTEInfo &left_cte, const CTEInfo &right_cte,
+                                                           const vector<Branch> &branches) {
 	return BuildLeftJoin(right_cte, left_cte, SwapBranches(branches));
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::BuildFullJoin(const CTEInfo &left_cte, const CTEInfo &right_cte,
-                                                                   const vector<Branch> &branches) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::BuildFullJoin(const CTEInfo &left_cte, const CTEInfo &right_cte,
+                                                          const vector<Branch> &branches) {
 	auto children = CreateMatchedBranches(left_cte, right_cte, branches);
 	children.push_back(CreateUnmatchedProbeSide(left_cte, right_cte, branches));
 	children.push_back(CreateUnmatchedBuildSide(left_cte, right_cte, branches));
 	return CreateUnionAll(std::move(children), left_cte.output_types.size() + right_cte.output_types.size());
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::BuildSemiJoin(const CTEInfo &left_cte, const CTEInfo &right_cte,
-                                                                   const vector<Branch> &branches) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::BuildSemiJoin(const CTEInfo &left_cte, const CTEInfo &right_cte,
+                                                          const vector<Branch> &branches) {
 	TableIndex probe_ref = NewTableIndex();
 	auto current = CreateCTERef(left_cte, probe_ref);
 	ColumnBindingReplacer probe_replacer;
@@ -258,15 +258,14 @@ unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::BuildSemiJoin(const CTEInfo
 	return std::move(filter);
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::BuildAntiJoin(const CTEInfo &left_cte, const CTEInfo &right_cte,
-                                                                   const vector<Branch> &branches) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::BuildAntiJoin(const CTEInfo &left_cte, const CTEInfo &right_cte,
+                                                          const vector<Branch> &branches) {
 	TableIndex probe_ref = NewTableIndex();
 	return CreateAntiJoinChain(left_cte, right_cte, branches, probe_ref);
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateBranchJoin(const CTEInfo &left_cte, const CTEInfo &right_cte,
-                                                                      const vector<Branch> &branches,
-                                                                      idx_t branch_idx) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::CreateBranchJoin(const CTEInfo &left_cte, const CTEInfo &right_cte,
+                                                             const vector<Branch> &branches, idx_t branch_idx) {
 	auto left_scan = CreateCTERef(left_cte, NewTableIndex());
 	auto right_scan = CreateCTERef(right_cte, NewTableIndex());
 	ColumnBindingReplacer left_replacer, right_replacer;
@@ -300,10 +299,10 @@ unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateBranchJoin(const CTEI
 	return std::move(join);
 }
 
-vector<unique_ptr<LogicalOperator>> DisjunctiveJoinRewriter::CreateMatchedBranches(const CTEInfo &left_cte,
-                                                                                   const CTEInfo &right_cte,
-                                                                                   const vector<Branch> &branches) {
-	vector<unique_ptr<LogicalOperator>> union_children;
+vector<LogicalOperatorPtr> DisjunctiveJoinRewriter::CreateMatchedBranches(const CTEInfo &left_cte,
+                                                                          const CTEInfo &right_cte,
+                                                                          const vector<Branch> &branches) {
+	vector<LogicalOperatorPtr> union_children;
 
 	for (idx_t i = 0; i < branches.size(); i++) {
 		union_children.push_back(CreateBranchJoin(left_cte, right_cte, branches, i));
@@ -311,9 +310,8 @@ vector<unique_ptr<LogicalOperator>> DisjunctiveJoinRewriter::CreateMatchedBranch
 	return union_children;
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateUnmatchedProbeSide(const CTEInfo &probe_cte,
-                                                                              const CTEInfo &build_cte,
-                                                                              const vector<Branch> &branches) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::CreateUnmatchedProbeSide(const CTEInfo &probe_cte, const CTEInfo &build_cte,
+                                                                     const vector<Branch> &branches) {
 	TableIndex probe_ref = NewTableIndex();
 	auto anti_chain = CreateAntiJoinChain(probe_cte, build_cte, branches, probe_ref);
 
@@ -327,9 +325,8 @@ unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateUnmatchedProbeSide(co
 	return CreateProjection(std::move(anti_chain), std::move(proj_exprs));
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateUnmatchedBuildSide(const CTEInfo &left_cte,
-                                                                              const CTEInfo &right_cte,
-                                                                              const vector<Branch> &branches) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::CreateUnmatchedBuildSide(const CTEInfo &left_cte, const CTEInfo &right_cte,
+                                                                     const vector<Branch> &branches) {
 	TableIndex rhs_ref = NewTableIndex();
 	auto anti_chain = CreateAntiJoinChain(right_cte, left_cte, SwapBranches(branches), rhs_ref);
 	auto null_exprs = CreateNullExprs(left_cte.output_types);
@@ -341,10 +338,9 @@ unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateUnmatchedBuildSide(co
 	return CreateProjection(std::move(anti_chain), std::move(null_exprs));
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateAntiJoinChain(const CTEInfo &probe_cte,
-                                                                         const CTEInfo &build_cte,
-                                                                         const vector<Branch> &branches,
-                                                                         TableIndex probe_ref_idx) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::CreateAntiJoinChain(const CTEInfo &probe_cte, const CTEInfo &build_cte,
+                                                                const vector<Branch> &branches,
+                                                                TableIndex probe_ref_idx) {
 	auto current = CreateCTERef(probe_cte, probe_ref_idx);
 	ColumnBindingReplacer probe_replacer;
 	probe_replacer.AddReplacements(probe_cte.original_bindings, current->GetColumnBindings());
@@ -365,16 +361,17 @@ unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateAntiJoinChain(const C
 	return current;
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateUnionAll(vector<unique_ptr<LogicalOperator>> children,
-                                                                    idx_t total_columns) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::CreateUnionAll(vector<LogicalOperatorPtr> children, idx_t total_columns) {
 	TableIndex union_tbl = NewTableIndex();
 	return make_uniq<LogicalSetOperation>(union_tbl, total_columns, std::move(children),
 	                                      LogicalOperatorType::LOGICAL_UNION, true, true);
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::NormalizeOutput(
-    unique_ptr<LogicalOperator> plan, const vector<ColumnBinding> &orig_bindings, const vector<LogicalType> &orig_types,
-    const CTEInfo &left_cte, const CTEInfo &right_cte, JoinType join_type, BindingReplacementGraph &replacements) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::NormalizeOutput(LogicalOperatorPtr plan,
+                                                            const vector<ColumnBinding> &orig_bindings,
+                                                            const vector<LogicalType> &orig_types,
+                                                            const CTEInfo &left_cte, const CTEInfo &right_cte,
+                                                            JoinType join_type, BindingReplacementGraph &replacements) {
 	auto current_bindings = plan->GetColumnBindings();
 	auto &first_cte = join_type == JoinType::RIGHT ? right_cte : left_cte;
 	auto &second_cte = join_type == JoinType::RIGHT ? left_cte : right_cte;
@@ -414,7 +411,7 @@ JoinCondition DisjunctiveJoinRewriter::CreateJoinCondition(const Branch &branch,
 	return JoinCondition(std::move(left_expr), std::move(right_expr), branch.comparison_type);
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateCTERef(const CTEInfo &cte, TableIndex ref_idx) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::CreateCTERef(const CTEInfo &cte, TableIndex ref_idx) {
 	vector<Identifier> bound_columns;
 	bound_columns.reserve(cte.output_types.size());
 	for (idx_t i = 0; i < cte.output_types.size(); ++i) {
@@ -424,8 +421,8 @@ unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateCTERef(const CTEInfo 
 	                                std::move(bound_columns));
 }
 
-unique_ptr<LogicalOperator> DisjunctiveJoinRewriter::CreateProjection(unique_ptr<LogicalOperator> child,
-                                                                      vector<ExpressionPtr> expressions) {
+LogicalOperatorPtr DisjunctiveJoinRewriter::CreateProjection(LogicalOperatorPtr child,
+                                                             vector<ExpressionPtr> expressions) {
 	TableIndex proj_tbl = NewTableIndex();
 	auto proj = make_uniq<LogicalProjection>(proj_tbl, std::move(expressions));
 	proj->AddChild(std::move(child));

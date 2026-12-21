@@ -44,7 +44,7 @@ static unique_ptr<LogicalExpressionGet> ValuesFromProjection(Connection &connect
 	return native;
 }
 
-static void CheckValuesRoundTrip(Connection &connection, unique_ptr<LogicalOperator> native) {
+static void CheckValuesRoundTrip(Connection &connection, LogicalOperatorPtr native) {
 	native->ResolveOperatorTypes();
 	auto exported = LogicalPlanSQLExporter::Export(*connection.context, *native);
 	INFO((exported.HasError() ? exported.GetIssues()[0].message : string()));
@@ -66,7 +66,7 @@ static void CheckValuesRoundTrip(Connection &connection, unique_ptr<LogicalOpera
 	}
 }
 
-static bool AddValuesRows(unique_ptr<LogicalOperator> &op, idx_t row_count) {
+static bool AddValuesRows(LogicalOperatorPtr &op, idx_t row_count) {
 	if (op->type != LogicalOperatorType::LOGICAL_EXPRESSION_GET) {
 		for (auto &child : op->children) {
 			if (AddValuesRows(child, row_count)) {

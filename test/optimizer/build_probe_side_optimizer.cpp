@@ -24,7 +24,7 @@ static optional_ptr<LogicalOperator> FindBuildProbeOperator(LogicalOperator &op,
 	return nullptr;
 }
 
-static unique_ptr<LogicalOperator> PlanBuildProbeQuery(Connection &connection, const string &query) {
+static LogicalOperatorPtr PlanBuildProbeQuery(Connection &connection, const string &query) {
 	Parser parser(*connection.context);
 	parser.ParseQuery(query);
 	REQUIRE(parser.statements.size() == 1);

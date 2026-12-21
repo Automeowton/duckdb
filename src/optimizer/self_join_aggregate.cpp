@@ -231,7 +231,7 @@ struct PairedColumn {
 
 struct Candidate {
 	//! The projection's slot in its parent
-	reference<unique_ptr<LogicalOperator>> slot;
+	reference<LogicalOperatorPtr> slot;
 	//! The CTE the projection defines, or null for one read through its own bindings
 	optional_ptr<LogicalMaterializedCTE> cte;
 };
@@ -241,7 +241,7 @@ public:
 	SelfJoinAggregateRewriter(ClientContext &context, Binder &binder) : context(context), binder(binder) {
 	}
 
-	void Run(unique_ptr<LogicalOperator> &plan) {
+	void Run(LogicalOperatorPtr &plan) {
 		Walk(plan, false);
 		if (candidates.empty()) {
 			return;
@@ -270,7 +270,7 @@ public:
 
 private:
 	//! `ignores`: whether the parent of `slot` gives the same result over its rows with or without repeats
-	void Walk(unique_ptr<LogicalOperator> &slot, bool ignores) {
+	void Walk(LogicalOperatorPtr &slot, bool ignores) {
 		auto &op = *slot;
 		switch (op.type) {
 		case LogicalOperatorType::LOGICAL_PROJECTION:
@@ -547,7 +547,7 @@ private:
 SelfJoinAggregate::SelfJoinAggregate(Optimizer &optimizer) : optimizer(optimizer) {
 }
 
-unique_ptr<LogicalOperator> SelfJoinAggregate::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr SelfJoinAggregate::Optimize(LogicalOperatorPtr op) {
 	SelfJoinAggregateRewriter rewriter(optimizer.GetContext(), optimizer.binder);
 	rewriter.Run(op);
 	return op;

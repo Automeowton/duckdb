@@ -39,12 +39,12 @@ bool SetOperationDiscardsOrder(const LogicalSetOperation &setop) {
 
 } // namespace
 
-void RemoveRedundantOrder::Optimize(unique_ptr<LogicalOperator> &op) {
+void RemoveRedundantOrder::Optimize(LogicalOperatorPtr &op) {
 	// the order of the query result is observable
 	Optimize(op, false);
 }
 
-void RemoveRedundantOrder::Optimize(unique_ptr<LogicalOperator> &op, bool order_discarded) {
+void RemoveRedundantOrder::Optimize(LogicalOperatorPtr &op, bool order_discarded) {
 	switch (op->type) {
 	case LogicalOperatorType::LOGICAL_ORDER_BY: {
 		if (order_discarded && !op->HasProjectionMap()) {

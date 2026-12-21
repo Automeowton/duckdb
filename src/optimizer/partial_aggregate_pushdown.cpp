@@ -172,7 +172,7 @@ static unique_ptr<BaseStatistics> GetBaseColumnStatistics(ClientContext &context
 }
 
 // An argument that can throw is safe when the bounds of the base table columns it references prove it cannot fail
-static bool ArgumentCanThrow(Optimizer &optimizer, unique_ptr<LogicalOperator> &aggr, const Expression &argument) {
+static bool ArgumentCanThrow(Optimizer &optimizer, LogicalOperatorPtr &aggr, const Expression &argument) {
 	if (!argument.CanThrow()) {
 		return false;
 	}
@@ -196,7 +196,7 @@ static bool ArgumentCanThrow(Optimizer &optimizer, unique_ptr<LogicalOperator> &
 }
 
 // Below an inner join a throwing argument would also run on the rows the join removes
-static bool AggregateArgumentsCanThrow(Optimizer &optimizer, unique_ptr<LogicalOperator> &op) {
+static bool AggregateArgumentsCanThrow(Optimizer &optimizer, LogicalOperatorPtr &op) {
 	auto &aggr = op->Cast<LogicalAggregate>();
 	for (auto &expr : aggr.expressions) {
 		for (auto &child : expr->Cast<BoundAggregateExpression>().GetChildren()) {
@@ -991,7 +991,7 @@ static unique_ptr<LogicalAggregate> DECreateUpperAggregate(Optimizer &optimizer,
 	return upper_aggr;
 }
 
-bool PartialAggregatePushdown::TryDoubleEagerPushdown(unique_ptr<LogicalOperator> &op) {
+bool PartialAggregatePushdown::TryDoubleEagerPushdown(LogicalOperatorPtr &op) {
 	LogicalAggregate *aggr_ptr;
 	LogicalComparisonJoin *join_ptr;
 	if (!GetPushdownOperators(*op, aggr_ptr, join_ptr)) {
@@ -1078,7 +1078,7 @@ bool PartialAggregatePushdown::TryDoubleEagerPushdown(unique_ptr<LogicalOperator
 // Key-Preserving Owner-Outer Count Pushdown
 //===--------------------------------------------------------------------===//
 
-bool PartialAggregatePushdown::TryOwnerOuterCountPushdown(unique_ptr<LogicalOperator> &op) {
+bool PartialAggregatePushdown::TryOwnerOuterCountPushdown(LogicalOperatorPtr &op) {
 	LogicalAggregate *aggr_ptr;
 	LogicalComparisonJoin *join_ptr;
 	if (!GetPushdownOperators(*op, aggr_ptr, join_ptr)) {
@@ -1274,7 +1274,7 @@ bool PartialAggregatePushdown::FuseInterveningProjections(LogicalOperator &op) {
 	return true;
 }
 
-void PartialAggregatePushdown::VisitOperator(unique_ptr<LogicalOperator> &op) {
+void PartialAggregatePushdown::VisitOperator(LogicalOperatorPtr &op) {
 	if (op->type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE) {
 		auto &cte = op->Cast<LogicalMaterializedCTE>();
 		cte_definitions.emplace(cte.table_index.index, cte);
@@ -1295,7 +1295,7 @@ ExpressionPtr PartialAggregatePushdown::VisitReplace(const BoundColumnRefExpress
 	return nullptr;
 }
 
-bool PartialAggregatePushdown::TryPushdownAggregate(unique_ptr<LogicalOperator> &op) {
+bool PartialAggregatePushdown::TryPushdownAggregate(LogicalOperatorPtr &op) {
 	LogicalAggregate *aggr;
 	LogicalComparisonJoin *join;
 	if (!GetPushdownOperators(*op, aggr, join)) {

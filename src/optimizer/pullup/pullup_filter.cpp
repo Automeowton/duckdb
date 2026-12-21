@@ -6,7 +6,7 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> FilterPullup::PullupFilter(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPullup::PullupFilter(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_FILTER);
 
 	auto &filter = op->Cast<LogicalFilter>();
@@ -16,7 +16,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupFilter(unique_ptr<LogicalOperato
 				return FinishPullup(std::move(op));
 			}
 		}
-		unique_ptr<LogicalOperator> child = std::move(op->children[0]);
+		LogicalOperatorPtr child = std::move(op->children[0]);
 		child = Rewrite(std::move(child));
 		// moving filter's expressions
 		for (idx_t i = 0; i < op->expressions.size(); ++i) {

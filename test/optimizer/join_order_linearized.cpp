@@ -73,7 +73,7 @@ public:
 
 using namespace duckdb;
 
-static unique_ptr<LogicalOperator> PlanLinearizedQuery(Connection &connection, const string &query) {
+static LogicalOperatorPtr PlanLinearizedQuery(Connection &connection, const string &query) {
 	Parser parser(*connection.context);
 	parser.ParseQuery(query);
 	Planner planner(*connection.context);

@@ -17,6 +17,7 @@
 #include "duckdb/common/unordered_set.hpp"
 #include "duckdb/common/unordered_map.hpp"
 #include "duckdb/optimizer/column_binding_replacer.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 class Binder;
@@ -137,7 +138,7 @@ public:
 	explicit RemoveUnusedColumns(Optimizer &optimizer);
 	RemoveUnusedColumns(RemoveUnusedColumns &parent, bool is_root);
 
-	void VisitOperator(unique_ptr<LogicalOperator> &op) override;
+	void VisitOperator(LogicalOperatorPtr &op) override;
 
 private:
 	Optimizer &optimizer;
@@ -171,13 +172,13 @@ private:
 	//! The owned expressions must remain alive while registered column references are rewritten.
 	void RegisterScanFilterColumns(LogicalGet &get, vector<ScanFilterExpression> &filter_expressions,
 	                               vector<ExpressionPtr> &retained_columns);
-	void RemoveColumnsFromLogicalGet(LogicalGet &get, unique_ptr<LogicalOperator> &op_ref);
+	void RemoveColumnsFromLogicalGet(LogicalGet &get, LogicalOperatorPtr &op_ref);
 	void VisitSecureView(LogicalSecureView &view);
 	//! Marks the expressions of the UNNEST that cannot be removed without changing its row count as referenced
 	void MarkRequiredUnnestExpressions(LogicalUnnest &unnest);
 	void CheckPushdownExtract(LogicalOperator &op);
 	void RewriteExpressions(LogicalProjection &proj, idx_t expression_count);
-	void GatherRecursiveDependencies(unique_ptr<LogicalOperator> &bottom, TableIndex cte_index,
+	void GatherRecursiveDependencies(LogicalOperatorPtr &bottom, TableIndex cte_index,
 	                                 const unordered_set<ProjectionIndex> &required_columns,
 	                                 unordered_set<ProjectionIndex> &recursive_dependencies);
 	bool ComputeRecursiveRequiredColumns(LogicalRecursiveCTE &rec, unordered_set<ProjectionIndex> &required_columns);

@@ -18,15 +18,13 @@ class ConstantOrNullSimplification {
 public:
 	explicit ConstantOrNullSimplification(ClientContext &context);
 
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr op);
 
 private:
-	void OptimizeInternal(unique_ptr<LogicalOperator> &op, bool plan_has_side_effects,
-	                      NotNullExpressionAnalyzer &analyzer);
+	void OptimizeInternal(LogicalOperatorPtr &op, bool plan_has_side_effects, NotNullExpressionAnalyzer &analyzer);
 	ExpressionPtr SimplifyExpression(LogicalOperator &input, ExpressionPtr expr, NotNullExpressionAnalyzer &analyzer,
 	                                 bool allow_folding);
-	void OptimizeFilter(unique_ptr<LogicalOperator> &op, bool plan_has_side_effects,
-	                    NotNullExpressionAnalyzer &analyzer);
+	void OptimizeFilter(LogicalOperatorPtr &op, bool plan_has_side_effects, NotNullExpressionAnalyzer &analyzer);
 
 private:
 	ClientContext &context;

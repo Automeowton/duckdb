@@ -113,7 +113,7 @@ bool CompressedMaterialization::TryCompressVariantComparisonJoinKey(JoinConditio
 	return true;
 }
 
-void CompressedMaterialization::CompressComparisonJoin(unique_ptr<LogicalOperator> &op) {
+void CompressedMaterialization::CompressComparisonJoin(LogicalOperatorPtr &op) {
 	auto &join = op->Cast<LogicalComparisonJoin>();
 	if (join.join_type == JoinType::MARK) {
 		// Tricky to get bindings right. RHS binding stays the same even though it changes type. Skip for now
@@ -250,7 +250,7 @@ void CompressedMaterialization::CompressComparisonJoin(unique_ptr<LogicalOperato
 	UpdateComparisonJoinStats(op);
 }
 
-void CompressedMaterialization::UpdateComparisonJoinStats(unique_ptr<LogicalOperator> &op) {
+void CompressedMaterialization::UpdateComparisonJoinStats(LogicalOperatorPtr &op) {
 	if (op->type != LogicalOperatorType::LOGICAL_PROJECTION) {
 		return;
 	}

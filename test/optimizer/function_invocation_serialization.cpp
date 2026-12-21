@@ -210,7 +210,7 @@ TEST_CASE("Current list serialization preserves bound ordering across repeated c
 	connection.Rollback();
 }
 
-static unique_ptr<LogicalOperator> PlanAndOptimize(Connection &connection, const string &sql) {
+static LogicalOperatorPtr PlanAndOptimize(Connection &connection, const string &sql) {
 	Parser parser(*connection.context);
 	parser.ParseQuery(sql);
 	Planner planner(*connection.context);
@@ -326,7 +326,7 @@ TEST_CASE("Secure-view source positions survive window column pruning", "[serial
 		auto source_position = bindings.size() - 2 + retained_window;
 		vector<ExpressionPtr> outputs;
 		outputs.push_back(make_uniq<BoundColumnRefExpression>(types[source_position], bindings[source_position]));
-		unique_ptr<LogicalOperator> plan =
+		LogicalOperatorPtr plan =
 		    make_uniq<LogicalProjection>(planner.binder->GenerateTableIndex(), std::move(outputs));
 		plan->children.push_back(make_uniq<LogicalSecureView>(
 		    "window_view", QualifiedName("memory", "main", "window_view"), types, nullptr, std::move(window)));

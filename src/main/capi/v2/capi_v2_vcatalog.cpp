@@ -340,8 +340,8 @@ public:
 		throw NotImplementedException("MERGE INTO is not supported in %s databases", definition.name);
 	}
 
-	unique_ptr<LogicalOperator> BindCreateIndex(Binder &binder, CreateStatement &stmt, TableCatalogEntry &table,
-	                                            unique_ptr<LogicalOperator> plan) override {
+	LogicalOperatorPtr BindCreateIndex(Binder &binder, CreateStatement &stmt, TableCatalogEntry &table,
+	                                   LogicalOperatorPtr plan) override {
 		throw NotImplementedException("Creating indexes is not supported in %s databases", definition.name);
 	}
 

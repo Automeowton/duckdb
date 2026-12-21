@@ -6,7 +6,7 @@
 namespace duckdb {
 
 unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalMaterializedCTE &op,
-                                                                     unique_ptr<LogicalOperator> &node_ptr) {
+                                                                     LogicalOperatorPtr &node_ptr) {
 	// the CTE is evaluated once, so the statistics of its definition hold for every reference to it
 	auto definition_node_stats = PropagateStatistics(op.children[0]);
 
@@ -38,8 +38,7 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalMate
 	return result;
 }
 
-unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalCTERef &op,
-                                                                     unique_ptr<LogicalOperator> &node_ptr) {
+unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalCTERef &op, LogicalOperatorPtr &node_ptr) {
 	if (op.is_recurring) {
 		// the recurring table is filled during execution - the definition does not describe it
 		return nullptr;

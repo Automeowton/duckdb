@@ -8,8 +8,7 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> FilterPullup::ReturnConstraints(unique_ptr<LogicalOperator> op,
-                                                            vector<ExpressionPtr> constraints) {
+LogicalOperatorPtr FilterPullup::ReturnConstraints(LogicalOperatorPtr op, vector<ExpressionPtr> constraints) {
 	FilterCombiner::DeduplicateFilters(constraints);
 	if (!can_pullup) {
 		return GeneratePullupFilter(std::move(op), constraints);
@@ -20,7 +19,7 @@ unique_ptr<LogicalOperator> FilterPullup::ReturnConstraints(unique_ptr<LogicalOp
 	return op;
 }
 
-unique_ptr<LogicalOperator> FilterPullup::PullupWindow(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPullup::PullupWindow(LogicalOperatorPtr op) {
 	if (!can_pullup || op->expressions.empty()) {
 		return FinishPullup(std::move(op));
 	}
@@ -85,7 +84,7 @@ static void RewriteGroupConstraint(Expression &filter, TableIndex group_index,
 	});
 }
 
-unique_ptr<LogicalOperator> FilterPullup::PullupAggregate(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPullup::PullupAggregate(LogicalOperatorPtr op) {
 	auto &aggregate = op->Cast<LogicalAggregate>();
 	if (!can_pullup || aggregate.groups.empty()) {
 		return FinishPullup(std::move(op));

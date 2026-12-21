@@ -113,8 +113,7 @@ static void AddPassThroughColumns(ExpressionPtr &expr, TableIndex lower_table_in
 	    });
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::SplitProjection(unique_ptr<LogicalOperator> op,
-                                                            vector<ExpressionPtr> split_expressions) {
+LogicalOperatorPtr FilterPushdown::SplitProjection(LogicalOperatorPtr op, vector<ExpressionPtr> split_expressions) {
 	auto &proj = op->Cast<LogicalProjection>();
 	vector<bool> referenced_projections(proj.expressions.size(), false);
 	for (auto &expr : split_expressions) {
@@ -164,7 +163,7 @@ unique_ptr<LogicalOperator> FilterPushdown::SplitProjection(unique_ptr<LogicalOp
 	return op;
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownProjection(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushdownProjection(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_PROJECTION);
 	auto &proj = op->Cast<LogicalProjection>();
 	// push filter through logical projection

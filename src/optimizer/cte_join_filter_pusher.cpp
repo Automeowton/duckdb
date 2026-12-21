@@ -179,7 +179,7 @@ void CTEJoinFilterPusher::Optimize(LogicalOperator &op) {
 		if (!best) {
 			continue;
 		}
-		unique_ptr<LogicalOperator> source_plan;
+		LogicalOperatorPtr source_plan;
 		if (best->source_parent) {
 			LogicalOperatorDeepCopy deep_copy(optimizer.binder, parameter_data);
 			try {

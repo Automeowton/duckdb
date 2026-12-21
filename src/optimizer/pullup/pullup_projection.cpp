@@ -50,7 +50,7 @@ static ExpressionPtr RewritePredicate(ExpressionPtr expr, const LogicalProjectio
 	});
 }
 
-unique_ptr<LogicalOperator> FilterPullup::PullupProjection(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPullup::PullupProjection(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_PROJECTION);
 	auto &proj = op->Cast<LogicalProjection>();
 	// Pulling filters above a projection can evaluate its expressions on additional rows.

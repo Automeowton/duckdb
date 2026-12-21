@@ -275,7 +275,7 @@ optional_idx WindowFusion::CanOptimize(LogicalOperator &op) const {
 	return can_optimize;
 }
 
-unique_ptr<LogicalOperator> WindowFusion::OptimizeInternal(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr WindowFusion::OptimizeInternal(LogicalOperatorPtr op) {
 	//	We are not changing any bindings, just fusing a particular filter into an existing window.
 	//	So we can just visit children and return the current operator (or its child.)
 	for (auto &child : op->children) {
@@ -311,7 +311,7 @@ unique_ptr<LogicalOperator> WindowFusion::OptimizeInternal(unique_ptr<LogicalOpe
 	return op;
 }
 
-unique_ptr<LogicalOperator> WindowFusion::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr WindowFusion::Optimize(LogicalOperatorPtr op) {
 	auto &extension_manager = client.db->GetExtensionManager();
 	if (!extension_manager.ExtensionIsLoaded("core_functions")) {
 		return op;

@@ -17,10 +17,10 @@ public:
 	static bool CanOptimize(const LogicalOperator &op);
 
 public:
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr op);
 
 private:
-	unique_ptr<LogicalOperator> OptimizeInternal(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr OptimizeInternal(LogicalOperatorPtr op);
 };
 
 } // namespace duckdb

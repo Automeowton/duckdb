@@ -24,7 +24,7 @@ bool IsDuplicateElimination(LogicalOperator &op) {
 
 //! Replaces a duplicate elimination by a projection of its groups. The projection takes over the group index, so
 //! all references to the groups stay valid
-void ReplaceByProjection(unique_ptr<LogicalOperator> &op) {
+void ReplaceByProjection(LogicalOperatorPtr &op) {
 	auto &aggr = op->Cast<LogicalAggregate>();
 	auto projection = make_uniq<LogicalProjection>(aggr.group_index, std::move(aggr.groups));
 	if (aggr.has_estimated_cardinality) {
@@ -37,7 +37,7 @@ void ReplaceByProjection(unique_ptr<LogicalOperator> &op) {
 
 } // namespace
 
-void RemoveRedundantDistinct::VisitOperator(unique_ptr<LogicalOperator> &op) {
+void RemoveRedundantDistinct::VisitOperator(LogicalOperatorPtr &op) {
 	// bottom-up, so that the properties of an input is derived from its already reduced children
 	for (auto &child : op->children) {
 		VisitOperator(child);

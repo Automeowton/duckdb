@@ -610,7 +610,7 @@ private:
 	vector<pair<Identifier, QueryLocation>> expression_info;
 	//! Restore the original shared bind data after serializing the temporary predicate copies.
 	vector<pair<reference<BoundFunctionExpression>, cow_ptr<FunctionData>>> optional_filter_bindings;
-	vector<unique_ptr<LogicalOperator>> children;
+	vector<LogicalOperatorPtr> children;
 };
 
 class PlanSignatureCreateState;
@@ -860,20 +860,20 @@ optional_ptr<const PlanSignature> PlanSignature::Create(PlanSignatureCreateState
 }
 
 struct Subplan {
-	reference<unique_ptr<LogicalOperator>> op;
+	reference<LogicalOperatorPtr> op;
 	arena_vector<ColumnBinding> canonical_bindings;
 };
 
 struct SubplanInfo {
-	SubplanInfo(ArenaAllocator &allocator, unique_ptr<LogicalOperator> &op,
-	            arena_vector<idx_t> &&canonical_table_indices_p, arena_vector<ColumnBinding> &&canonical_bindings)
+	SubplanInfo(ArenaAllocator &allocator, LogicalOperatorPtr &op, arena_vector<idx_t> &&canonical_table_indices_p,
+	            arena_vector<ColumnBinding> &&canonical_bindings)
 	    : canonical_table_indices(std::move(canonical_table_indices_p)), subplans(allocator),
 	      lowest_common_ancestor(op) {
 		subplans.push_back({op, std::move(canonical_bindings)});
 	}
 	arena_vector<idx_t> canonical_table_indices;
 	arena_vector<Subplan> subplans;
-	reference<unique_ptr<LogicalOperator>> lowest_common_ancestor;
+	reference<LogicalOperatorPtr> lowest_common_ancestor;
 };
 
 using subplan_map_t =
@@ -882,8 +882,8 @@ using subplan_map_t =
 //! Append generated CTEs in extraction order at each original lowest common ancestor.
 class CommonSubplanCTEPlacement {
 public:
-	void Insert(unique_ptr<LogicalOperator> &ancestor, Identifier name, TableIndex index, idx_t column_count,
-	            unique_ptr<LogicalOperator> producer) {
+	void Insert(LogicalOperatorPtr &ancestor, Identifier name, TableIndex index, idx_t column_count,
+	            LogicalOperatorPtr producer) {
 		auto entry = insertion_points.emplace(ancestor, ancestor).first;
 		auto &consumer = entry->second.get();
 		auto cte = make_uniq<LogicalMaterializedCTE>(std::move(name), index, column_count, std::move(producer),
@@ -897,7 +897,7 @@ private:
 	//! Earlier CTEs must enclose later ones to preserve pipeline dependencies. The original ancestor slots
 	//! identify insertion sites; their consumer tails move into the newly appended CTEs.
 	//! Subplans are extracted smallest first, so a site's extractions finish before an enclosing subplan can remove it.
-	reference_map_t<unique_ptr<LogicalOperator>, reference<unique_ptr<LogicalOperator>>> insertion_points;
+	reference_map_t<LogicalOperatorPtr, reference<LogicalOperatorPtr>> insertion_points;
 };
 
 //! Rewrite a consumer scope without revisiting the producers already finalized by this extraction.
@@ -931,28 +931,28 @@ public:
 
 private:
 	struct OperatorInfo {
-		OperatorInfo(unique_ptr<LogicalOperator> &parent_p, const idx_t &depth_p) : parent(parent_p), depth(depth_p) {
+		OperatorInfo(LogicalOperatorPtr &parent_p, const idx_t &depth_p) : parent(parent_p), depth(depth_p) {
 		}
 
-		unique_ptr<LogicalOperator> &parent;
+		LogicalOperatorPtr &parent;
 		const idx_t depth;
 		optional_ptr<const PlanSignature> signature;
 	};
 
 	struct StackNode {
-		explicit StackNode(unique_ptr<LogicalOperator> &op_p) : op(op_p), child_index(0) {
+		explicit StackNode(LogicalOperatorPtr &op_p) : op(op_p), child_index(0) {
 		}
 
 		bool HasMoreChildren() const {
 			return child_index < op->children.size();
 		}
 
-		unique_ptr<LogicalOperator> &GetNextChild() {
+		LogicalOperatorPtr &GetNextChild() {
 			D_ASSERT(child_index < op->children.size());
 			return op->children[child_index++];
 		};
 
-		unique_ptr<LogicalOperator> &op;
+		LogicalOperatorPtr &op;
 		idx_t child_index;
 	};
 
@@ -1030,7 +1030,7 @@ private:
 	};
 
 public:
-	void FindCommonSubplans(reference<unique_ptr<LogicalOperator>> root) {
+	void FindCommonSubplans(reference<LogicalOperatorPtr> root) {
 		// Filtering does not change the tree. Discard its statistics before CTE extraction starts.
 		subplan_stats_map_t subplan_stats;
 		CollectCommonSubplans(root, subplan_stats);
@@ -1038,7 +1038,7 @@ public:
 	}
 
 private:
-	void CollectCommonSubplans(reference<unique_ptr<LogicalOperator>> root, subplan_stats_map_t &subplan_stats) {
+	void CollectCommonSubplans(reference<LogicalOperatorPtr> root, subplan_stats_map_t &subplan_stats) {
 		// Find first operator with more than 1 child
 		while (root.get()->children.size() == 1) {
 			root = root.get()->children[0];
@@ -1177,7 +1177,7 @@ private:
 	}
 
 public:
-	void ConvertSubplansToCTEs(Optimizer &optimizer, unique_ptr<LogicalOperator> &op) {
+	void ConvertSubplansToCTEs(Optimizer &optimizer, LogicalOperatorPtr &op) {
 		const auto sorted_subplans = GetSortedSubplans();
 		CommonSubplanCTEPlacement placement;
 		BindingReplacementGraph pending_replacements;
@@ -1265,7 +1265,7 @@ public:
 			}
 
 			// Create CTE refs and figure out column binding replacements
-			vector<unique_ptr<LogicalOperator>> cte_refs;
+			vector<LogicalOperatorPtr> cte_refs;
 			BindingReplacementGraph replacements;
 			for (idx_t subplan_idx = 0; subplan_idx < subplan_info.subplans.size(); subplan_idx++) {
 				const auto &subplan = subplan_info.subplans[subplan_idx];
@@ -1375,7 +1375,7 @@ private:
 		return true;
 	}
 
-	void RegisterExpressionBindings(unique_ptr<LogicalOperator> &op) {
+	void RegisterExpressionBindings(LogicalOperatorPtr &op) {
 		if (!CanExpandExpressionOutputs(*op)) {
 			return;
 		}
@@ -1404,7 +1404,7 @@ private:
 		}
 	}
 
-	optional_ptr<const PlanSignature> CreatePlanSignature(unique_ptr<LogicalOperator> &op) {
+	optional_ptr<const PlanSignature> CreatePlanSignature(LogicalOperatorPtr &op) {
 		vector<reference<const PlanSignature>> child_signatures;
 		for (auto &child : op->children) {
 			auto it = operator_infos.find(child);
@@ -1449,8 +1449,7 @@ private:
 		return GetCanonicalBindings(original_bindings);
 	}
 
-	unique_ptr<LogicalOperator> &LowestCommonAncestor(reference<unique_ptr<LogicalOperator>> a,
-	                                                  reference<unique_ptr<LogicalOperator>> b) {
+	LogicalOperatorPtr &LowestCommonAncestor(reference<LogicalOperatorPtr> a, reference<LogicalOperatorPtr> b) {
 		auto a_it = operator_infos.find(a);
 		auto b_it = operator_infos.find(b);
 		D_ASSERT(a_it != operator_infos.end() && b_it != operator_infos.end());
@@ -1683,7 +1682,7 @@ private:
 	//! State for creating PlanSignature with reusable data structures
 	PlanSignatureCreateState state;
 	//! Mapping from operator to info
-	reference_map_t<unique_ptr<LogicalOperator>, OperatorInfo> operator_infos;
+	reference_map_t<LogicalOperatorPtr, OperatorInfo> operator_infos;
 	//! Mapping from subplan signature to subplan information
 	subplan_map_t subplans;
 	//! Mapping from original table index to canonical table index
@@ -1699,11 +1698,11 @@ private:
 //===--------------------------------------------------------------------===//
 class CommonJoinFilters {
 	struct Candidate {
-		explicit Candidate(unique_ptr<LogicalOperator> &op) : op(op) {
+		explicit Candidate(LogicalOperatorPtr &op) : op(op) {
 		}
 
-		reference<unique_ptr<LogicalOperator>> op;
-		vector<reference<unique_ptr<LogicalOperator>>> scans;
+		reference<LogicalOperatorPtr> op;
+		vector<reference<LogicalOperatorPtr>> scans;
 	};
 
 	struct CandidateGroup {
@@ -1745,7 +1744,7 @@ public:
 	explicit CommonJoinFilters(ClientContext &context) : state(context) {
 	}
 
-	void Normalize(unique_ptr<LogicalOperator> &op) {
+	void Normalize(LogicalOperatorPtr &op) {
 		FindCandidates(op);
 		for (auto &entry : candidates) {
 			vector<CandidateGroup> groups;
@@ -1773,7 +1772,7 @@ private:
 		       op.Cast<LogicalComparisonJoin>().join_type == JoinType::INNER;
 	}
 
-	optional_ptr<const PlanSignature> Signature(unique_ptr<LogicalOperator> &op, Candidate &candidate, bool movable) {
+	optional_ptr<const PlanSignature> Signature(LogicalOperatorPtr &op, Candidate &candidate, bool movable) {
 		const bool traverse = movable && (IsInnerJoin(*op) || op->type == LogicalOperatorType::LOGICAL_FILTER);
 		if (traverse) {
 			bool safe = true;
@@ -1817,7 +1816,7 @@ private:
 		return signature;
 	}
 
-	void FindCandidates(unique_ptr<LogicalOperator> &op) {
+	void FindCandidates(LogicalOperatorPtr &op) {
 		if (IsInnerJoin(*op)) {
 			Candidate candidate(op);
 			auto signature = Signature(op, candidate, true);
@@ -1936,7 +1935,7 @@ private:
 CommonSubplanOptimizer::CommonSubplanOptimizer(Optimizer &optimizer_p) : optimizer(optimizer_p) {
 }
 
-unique_ptr<LogicalOperator> CommonSubplanOptimizer::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr CommonSubplanOptimizer::Optimize(LogicalOperatorPtr op) {
 	CommonJoinFilters join_filters(optimizer.context);
 	join_filters.Normalize(op);
 	// Bottom-up identification of identical subplans

@@ -35,7 +35,7 @@ void LogicalVacuum::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty(201, "column_id_map", column_id_map);
 }
 
-unique_ptr<LogicalOperator> LogicalVacuum::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalVacuum::Deserialize(Deserializer &deserializer) {
 	auto result = unique_ptr<LogicalVacuum>(new LogicalVacuum());
 
 	auto tmp_info = deserializer.ReadPropertyWithDefault<unique_ptr<ParseInfo>>(200, "info");

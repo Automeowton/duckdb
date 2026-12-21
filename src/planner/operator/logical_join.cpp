@@ -99,8 +99,7 @@ void LogicalJoin::GetExpressionBindings(const Expression &root_expr, unordered_s
 	                                                              });
 }
 
-unique_ptr<LogicalOperator> LogicalJoin::PromoteJoinSide(unique_ptr<LogicalOperator> child,
-                                                         vector<ProjectionIndex> projection_map) {
+LogicalOperatorPtr LogicalJoin::PromoteJoinSide(LogicalOperatorPtr child, vector<ProjectionIndex> projection_map) {
 	if (projection_map.empty()) {
 		return child;
 	}

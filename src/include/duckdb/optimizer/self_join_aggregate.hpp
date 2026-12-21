@@ -9,6 +9,7 @@
 #pragma once
 
 #include "duckdb/optimizer/optimizer.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -19,7 +20,7 @@ class SelfJoinAggregate {
 public:
 	explicit SelfJoinAggregate(Optimizer &optimizer);
 
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr op);
 
 private:
 	Optimizer &optimizer;

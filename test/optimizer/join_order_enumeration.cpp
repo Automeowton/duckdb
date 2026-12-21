@@ -389,7 +389,7 @@ TEST_CASE("Scalar cross-product planning matches exhaustive costs", "[optimizer]
 		std::sort(cardinalities.begin(), cardinalities.end());
 		do {
 			JoinOrderOptimizer optimizer(*connection.context);
-			unique_ptr<LogicalOperator> plan;
+			LogicalOperatorPtr plan;
 			for (idx_t i = 0; i < cardinalities.size(); i++) {
 				TableIndex definition(10 + i);
 				RelationStats stats;
@@ -398,7 +398,7 @@ TEST_CASE("Scalar cross-product planning matches exhaustive costs", "[optimizer]
 				stats.columns.emplace_back(ColumnBinding(definition, ProjectionIndex(0)),
 				                           DistinctCount(cardinalities[i], DistinctCountSource::CARDINALITY), "i");
 				optimizer.AddMaterializedCTEStats(definition, std::move(stats));
-				unique_ptr<LogicalOperator> input =
+				LogicalOperatorPtr input =
 				    make_uniq<LogicalCTERef>(TableIndex(20 + i), definition, vector<LogicalType> {LogicalType::BIGINT},
 				                             vector<Identifier> {"i"});
 				plan = plan ? LogicalCrossProduct::Create(std::move(plan), std::move(input)) : std::move(input);

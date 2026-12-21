@@ -362,7 +362,7 @@ TEST_CASE("Stored required mapped filters install the accepted unary binding", "
 	                                                   make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 1ULL),
 	                                                   make_uniq<BoundConstantExpression>(Value::INTEGER(0)));
 	get.table_filters.PushFilter(make_uniq<ExpressionFilter>(std::move(predicate), inputs));
-	unique_ptr<LogicalOperator> restored;
+	LogicalOperatorPtr restored;
 	if (serialized) {
 		get.ResolveOperatorTypes();
 		restored = get.Copy(*con.context);

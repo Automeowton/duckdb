@@ -194,7 +194,7 @@ static unique_ptr<VerificationExtensionOperator> TypedLeaf(TableIndex table_inde
 }
 
 static unique_ptr<LogicalProjection> ReferenceProjection(TableIndex table_index, ColumnBinding binding,
-                                                         LogicalType type, unique_ptr<LogicalOperator> child,
+                                                         LogicalType type, LogicalOperatorPtr child,
                                                          const string &alias = string()) {
 	vector<ExpressionPtr> expressions;
 	if (alias.empty()) {
@@ -418,7 +418,7 @@ TEST_CASE("Logical plan verification reports exact binding and type paths", "[lo
 }
 
 TEST_CASE("Logical plan verification structures malformed expression bindings", "[logical_plan_verification]") {
-	auto VerifyInvalidBinding = [](unique_ptr<LogicalOperator> plan, const LogicalPlanVerificationPath &expected_path,
+	auto VerifyInvalidBinding = [](LogicalOperatorPtr plan, const LogicalPlanVerificationPath &expected_path,
 	                               const ColumnBinding &expected_binding) {
 		auto result = LogicalPlanVerifier::VerifyAlways(*plan);
 		REQUIRE(result.IsValid());
@@ -1066,7 +1066,7 @@ TEST_CASE("Logical plan verification structures incomplete expression types", "[
 	}
 }
 
-static unique_ptr<LogicalOperator> MultipleIssuePlan(const string &left_alias, const string &right_alias) {
+static LogicalOperatorPtr MultipleIssuePlan(const string &left_alias, const string &right_alias) {
 	return make_uniq<LogicalCrossProduct>(InvalidPassThrough(TableIndex(100), TableIndex(1000), left_alias),
 	                                      InvalidPassThrough(TableIndex(101), TableIndex(1001), right_alias));
 }

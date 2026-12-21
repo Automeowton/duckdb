@@ -2,7 +2,7 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> FilterPullup::PullupBothSide(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPullup::PullupBothSide(LogicalOperatorPtr op) {
 	FilterPullup left_pullup(context, true);
 	FilterPullup right_pullup(context, true);
 	op->children[0] = left_pullup.Rewrite(std::move(op->children[0]));

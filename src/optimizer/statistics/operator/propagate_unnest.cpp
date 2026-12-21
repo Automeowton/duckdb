@@ -27,7 +27,7 @@ static unique_ptr<BaseStatistics> GetUnnestElementStats(const BaseStatistics &in
 }
 
 unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalUnnest &unnest,
-                                                                     unique_ptr<LogicalOperator> &node_ptr) {
+                                                                     LogicalOperatorPtr &node_ptr) {
 	auto child_stats = PropagateStatistics(unnest.children[0]);
 	if (unnest.children[0]->type == LogicalOperatorType::LOGICAL_EMPTY_RESULT) {
 		ReplaceWithEmptyResult(node_ptr);

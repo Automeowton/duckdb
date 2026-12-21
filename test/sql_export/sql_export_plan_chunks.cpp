@@ -78,7 +78,7 @@ void SQLExportValuesPeek(DataChunk &args, ExpressionState &state, Vector &result
 	}
 }
 
-static unique_ptr<LogicalOperator> OrderValues(unique_ptr<LogicalOperator> child) {
+static LogicalOperatorPtr OrderValues(LogicalOperatorPtr child) {
 	vector<BoundOrderByNode> orders;
 	auto bindings = child->GetColumnBindings();
 	for (idx_t i = 0; i < bindings.size(); i++) {
@@ -105,7 +105,7 @@ TEST_CASE("Logical plan SQL export copies owned chunk data and selected columns"
 			connection.BeginTransaction();
 			auto get = make_uniq<LogicalColumnDataGet>(TableIndex(1001), result->GetTypes(), result->TakeCollection());
 			get->SetColumnIds({2, 0, 2, 1});
-			unique_ptr<LogicalOperator> plan = std::move(get);
+			LogicalOperatorPtr plan = std::move(get);
 			if (binary) {
 				plan = plan->Copy(*connection.context);
 				plan->ResolveOperatorTypes();
@@ -514,7 +514,7 @@ TEST_CASE("Owned chunk SQL export preserves selected rows after a cross product"
 			auto right = connection.Query("SELECT range+10 FROM range(2)");
 			REQUIRE_NO_FAIL(*right);
 			connection.BeginTransaction();
-			unique_ptr<LogicalOperator> plan = make_uniq<LogicalCrossProduct>(
+			LogicalOperatorPtr plan = make_uniq<LogicalCrossProduct>(
 			    make_uniq<LogicalColumnDataGet>(TableIndex(1001), vector<LogicalType> {LogicalType::BIGINT},
 			                                    std::move(left)),
 			    make_uniq<LogicalColumnDataGet>(TableIndex(1002), vector<LogicalType> {LogicalType::BIGINT},

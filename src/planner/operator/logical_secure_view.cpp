@@ -46,14 +46,14 @@ static bool EmitsAllRows(const LogicalOperator &op) {
 LogicalSecureView::LogicalSecureView() : LogicalOperator(LogicalOperatorType::LOGICAL_SECURE_VIEW) {
 }
 
-LogicalSecureView::LogicalSecureView(string view_name_p, unique_ptr<LogicalOperator> child)
+LogicalSecureView::LogicalSecureView(string view_name_p, LogicalOperatorPtr child)
     : LogicalOperator(LogicalOperatorType::LOGICAL_SECURE_VIEW), view_name(std::move(view_name_p)) {
 	children.push_back(std::move(child));
 }
 
 LogicalSecureView::LogicalSecureView(string view_name_p, QualifiedName source_name_p,
                                      vector<LogicalType> source_types_p, optional_ptr<BoundAtClause> at_clause,
-                                     unique_ptr<LogicalOperator> child)
+                                     LogicalOperatorPtr child)
     : LogicalOperator(LogicalOperatorType::LOGICAL_SECURE_VIEW), view_name(std::move(view_name_p)), has_source(true),
       source_name(std::move(source_name_p)), source_types(std::move(source_types_p)),
       has_at_clause(at_clause != nullptr) {
