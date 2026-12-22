@@ -12,6 +12,7 @@ namespace duckdb {
 
 namespace {
 
+//! invoke only runs the body of its lambda: it is volatile or can throw if the body is or can
 static void PropagateLambdaProperties(BoundScalarFunction &function, const Expression &lambda_expr) {
 	if (lambda_expr.IsVolatile()) {
 		function.SetVolatile();
@@ -161,8 +162,7 @@ ScalarFunction InvokeFun::GetFunction() {
 	fun.SetInitStateCallback(LambdaInvokeState::Init);
 	fun.SetSerializeCallback(LambdaInvokeSerialize);
 	fun.SetDeserializeCallback(LambdaInvokeDeserialize);
-	// the lambda expression that is executed for every row can throw
-	fun.SetFallible();
+	// not fallible by itself: PropagateLambdaProperties marks the bound function if the body of its lambda can throw
 	return fun;
 }
 
