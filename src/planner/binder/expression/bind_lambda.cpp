@@ -99,17 +99,6 @@ BindResult ExpressionBinder::BindExpression(const LambdaExpression &expr, idx_t 
 	return BindResult(std::move(bound_lambda));
 }
 
-//! Returns the index of a capture in the captures of a lambda, which is their size if they do not hold it yet
-static idx_t FindLambdaCapture(const vector<unique_ptr<Expression>> &captures, const Expression &capture) {
-	idx_t capture_idx = 0;
-	for (; capture_idx < captures.size(); capture_idx++) {
-		if (Expression::Equals(*captures[capture_idx], capture)) {
-			break;
-		}
-	}
-	return capture_idx;
-}
-
 void ExpressionBinder::CaptureLambdaColumns(BoundLambdaExpression &bound_lambda_expr,
                                             const optional_ptr<bind_lambda_function_t> bind_lambda_function,
                                             const optional_ptr<BindLambdaContext> bind_lambda_context,
@@ -159,11 +148,8 @@ void ExpressionBinder::CaptureLambdaColumns(BoundLambdaExpression &bound_lambda_
 			                                           LambdaRefKind::PARAMETER, lambda_ref.Index());
 		} else {
 			// the parameter of an enclosing lambda, that lambda resolves the capture in turn
-			auto &capture = *enclosing_captures[lambda_ref.Index()];
-			auto capture_idx = FindLambdaCapture(captures, capture);
-			if (capture_idx == captures.size()) {
-				captures.push_back(capture.Copy());
-			}
+			auto capture_idx =
+			    BoundLambdaExpression::AddCapture(captures, enclosing_captures[lambda_ref.Index()]->Copy());
 			expr = make_uniq<BoundLambdaRefExpression>(lambda_ref.GetAlias(), lambda_ref.GetReturnType(),
 			                                           LambdaRefKind::CAPTURE, capture_idx);
 		}
@@ -177,10 +163,7 @@ void ExpressionBinder::CaptureLambdaColumns(BoundLambdaExpression &bound_lambda_
 		// columns and parameters are evaluated outside of the lambda, the body refers to them as captures
 		auto alias = expr->GetAlias();
 		auto return_type = expr->GetReturnType();
-		auto capture_idx = FindLambdaCapture(captures, *expr);
-		if (capture_idx == captures.size()) {
-			captures.push_back(std::move(expr));
-		}
+		auto capture_idx = BoundLambdaExpression::AddCapture(captures, std::move(expr));
 		expr = make_uniq<BoundLambdaRefExpression>(std::move(alias), std::move(return_type), LambdaRefKind::CAPTURE,
 		                                           capture_idx);
 	} else {

@@ -435,6 +435,12 @@ unique_ptr<FunctionData> LambdaFunctions::ListLambdaBind(ClientContext &context,
 
 	// the bound lambda expression stays a child of the function, which executes its body
 	auto &bound_lambda_expr = arguments[LIST_LAMBDA_INDEX]->Cast<BoundLambdaExpression>();
+	// the body runs on the elements of the list, and on their index
+	vector<LogicalType> parameter_types {ListType::GetChildType(arguments[0]->GetReturnType())};
+	if (has_index) {
+		parameter_types.push_back(LogicalType::BIGINT);
+	}
+	bound_lambda_expr.VerifyParameterTypes(parameter_types);
 	if (bound_lambda_expr.LambdaExpr()->IsVolatile()) {
 		bound_function.SetVolatile();
 	}

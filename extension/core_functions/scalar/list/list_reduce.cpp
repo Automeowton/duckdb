@@ -269,6 +269,13 @@ unique_ptr<FunctionData> ListReduceBind(BindScalarFunctionInput &input) {
 	}
 	// cast in place, so that the bound lambda expression stays intact as a child of the function
 	bound_lambda_expr.LambdaExprMutable() = std::move(cast_lambda_expr);
+	// the body runs on the accumulator, which has the type that the body returns, on the elements of the list, and
+	// on their index
+	vector<LogicalType> parameter_types {accumulator_type, ListType::GetChildType(arguments[0]->GetReturnType())};
+	if (has_index) {
+		parameter_types.push_back(LogicalType::BIGINT);
+	}
+	bound_lambda_expr.VerifyParameterTypes(parameter_types);
 	bound_function.SetReturnType(bound_lambda_expr.LambdaExpr()->GetReturnType());
 	if (bound_lambda_expr.LambdaExpr()->IsVolatile()) {
 		bound_function.SetVolatile();

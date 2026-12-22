@@ -114,6 +114,13 @@ unique_ptr<FunctionData> LambdaInvokeBind(BindScalarFunctionInput &input) {
 		                      bound_lambda_expr.ParameterCount(), arguments.size() - 1);
 	}
 
+	// the body runs on the arguments that follow the lambda
+	vector<LogicalType> parameter_types;
+	for (idx_t i = 1; i < arguments.size(); i++) {
+		parameter_types.push_back(arguments[i]->GetReturnType());
+	}
+	bound_lambda_expr.VerifyParameterTypes(parameter_types);
+
 	bound_function.SetReturnType(bound_lambda_expr.LambdaExpr()->GetReturnType());
 	PropagateLambdaProperties(bound_function, *bound_lambda_expr.LambdaExpr());
 	// the lambda stays a child of the function, which executes its body

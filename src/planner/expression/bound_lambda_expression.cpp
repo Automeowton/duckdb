@@ -4,8 +4,83 @@
 #include "duckdb/common/serializer/serializer.hpp"
 #include "duckdb/common/string_util.hpp"
 #include "duckdb/function/lambda_functions.hpp"
+#include "duckdb/planner/expression/bound_lambdaref_expression.hpp"
+#include "duckdb/planner/expression_iterator.hpp"
 
 namespace duckdb {
+
+unique_ptr<Expression> LambdaBuilder::AddCapture(unique_ptr<Expression> expr) {
+	auto alias = expr->GetAlias();
+	auto return_type = expr->GetReturnType();
+	auto capture_idx = BoundLambdaExpression::AddCapture(captures, std::move(expr));
+	return make_uniq<BoundLambdaRefExpression>(std::move(alias), std::move(return_type), LambdaRefKind::CAPTURE,
+	                                           capture_idx);
+}
+
+unique_ptr<Expression> LambdaBuilder::AddParameter(Identifier name, LogicalType type) {
+	auto parameter_idx = parameter_names.size();
+	parameter_names.push_back(name);
+	return make_uniq<BoundLambdaRefExpression>(std::move(name), std::move(type), LambdaRefKind::PARAMETER,
+	                                           parameter_idx);
+}
+
+unique_ptr<BoundLambdaExpression>
+BoundLambdaExpression::Build(const std::function<unique_ptr<Expression>(LambdaBuilder &)> &build) {
+	LambdaBuilder builder;
+	auto body = build(builder);
+	if (!body) {
+		return nullptr;
+	}
+	auto result = make_uniq<BoundLambdaExpression>(ExpressionType::LAMBDA, LogicalType::LAMBDA, std::move(body),
+	                                               builder.parameter_names.size());
+	result->parameter_names = std::move(builder.parameter_names);
+	result->captures = std::move(builder.captures);
+	return result;
+}
+
+idx_t BoundLambdaExpression::AddCapture(vector<unique_ptr<Expression>> &captures, unique_ptr<Expression> expr) {
+	if (!expr->IsVolatile()) {
+		for (idx_t capture_idx = 0; capture_idx < captures.size(); capture_idx++) {
+			if (Expression::Equals(*captures[capture_idx], *expr)) {
+				return capture_idx;
+			}
+		}
+	}
+	captures.push_back(std::move(expr));
+	return captures.size() - 1;
+}
+
+static void VerifyLambdaParameterTypes(const Expression &expr, const vector<LogicalType> &parameter_types) {
+	if (expr.GetExpressionClass() == ExpressionClass::BOUND_LAMBDA_REF) {
+		auto &lambda_ref = expr.Cast<BoundLambdaRefExpression>();
+		if (!lambda_ref.IsParameter()) {
+			return;
+		}
+		if (lambda_ref.Index() >= parameter_types.size()) {
+			throw InternalException("Reference to parameter %llu of a lambda with %llu parameters", lambda_ref.Index(),
+			                        parameter_types.size());
+		}
+		auto &parameter_type = parameter_types[lambda_ref.Index()];
+		if (lambda_ref.GetReturnType() != parameter_type) {
+			throw InternalException("The body of a lambda refers to parameter %llu as %s, but the function that "
+			                        "takes the lambda provides %s",
+			                        lambda_ref.Index(), lambda_ref.GetReturnType().ToString(),
+			                        parameter_type.ToString());
+		}
+		return;
+	}
+	// a lambda in the body reads these parameters as captures, the parameter references in its body are its own
+	ExpressionIterator::EnumerateChildrenSkipLambdaBody(
+	    expr, [&](const Expression &child) { VerifyLambdaParameterTypes(child, parameter_types); });
+}
+
+void BoundLambdaExpression::VerifyParameterTypes(const vector<LogicalType> &parameter_types) const {
+	if (parameter_types.size() != parameter_count) {
+		throw InternalException("A lambda with %llu parameters is passed to a function that provides %llu",
+		                        parameter_count, parameter_types.size());
+	}
+	VerifyLambdaParameterTypes(*lambda_expr, parameter_types);
+}
 
 BoundLambdaExpression::BoundLambdaExpression(ExpressionType type_p, LogicalType return_type_p,
                                              unique_ptr<Expression> lambda_expr_p, idx_t parameter_count_p)
