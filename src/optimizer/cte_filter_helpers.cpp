@@ -209,7 +209,7 @@ vector<bool> CTEFilterInfo::GetInvariantRecursiveColumns(LogicalRecursiveCTE &ct
 	RecursiveColumnSource source;
 	auto &step = cte.children[1].write();
 	if (!FindRecursiveColumnSource(step, source) || source.cte_index != cte.table_index || source.columns.empty() ||
-	    !LogicalSubtreeIsRepeatable(cte.children[0].write()) || HasExternalCTEReferences(*cte.children[0])) {
+	    !LogicalSubtreeIsRepeatable(*cte.children[0]) || HasExternalCTEReferences(*cte.children[0])) {
 		return {};
 	}
 	// An output is invariant only if the recursive step forwards the same input position.

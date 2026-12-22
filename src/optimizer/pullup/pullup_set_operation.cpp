@@ -7,7 +7,7 @@
 
 namespace duckdb {
 
-static ExpressionPtr BindSetConstraint(ExpressionPtr filter, LogicalSetOperation &setop,
+static ExpressionPtr BindSetConstraint(ExpressionPtr filter, const LogicalSetOperation &setop,
                                        const vector<ColumnBinding> &bindings) {
 	return ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
 	    std::move(filter), [&](const BoundColumnRefExpression &colref) {
@@ -72,7 +72,7 @@ LogicalOperatorPtr FilterPullup::PullupUnion(LogicalOperatorPtr op) {
 	if (!can_pullup) {
 		return FinishPullup(std::move(op));
 	}
-	auto &setop = op.write().Cast<LogicalSetOperation>();
+	auto &setop = op->Cast<LogicalSetOperation>();
 	vector<ExpressionPtr> common;
 	for (idx_t child_idx = 0; child_idx < op->children.size(); child_idx++) {
 		auto &child = op.write().children[child_idx];

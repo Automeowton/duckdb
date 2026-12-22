@@ -140,7 +140,7 @@ void ApplyGroupRemovals(LogicalAggregate &aggr, vector<GroupRemoval> &removals,
 // replaced by the rewritten derived expression. Fills derived_remap for the caller's
 // ReplaceBinding pass.
 unique_ptr<LogicalProjection>
-BuildDerivedProjection(LogicalAggregate &aggr, idx_t num_original_groups, idx_t num_aggregate_outputs,
+BuildDerivedProjection(const LogicalAggregate &aggr, idx_t num_original_groups, idx_t num_aggregate_outputs,
                        TableIndex original_group_index, TableIndex original_aggregate_index,
                        vector<GroupRemoval> &removals, const column_binding_map_t<ColumnBinding> &group_binding_map,
                        Optimizer &optimizer, column_binding_map_t<ColumnBinding> &derived_remap) {

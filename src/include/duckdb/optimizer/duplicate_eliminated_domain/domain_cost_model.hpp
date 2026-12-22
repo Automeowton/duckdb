@@ -54,7 +54,7 @@ public:
 
 public:
 	static double EstimateDomainProductionWork(double rows, double distinct_rows);
-	DomainChoice ChooseInsertion(LogicalComparisonJoin &restriction, const RelationStats &keys);
+	DomainChoice ChooseInsertion(const LogicalComparisonJoin &restriction, const RelationStats &keys);
 	static double ExistenceBaseWork(JoinType type, const RelationStats &base, const RelationStats &domain,
 	                                const vector<pair<idx_t, idx_t>> &keys, double filter_work,
 	                                double indexed_scan_work);
@@ -62,7 +62,7 @@ public:
 	                                    double added_base_work, double released_work);
 	//! Compare existing restrictions, optionally with a proven replacement domain.
 	DomainChoice ChooseRestriction(const DomainRestriction &existing);
-	DomainChoice ChooseRestriction(const DomainRestriction &existing, LogicalAggregate &domain,
+	DomainChoice ChooseRestriction(const DomainRestriction &existing, const LogicalAggregate &domain,
 	                               const RelationStats &keys, DomainKeyContainment containment);
 	//! Price only producers that the caller has proven will stop.
 	static double EstimateReleasedWork(const DomainAnalysis &analysis, ReleasedDomainWork released);
@@ -73,8 +73,9 @@ public:
 private:
 	struct RestrictionCost;
 	optional<RestrictionCost> CostRestriction(const DomainRestriction &existing);
-	DomainChoice ChooseReplacement(const DomainRestriction &existing, RestrictionCost &cost, LogicalAggregate &domain,
-	                               const RelationStats &keys, DomainKeyContainment containment);
+	DomainChoice ChooseReplacement(const DomainRestriction &existing, RestrictionCost &cost,
+	                               const LogicalAggregate &domain, const RelationStats &keys,
+	                               DomainKeyContainment containment);
 	void ConsiderRemoval(const DomainRestriction &existing, RestrictionCost &cost, DomainChoice &choice);
 	static void ConsiderRestrictionWork(RestrictionCost &cost, double work, RestrictionAction action,
 	                                    DomainChoice &choice);

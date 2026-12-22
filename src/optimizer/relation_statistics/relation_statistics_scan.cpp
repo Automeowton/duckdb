@@ -518,7 +518,7 @@ static void ApplyDirectFilterDomains(RelationStats &stats, const Expression &exp
 //! An upper bound on the rows that a scan of a DuckDB table returns: the rows of the row groups whose zonemaps
 //! can satisfy every table filter of the scan. A row group that cannot be skipped counts whole.
 //! Returns an invalid index if the bound is not below the estimate that the scan already has.
-static optional_idx ZonemapFilterBound(LogicalGet &get, ClientContext &context, CardinalityValue estimate) {
+static optional_idx ZonemapFilterBound(const LogicalGet &get, ClientContext &context, CardinalityValue estimate) {
 	//! The work per plan is limited to the row groups of a table of this many row groups (2 billion rows at the
 	//! default row group size). A larger table keeps its estimate: checking only some of its row groups would not
 	//! give a bound, as the row groups that are not checked can hold all of the matching rows
@@ -751,12 +751,12 @@ RelationStats RelationStatisticsHelper::ExtractGetStats(LogicalGet &get, ClientC
 	return result;
 }
 
-optional<RelationStats> RelationStatisticsHelper::ExtractFilterStats(LogicalFilter &filter,
+optional<RelationStats> RelationStatisticsHelper::ExtractFilterStats(const LogicalFilter &filter,
                                                                      const RelationStats &child_stats) {
 	return ExtractFilterStats(filter, child_stats, filter.expressions);
 }
 
-optional<RelationStats> RelationStatisticsHelper::ExtractFilterStats(LogicalFilter &filter,
+optional<RelationStats> RelationStatisticsHelper::ExtractFilterStats(const LogicalFilter &filter,
                                                                      const RelationStats &child_stats,
                                                                      const vector<ExpressionPtr> &expressions) {
 	return ExtractFilterStats(child_stats, expressions, filter.children[0]->GetColumnBindings(),
@@ -858,12 +858,12 @@ RelationStats RelationStatisticsHelper::ExtractExpressionGetStats(LogicalExpress
 	return result;
 }
 
-RelationStats RelationStatisticsHelper::ExtractColumnDataGetStats(LogicalColumnDataGet &column_data_get,
+RelationStats RelationStatisticsHelper::ExtractColumnDataGetStats(const LogicalColumnDataGet &column_data_get,
                                                                   ClientContext &) {
 	RelationStats result;
 	result.cardinality = column_data_get.collection->Count();
 	// Borrowed or shared collections can be populated after planning.
-	if (column_data_get.collection.get_owned_unique()) {
+	if (column_data_get.owns_collection) {
 		result.max_cardinality = optional_idx(column_data_get.collection->Count());
 	}
 	result.table_name = Identifier(column_data_get.GetName());
@@ -871,7 +871,7 @@ RelationStats RelationStatisticsHelper::ExtractColumnDataGetStats(LogicalColumnD
 	for (auto &binding : column_data_get.GetColumnBindings()) {
 		result.columns.emplace_back(binding, DistinctCount(result.cardinality, DistinctCountSource::CARDINALITY),
 		                            Identifier("column_data"));
-		if (column_data_get.collection.get_owned_unique()) {
+		if (column_data_get.owns_collection) {
 			result.columns.back().semi_anti_join_domain_evidence.TightenDomainBound(
 			    column_data_get.collection->Count());
 		}

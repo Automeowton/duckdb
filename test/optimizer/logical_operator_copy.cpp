@@ -136,10 +136,12 @@ void RequireRenumberedCopy(ClientContext &context, Binder &binder, const Logical
 	CollectOperators(*copy, copy_operators);
 	REQUIRE(original_operators.size() == copy_operators.size());
 	for (idx_t i = 0; i < original_operators.size(); i++) {
-		REQUIRE(&original_operators[i].get() != &copy_operators[i].get());
-		REQUIRE(typeid(original_operators[i].get()) == typeid(copy_operators[i].get()));
-		REQUIRE(original_operators[i].get().GetTableIndex().size() == copy_operators[i].get().GetTableIndex().size());
-		REQUIRE_FALSE(copy_operators[i].get().has_estimated_cardinality);
+		auto &original = original_operators[i].get();
+		auto &copied = copy_operators[i].get();
+		REQUIRE(&original != &copied);
+		REQUIRE(typeid(original) == typeid(copied));
+		REQUIRE(original.GetTableIndex().size() == copied.GetTableIndex().size());
+		REQUIRE_FALSE(copied.has_estimated_cardinality);
 	}
 	for (auto &index : CollectTableIndexes(*copy)) {
 		REQUIRE(original_indexes.find(index) == original_indexes.end());
@@ -273,14 +275,34 @@ TEST_CASE("Logical operators that cannot be copied throw", "[optimizer][logical_
 	con.context->transaction.Commit();
 
 	vector<LogicalType> types {LogicalType::INTEGER};
-	// the only owner of a collection cannot share it with a copy
-	LogicalColumnDataGet owning(TableIndex(0), types, make_uniq<ColumnDataCollection>(*con.context, types));
-	REQUIRE_THROWS_WITH(owning.Copy(), Catch::Contains("only owner of its collection"));
+}
+
+TEST_CASE("A copy of a column data scan scans the same collection", "[optimizer][logical_operator_copy]") {
+	DuckDB db;
+	Connection con(db);
+	vector<LogicalType> types {LogicalType::INTEGER};
+
+	// a collection that the plan owns is owned by the copies together
+	LogicalOperatorPtr copy_of_owning;
+	const ColumnDataCollection *owned_collection;
+	{
+		LogicalColumnDataGet owning(TableIndex(0), types, make_uniq<ColumnDataCollection>(*con.context, types));
+		REQUIRE(owning.owns_collection);
+		owned_collection = owning.collection.get();
+		copy_of_owning = owning.Copy();
+		RequireCopiedOperator(owning, *copy_of_owning);
+	}
+	auto &owning_copy = copy_of_owning->Cast<LogicalColumnDataGet>();
+	REQUIRE(owning_copy.owns_collection);
+	REQUIRE(owning_copy.collection.get() == owned_collection);
+	REQUIRE(owning_copy.collection->Count() == 0);
 
 	ColumnDataCollection collection(*con.context, types);
 	LogicalColumnDataGet referencing(TableIndex(0), types, collection);
+	REQUIRE_FALSE(referencing.owns_collection);
 	auto copy = referencing.Copy();
 	REQUIRE(copy->Cast<LogicalColumnDataGet>().collection.get() == &collection);
+	REQUIRE_FALSE(copy->Cast<LogicalColumnDataGet>().owns_collection);
 	RequireCopiedOperator(referencing, *copy);
 }
 

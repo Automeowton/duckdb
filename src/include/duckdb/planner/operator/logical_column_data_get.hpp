@@ -30,7 +30,7 @@ public:
 	LogicalColumnDataGet(TableIndex table_index, vector<LogicalType> types, ColumnDataCollection &to_scan);
 	LogicalColumnDataGet(TableIndex table_index, vector<LogicalType> types,
 	                     optionally_owned_ptr<ColumnDataCollection> to_scan);
-	//! Throws for an operator that is the only owner of its collection
+	//! The copy scans the same collection
 	LogicalColumnDataGet(const LogicalColumnDataGet &other);
 
 	//! The table index in the current bind context
@@ -41,6 +41,8 @@ public:
 	vector<column_t> column_ids;
 	//! (optionally owned) column data collection
 	optionally_owned_ptr<ColumnDataCollection> collection;
+	//! Whether only the plan owns the collection: nothing can be appended to it after planning
+	bool owns_collection;
 
 public:
 	void SetColumnIds(vector<column_t> column_ids);
@@ -57,6 +59,7 @@ public:
 	string GetName() const override;
 
 protected:
+	void ShareCollection();
 	void ResolveTypes() override {
 		types.clear();
 		types.reserve(column_ids.size());

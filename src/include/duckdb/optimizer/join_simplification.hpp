@@ -98,7 +98,7 @@ private:
 	void HandleFilterExpression(const Expression &expr);
 	bool HandleIsNullExpression(const Expression &expr);
 	bool IsNullFilter(const Expression &expr, ColumnBinding &binding);
-	void InitializeRequiredColumns(LogicalOperator &op);
+	void InitializeRequiredColumns(const LogicalOperator &op);
 	bool FiltersNulls(ExpressionType comparison_type);
 
 	//! Rewrite joins based on the NULL constraints collected from operators above them
@@ -106,19 +106,19 @@ private:
 	bool HasNullRequiredColumns(const vector<ColumnBinding> &bindings);
 	bool HasRequiredColumns(const vector<ColumnBinding> &bindings);
 	void MarkEliminatedNullColumns(const vector<ColumnBinding> &bindings);
-	void EraseNullRequiredColumns(LogicalOperator &child);
-	vector<ColumnBinding> GetRightBindings(LogicalJoin &join);
+	void EraseNullRequiredColumns(const LogicalOperator &child);
+	vector<ColumnBinding> GetRightBindings(const LogicalJoin &join);
 	void SimplifyOuterJoinType(LogicalComparisonJoin &join);
 
 	//! Visit operators while preserving only the constraints that can safely pass through each operator type
 	void VisitComparisonJoin(LogicalComparisonJoin &join, LogicalOperatorPtr &op_ptr);
-	void VisitInnerOrSemiJoin(LogicalComparisonJoin &join, LogicalOperator &op);
+	void VisitInnerOrSemiJoin(const LogicalComparisonJoin &join, LogicalOperator &op);
 	void VisitOuterJoin(LogicalComparisonJoin &join, LogicalOperatorPtr &op_ptr);
 	void VisitProjection(LogicalProjection &projection, LogicalOperator &op);
 	void VisitFilter(LogicalFilter &filter, LogicalOperator &op);
-	void VisitOrder(LogicalOrder &order, LogicalOperator &op);
-	void VisitTopN(LogicalTopN &top_n, LogicalOperator &op);
-	void VisitAggregate(LogicalAggregate &aggregate, LogicalOperator &op);
+	void VisitOrder(const LogicalOrder &order, LogicalOperator &op);
+	void VisitTopN(const LogicalTopN &top_n, LogicalOperator &op);
+	void VisitAggregate(const LogicalAggregate &aggregate, LogicalOperator &op);
 	void VisitUnsupportedOperator(LogicalOperator &op);
 	//! The children of a join that the column sets do not pass through: `left` / `right` say whether the side
 	//! may see repeated rows of its child without a change of the result

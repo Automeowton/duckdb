@@ -133,8 +133,8 @@ LogicalOperatorPtr FilterPushdown::PushdownJoin(LogicalOperatorPtr op) {
 	}
 
 	unordered_set<TableIndex> left_bindings, right_bindings;
-	LogicalJoin::GetTableReferences(op.write().children[0].write(), left_bindings);
-	LogicalJoin::GetTableReferences(op.write().children[1].write(), right_bindings);
+	LogicalJoin::GetTableReferences(*op->children[0], left_bindings);
+	LogicalJoin::GetTableReferences(*op->children[1], right_bindings);
 
 	// every branch keeps the join's projection maps on the operator it returns: the join itself when it survives,
 	// the re-created join in PushdownInnerJoin, or a filter carrying the map when a side replaces the join

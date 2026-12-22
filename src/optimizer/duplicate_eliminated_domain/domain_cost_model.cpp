@@ -126,8 +126,8 @@ double DomainCostModel::EstimateAggregateWork(LogicalOperator &input_op, const R
 	return EstimateAggregateWork(input.cardinality.GetDouble(), group_count.GetDouble());
 }
 
-static optional<RelationStats> EstimateRestrictionStats(LogicalComparisonJoin &restriction, const RelationStats &input,
-                                                        const RelationStats &keys) {
+static optional<RelationStats> EstimateRestrictionStats(const LogicalComparisonJoin &restriction,
+                                                        const RelationStats &input, const RelationStats &keys) {
 	auto estimate = RelationStatisticsHelper::EstimateSemiAntiJoinCardinality(restriction, input, keys);
 	if (!estimate.used_domain_evidence) {
 		return {};
@@ -158,7 +158,7 @@ optional<TupleDomainRestrictionEstimate> DomainCostModel::EstimateRestriction(co
 	return RelationStatisticsHelper::EstimateTupleDomainRestriction(restriction, input, keys, extractor);
 }
 
-DomainChoice DomainCostModel::ChooseInsertion(LogicalComparisonJoin &restriction, const RelationStats &keys) {
+DomainChoice DomainCostModel::ChooseInsertion(const LogicalComparisonJoin &restriction, const RelationStats &keys) {
 	auto input = extractor.Extract(aggregate.children[0].write());
 	auto groups = extractor.Extract(aggregate);
 	if (!input || !groups) {
@@ -244,7 +244,7 @@ void DomainCostModel::ConsiderRestrictionWork(RestrictionCost &cost, double work
 }
 
 DomainChoice DomainCostModel::ChooseReplacement(const DomainRestriction &existing, RestrictionCost &cost,
-                                                LogicalAggregate &domain, const RelationStats &keys,
+                                                const LogicalAggregate &domain, const RelationStats &keys,
                                                 DomainKeyContainment containment) {
 	D_ASSERT(aggregate.groups.size() == 1);
 	auto &condition = existing.GetCondition(0);
@@ -296,7 +296,7 @@ DomainChoice DomainCostModel::ChooseRestriction(const DomainRestriction &existin
 	return choice;
 }
 
-DomainChoice DomainCostModel::ChooseRestriction(const DomainRestriction &existing, LogicalAggregate &domain,
+DomainChoice DomainCostModel::ChooseRestriction(const DomainRestriction &existing, const LogicalAggregate &domain,
                                                 const RelationStats &keys, DomainKeyContainment containment) {
 	if (containment == DomainKeyContainment::SUPERSET && !existing.CanRemove()) {
 		return {};

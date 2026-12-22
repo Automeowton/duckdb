@@ -40,7 +40,7 @@ optional_ptr<LogicalOperator> ScopedCTEDefinitions::Push(LogicalOperator &op) {
 	return previous;
 }
 
-void ScopedCTEDefinitions::Pop(LogicalOperator &op, optional_ptr<LogicalOperator> previous) {
+void ScopedCTEDefinitions::Pop(const LogicalOperator &op, optional_ptr<LogicalOperator> previous) {
 	if (op.type != LogicalOperatorType::LOGICAL_MATERIALIZED_CTE || op.children.size() != 2) {
 		return;
 	}

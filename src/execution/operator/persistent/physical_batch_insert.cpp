@@ -26,8 +26,9 @@ PhysicalBatchInsert::PhysicalBatchInsert(PhysicalPlan &physical_plan, vector<Log
       preferred_batch_size(table.GetStorage().GetRowGroupSize()) {
 }
 
-PhysicalBatchInsert::PhysicalBatchInsert(PhysicalPlan &physical_plan, LogicalOperator &op, SchemaCatalogEntry &schema,
-                                         unique_ptr<BoundCreateTableInfo> info_p, idx_t estimated_cardinality)
+PhysicalBatchInsert::PhysicalBatchInsert(PhysicalPlan &physical_plan, const LogicalOperator &op,
+                                         SchemaCatalogEntry &schema, unique_ptr<BoundCreateTableInfo> info_p,
+                                         idx_t estimated_cardinality)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::BATCH_CREATE_TABLE_AS, op.types, estimated_cardinality),
       insert_table(nullptr), schema(&schema), info(std::move(info_p)), preferred_batch_size(DEFAULT_ROW_GROUP_SIZE) {
 	PhysicalInsert::GetInsertInfo(*info, insert_types);

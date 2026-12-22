@@ -40,7 +40,7 @@
 
 namespace duckdb {
 
-PhysicalHashJoin::PhysicalHashJoin(PhysicalPlan &physical_plan, LogicalOperator &op, PhysicalOperator &left,
+PhysicalHashJoin::PhysicalHashJoin(PhysicalPlan &physical_plan, const LogicalOperator &op, PhysicalOperator &left,
                                    PhysicalOperator &right, vector<JoinCondition> conds, JoinType join_type,
                                    const vector<ProjectionIndex> &left_projection_map,
                                    const vector<ProjectionIndex> &right_projection_map, vector<LogicalType> delim_types,
@@ -97,7 +97,7 @@ PhysicalHashJoin::PhysicalHashJoin(PhysicalPlan &physical_plan, LogicalOperator 
 	InitializeBuildSide(lhs_input_types, rhs_input_types, right_projection_map, build_cols);
 }
 
-PhysicalHashJoin::PhysicalHashJoin(PhysicalPlan &physical_plan, LogicalOperator &op, PhysicalOperator &left,
+PhysicalHashJoin::PhysicalHashJoin(PhysicalPlan &physical_plan, const LogicalOperator &op, PhysicalOperator &left,
                                    PhysicalOperator &right, vector<JoinCondition> cond, JoinType join_type,
                                    idx_t estimated_cardinality)
     : PhysicalHashJoin(physical_plan, op, left, right, std::move(cond), join_type, {}, {}, {}, estimated_cardinality,

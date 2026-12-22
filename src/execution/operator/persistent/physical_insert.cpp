@@ -59,7 +59,7 @@ PhysicalInsert::PhysicalInsert(PhysicalPlan &physical_plan, vector<LogicalType> 
 	}
 }
 
-PhysicalInsert::PhysicalInsert(PhysicalPlan &physical_plan, LogicalOperator &op, SchemaCatalogEntry &schema,
+PhysicalInsert::PhysicalInsert(PhysicalPlan &physical_plan, const LogicalOperator &op, SchemaCatalogEntry &schema,
                                unique_ptr<BoundCreateTableInfo> info_p, idx_t estimated_cardinality, bool parallel)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::CREATE_TABLE_AS, op.types, estimated_cardinality),
       insert_table(nullptr), return_chunk(false), schema(&schema), info(std::move(info_p)), parallel(parallel),

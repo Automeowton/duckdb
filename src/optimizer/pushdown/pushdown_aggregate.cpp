@@ -10,7 +10,7 @@ namespace duckdb {
 
 using Filter = FilterPushdown::Filter;
 
-static bool CanInlineGroupBindings(LogicalAggregate &aggr, const Expression &expr) {
+static bool CanInlineGroupBindings(const LogicalAggregate &aggr, const Expression &expr) {
 	bool can_inline = true;
 	ExpressionIterator::VisitExpression<BoundColumnRefExpression>(expr, [&](const BoundColumnRefExpression &colref) {
 		D_ASSERT(colref.Depth() == 0);
@@ -22,7 +22,7 @@ static bool CanInlineGroupBindings(LogicalAggregate &aggr, const Expression &exp
 	return can_inline;
 }
 
-static ExpressionPtr ReplaceGroupBindings(LogicalAggregate &aggr, ExpressionPtr root_expr) {
+static ExpressionPtr ReplaceGroupBindings(const LogicalAggregate &aggr, ExpressionPtr root_expr) {
 	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(root_expr, [&](ExpressionPtr &expr) {
 		auto &colref = expr->Cast<BoundColumnRefExpression>();
 		D_ASSERT(colref.Depth() == 0);

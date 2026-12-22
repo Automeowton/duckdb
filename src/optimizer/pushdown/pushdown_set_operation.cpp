@@ -13,7 +13,7 @@ namespace duckdb {
 using Filter = FilterPushdown::Filter;
 
 static void ReplaceSetOpBindings(vector<ColumnBinding> &bindings, Filter &filter, ExpressionPtr &root_expr,
-                                 LogicalSetOperation &setop) {
+                                 const LogicalSetOperation &setop) {
 	root_expr = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
 	    std::move(root_expr), [&](const BoundColumnRefExpression &colref) {
 		    D_ASSERT(colref.Binding().table_index == setop.table_index);

@@ -738,7 +738,7 @@ SemiAntiJoinCardinalityEstimate RelationStatisticsHelper::EstimateSemiAntiJoinCa
 	return {preserved_cardinality * selectivity, true};
 }
 
-optional<RelationStats> RelationStatisticsHelper::ExtractWindowStats(LogicalWindow &window,
+optional<RelationStats> RelationStatisticsHelper::ExtractWindowStats(const LogicalWindow &window,
                                                                      const RelationStats &child_stats) {
 	RelationStats result;
 	result.cardinality = child_stats.cardinality;
@@ -767,7 +767,7 @@ optional<RelationStats> RelationStatisticsHelper::ExtractWindowStats(LogicalWind
 	return result;
 }
 
-optional<RelationStats> RelationStatisticsHelper::ExtractLimitStats(LogicalLimit &limit,
+optional<RelationStats> RelationStatisticsHelper::ExtractLimitStats(const LogicalLimit &limit,
                                                                     const RelationStats &child_stats) {
 	auto result = ProjectOutputStats(child_stats, limit);
 	if (!result) {
@@ -818,7 +818,7 @@ optional<RelationStats> RelationStatisticsHelper::ExtractLimitStats(LogicalLimit
 	return result;
 }
 
-RelationStats RelationStatisticsHelper::ExtractEmptyResultStats(LogicalEmptyResult &empty) {
+RelationStats RelationStatisticsHelper::ExtractEmptyResultStats(const LogicalEmptyResult &empty) {
 	RelationStats result;
 	result.cardinality = 0;
 	result.max_cardinality = optional_idx(0);
@@ -832,7 +832,8 @@ RelationStats RelationStatisticsHelper::ExtractEmptyResultStats(LogicalEmptyResu
 	return result;
 }
 
-optional<RelationStats> RelationStatisticsHelper::ProjectOutputStats(const RelationStats &stats, LogicalOperator &op) {
+optional<RelationStats> RelationStatisticsHelper::ProjectOutputStats(const RelationStats &stats,
+                                                                     const LogicalOperator &op) {
 	if (!stats.stats_initialized) {
 		return {};
 	}
@@ -862,7 +863,8 @@ optional<RelationStats> RelationStatisticsHelper::ProjectOutputStats(const Relat
 	return result;
 }
 
-optional<RelationStats> RelationStatisticsHelper::RebindOutputStats(const RelationStats &stats, LogicalOperator &op) {
+optional<RelationStats> RelationStatisticsHelper::RebindOutputStats(const RelationStats &stats,
+                                                                    const LogicalOperator &op) {
 	auto bindings = op.GetColumnBindings();
 	if (!stats.stats_initialized || bindings.size() != stats.columns.size()) {
 		return {};

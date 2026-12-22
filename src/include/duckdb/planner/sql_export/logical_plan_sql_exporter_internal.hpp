@@ -69,7 +69,7 @@ struct LogicalPlanSQLExportHelpers {
 
 	static Identifier FieldIdentifier(idx_t ordinal);
 
-	static LogicalPlanSQLFieldResult CreateFields(LogicalOperator &op, const LogicalPlanVerificationPath &path);
+	static LogicalPlanSQLFieldResult CreateFields(const LogicalOperator &op, const LogicalPlanVerificationPath &path);
 
 	static BoundExpressionSQLExportContext
 	CreateBindingContext(ClientContext &context, const vector<reference<const LogicalPlanSQLExportedChild>> &children,
@@ -94,16 +94,17 @@ struct LogicalPlanSQLExportHelpers {
 	static void SetChildScope(SelectNode &select, LogicalPlanSQLExportedChild child,
 	                          optional_ptr<const SelectNode> plain);
 
-	static optional_ptr<const SelectNode> ComposeInput(LogicalOperator &op, const LogicalPlanSQLExportedChild &child,
+	static optional_ptr<const SelectNode> ComposeInput(const LogicalOperator &op,
+	                                                   const LogicalPlanSQLExportedChild &child,
 	                                                   BoundExpressionSQLExportState &state);
 
 	static bool HasSimpleGroups(const LogicalAggregate &aggregate);
 
-	static bool ComposeProjection(LogicalProjection &projection, LogicalPlanSQLExportedChild &child, SelectNode &select,
-	                              const BoundExpressionSQLExportContext &context,
+	static bool ComposeProjection(const LogicalProjection &projection, LogicalPlanSQLExportedChild &child,
+	                              SelectNode &select, const BoundExpressionSQLExportContext &context,
 	                              const LogicalPlanVerificationPath &path);
 
-	static bool ComposeOrder(LogicalOperator &op, LogicalPlanSQLExportedChild &child, SelectNode &select,
+	static bool ComposeOrder(const LogicalOperator &op, LogicalPlanSQLExportedChild &child, SelectNode &select,
 	                         const BoundExpressionSQLExportContext &context, const LogicalPlanVerificationPath &path);
 
 	static bool IsIdentityProjection(const LogicalProjection &projection,

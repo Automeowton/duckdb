@@ -30,7 +30,7 @@ private:
 	void RewriteExpressions(LogicalOperator &op, const ConstantMap &constants);
 	bool RewriteExpression(ExpressionPtr &expr, const ConstantMap &constants);
 	static ConstantMap ExtractConstants(TableIndex table_index, const vector<ExpressionPtr> &expressions);
-	static ConstantMap GetOutputConstants(LogicalOperator &op, const ConstantMap &constants);
+	static ConstantMap GetOutputConstants(const LogicalOperator &op, const ConstantMap &constants);
 
 private:
 	ClientContext &context;

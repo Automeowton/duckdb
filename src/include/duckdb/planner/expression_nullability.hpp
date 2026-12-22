@@ -36,10 +36,10 @@ public:
 	//! Rewrites must not introduce DML CTEs during analysis.
 	NotNullExpressionAnalyzer(ClientContext &context, LogicalOperator &plan_root);
 
-	bool IsNotNull(LogicalOperator &op, const Expression &expr);
+	bool IsNotNull(const LogicalOperator &op, const Expression &expr);
 
 private:
-	bool IsNotNull(LogicalOperator &op, const Expression &expr, vector<TableIndex> &seen_ctes);
+	bool IsNotNull(const LogicalOperator &op, const Expression &expr, vector<TableIndex> &seen_ctes);
 	optional_ptr<LogicalCTE> FindCTE(TableIndex cte_index);
 
 private:

@@ -21,7 +21,7 @@
 
 namespace duckdb {
 
-PhysicalIEJoin::PhysicalIEJoin(PhysicalPlan &physical_plan, ClientContext &context, LogicalComparisonJoin &op,
+PhysicalIEJoin::PhysicalIEJoin(PhysicalPlan &physical_plan, ClientContext &context, const LogicalComparisonJoin &op,
                                PhysicalOperator &left, PhysicalOperator &right, vector<JoinCondition> cond,
                                JoinType join_type, idx_t estimated_cardinality,
                                unique_ptr<JoinFilterPushdownInfo> pushdown_info)
@@ -67,7 +67,7 @@ PhysicalIEJoin::PhysicalIEJoin(PhysicalPlan &physical_plan, ClientContext &conte
 	tail_predicate = CreateTailPredicate(context, conditions, 2);
 }
 
-PhysicalIEJoin::PhysicalIEJoin(PhysicalPlan &physical_plan, ClientContext &context, LogicalComparisonJoin &op,
+PhysicalIEJoin::PhysicalIEJoin(PhysicalPlan &physical_plan, ClientContext &context, const LogicalComparisonJoin &op,
                                PhysicalOperator &left, PhysicalOperator &right, vector<JoinCondition> cond,
                                JoinType join_type, idx_t estimated_cardinality)
     : PhysicalIEJoin(physical_plan, context, op, left, right, std::move(cond), join_type, estimated_cardinality,

@@ -16,7 +16,7 @@ optional_idx ColumnBindingLayout::GetDirectColumnPosition(const Expression &expr
 	return column.Depth() == 0 ? TryGetPosition(column.Binding()) : optional_idx();
 }
 
-static bool HasLocalColumnLayout(LogicalOperator &op) {
+static bool HasLocalColumnLayout(const LogicalOperator &op) {
 	switch (op.type) {
 	case LogicalOperatorType::LOGICAL_GET:
 	case LogicalOperatorType::LOGICAL_PROJECTION:

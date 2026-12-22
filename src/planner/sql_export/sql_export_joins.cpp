@@ -68,7 +68,7 @@ static bool RequiresMarkGroupMetadata(const LogicalComparisonJoin &join) {
 }
 
 static LogicalPlanVerificationResult<unique_ptr<ParsedExpression>>
-ExportJoinCondition(LogicalJoin &op, LogicalPlanSQLExportContext &context,
+ExportJoinCondition(const LogicalJoin &op, LogicalPlanSQLExportContext &context,
                     const BoundExpressionSQLExportContext &expression_context,
                     const LogicalPlanVerificationPath &path) {
 	using Result = LogicalPlanVerificationResult<unique_ptr<ParsedExpression>>;

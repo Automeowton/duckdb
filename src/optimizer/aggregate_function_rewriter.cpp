@@ -236,7 +236,7 @@ private:
 		                                      [&](ExpressionPtr &child) { InspectExpression(child, bindings, uses); });
 	}
 
-	void InspectConsumers(LogicalAggregate &aggr, const vector<reference<LogicalOperator>> &consumers) {
+	void InspectConsumers(const LogicalAggregate &aggr, const vector<reference<LogicalOperator>> &consumers) {
 		ListBindings bindings;
 		for (idx_t i = 0; i < aggr.expressions.size(); i++) {
 			if (IsCandidate(aggr.expressions[i]->Cast<BoundAggregateExpression>())) {
@@ -364,7 +364,7 @@ public:
 			if (input.GetExpressionClass() == ExpressionClass::BOUND_CONSTANT) {
 				return !input.Cast<BoundConstantExpression>().GetValue().IsNull();
 			}
-			return nullability.IsNotNull(aggr.children[0].write(), input);
+			return nullability.IsNotNull(*aggr.children[0], input);
 		};
 		const auto can_share_count =
 		    !optimizer.OptimizerDisabled(OptimizerType::STATISTICS_PROPAGATION) && is_not_null(*child);
@@ -890,7 +890,7 @@ private:
 	}
 
 	//! Whether the expression is provably not NULL at the output of the operator
-	bool IsNotNull(LogicalOperator &input, const Expression &expr) {
+	bool IsNotNull(const LogicalOperator &input, const Expression &expr) {
 		switch (expr.GetExpressionClass()) {
 		case ExpressionClass::BOUND_CONSTANT:
 			return IsNonNullConstant(expr);
@@ -934,7 +934,7 @@ private:
 		    (sum_type == LogicalTypeId::HUGEINT || sum_type == LogicalTypeId::UHUGEINT)) {
 			return CaseToFilterKind::SCALED_COUNT;
 		}
-		if (IsNotNull(aggr.children[0].write(), value)) {
+		if (IsNotNull(*aggr.children[0], value)) {
 			return CaseToFilterKind::COALESCED_SUM;
 		}
 		return CaseToFilterKind::NULLABLE_SUM;

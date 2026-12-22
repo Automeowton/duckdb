@@ -44,7 +44,7 @@ struct PartitionedExecutionColumn {
 	StorageIndex storage_index;
 };
 
-static bool PartitionedExecutionGetColumns(LogicalOperator &op, vector<PartitionedExecutionColumn> &columns) {
+static bool PartitionedExecutionGetColumns(const LogicalOperator &op, vector<PartitionedExecutionColumn> &columns) {
 	switch (op.type) {
 	case LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY: {
 		const auto &agg = op.Cast<LogicalAggregate>();
@@ -205,8 +205,8 @@ static bool PartitionedExecutionMinMaxEqual(const BaseStatistics &stats) {
 	return min == max;
 }
 
-static void PartitionedExecutionHandleGlobalStats(Optimizer &optimizer, LogicalOperator &op, LogicalGet &get,
-                                                  vector<PartitionedExecutionColumn> &columns) {
+static void PartitionedExecutionHandleGlobalStats(Optimizer &optimizer, const LogicalOperator &op,
+                                                  const LogicalGet &get, vector<PartitionedExecutionColumn> &columns) {
 	for (auto it = columns.begin(); it != columns.end();) {
 		unique_ptr<BaseStatistics> stats;
 		if (get.function.statistics_extended) {
@@ -267,7 +267,7 @@ static void PartitionedExecutionAddStatsNodes(const BaseStatistics &stats, const
 }
 
 static vector<vector<PartitionedExecutionStatsNode>>
-PartitionedExecutionCollectStatsNodes(LogicalOperator &op, vector<PartitionedExecutionColumn> &columns,
+PartitionedExecutionCollectStatsNodes(const LogicalOperator &op, vector<PartitionedExecutionColumn> &columns,
                                       const vector<PartitionStatistics> &partition_stats) {
 	// We impose a maximum number of columns otherwise we could be fetching a massive amount of stats from storage
 	vector<vector<PartitionedExecutionStatsNode>> column_stats_nodes;
@@ -332,7 +332,7 @@ struct PartitionedExecutionRange {
 };
 
 static pair<idx_t, vector<PartitionedExecutionRange>>
-PartitionedExecutionComputeRanges(LogicalOperator &op, vector<PartitionedExecutionColumn> &columns,
+PartitionedExecutionComputeRanges(const LogicalOperator &op, vector<PartitionedExecutionColumn> &columns,
                                   const vector<PartitionStatistics> &partition_stats, const idx_t num_threads) {
 	auto column_stats_nodes = PartitionedExecutionCollectStatsNodes(op, columns, partition_stats);
 	if (columns.empty()) {
@@ -474,7 +474,7 @@ void PartitionedExecutionSplitPipeline(Optimizer &optimizer, LogicalOperatorPtr 
 
 		// Do this again for the copied plan so we can get the new column bindings
 		vector<PartitionedExecutionColumn> copy_columns;
-		if (!PartitionedExecutionGetColumns(copy.write(), copy_columns) || copy_columns.empty()) {
+		if (!PartitionedExecutionGetColumns(*copy, copy_columns) || copy_columns.empty()) {
 			throw InternalException("PartitionedExecutionSplitPipeline failed");
 		}
 
@@ -552,7 +552,7 @@ void PartitionedExecution::Optimize(LogicalOperatorPtr &op) {
 	}
 
 	vector<PartitionedExecutionColumn> columns;
-	if (!PartitionedExecutionGetColumns(op.write(), columns) || columns.empty()) {
+	if (!PartitionedExecutionGetColumns(*op, columns) || columns.empty()) {
 		return; // Unable to get partition columns from this operator
 	}
 
@@ -562,7 +562,7 @@ void PartitionedExecution::Optimize(LogicalOperatorPtr &op) {
 	}
 
 	// Check global stats first before getting partition stats
-	PartitionedExecutionHandleGlobalStats(optimizer, op.write(), *get, columns);
+	PartitionedExecutionHandleGlobalStats(optimizer, *op, *get, columns);
 	if (columns.empty()) {
 		return; // Stats don't allow for the optimization
 	}
@@ -580,8 +580,7 @@ void PartitionedExecution::Optimize(LogicalOperatorPtr &op) {
 		return; // Can't split 0 or 1 partitions
 	}
 
-	const auto &[range_col_idx, ranges] =
-	    PartitionedExecutionComputeRanges(op.write(), columns, partition_stats, num_threads);
+	const auto &[range_col_idx, ranges] = PartitionedExecutionComputeRanges(*op, columns, partition_stats, num_threads);
 	if (ranges.size() < 2) {
 		return; // Unable to compute useful ranges
 	}

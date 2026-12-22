@@ -126,7 +126,7 @@ static bool OrderDistinguishesValues(ClientContext &context, const LogicalType &
 	});
 }
 
-static bool OrdersAllFields(ClientContext &context, const vector<BoundOrderByNode> &orders, LogicalOperator &op) {
+static bool OrdersAllFields(ClientContext &context, const vector<BoundOrderByNode> &orders, const LogicalOperator &op) {
 	auto bindings = op.GetColumnBindings();
 	for (idx_t i = 0; i < bindings.size(); i++) {
 		if (!OrderDistinguishesValues(context, op.types[i])) {
@@ -147,7 +147,7 @@ static bool OrdersAllFields(ClientContext &context, const vector<BoundOrderByNod
 	return true;
 }
 
-static bool HasChunkSensitiveConsumer(ClientContext &context, LogicalOperator &op, bool single_join_errors,
+static bool HasChunkSensitiveConsumer(ClientContext &context, const LogicalOperator &op, bool single_join_errors,
                                       bool order_required = false) {
 	if (LogicalPlanSQLExportHelpers::HasEffectfulExpressions(op)) {
 		return true;
@@ -201,7 +201,7 @@ static bool HasChunkSensitiveConsumer(ClientContext &context, LogicalOperator &o
 		return true;
 	}
 	for (auto &child : op.children) {
-		if (HasChunkSensitiveConsumer(context, child.write(), single_join_errors, order_required)) {
+		if (HasChunkSensitiveConsumer(context, *child, single_join_errors, order_required)) {
 			return true;
 		}
 	}
@@ -424,7 +424,7 @@ LogicalPlanSQLExportResult LogicalPlanSQLExportContext::ExportRow(unique_ptr<Sel
 	return LogicalPlanSQLExportResult::Success({std::move(select), std::move(fields)});
 }
 
-static LogicalPlanSQLExportResult ExportConstantSource(LogicalOperator &op, bool has_rows,
+static LogicalPlanSQLExportResult ExportConstantSource(const LogicalOperator &op, bool has_rows,
                                                        const LogicalPlanVerificationPath &path) {
 	D_ASSERT(op.children.empty() && op.expressions.empty());
 	auto fields = LogicalPlanSQLExportHelpers::CreateFields(op, path);

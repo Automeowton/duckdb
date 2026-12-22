@@ -93,7 +93,7 @@ bool RecursiveCTEKeyJoinLayout::IsPartial() const {
 }
 
 PhysicalRecursiveCTEKeyJoin::PhysicalRecursiveCTEKeyJoin(
-    PhysicalPlan &physical_plan, LogicalComparisonJoin &op, PhysicalOperator &probe,
+    PhysicalPlan &physical_plan, const LogicalComparisonJoin &op, PhysicalOperator &probe,
     PhysicalRecursiveCTEStateScan &state_scan_p, bool state_on_left_p, vector<idx_t> state_key_indices_p,
     vector<idx_t> probe_key_indices_p, vector<ExpressionType> key_comparisons_p,
     vector<ExpressionPtr> probe_key_normalizers_p, vector<idx_t> left_projection_map_p,

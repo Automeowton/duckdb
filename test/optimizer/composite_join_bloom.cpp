@@ -119,7 +119,7 @@ struct CompositeTargetCapture : OptimizerExtensionInfo {
 		}
 	}
 
-	void After(LogicalOperator &op) {
+	void After(const LogicalOperator &op) {
 		if (op.type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 			auto &join = op.Cast<LogicalComparisonJoin>();
 			if (join.filter_pushdown) {
@@ -133,7 +133,7 @@ struct CompositeTargetCapture : OptimizerExtensionInfo {
 			}
 		}
 		for (auto &child : op.children) {
-			After(child.write());
+			After(*child);
 		}
 	}
 };
@@ -162,7 +162,7 @@ TEST_CASE("Composite targets require complete same-row provenance and reader acc
 	extension.optimize_function = [](OptimizerExtensionInput &input, LogicalOperatorPtr &plan) {
 		auto &capture = static_cast<CompositeTargetCapture &>(*input.info);
 		capture.composite = capture.per_key = 0;
-		capture.After(plan.write());
+		capture.After(*plan);
 	};
 	OptimizerExtension::Register(DBConfig::GetConfig(*con.context), std::move(extension));
 	REQUIRE_NO_FAIL(con.Query("CREATE TABLE tuple_probe AS SELECT i%32 a, (i//32)%32 b FROM range(8192) r(i)"));

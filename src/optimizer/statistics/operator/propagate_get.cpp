@@ -161,7 +161,7 @@ static bool SameScanInputs(array_ptr<const ProjectionIndex> columns, const Expre
 	return true;
 }
 
-static unique_ptr<ExpressionFilter> TryRewriteScanFilter(ClientContext &context, LogicalGet &get,
+static unique_ptr<ExpressionFilter> TryRewriteScanFilter(ClientContext &context, const LogicalGet &get,
                                                          const ExpressionFilter &filter,
                                                          array_ptr<const ProjectionIndex> columns,
                                                          ExpressionPtr logical, bool whole_table_proof = false) {
@@ -205,7 +205,7 @@ void StatisticsPropagator::UpdateScanFilterStatistics(const Expression &conditio
 	UpdateFilterStatistics(condition);
 }
 
-FilterPropagateResult StatisticsPropagator::PropagateTableFilter(LogicalGet &get, const ExpressionFilter &filter,
+FilterPropagateResult StatisticsPropagator::PropagateTableFilter(const LogicalGet &get, const ExpressionFilter &filter,
                                                                  array_ptr<const ProjectionIndex> columns,
                                                                  unique_ptr<ExpressionFilter> &replacement) {
 	vector<optional_ptr<const BaseStatistics>> input_stats;
@@ -372,7 +372,7 @@ unique_ptr<BaseStatistics> StatisticsPropagator::TryGetSafeValueStatistics(const
 }
 
 StatisticsPropagator::ScanFilterAnalysis
-StatisticsPropagator::PropagateWholeScanPredicate(LogicalGet &get, const ExpressionFilter &filter,
+StatisticsPropagator::PropagateWholeScanPredicate(const LogicalGet &get, const ExpressionFilter &filter,
                                                   array_ptr<const ProjectionIndex> columns, ExpressionPtr logical) {
 	// Reuse ordinary expression propagation on whole-table inputs. In particular, a NULL check may
 	// fold even when its child can throw. Narrower statistics cannot justify this rewrite.
@@ -420,7 +420,7 @@ StatisticsPropagator::PropagateWholeScanPredicate(LogicalGet &get, const Express
 }
 
 StatisticsPropagator::ScanFilterAnalysis
-StatisticsPropagator::AnalyzeScanFilter(LogicalGet &get, const ExpressionFilter &filter,
+StatisticsPropagator::AnalyzeScanFilter(const LogicalGet &get, const ExpressionFilter &filter,
                                         array_ptr<const ProjectionIndex> columns) {
 	ScanFilterAnalysis result;
 	if (ExpressionFilter::IsPruningOnlyExpression(*filter.expr) || !filter.expr->CanThrow()) {

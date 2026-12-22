@@ -16,7 +16,7 @@
 namespace duckdb {
 
 PhysicalPiecewiseMergeJoin::PhysicalPiecewiseMergeJoin(PhysicalPlan &physical_plan, ClientContext &context,
-                                                       LogicalComparisonJoin &op, PhysicalOperator &left,
+                                                       const LogicalComparisonJoin &op, PhysicalOperator &left,
                                                        PhysicalOperator &right, vector<JoinCondition> cond,
                                                        JoinType join_type, idx_t estimated_cardinality,
                                                        unique_ptr<JoinFilterPushdownInfo> pushdown_info_p)

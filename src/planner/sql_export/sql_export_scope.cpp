@@ -86,7 +86,7 @@ Identifier LogicalPlanSQLExportHelpers::FieldIdentifier(idx_t ordinal) {
 	return Identifier("c" + to_string(ordinal));
 }
 
-LogicalPlanSQLFieldResult LogicalPlanSQLExportHelpers::CreateFields(LogicalOperator &op,
+LogicalPlanSQLFieldResult LogicalPlanSQLExportHelpers::CreateFields(const LogicalOperator &op,
                                                                     const LogicalPlanVerificationPath &path) {
 	auto bindings = op.GetColumnBindings();
 	D_ASSERT(bindings.size() == op.types.size());

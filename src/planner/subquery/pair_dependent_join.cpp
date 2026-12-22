@@ -56,7 +56,7 @@ static bool SupportsPairDependentRewrite(JoinType join_type) {
 	}
 }
 
-bool RecursiveDependentJoinPlanner::CanRewritePairDependentJoinCondition(LogicalOperator &op) {
+bool RecursiveDependentJoinPlanner::CanRewritePairDependentJoinCondition(const LogicalOperator &op) {
 	if (op.type != LogicalOperatorType::LOGICAL_ANY_JOIN || op.children.size() != 2) {
 		return false;
 	}
@@ -66,8 +66,8 @@ bool RecursiveDependentJoinPlanner::CanRewritePairDependentJoinCondition(Logical
 	}
 	unordered_set<TableIndex> left_bindings;
 	unordered_set<TableIndex> right_bindings;
-	LogicalJoin::GetTableReferences(op.children[0].write(), left_bindings);
-	LogicalJoin::GetTableReferences(op.children[1].write(), right_bindings);
+	LogicalJoin::GetTableReferences(*op.children[0], left_bindings);
+	LogicalJoin::GetTableReferences(*op.children[1], right_bindings);
 	return HasPairDependentSubquery(*join.condition, left_bindings, right_bindings);
 }
 
@@ -96,7 +96,7 @@ static LogicalOperatorPtr RestoreJoinOutput(Binder &binder, LogicalOperatorPtr p
 
 bool RecursiveDependentJoinPlanner::TryRewritePairDependentJoinCondition(Binder &binder, LogicalOperatorPtr &op,
                                                                          BindingReplacementGraph &replacements) {
-	if (!op || !CanRewritePairDependentJoinCondition(op.write())) {
+	if (!op || !CanRewritePairDependentJoinCondition(*op)) {
 		return false;
 	}
 
@@ -105,8 +105,8 @@ bool RecursiveDependentJoinPlanner::TryRewritePairDependentJoinCondition(Binder 
 	auto expected_bindings = op->GetColumnBindings();
 	unordered_set<TableIndex> left_bindings;
 	unordered_set<TableIndex> right_bindings;
-	LogicalJoin::GetTableReferences(op.write().children[0].write(), left_bindings);
-	LogicalJoin::GetTableReferences(op.write().children[1].write(), right_bindings);
+	LogicalJoin::GetTableReferences(*op->children[0], left_bindings);
+	LogicalJoin::GetTableReferences(*op->children[1], right_bindings);
 	if (join_type == JoinType::OUTER) {
 		op.write().children[0].write().ResolveOperatorTypes();
 		op.write().children[1].write().ResolveOperatorTypes();

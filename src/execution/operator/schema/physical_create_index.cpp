@@ -21,10 +21,11 @@
 
 namespace duckdb {
 
-PhysicalCreateIndex::PhysicalCreateIndex(PhysicalPlan &physical_plan, LogicalOperator &op, TableCatalogEntry &table_p,
-                                         const vector<column_t> &column_ids, unique_ptr<CreateIndexInfo> info,
-                                         vector<ExpressionPtr> unbound_expressions_p, idx_t estimated_cardinality,
-                                         IndexType index_type, unique_ptr<IndexBuildBindData> bind_data,
+PhysicalCreateIndex::PhysicalCreateIndex(PhysicalPlan &physical_plan, const LogicalOperator &op,
+                                         TableCatalogEntry &table_p, const vector<column_t> &column_ids,
+                                         unique_ptr<CreateIndexInfo> info, vector<ExpressionPtr> unbound_expressions_p,
+                                         idx_t estimated_cardinality, IndexType index_type,
+                                         unique_ptr<IndexBuildBindData> bind_data,
                                          unique_ptr<AlterTableInfo> alter_table_info)
 
     : PhysicalOperator(physical_plan, PhysicalOperatorType::CREATE_INDEX, op.types, estimated_cardinality),

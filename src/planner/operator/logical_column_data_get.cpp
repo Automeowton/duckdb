@@ -24,6 +24,7 @@ LogicalColumnDataGet::LogicalColumnDataGet(TableIndex table_index, vector<Logica
 	D_ASSERT(!types.empty());
 	chunk_types = std::move(types);
 	SetColumnIds(GenerateColumnDataColumnIds(chunk_types.size()));
+	ShareCollection();
 }
 
 LogicalColumnDataGet::LogicalColumnDataGet(TableIndex table_index, vector<LogicalType> types,
@@ -32,6 +33,7 @@ LogicalColumnDataGet::LogicalColumnDataGet(TableIndex table_index, vector<Logica
 	D_ASSERT(!types.empty());
 	chunk_types = std::move(types);
 	SetColumnIds(GenerateColumnDataColumnIds(chunk_types.size()));
+	ShareCollection();
 }
 
 LogicalColumnDataGet::LogicalColumnDataGet(TableIndex table_index, vector<LogicalType> types,
@@ -41,20 +43,18 @@ LogicalColumnDataGet::LogicalColumnDataGet(TableIndex table_index, vector<Logica
 	D_ASSERT(!types.empty());
 	chunk_types = std::move(types);
 	SetColumnIds(GenerateColumnDataColumnIds(chunk_types.size()));
-}
-
-static optionally_owned_ptr<ColumnDataCollection>
-CopyCollectionReference(const optionally_owned_ptr<ColumnDataCollection> &collection) {
-	if (collection.get_owned_unique()) {
-		throw NotImplementedException("A LogicalColumnDataGet that is the only owner of its collection cannot be "
-		                              "copied");
-	}
-	return collection.share();
+	ShareCollection();
 }
 
 LogicalColumnDataGet::LogicalColumnDataGet(const LogicalColumnDataGet &other)
     : LogicalOperator(other), table_index(other.table_index), chunk_types(other.chunk_types),
-      column_ids(other.column_ids), collection(CopyCollectionReference(other.collection)) {
+      column_ids(other.column_ids), collection(other.collection.share()), owns_collection(other.owns_collection) {
+}
+
+void LogicalColumnDataGet::ShareCollection() {
+	// the copies of the operator own the collection together
+	owns_collection = collection.get_owned_unique() != nullptr;
+	collection.share_owned();
 }
 
 void LogicalColumnDataGet::SetColumnIds(vector<column_t> column_ids_p) {

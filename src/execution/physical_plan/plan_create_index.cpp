@@ -30,7 +30,7 @@ static PhysicalOperator &AddCreateIndex(PhysicalPlanGenerator &plan, LogicalCrea
 	return cindex;
 }
 
-static vector<column_t> GetStorageIds(LogicalCreateIndex &op) {
+static vector<column_t> GetStorageIds(const LogicalCreateIndex &op) {
 	auto &table = op.table.Cast<DuckTableEntry>();
 	vector<column_t> storage_ids;
 	for (auto &column_id : op.info->column_ids) {
@@ -40,7 +40,7 @@ static vector<column_t> GetStorageIds(LogicalCreateIndex &op) {
 }
 
 //! Returns an empty index to build in place, or nullptr if the index type does not support delta indexes
-static shared_ptr<const BoundIndex> CreateIndexTemplate(ClientContext &context, LogicalCreateIndex &op,
+static shared_ptr<const BoundIndex> CreateIndexTemplate(ClientContext &context, const LogicalCreateIndex &op,
                                                         const IndexType &index_type) {
 	if (!index_type.create_instance || !DefaultIndexBuild::HasBuildCallbacks(index_type)) {
 		return nullptr;
@@ -59,7 +59,7 @@ static shared_ptr<const BoundIndex> CreateIndexTemplate(ClientContext &context, 
 }
 
 //! Returns the description of an index without deltas, whose in-place build buffers concurrent changes
-static shared_ptr<const CreateIndexInfo> CreateIndexBuildInfo(LogicalCreateIndex &op) {
+static shared_ptr<const CreateIndexInfo> CreateIndexBuildInfo(const LogicalCreateIndex &op) {
 	auto build_info = unique_ptr_cast<CreateInfo, CreateIndexInfo>(op.info->Copy());
 	build_info->column_ids = GetStorageIds(op);
 	// a building index never enforces its constraint
@@ -67,7 +67,7 @@ static shared_ptr<const CreateIndexInfo> CreateIndexBuildInfo(LogicalCreateIndex
 	return shared_ptr<const CreateIndexInfo>(std::move(build_info));
 }
 
-static PhysicalOperator &AddFilter(PhysicalPlanGenerator &plan, LogicalCreateIndex &op, PhysicalOperator &prev) {
+static PhysicalOperator &AddFilter(PhysicalPlanGenerator &plan, const LogicalCreateIndex &op, PhysicalOperator &prev) {
 	auto cardinality = op.estimated_cardinality;
 
 	auto filter_types = vector<LogicalType>();
@@ -115,7 +115,7 @@ static PhysicalOperator &AddProjection(PhysicalPlanGenerator &plan, LogicalCreat
 	return select;
 }
 
-static PhysicalOperator &AddSort(PhysicalPlanGenerator &plan, LogicalCreateIndex &op, PhysicalOperator &prev) {
+static PhysicalOperator &AddSort(PhysicalPlanGenerator &plan, const LogicalCreateIndex &op, PhysicalOperator &prev) {
 	auto cardinality = op.estimated_cardinality;
 
 	vector<BoundOrderByNode> orders;

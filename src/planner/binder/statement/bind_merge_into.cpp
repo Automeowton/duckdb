@@ -176,12 +176,12 @@ unique_ptr<BoundMergeIntoAction> Binder::BindMergeAction(LogicalMergeInto &merge
 	return result;
 }
 
-static bool ContainsOperator(LogicalOperator &op, LogicalOperator &target) {
+static bool ContainsOperator(const LogicalOperator &op, const LogicalOperator &target) {
 	if (RefersToSameObject(op, target)) {
 		return true;
 	}
 	for (auto &child : op.children) {
-		if (ContainsOperator(child.write(), target)) {
+		if (ContainsOperator(*child, target)) {
 			return true;
 		}
 	}
@@ -189,12 +189,12 @@ static bool ContainsOperator(LogicalOperator &op, LogicalOperator &target) {
 }
 
 //! Finds the join between the source and the target, subqueries in the join condition add other joins on top of it
-static optional_ptr<LogicalOperator> FindMergeJoin(LogicalOperator &op, LogicalOperator &source,
-                                                   LogicalOperator &target, idx_t &source_idx) {
+static optional_ptr<LogicalOperator> FindMergeJoin(LogicalOperator &op, const LogicalOperator &source,
+                                                   const LogicalOperator &target, idx_t &source_idx) {
 	if (op.children.size() == 2) {
 		for (idx_t child_idx = 0; child_idx < 2; child_idx++) {
-			if (ContainsOperator(op.children[child_idx].write(), source) &&
-			    ContainsOperator(op.children[1 - child_idx].write(), target)) {
+			if (ContainsOperator(*op.children[child_idx], source) &&
+			    ContainsOperator(*op.children[1 - child_idx], target)) {
 				source_idx = child_idx;
 				return op;
 			}
@@ -333,7 +333,7 @@ BoundStatement Binder::BindNode(MergeQueryNode &node) {
 	} else {
 		join.type = JoinType::INNER;
 	}
-	auto &source_op = source_binding.plan.write();
+	auto &source_op = *source_binding.plan;
 	join.left = make_uniq<BoundRefWrapper>(std::move(source_binding), std::move(source_binder));
 	join.right = make_uniq<BoundRefWrapper>(std::move(bound_table), std::move(target_binder));
 	if (node.join_condition) {

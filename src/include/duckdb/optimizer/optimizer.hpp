@@ -56,9 +56,10 @@ public:
 
 private:
 	LogicalOperatorPtr plan;
-	//! enable_optimizer and debug_verify_column_bindings as set when this optimizer was created
+	//! The settings as set when this optimizer was created
 	const bool enable_optimizer;
 	const bool verify_column_bindings;
+	const bool verify_shared_plan;
 
 private:
 	ExpressionPtr BindScalarFunction(const Identifier &name, vector<ExpressionPtr> children,

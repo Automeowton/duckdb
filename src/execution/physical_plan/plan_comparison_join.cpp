@@ -85,7 +85,7 @@ struct RecursiveKeyProbe {
 	ExpressionType comparison;
 };
 
-static bool TryGetRecursiveKeyProbe(ClientContext &context, LogicalComparisonJoin &op, PhysicalOperator &left,
+static bool TryGetRecursiveKeyProbe(ClientContext &context, const LogicalComparisonJoin &op, PhysicalOperator &left,
                                     PhysicalOperator &right, optional_ptr<PhysicalRecursiveCTEStateScan> left_state,
                                     optional_ptr<PhysicalRecursiveCTEStateScan> right_state,
                                     vector<idx_t> &state_key_indices, vector<idx_t> &probe_key_indices,

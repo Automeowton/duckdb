@@ -655,6 +655,6 @@ TEST_CASE("Time travel scans cannot prove that a column has the current table's 
 
 	auto current = TestExtractPlan(con, "SELECT k FROM tt.keys");
 	auto historical = TestExtractPlan(con, "SELECT k FROM tt.keys AT (VERSION => 1)");
-	REQUIRE(ColumnOriginHelper::GetTableColumnOrigin(current.write(), 0));
-	REQUIRE_FALSE(ColumnOriginHelper::GetTableColumnOrigin(historical.write(), 0));
+	REQUIRE(ColumnOriginHelper::GetTableColumnOrigin(*current, 0));
+	REQUIRE_FALSE(ColumnOriginHelper::GetTableColumnOrigin(*historical, 0));
 }

@@ -260,7 +260,7 @@ void RelationManager::PrepareRelationBindings(SingleJoinRelation &relation, Rela
 	operator_relations[op] = relation_id;
 }
 
-static bool HasStableJoinInputs(LogicalComparisonJoin &join);
+static bool HasStableJoinInputs(const LogicalComparisonJoin &join);
 
 static bool HasVisibleEstimationInputs(LogicalOperator &op) {
 	column_binding_map_t<idx_t> input_bindings;
@@ -408,7 +408,7 @@ bool RelationManager::HasCompleteStats() const {
 	return stats_complete;
 }
 
-void RelationManager::RegisterRelationBindings(LogicalOperator &op, RelationIndex relation_id,
+void RelationManager::RegisterRelationBindings(const LogicalOperator &op, RelationIndex relation_id,
                                                const RelationStats &stats) {
 	auto bindings = op.GetColumnBindings();
 	stats.Verify(bindings);
@@ -521,7 +521,7 @@ static bool ContainsRecurringCTERef(const LogicalOperator &op) {
 	return false;
 }
 
-static bool HasStableJoinInputs(LogicalComparisonJoin &join) {
+static bool HasStableJoinInputs(const LogicalComparisonJoin &join) {
 	// Preserve the input rows on which volatile condition operands are evaluated.
 	for (auto &cond : join.conditions) {
 		bool is_volatile = cond.IsComparison() ? cond.GetLHS().IsVolatile() || cond.GetRHS().IsVolatile()
@@ -534,7 +534,7 @@ static bool HasStableJoinInputs(LogicalComparisonJoin &join) {
 	       !ContainsRecurringCTERef(*join.children[1]);
 }
 
-static bool JoinIsReorderable(LogicalOperator &op, bool has_throwing_predicate) {
+static bool JoinIsReorderable(const LogicalOperator &op, bool has_throwing_predicate) {
 	if (op.type == LogicalOperatorType::LOGICAL_CROSS_PRODUCT) {
 		return true;
 	}
@@ -1142,7 +1142,7 @@ void RelationManager::GetColumnBindingsFromExpression(const Expression &expressi
 	    expression, [&](const Expression &expr) { GetColumnBindingsFromExpression(expr, column_bindings); });
 }
 
-void RelationManager::GetColumnBindingsFromOperator(LogicalOperator &op, column_binding_set_t &column_bindings) {
+void RelationManager::GetColumnBindingsFromOperator(const LogicalOperator &op, column_binding_set_t &column_bindings) {
 	for (auto &binding : op.GetColumnBindings()) {
 		ColumnBinding normalized;
 		if (!TryNormalizeBinding(binding, normalized)) {
@@ -1264,7 +1264,8 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 		auto index = filters_and_bindings.size();
 		return expr.IsVolatile() ? index : filter_set.emplace(expr, index).first->second;
 	};
-	auto normalize_conditions = [&](LogicalComparisonJoin &join, const column_binding_set_t &semantic_left_bindings,
+	auto normalize_conditions = [&](const LogicalComparisonJoin &join,
+	                                const column_binding_set_t &semantic_left_bindings,
 	                                const column_binding_set_t &semantic_right_bindings) {
 		vector<JoinCondition> result;
 		for (auto &condition : join.conditions) {
@@ -1329,8 +1330,8 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 			case JoinType::ANTI: {
 				column_binding_set_t semantic_left_bindings;
 				column_binding_set_t semantic_right_bindings;
-				GetColumnBindingsFromOperator(join.children[0].write(), semantic_left_bindings);
-				GetColumnBindingsFromOperator(join.children[1].write(), semantic_right_bindings);
+				GetColumnBindingsFromOperator(*join.children[0], semantic_left_bindings);
+				GetColumnBindingsFromOperator(*join.children[1], semantic_right_bindings);
 				auto conditions = normalize_conditions(join, semantic_left_bindings, semantic_right_bindings);
 				auto semantic_sets = get_semantic_sets(conditions, semantic_left_bindings, semantic_right_bindings);
 				auto left_set = semantic_sets.first;
@@ -1377,8 +1378,8 @@ JoinOrderExtraction RelationManager::ExtractEdges(LogicalOperator &op,
 				// is the nullable RHS side, without expanding left_set to every relation in the actual left child.
 				column_binding_set_t semantic_left_bindings;
 				column_binding_set_t semantic_right_bindings;
-				GetColumnBindingsFromOperator(join.children[0].write(), semantic_left_bindings);
-				GetColumnBindingsFromOperator(join.children[1].write(), semantic_right_bindings);
+				GetColumnBindingsFromOperator(*join.children[0], semantic_left_bindings);
+				GetColumnBindingsFromOperator(*join.children[1], semantic_right_bindings);
 				auto conditions = normalize_conditions(join, semantic_left_bindings, semantic_right_bindings);
 				auto semantic_sets = get_semantic_sets(conditions, semantic_left_bindings, semantic_right_bindings);
 				auto full_left_set = semantic_sets.first;

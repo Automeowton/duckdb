@@ -12,7 +12,7 @@
 namespace duckdb {
 
 PhysicalNestedLoopJoin::PhysicalNestedLoopJoin(PhysicalPlan &physical_plan, ClientContext &context,
-                                               LogicalComparisonJoin &op, PhysicalOperator &left,
+                                               const LogicalComparisonJoin &op, PhysicalOperator &left,
                                                PhysicalOperator &right, vector<JoinCondition> conds, JoinType join_type,
                                                idx_t estimated_cardinality,
                                                unique_ptr<JoinFilterPushdownInfo> pushdown_info_p)
@@ -37,7 +37,7 @@ PhysicalNestedLoopJoin::PhysicalNestedLoopJoin(PhysicalPlan &physical_plan, Clie
 }
 
 PhysicalNestedLoopJoin::PhysicalNestedLoopJoin(PhysicalPlan &physical_plan, ClientContext &context,
-                                               LogicalComparisonJoin &op, PhysicalOperator &left,
+                                               const LogicalComparisonJoin &op, PhysicalOperator &left,
                                                PhysicalOperator &right, vector<JoinCondition> cond, JoinType join_type,
                                                idx_t estimated_cardinality)
     : PhysicalNestedLoopJoin(physical_plan, context, op, left, right, std::move(cond), join_type, estimated_cardinality,

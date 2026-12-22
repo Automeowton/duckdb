@@ -82,7 +82,7 @@ public:
 	               ExpressionPtr do_update_condition, unordered_set<column_t> on_conflict_filter,
 	               vector<column_t> columns_to_fetch, bool update_is_del_and_insert);
 	//! CREATE TABLE AS
-	PhysicalInsert(PhysicalPlan &physical_plan, LogicalOperator &op, SchemaCatalogEntry &schema,
+	PhysicalInsert(PhysicalPlan &physical_plan, const LogicalOperator &op, SchemaCatalogEntry &schema,
 	               unique_ptr<BoundCreateTableInfo> info, idx_t estimated_cardinality, bool parallel);
 
 	//! The table to insert into

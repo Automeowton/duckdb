@@ -69,12 +69,12 @@ private:
 	};
 
 	optional_ptr<Entry> Dependency(Entry &entry, idx_t index);
-	static bool ScanHasIndex(LogicalGet &get);
+	static bool ScanHasIndex(const LogicalGet &get);
 	void Evaluate(Entry &entry);
 	optional<RelationStats> EstimateStats(Entry &entry);
 
-	void CaptureCardinalityBounds(LogicalOperator &op, Estimate &result);
-	void CaptureBounds(LogicalOperator &op, Estimate &result);
+	void CaptureCardinalityBounds(const LogicalOperator &op, Estimate &result);
+	void CaptureBounds(const LogicalOperator &op, Estimate &result);
 	unique_ptr<BaseStatistics> ExpressionBounds(const Expression &expression) const;
 
 private:

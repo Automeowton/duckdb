@@ -10,7 +10,7 @@
 
 namespace duckdb {
 
-PhysicalBlockwiseNLJoin::PhysicalBlockwiseNLJoin(PhysicalPlan &physical_plan, LogicalOperator &op,
+PhysicalBlockwiseNLJoin::PhysicalBlockwiseNLJoin(PhysicalPlan &physical_plan, const LogicalOperator &op,
                                                  PhysicalOperator &left, PhysicalOperator &right,
                                                  ExpressionPtr condition, JoinType join_type,
                                                  idx_t estimated_cardinality)

@@ -41,7 +41,7 @@ public:
 
 private:
 	bool TryFlipJoinChildren(LogicalOperator &op);
-	static idx_t ChildHasJoins(LogicalOperator &op);
+	static idx_t ChildHasJoins(const LogicalOperator &op);
 	RecursiveProbeSidePreference GetRecursiveProbeSidePreference(LogicalOperator &op) const;
 
 	static BuildSize GetBuildSizes(const LogicalOperator &op, idx_t lhs_cardinality, idx_t rhs_cardinality);

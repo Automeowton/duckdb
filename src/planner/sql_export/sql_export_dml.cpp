@@ -439,8 +439,7 @@ static bool IsIdentityProjectionOverDML(LogicalOperator &op) {
 	    !SQLExportDMLHelpers::MatchDMLBody(op.children[0].write())) {
 		return false;
 	}
-	auto child_fields =
-	    LogicalPlanSQLExportHelpers::CreateFields(op.children[0].write(), LogicalPlanVerificationPath());
+	auto child_fields = LogicalPlanSQLExportHelpers::CreateFields(*op.children[0], LogicalPlanVerificationPath());
 	return child_fields.IsSuccess() &&
 	       LogicalPlanSQLExportHelpers::IsIdentityProjection(op.Cast<LogicalProjection>(), child_fields.GetValue());
 }

@@ -184,8 +184,8 @@ static LogicalOperatorPtr CreateProjection(Optimizer &optimizer, LogicalOperator
 	return std::move(projection);
 }
 
-static BranchResult CreateDistinctBranch(Optimizer &optimizer, LogicalAggregate &aggr, const DistinctAggregateSet &set,
-                                         LogicalOperatorPtr input,
+static BranchResult CreateDistinctBranch(Optimizer &optimizer, const LogicalAggregate &aggr,
+                                         const DistinctAggregateSet &set, LogicalOperatorPtr input,
                                          const column_binding_map_t<ColumnBinding> &input_replacements) {
 	const idx_t group_count = aggr.groups.size();
 	auto &source_aggregate = aggr.expressions[set.source_index]->Cast<BoundAggregateExpression>();
@@ -347,7 +347,7 @@ static bool TryMergeRewrite(AggregateRewriteSet &target, idx_t source_index, Agg
 	return true;
 }
 
-static BranchResult CreateRewriteBranch(Optimizer &optimizer, LogicalAggregate &aggr, AggregateRewriteSet &set,
+static BranchResult CreateRewriteBranch(Optimizer &optimizer, const LogicalAggregate &aggr, AggregateRewriteSet &set,
                                         LogicalOperatorPtr input,
                                         const column_binding_map_t<ColumnBinding> &input_replacements) {
 	if (set.plan->stages.empty() || set.plan->result_stage >= set.plan->stages.size()) {
@@ -573,7 +573,7 @@ static BranchResult CreateRewriteBranch(Optimizer &optimizer, LogicalAggregate &
 	return result;
 }
 
-static BranchResult CreateRegularBranch(Optimizer &optimizer, LogicalAggregate &aggr,
+static BranchResult CreateRegularBranch(Optimizer &optimizer, const LogicalAggregate &aggr,
                                         const vector<idx_t> &aggregate_indices, LogicalOperatorPtr input,
                                         const column_binding_map_t<ColumnBinding> &input_replacements) {
 	vector<ExpressionPtr> regular_groups;

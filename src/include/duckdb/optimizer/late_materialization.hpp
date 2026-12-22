@@ -29,14 +29,14 @@ public:
 private:
 	bool TryLateMaterialization(LogicalOperatorPtr &op);
 
-	unique_ptr<LogicalGet> ConstructLHS(LogicalGet &get);
+	unique_ptr<LogicalGet> ConstructLHS(const LogicalGet &get);
 	vector<ColumnBinding> ConstructRHS(LogicalOperatorPtr &op);
-	vector<idx_t> GetOrInsertRowIds(LogicalGet &get);
+	vector<idx_t> GetOrInsertRowIds(const LogicalGet &get);
 
 	void ReplaceTopLevelTableIndex(LogicalOperator &op, TableIndex new_index);
 	void ReplaceTableReferences(ExpressionPtr &expr, TableIndex new_table_index);
-	ExpressionPtr GetExpression(LogicalOperator &op, ProjectionIndex column_index);
-	void ReplaceExpressionReferences(LogicalOperator &next_op, ExpressionPtr &expr);
+	ExpressionPtr GetExpression(const LogicalOperator &op, ProjectionIndex column_index);
+	void ReplaceExpressionReferences(const LogicalOperator &next_op, ExpressionPtr &expr);
 	bool OptimizeLargeLimit(LogicalLimit &limit, idx_t limit_val, bool has_offset);
 
 private:

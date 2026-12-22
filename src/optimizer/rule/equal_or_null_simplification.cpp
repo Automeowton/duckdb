@@ -7,7 +7,7 @@
 
 namespace duckdb {
 
-static bool IsPredicateRoot(LogicalOperator &op, bool is_root) {
+static bool IsPredicateRoot(const LogicalOperator &op, bool is_root) {
 	if (!is_root) {
 		return false;
 	}

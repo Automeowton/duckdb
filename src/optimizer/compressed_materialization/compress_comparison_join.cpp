@@ -8,7 +8,7 @@
 namespace duckdb {
 
 static void PopulateBindingMap(CompressedMaterializationInfo &info, const vector<ColumnBinding> &bindings_out,
-                               const vector<LogicalType> &types, LogicalOperator &op_in) {
+                               const vector<LogicalType> &types, const LogicalOperator &op_in) {
 	const auto bindings_in = op_in.GetColumnBindings();
 	for (const auto &binding : bindings_in) {
 		// Joins do not change bindings, input binding is output binding
@@ -23,7 +23,7 @@ static void PopulateBindingMap(CompressedMaterializationInfo &info, const vector
 }
 
 #ifndef DEBUG
-static bool HasVariantType(LogicalOperator &op) {
+static bool HasVariantType(const LogicalOperator &op) {
 	for (const auto &type : op.types) {
 		if (type.id() == LogicalTypeId::VARIANT) {
 			return true;
@@ -120,8 +120,8 @@ void CompressedMaterialization::CompressComparisonJoin(LogicalOperatorPtr &op) {
 		return;
 	}
 
-	auto &left_child = join.children[0].write();
-	auto &right_child = join.children[1].write();
+	auto &left_child = *join.children[0];
+	auto &right_child = *join.children[1];
 
 #ifndef DEBUG
 	// In debug mode, we always apply compressed materialization to joins regardless of cardinalities,

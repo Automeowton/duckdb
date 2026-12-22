@@ -122,7 +122,8 @@ optional_ptr<LogicalCTE> NotNullExpressionAnalyzer::FindCTE(TableIndex cte_index
 	return nullptr;
 }
 
-bool NotNullExpressionAnalyzer::IsNotNull(LogicalOperator &op, const Expression &expr, vector<TableIndex> &seen_ctes) {
+bool NotNullExpressionAnalyzer::IsNotNull(const LogicalOperator &op, const Expression &expr,
+                                          vector<TableIndex> &seen_ctes) {
 	if (expr.IsVolatile()) {
 		return false;
 	}
@@ -142,7 +143,7 @@ bool NotNullExpressionAnalyzer::IsNotNull(LogicalOperator &op, const Expression 
 		auto projection_bindings = projection.GetColumnBindings();
 		for (idx_t idx = 0; idx < projection_bindings.size(); idx++) {
 			if (projection_bindings[idx] == binding) {
-				return IsNotNull(projection.children[0].write(), *projection.expressions[idx], seen_ctes);
+				return IsNotNull(*projection.children[0], *projection.expressions[idx], seen_ctes);
 			}
 		}
 		return false;
@@ -154,7 +155,7 @@ bool NotNullExpressionAnalyzer::IsNotNull(LogicalOperator &op, const Expression 
 				return true;
 			}
 		}
-		return filter.children.size() == 1 && IsNotNull(filter.children[0].write(), expr, seen_ctes);
+		return filter.children.size() == 1 && IsNotNull(*filter.children[0], expr, seen_ctes);
 	}
 	case LogicalOperatorType::LOGICAL_COMPARISON_JOIN: {
 		auto &join = op.Cast<LogicalComparisonJoin>();
@@ -184,7 +185,7 @@ bool NotNullExpressionAnalyzer::IsNotNull(LogicalOperator &op, const Expression 
 		    !JoinOutputPreservesChildNonNullability(join.join_type, binding_child.GetIndex())) {
 			return false;
 		}
-		return IsNotNull(join.children[binding_child.GetIndex()].write(), expr, seen_ctes);
+		return IsNotNull(*join.children[binding_child.GetIndex()], expr, seen_ctes);
 	}
 	case LogicalOperatorType::LOGICAL_GET: {
 		ColumnBinding binding;
@@ -223,7 +224,7 @@ bool NotNullExpressionAnalyzer::IsNotNull(LogicalOperator &op, const Expression 
 		}
 		auto &get = op.Cast<LogicalColumnDataGet>();
 		// Borrowed collections can be populated after planning.
-		if (binding.table_index != get.table_index || !get.collection.get_owned_unique() ||
+		if (binding.table_index != get.table_index || !get.owns_collection ||
 		    binding.column_index.GetIndex() >= get.GetColumnIds().size()) {
 			return false;
 		}
@@ -255,7 +256,7 @@ bool NotNullExpressionAnalyzer::IsNotNull(LogicalOperator &op, const Expression 
 			return false;
 		}
 		auto column_index = binding.column_index.GetIndex();
-		auto &cte_source = cte->children[0].write();
+		auto &cte_source = *cte->children[0];
 		auto source_bindings = cte_source.GetColumnBindings();
 		if (column_index >= source_bindings.size()) {
 			return false;
@@ -271,7 +272,7 @@ bool NotNullExpressionAnalyzer::IsNotNull(LogicalOperator &op, const Expression 
 	}
 }
 
-bool NotNullExpressionAnalyzer::IsNotNull(LogicalOperator &op, const Expression &expr) {
+bool NotNullExpressionAnalyzer::IsNotNull(const LogicalOperator &op, const Expression &expr) {
 	vector<TableIndex> seen_ctes;
 	return IsNotNull(op, expr, seen_ctes);
 }

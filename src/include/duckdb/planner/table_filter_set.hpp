@@ -132,7 +132,7 @@ public:
 	//! Keys refer to live entries in this set; do not mutate those entries before committing the batch.
 	void ReplaceFilters(reference_map_t<const ExpressionFilter, unique_ptr<ExpressionFilter>> &replacements);
 
-	bool Equals(TableFilterSet &other);
+	bool Equals(const TableFilterSet &other) const;
 	static bool Equals(TableFilterSet *left, TableFilterSet *right);
 
 	unique_ptr<TableFilterSet> Copy() const;

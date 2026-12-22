@@ -1240,6 +1240,19 @@ struct DebugVerifySerializerSetting {
 	static constexpr idx_t SettingIndex = NEXT_SETTING_INDEX();
 };
 
+struct DebugVerifySharedPlanSetting {
+	using RETURN_TYPE = bool;
+	static constexpr const char *Name = "debug_verify_shared_plan";
+	static constexpr const char *Description =
+	    "Run every optimizer on a logical plan that is shared, and verify that the shared plan does not change.";
+	static constexpr const char *InputType = "BOOLEAN";
+	static constexpr bool IsDebug = true;
+	static constexpr bool IsDeprecated = false;
+	static constexpr const char *DefaultValue = "false";
+	static constexpr SettingScopeTarget Scope = SettingScopeTarget::GLOBAL_DEFAULT;
+	static constexpr idx_t SettingIndex = NEXT_SETTING_INDEX();
+};
+
 struct DebugVerifyStatementSetting {
 	using RETURN_TYPE = DebugStatementVerification;
 	static constexpr const char *Name = "debug_verify_statement";

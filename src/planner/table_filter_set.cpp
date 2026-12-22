@@ -398,7 +398,7 @@ void TableFilterSet::ClearFilters() {
 	column_filter_count = 0;
 }
 
-bool TableFilterSet::Equals(TableFilterSet &other) {
+bool TableFilterSet::Equals(const TableFilterSet &other) const {
 	if (filters.size() != other.filters.size()) {
 		return false;
 	}

@@ -31,7 +31,7 @@ static bool IsEquality(const JoinCondition &condition) {
 	                                    condition.GetComparisonType() == ExpressionType::COMPARE_NOT_DISTINCT_FROM);
 }
 
-static bool HasBinding(LogicalOperator &op, const ColumnBinding &binding) {
+static bool HasBinding(const LogicalOperator &op, const ColumnBinding &binding) {
 	for (auto &op_binding : op.GetColumnBindings()) {
 		if (op_binding == binding) {
 			return true;
@@ -57,12 +57,12 @@ static void AddColumnFilters(const Expression &filter, const BoundColumnRefExpre
 class GuaranteedFilterSearch {
 public:
 	//! Adds constraints on `column` that every row of `op` passes
-	void Collect(LogicalOperator &op, const BoundColumnRefExpression &column, vector<ExpressionPtr> &result);
+	void Collect(const LogicalOperator &op, const BoundColumnRefExpression &column, vector<ExpressionPtr> &result);
 
 private:
-	void FollowColumn(LogicalOperator &child, const BoundColumnRefExpression &source,
+	void FollowColumn(const LogicalOperator &child, const BoundColumnRefExpression &source,
 	                  const BoundColumnRefExpression &target, vector<ExpressionPtr> &result);
-	void CollectJoinFilters(LogicalComparisonJoin &join, const BoundColumnRefExpression &column,
+	void CollectJoinFilters(const LogicalComparisonJoin &join, const BoundColumnRefExpression &column,
 	                        vector<ExpressionPtr> &result);
 
 private:
@@ -71,7 +71,7 @@ private:
 	idx_t steps = 0;
 };
 
-void GuaranteedFilterSearch::FollowColumn(LogicalOperator &child, const BoundColumnRefExpression &source,
+void GuaranteedFilterSearch::FollowColumn(const LogicalOperator &child, const BoundColumnRefExpression &source,
                                           const BoundColumnRefExpression &target, vector<ExpressionPtr> &result) {
 	if (source.Binding() == target.Binding()) {
 		Collect(child, target, result);
@@ -87,7 +87,7 @@ void GuaranteedFilterSearch::FollowColumn(LogicalOperator &child, const BoundCol
 	}
 }
 
-void GuaranteedFilterSearch::Collect(LogicalOperator &op, const BoundColumnRefExpression &column,
+void GuaranteedFilterSearch::Collect(const LogicalOperator &op, const BoundColumnRefExpression &column,
                                      vector<ExpressionPtr> &result) {
 	if (++steps > MAX_SEARCH_STEPS) {
 		return;
@@ -98,7 +98,7 @@ void GuaranteedFilterSearch::Collect(LogicalOperator &op, const BoundColumnRefEx
 		for (auto &expr : op.expressions) {
 			AddColumnFilters(*expr, column, result);
 		}
-		Collect(op.children[0].write(), column, result);
+		Collect(*op.children[0], column, result);
 		break;
 	case LogicalOperatorType::LOGICAL_PROJECTION: {
 		auto &projection = op.Cast<LogicalProjection>();
@@ -107,7 +107,7 @@ void GuaranteedFilterSearch::Collect(LogicalOperator &op, const BoundColumnRefEx
 		}
 		auto source = PlainColumn(*op.expressions[binding.column_index.GetIndex()]);
 		if (source) {
-			FollowColumn(op.children[0].write(), *source, column, result);
+			FollowColumn(*op.children[0], *source, column, result);
 		}
 		break;
 	}
@@ -120,7 +120,7 @@ void GuaranteedFilterSearch::Collect(LogicalOperator &op, const BoundColumnRefEx
 		}
 		auto source = PlainColumn(*aggregate.groups[binding.column_index.GetIndex()]);
 		if (source) {
-			FollowColumn(op.children[0].write(), *source, column, result);
+			FollowColumn(*op.children[0], *source, column, result);
 		}
 		break;
 	}
@@ -142,8 +142,8 @@ void GuaranteedFilterSearch::Collect(LogicalOperator &op, const BoundColumnRefEx
 		break;
 	case LogicalOperatorType::LOGICAL_CROSS_PRODUCT:
 		for (auto &child : op.children) {
-			if (HasBinding(child.write(), binding)) {
-				Collect(child.write(), column, result);
+			if (HasBinding(*child, binding)) {
+				Collect(*child, column, result);
 				break;
 			}
 		}
@@ -154,8 +154,8 @@ void GuaranteedFilterSearch::Collect(LogicalOperator &op, const BoundColumnRefEx
 	case LogicalOperatorType::LOGICAL_DISTINCT:
 	case LogicalOperatorType::LOGICAL_WINDOW:
 		// rows are removed, reordered or kept, the columns of the child pass through under their own bindings
-		if (op.children.size() == 1 && HasBinding(op.children[0].write(), binding)) {
-			Collect(op.children[0].write(), column, result);
+		if (op.children.size() == 1 && HasBinding(*op.children[0], binding)) {
+			Collect(*op.children[0], column, result);
 		}
 		break;
 	default:
@@ -164,15 +164,15 @@ void GuaranteedFilterSearch::Collect(LogicalOperator &op, const BoundColumnRefEx
 	}
 }
 
-void GuaranteedFilterSearch::CollectJoinFilters(LogicalComparisonJoin &join, const BoundColumnRefExpression &column,
-                                                vector<ExpressionPtr> &result) {
+void GuaranteedFilterSearch::CollectJoinFilters(const LogicalComparisonJoin &join,
+                                                const BoundColumnRefExpression &column, vector<ExpressionPtr> &result) {
 	if (join.children.size() != 2) {
 		return;
 	}
 	auto &binding = column.Binding();
 	optional_idx side;
 	for (idx_t child_idx = 0; child_idx < 2; child_idx++) {
-		if (HasBinding(join.children[child_idx].write(), binding)) {
+		if (HasBinding(*join.children[child_idx], binding)) {
 			side = child_idx;
 			break;
 		}
@@ -201,12 +201,12 @@ void GuaranteedFilterSearch::CollectJoinFilters(LogicalComparisonJoin &join, con
 	default:
 		return;
 	}
-	Collect(join.children[side_idx].write(), column, result);
+	Collect(*join.children[side_idx], column, result);
 	if (join.join_type != JoinType::INNER) {
 		return;
 	}
 	// INNER join rows also satisfy constraints implied by equalities with the other side.
-	auto &other_child = join.children[1 - side_idx].write();
+	auto &other_child = *join.children[1 - side_idx];
 	vector<ExpressionPtr> other_filters;
 	for (auto &condition : join.conditions) {
 		if (!IsEquality(condition)) {
@@ -243,9 +243,9 @@ vector<ExpressionPtr> FilterPushdown::GenerateJoinFilters(LogicalComparisonJoin 
 			continue;
 		}
 		auto right_key = PlainColumn(condition.GetRHS());
-		if (right_key && HasBinding(join.children[1].write(), right_key->Binding())) {
+		if (right_key && HasBinding(*join.children[1], right_key->Binding())) {
 			GuaranteedFilterSearch search;
-			search.Collect(join.children[1].write(), *right_key, right_filters);
+			search.Collect(*join.children[1], *right_key, right_filters);
 		}
 	}
 

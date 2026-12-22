@@ -34,13 +34,13 @@ public:
 		optimize_function = WaggleOptimizeFunction;
 	}
 
-	static bool HasParquetScan(LogicalOperator &op) {
+	static bool HasParquetScan(const LogicalOperator &op) {
 		if (op.type == LogicalOperatorType::LOGICAL_GET) {
 			auto &get = op.Cast<LogicalGet>();
 			return get.function.GetName() == "parquet_scan";
 		}
 		for (auto &child : op.children) {
-			if (HasParquetScan(child.write())) {
+			if (HasParquetScan(*child)) {
 				return true;
 			}
 		}
@@ -69,7 +69,7 @@ public:
 	}
 
 	static void WaggleOptimizeFunction(OptimizerExtensionInput &input, duckdb::LogicalOperatorPtr &plan) {
-		if (!HasParquetScan(plan.write())) {
+		if (!HasParquetScan(*plan)) {
 			return;
 		}
 		// rpc

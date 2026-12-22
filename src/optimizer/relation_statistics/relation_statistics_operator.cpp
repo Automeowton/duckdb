@@ -16,7 +16,7 @@
 
 namespace duckdb {
 
-static optional<RelationStats> ProjectChildStats(LogicalOperator &op,
+static optional<RelationStats> ProjectChildStats(const LogicalOperator &op,
                                                  const vector<reference<const RelationStats>> &children,
                                                  const vector<ColumnBinding> &bindings, CardinalityValue cardinality,
                                                  optional_idx maximum = {},
@@ -70,7 +70,7 @@ static optional_ptr<const RelationColumnStats> GetJoinColumn(const Expression &e
 	return binding.table_index.IsValid() ? stats.GetColumnStats(binding) : nullptr;
 }
 
-static CardinalityValue EstimateFullJoinCardinality(LogicalComparisonJoin &join, const RelationStats &left,
+static CardinalityValue EstimateFullJoinCardinality(const LogicalComparisonJoin &join, const RelationStats &left,
                                                     const RelationStats &right) {
 	auto left_rows = left.GetCardinality();
 	auto right_rows = right.GetCardinality();
@@ -116,11 +116,11 @@ static CardinalityValue EstimateFullJoinCardinality(LogicalComparisonJoin &join,
 	    !rhs->current_domain.IsObserved()) {
 		return fallback;
 	}
-	auto left_origin = ColumnOriginHelper::GetTableColumnOrigin(join.children[0].write(), condition.GetLHS());
+	auto left_origin = ColumnOriginHelper::GetTableColumnOrigin(*join.children[0], condition.GetLHS());
 	if (!left_origin) {
 		return fallback;
 	}
-	auto right_origin = ColumnOriginHelper::GetTableColumnOrigin(join.children[1].write(), condition.GetRHS());
+	auto right_origin = ColumnOriginHelper::GetTableColumnOrigin(*join.children[1], condition.GetRHS());
 	if (!right_origin) {
 		return fallback;
 	}
@@ -146,7 +146,7 @@ static CardinalityValue EstimateFullJoinCardinality(LogicalComparisonJoin &join,
 	                              (right_domain - shared) * right_frequency);
 }
 
-static CardinalityValue JoinCardinality(LogicalComparisonJoin &join, const RelationStats &left,
+static CardinalityValue JoinCardinality(const LogicalComparisonJoin &join, const RelationStats &left,
                                         const RelationStats &right) {
 	switch (join.join_type) {
 	case JoinType::OUTER:
@@ -164,7 +164,7 @@ static CardinalityValue JoinCardinality(LogicalComparisonJoin &join, const Relat
 	}
 }
 
-static vector<SemiAntiJoinDomain> ExtractSemiAntiJoinDomains(LogicalComparisonJoin &join,
+static vector<SemiAntiJoinDomain> ExtractSemiAntiJoinDomains(const LogicalComparisonJoin &join,
                                                              const RelationStats &preserved, const RelationStats &rhs,
                                                              bool &has_residual) {
 	vector<SemiAntiJoinDomain> domains;
@@ -216,8 +216,8 @@ static vector<SemiAntiJoinDomain> ExtractSemiAntiJoinDomains(LogicalComparisonJo
 	return domains;
 }
 
-static SemiAntiJoinCardinalityEstimate EstimateSemiAntiJoin(LogicalComparisonJoin &join, const RelationStats &preserved,
-                                                            const RelationStats &rhs,
+static SemiAntiJoinCardinalityEstimate EstimateSemiAntiJoin(const LogicalComparisonJoin &join,
+                                                            const RelationStats &preserved, const RelationStats &rhs,
                                                             const vector<SemiAntiJoinDomain> &domains,
                                                             bool has_residual) {
 	auto estimate = RelationStatisticsHelper::EstimateSemiAntiJoinCardinality(
@@ -242,9 +242,9 @@ static SemiAntiJoinCardinalityEstimate EstimateSemiAntiJoin(LogicalComparisonJoi
 	return estimate;
 }
 
-SemiAntiJoinCardinalityEstimate RelationStatisticsHelper::EstimateSemiAntiJoinCardinality(LogicalComparisonJoin &join,
-                                                                                          const RelationStats &left,
-                                                                                          const RelationStats &right) {
+SemiAntiJoinCardinalityEstimate
+RelationStatisticsHelper::EstimateSemiAntiJoinCardinality(const LogicalComparisonJoin &join, const RelationStats &left,
+                                                          const RelationStats &right) {
 	auto preserve_right = join.join_type == JoinType::RIGHT_SEMI || join.join_type == JoinType::RIGHT_ANTI;
 	auto &preserved = preserve_right ? right : left;
 	auto &rhs = preserve_right ? left : right;
@@ -253,7 +253,7 @@ SemiAntiJoinCardinalityEstimate RelationStatisticsHelper::EstimateSemiAntiJoinCa
 	return EstimateSemiAntiJoin(join, preserved, rhs, domains, has_residual);
 }
 
-void RelationStatisticsHelper::ApplySemiAntiJoinStats(LogicalComparisonJoin &join, const RelationStats &left,
+void RelationStatisticsHelper::ApplySemiAntiJoinStats(const LogicalComparisonJoin &join, const RelationStats &left,
                                                       const RelationStats &right, RelationStats &result) {
 	auto preserve_right = join.join_type == JoinType::RIGHT_SEMI || join.join_type == JoinType::RIGHT_ANTI;
 	auto &preserved = preserve_right ? right : left;
@@ -404,7 +404,7 @@ static optional<RelationStats> ExtractUnnestStats(LogicalOperator &op, const Rel
 	return result;
 }
 
-static optional<RelationStats> ExtractComparisonJoinStats(LogicalComparisonJoin &join,
+static optional<RelationStats> ExtractComparisonJoinStats(const LogicalComparisonJoin &join,
                                                           const vector<reference<const RelationStats>> &child_stats,
                                                           const vector<ColumnBinding> &bindings) {
 	if (join.join_type == JoinType::SEMI || join.join_type == JoinType::ANTI ||
@@ -468,7 +468,7 @@ static optional<RelationStats> ExtractComparisonJoinStats(LogicalComparisonJoin 
 	return mark_result;
 }
 
-static optional<RelationStats> ExtractCrossProductStats(LogicalOperator &op,
+static optional<RelationStats> ExtractCrossProductStats(const LogicalOperator &op,
                                                         const vector<reference<const RelationStats>> &child_stats,
                                                         const vector<ColumnBinding> &bindings) {
 	auto &left = child_stats[0].get();
@@ -670,7 +670,7 @@ static optional<RelationStats> ExtractSetOperationStats(LogicalSetOperation &set
 	return result;
 }
 
-RelationStats RelationStatisticsHelper::ExtractExplainStats(LogicalOperator &op) {
+RelationStats RelationStatisticsHelper::ExtractExplainStats(const LogicalOperator &op) {
 	RelationStats result;
 	result.cardinality = 3;
 	result.max_cardinality = optional_idx(3);
