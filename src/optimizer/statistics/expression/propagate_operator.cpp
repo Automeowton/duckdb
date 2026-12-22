@@ -1,5 +1,4 @@
 #include "duckdb/optimizer/statistics_propagator.hpp"
-#include "duckdb/function/lambda_functions.hpp"
 #include "duckdb/planner/expression/bound_cast_expression.hpp"
 #include "duckdb/planner/expression/bound_constant_expression.hpp"
 #include "duckdb/planner/expression/bound_operator_expression.hpp"
@@ -14,13 +13,6 @@ static bool ContainsThrowingVariantCast(const Expression &expr) {
 		auto source_type = BoundCastExpression::SourceType(cast);
 		if (BoundCastExpression::TargetType(cast).id() == LogicalTypeId::VARIANT &&
 		    source_type.id() != LogicalTypeId::VARIANT && !TypeIsConstantSize(source_type.InternalType())) {
-			return true;
-		}
-	}
-	if (expr.GetExpressionClass() == ExpressionClass::BOUND_FUNCTION) {
-		// the body of a lambda is not enumerated with the children of its function
-		auto lambda = LambdaFunctions::GetLambda(expr.Cast<BoundFunctionExpression>());
-		if (lambda && ContainsThrowingVariantCast(*lambda->LambdaExpr())) {
 			return true;
 		}
 	}

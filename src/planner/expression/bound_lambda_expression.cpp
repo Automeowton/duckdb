@@ -21,6 +21,28 @@ LogicalType BoundLambdaExpression::GetCaptureType() const {
 	return LogicalType::TUPLE(std::move(capture_types));
 }
 
+bool BoundLambdaExpression::IsScalar() const {
+	for (auto &capture : captures) {
+		if (!capture->IsScalar()) {
+			return false;
+		}
+	}
+	return true;
+}
+
+bool BoundLambdaExpression::IsFoldable() const {
+	// a body with side effects has to run for every row
+	if (lambda_expr->IsVolatile()) {
+		return false;
+	}
+	for (auto &capture : captures) {
+		if (!capture->IsFoldable()) {
+			return false;
+		}
+	}
+	return true;
+}
+
 string BoundLambdaExpression::ToString() const {
 	if (parameter_names.empty()) {
 		// we do not know the parameter names, e.g. for an internally synthesized lambda

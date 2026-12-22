@@ -1,0 +1,222 @@
+# name: test/sql/function/list/lambdas/lambda_body_optimizer.test
+# description: Lambda bodies that the optimizer rewrites return the same results
+# group: [lambdas]
+
+statement ok
+CREATE TABLE t AS SELECT [i, i + 1, i + 2] AS l, i AS a, ['abc', 'abd', 'xyz'] AS ls FROM range(1, 4) r(i);
+
+statement ok
+CREATE TABLE s AS SELECT * FROM (VALUES (1, ['1', '2']), (2, ['3', 'a'])) v(id, v);
+
+# constant folding and arithmetic simplification
+query III
+SELECT list_transform(l, lambda x: x + (1 + 2)), list_transform(l, lambda x: x + 0), invoke(lambda x: x + (1 + 2), a) FROM t ORDER BY a;
+----
+[4, 5, 6]	[1, 2, 3]	4
+[5, 6, 7]	[2, 3, 4]	5
+[6, 7, 8]	[3, 4, 5]	6
+
+query I
+SELECT list_reduce(l, lambda acc, x: acc + x * 1 + 1 + 2) FROM t ORDER BY a;
+----
+12
+15
+18
+
+# comparison simplification
+query III
+SELECT list_filter(l, lambda x: x + 1 = 3), list_transform(l, lambda x: x = NULL), list_filter(l, lambda x: NOT (x > 2)) FROM t ORDER BY a;
+----
+[2]	[NULL, NULL, NULL]	[1, 2]
+[2]	[NULL, NULL, NULL]	[2]
+[]	[NULL, NULL, NULL]	[]
+
+# the body is not the root of a filter: a NULL comparison in it stays NULL
+query II
+SELECT count(*) FILTER (list_transform(l, lambda x: x = NULL)[1] IS NULL), count(*) FILTER (list_filter(l, lambda x: x = NULL) = []) FROM t;
+----
+3	3
+
+query I
+SELECT a FROM t WHERE list_transform(l, lambda x: x = NULL)[1] IS NULL ORDER BY a;
+----
+1
+2
+3
+
+# conjunction and CASE simplification
+query III
+SELECT list_filter(l, lambda x: x > 2 AND true), list_filter(l, lambda x: x > 2 OR x > a OR false), list_transform(l, lambda x: CASE WHEN 1 = 1 THEN x ELSE x + 1 END) FROM t ORDER BY a;
+----
+[3]	[2, 3]	[1, 2, 3]
+[3, 4]	[3, 4]	[2, 3, 4]
+[3, 4, 5]	[3, 4, 5]	[3, 4, 5]
+
+# LIKE optimizations
+query III
+SELECT list_filter(ls, lambda e: e LIKE 'ab%'), list_filter(ls, lambda e: e LIKE '%bd'), list_filter(ls, lambda e: e LIKE '%b%') FROM t WHERE a = 1;
+----
+[abc, abd]	[abd]	[abc, abd]
+
+# nested lambda calls: constant, referring to the outer parameter, and a list comprehension
+query I
+SELECT list_transform(l, lambda x: list_transform([1, 2], lambda y: y + 1)) FROM t WHERE a = 1;
+----
+[[2, 3], [2, 3], [2, 3]]
+
+query I
+SELECT list_transform(l, lambda x: list_transform([1, 2], lambda y: y + x + (1 + 1))) FROM t WHERE a = 1;
+----
+[[4, 5], [5, 6], [6, 7]]
+
+query I
+SELECT list_transform(l, lambda x: [y + x FOR y IN l IF y > x]) FROM t ORDER BY a;
+----
+[[3, 4], [5], []]
+[[5, 6], [7], []]
+[[7, 8], [9], []]
+
+# a volatile body runs for every element of every row, also with constant arguments
+query I
+SELECT count(DISTINCT list_transform([1], lambda x: random())) FROM range(100);
+----
+100
+
+query I
+SELECT count(DISTINCT u) FROM (SELECT unnest(list_transform([1, 2, 3], lambda x: random())) u FROM range(100));
+----
+300
+
+query I
+SELECT count(DISTINCT u) FROM (SELECT unnest(flatten(list_transform([1, 2], lambda x: list_transform([1, 2], lambda y: random())))) u FROM range(25));
+----
+100
+
+# two calls with the same volatile body are two calls
+query I
+SELECT count(*) FROM (SELECT list_transform([1], lambda x: random()) r1, list_transform([1], lambda x: random()) r2 FROM range(100)) WHERE r1 = r2;
+----
+0
+
+# two occurrences of a volatile function in one body are two calls
+query I
+SELECT list_filter(list_transform(l, lambda x: random() = random()), lambda b: b) FROM t WHERE a = 1;
+----
+[]
+
+# a subexpression that occurs twice in one body, and the same lambda call twice
+query I
+SELECT list_transform(l, lambda x: (x + a) * (x + a)) FROM t ORDER BY a;
+----
+[4, 9, 16]
+[16, 25, 36]
+[36, 49, 64]
+
+query II
+SELECT list_transform(l, lambda x: x + a), list_transform(l, lambda x: x + a) FROM t ORDER BY a;
+----
+[2, 3, 4]	[2, 3, 4]
+[4, 5, 6]	[4, 5, 6]
+[6, 7, 8]	[6, 7, 8]
+
+# a large IN list in a body, in a projection and in a filter next to an IN list on a column
+query I
+SELECT list_filter(l, lambda x: x IN (1, 2, 4, 6, 8, 10, 12, 14, 16, 18)) FROM t ORDER BY a;
+----
+[1, 2]
+[2, 4]
+[4]
+
+query I
+SELECT a FROM t WHERE len(list_filter(l, lambda x: x IN (1, 3, 5, 7, 9, 11, 13, 15, 17, 19))) > 1 AND a IN (1, 3, 5, 7, 9, 11, 13, 15, 17, 19) ORDER BY a;
+----
+1
+3
+
+# a list function over a NULL list returns NULL without running its lambda
+query II
+SELECT list_transform(NULL, lambda x: random()), list_transform(l, lambda x: list_transform(NULL, lambda y: random())) FROM t WHERE a = 1;
+----
+NULL	[NULL, NULL, NULL]
+
+query I
+SELECT list_transform(l, lambda x: list_reduce(NULL, lambda acc, y: acc + y + x)) FROM t WHERE a = 1;
+----
+[NULL, NULL, NULL]
+
+# a NULL list and a lambda that captures: a column, the parameter of an outer lambda, and in a list comprehension
+query III
+SELECT list_transform(NULL, lambda y: a), list_transform(l, lambda x: list_filter(NULL, lambda y: x)), list_transform(l, lambda x: [y + x FOR y IN NULL IF y > x]) FROM t WHERE a = 1;
+----
+NULL	[NULL, NULL, NULL]	[NULL, NULL, NULL]
+
+# constant arguments and a body without side effects
+query I
+SELECT list_transform([1, 2, 3], lambda x: x + 1) FROM t WHERE a = 1;
+----
+[2, 3, 4]
+
+# a body that fails for some elements only fails for the rows that hold them
+query I
+SELECT list_transform(v, lambda x: x::INT) FROM s WHERE id = 1;
+----
+[1, 2]
+
+statement error
+SELECT list_transform(v, lambda x: x::INT) FROM s;
+----
+Could not convert string 'a' to INT32
+
+# CASE keeps the failing cast from the elements that it does not select
+query I
+SELECT list_transform(v, lambda x: CASE WHEN x <> 'a' THEN x::INT END) FROM s ORDER BY id;
+----
+[1, 2]
+[3, NULL]
+
+query I
+SELECT list_filter(v, lambda x: CASE WHEN x <> 'a' THEN x::INT > 1 ELSE true END) FROM s ORDER BY id;
+----
+[2]
+[3, a]
+
+# a constant that fails to fold fails only when the body runs it
+query I
+SELECT list_transform(l, lambda x: CASE WHEN x > 100 THEN 'a'::INT ELSE x END) FROM t WHERE a = 1;
+----
+[1, 2, 3]
+
+query I
+SELECT list_transform(l[4:], lambda x: 'a'::INT) FROM t WHERE a = 1;
+----
+[]
+
+statement error
+SELECT list_transform(l, lambda x: 'a'::INT) FROM t;
+----
+Could not convert string 'a' to INT32
+
+# lambdas in a DISTINCT aggregate with an ORDER BY, and in a volatile window ordering
+query I
+SELECT string_agg(DISTINCT list_transform([a], lambda x: x + 1)[1]::VARCHAR, ',' ORDER BY list_transform([a], lambda x: x + 1)[1]::VARCHAR) FROM t;
+----
+2,3,4
+
+query I
+SELECT count(DISTINCT rn) FROM (SELECT row_number() OVER (ORDER BY list_transform([a], lambda x: x + random())[1]) rn FROM t);
+----
+3
+
+# a prepared statement parameter in a body
+statement ok
+PREPARE p AS SELECT list_transform([1, 2], lambda x: x + ?::INT + (1 + 2));
+
+query I
+EXECUTE p(10);
+----
+[14, 15]
+
+query I
+EXECUTE p(20);
+----
+[24, 25]

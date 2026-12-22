@@ -20,6 +20,10 @@ namespace duckdb {
 namespace {
 
 bool IsTargetListFunction(ClientContext &context, const BoundFunctionExpression &expr, const string &target_name) {
+	if (LambdaFunctions::IsNullList(expr.Function())) {
+		// over a NULL list the function returns NULL without running its lambda: there is no list to rewrite
+		return false;
+	}
 	if (expr.Function().GetName() == target_name) {
 		D_ASSERT(!expr.GetChildren().empty() && expr.GetChildren()[0]->GetReturnType().id() == LogicalTypeId::LIST);
 		return true;
@@ -71,7 +75,8 @@ bool UsesIndexParameter(const Expression &expr) {
 		return true;
 	}
 	bool uses_index = false;
-	ExpressionIterator::EnumerateChildren(
+	// a lambda in the body reads the index as a capture, the parameter references in its body are its own
+	ExpressionIterator::EnumerateChildrenSkipLambdaBody(
 	    expr, [&uses_index](const Expression &child) { uses_index = uses_index || UsesIndexParameter(child); });
 	return uses_index;
 }

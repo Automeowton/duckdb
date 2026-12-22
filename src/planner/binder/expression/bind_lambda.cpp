@@ -184,8 +184,9 @@ void ExpressionBinder::CaptureLambdaColumns(BoundLambdaExpression &bound_lambda_
 		expr = make_uniq<BoundLambdaRefExpression>(std::move(alias), std::move(return_type), LambdaRefKind::CAPTURE,
 		                                           capture_idx);
 	} else {
-		// recursively enumerate the children of the expression
-		ExpressionIterator::EnumerateChildren(*expr, [&](unique_ptr<Expression> &child) {
+		// recursively enumerate the children of the expression. The body of a lambda in this body was captured when
+		// that lambda was bound, and its references are relative to that lambda: only its captures belong to this body
+		ExpressionIterator::EnumerateChildrenSkipLambdaBody(*expr, [&](unique_ptr<Expression> &child) {
 			CaptureLambdaColumns(bound_lambda_expr, enclosing_captures, child, bind_lambda_function,
 			                     bind_lambda_context, function_child_types);
 		});
