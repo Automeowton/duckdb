@@ -184,7 +184,7 @@ bool RemoveUnusedColumns::TryPruneRecursiveCTE(LogicalRecursiveCTE &rec) {
 	D_ASSERT(mode == RemoveUnusedColumnsMode::APPLY);
 	GetCTEMap().insert({rec.table_index, MaterializedCTEInfo()});
 	if (!rec.union_all || !rec.key_targets.empty() || everything_referenced ||
-	    !LogicalSubtreeIsRepeatable(rec.children[0].write()) || !LogicalSubtreeIsRepeatable(rec.children[1].write())) {
+	    !LogicalSubtreeIsRepeatable(*rec.children[0]) || !LogicalSubtreeIsRepeatable(*rec.children[1])) {
 		return false;
 	}
 	unordered_set<ProjectionIndex> required_columns;

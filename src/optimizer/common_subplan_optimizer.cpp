@@ -25,18 +25,35 @@ namespace duckdb {
 //===--------------------------------------------------------------------===//
 // Subplan Signature/Info
 //===--------------------------------------------------------------------===//
-static vector<ColumnBinding>
-GetExpandedColumnBindings(LogicalOperator &op, optional_ptr<vector<reference<LogicalGet>>> scans = nullptr,
-                          optional_ptr<vector<reference<LogicalOperator>>> expression_sources = nullptr) {
+static const LogicalOperator &GetChild(const LogicalOperator &op, idx_t child_idx) {
+	return *op.children[child_idx];
+}
+
+static LogicalOperator &GetChild(LogicalOperator &op, idx_t child_idx) {
+	return op.children[child_idx].write();
+}
+
+//! The scans and expression operators that produce the expanded bindings of a subplan
+template <class OP>
+struct ExpandedBindingSources {
+	using scan_type = typename std::conditional<std::is_const<OP>::value, const LogicalGet, LogicalGet>::type;
+
+	vector<reference<scan_type>> scans;
+	vector<reference<OP>> expression_sources;
+};
+
+template <class OP>
+static vector<ColumnBinding> GetExpandedColumnBindingsInternal(OP &op,
+                                                               optional_ptr<ExpandedBindingSources<OP>> sources) {
 	switch (op.type) {
 	case LogicalOperatorType::LOGICAL_FILTER:
 	case LogicalOperatorType::LOGICAL_ORDER_BY:
 	case LogicalOperatorType::LOGICAL_LIMIT:
 	case LogicalOperatorType::LOGICAL_TOP_N:
-		return GetExpandedColumnBindings(op.children[0].write(), scans, expression_sources);
+		return GetExpandedColumnBindingsInternal(GetChild(op, 0), sources);
 	case LogicalOperatorType::LOGICAL_WINDOW:
 	case LogicalOperatorType::LOGICAL_UNNEST: {
-		auto bindings = GetExpandedColumnBindings(op.children[0].write(), scans, expression_sources);
+		auto bindings = GetExpandedColumnBindingsInternal(GetChild(op, 0), sources);
 		const auto table_index = op.GetTableIndex()[0];
 		for (auto col_idx : ProjectionIndex::GetIndexes(op.expressions.size())) {
 			bindings.emplace_back(table_index, col_idx);
@@ -46,11 +63,11 @@ GetExpandedColumnBindings(LogicalOperator &op, optional_ptr<vector<reference<Log
 	case LogicalOperatorType::LOGICAL_ANY_JOIN:
 	case LogicalOperatorType::LOGICAL_ASOF_JOIN:
 	case LogicalOperatorType::LOGICAL_COMPARISON_JOIN: {
-		auto &join = op.Cast<LogicalJoin>();
+		auto &join = op.template Cast<LogicalJoin>();
 		if (join.join_type == JoinType::RIGHT_SEMI || join.join_type == JoinType::RIGHT_ANTI) {
-			return GetExpandedColumnBindings(op.children[1].write(), scans, expression_sources);
+			return GetExpandedColumnBindingsInternal(GetChild(op, 1), sources);
 		}
-		auto left_bindings = GetExpandedColumnBindings(op.children[0].write(), scans, expression_sources);
+		auto left_bindings = GetExpandedColumnBindingsInternal(GetChild(op, 0), sources);
 		if (join.join_type == JoinType::SEMI || join.join_type == JoinType::ANTI) {
 			return left_bindings;
 		}
@@ -58,31 +75,40 @@ GetExpandedColumnBindings(LogicalOperator &op, optional_ptr<vector<reference<Log
 			left_bindings.emplace_back(join.mark_index, ProjectionIndex(0));
 			return left_bindings;
 		}
-		auto right_bindings = GetExpandedColumnBindings(op.children[1].write(), scans, expression_sources);
+		auto right_bindings = GetExpandedColumnBindingsInternal(GetChild(op, 1), sources);
 		left_bindings.insert(left_bindings.end(), right_bindings.begin(), right_bindings.end());
 		return left_bindings;
 	}
 	case LogicalOperatorType::LOGICAL_CROSS_PRODUCT:
 	case LogicalOperatorType::LOGICAL_POSITIONAL_JOIN: {
-		auto left_bindings = GetExpandedColumnBindings(op.children[0].write(), scans, expression_sources);
-		auto right_bindings = GetExpandedColumnBindings(op.children[1].write(), scans, expression_sources);
+		auto left_bindings = GetExpandedColumnBindingsInternal(GetChild(op, 0), sources);
+		auto right_bindings = GetExpandedColumnBindingsInternal(GetChild(op, 1), sources);
 		left_bindings.insert(left_bindings.end(), right_bindings.begin(), right_bindings.end());
 		return left_bindings;
 	}
 	case LogicalOperatorType::LOGICAL_GET:
-		if (scans) {
-			scans->emplace_back(op.Cast<LogicalGet>());
+		if (sources) {
+			sources->scans.emplace_back(op.template Cast<LogicalGet>());
 		}
 		return op.GetColumnBindings();
 	case LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY:
 	case LogicalOperatorType::LOGICAL_PROJECTION:
-		if (expression_sources) {
-			expression_sources->emplace_back(op);
+		if (sources) {
+			sources->expression_sources.emplace_back(op);
 		}
 		return op.GetColumnBindings();
 	default:
 		return op.GetColumnBindings();
 	}
+}
+
+static vector<ColumnBinding> GetExpandedColumnBindings(const LogicalOperator &op) {
+	return GetExpandedColumnBindingsInternal<const LogicalOperator>(op, nullptr);
+}
+
+template <class OP>
+static vector<ColumnBinding> GetExpandedColumnBindings(OP &op, ExpandedBindingSources<OP> &sources) {
+	return GetExpandedColumnBindingsInternal<OP>(op, sources);
 }
 
 static TableIndex GetExpressionOutputTableIndex(const LogicalOperator &op) {
@@ -121,9 +147,11 @@ static bool CanCombineAggregateState(const BoundAggregateExpression &aggregate) 
 	return layout.field.IsFixedSize(layout.type);
 }
 
-enum class ConversionType {
-	TO_CANONICAL,
-	RESTORE_ORIGINAL,
+//! The part of an operator that a signature covers
+enum class PlanSignatureContent {
+	FULL,
+	WITHOUT_EXPRESSIONS,
+	WITHOUT_TABLE_FILTERS,
 };
 
 static void ClearPrivatePredicateMetadata(Expression &expression) {
@@ -139,46 +167,33 @@ static void ClearPrivatePredicateMetadata(Expression &expression) {
 
 class PlanSignatureColumnIndexMap {
 public:
-	explicit PlanSignatureColumnIndexMap(ArenaAllocator &allocator)
-	    : to_canonical(allocator), restore_original(allocator) {
+	explicit PlanSignatureColumnIndexMap(ArenaAllocator &allocator) : to_canonical(allocator) {
 	}
 
 public:
-	template <ConversionType TYPE>
 	bool Empty() const {
-		return GetMap<TYPE>().empty();
+		return to_canonical.empty();
 	}
 
 	void Insert(const ProjectionIndex original, const ProjectionIndex canonical) {
 		D_ASSERT(to_canonical.find(original) == to_canonical.end());
-		D_ASSERT(restore_original.find(canonical) == restore_original.end());
 		to_canonical.emplace(make_pair(original, canonical));
-		restore_original.emplace(make_pair(canonical, original));
 	}
 
-	template <ConversionType TYPE>
 	ProjectionIndex Get(const ProjectionIndex index) const {
-		D_ASSERT(!Empty<TYPE>());
-		return GetMap<TYPE>().at(index);
+		D_ASSERT(!Empty());
+		return to_canonical.at(index);
 	}
 
 private:
-	template <ConversionType TYPE>
-	const arena_unordered_map<ProjectionIndex, ProjectionIndex> &GetMap() const {
-		return TYPE == ConversionType::TO_CANONICAL ? to_canonical : restore_original;
-	}
-
-private:
-	//! Map from original column index to canonical column index (and reverse)
+	//! Map from original column index to canonical column index
 	arena_unordered_map<ProjectionIndex, ProjectionIndex> to_canonical;
-	arena_unordered_map<ProjectionIndex, ProjectionIndex> restore_original;
 };
 
 class PlanSignatureTableIndexMap {
 public:
 	explicit PlanSignatureTableIndexMap(ArenaAllocator &allocator_p)
-	    : allocator(allocator_p), table_index_map(allocator), to_canonical_table_index(allocator),
-	      restore_original_table_index(allocator), restore_original_table_filter_index(allocator) {
+	    : allocator(allocator_p), table_index_map(allocator), to_canonical_table_index(allocator) {
 	}
 
 public:
@@ -190,100 +205,88 @@ public:
 		table_index_map.at(table_index).Insert(original, canonical);
 	}
 
-	bool Canonicalize(LogicalOperator &op) {
-		constexpr auto TYPE = ConversionType::TO_CANONICAL;
-		Initialize<TYPE>(op);
-		ConvertTableIndices<TYPE>(op);
-		ConvertProjectionMaps<TYPE>(op);
-		auto can_materialize = ConvertColumnIndices<TYPE>(op);
-		ConvertChildren<TYPE>(op);
-		return ConvertExpressions<TYPE>(op) && can_materialize;
-	}
-
-	bool Restore(LogicalOperator &op) {
-		constexpr auto TYPE = ConversionType::RESTORE_ORIGINAL;
-		Initialize<TYPE>(op);
-		ConvertTableIndices<TYPE>(op);
-		ConvertProjectionMaps<TYPE>(op);
-		// Restore table-filter expressions while the scan columns still have canonical indexes.
-		ConvertChildren<TYPE>(op);
-		auto can_materialize = ConvertExpressions<TYPE>(op);
-		return ConvertColumnIndices<TYPE>(op) && can_materialize;
+	//! Returns a copy of the operator, without its children, that does not depend on the table indexes of the plan.
+	//! Returns nullptr if the operator cannot be materialized
+	unique_ptr<LogicalOperator> Canonicalize(const LogicalOperator &op, PlanSignatureContent content) {
+		Initialize(op);
+		auto canonical = op.Copy();
+		switch (content) {
+		case PlanSignatureContent::WITHOUT_EXPRESSIONS:
+			canonical->expressions.clear();
+			break;
+		case PlanSignatureContent::WITHOUT_TABLE_FILTERS:
+			canonical->Cast<LogicalGet>().table_filters.ClearFilters();
+			break;
+		case PlanSignatureContent::FULL:
+			break;
+		}
+		ConvertTableIndices(*canonical);
+		ClearProjectionMaps(*canonical);
+		if (!ConvertColumnIndices(*canonical)) {
+			return nullptr;
+		}
+		canonical->children.clear();
+		if (!ConvertExpressions(*canonical)) {
+			return nullptr;
+		}
+		return canonical;
 	}
 
 private:
-	template <ConversionType TYPE>
-	void Initialize(LogicalOperator &op) {
-		if (TYPE == ConversionType::TO_CANONICAL) {
-			// Clear temporary data structures
-			to_canonical_table_index.clear();
-			restore_original_table_index.clear();
-			restore_original_table_filter_index.clear();
-			column_ids.clear();
-			chunk_column_ids.clear();
-			projection_ids.clear();
-			table_indices.clear();
-			projection_maps.clear();
-			expression_info.clear();
-			D_ASSERT(optional_filter_bindings.empty());
-
-			// Store temporary mapping
-			for (auto &child_op : op.children) {
-				for (const auto &child_cb : GetExpandedColumnBindings(child_op.write())) {
-					const auto &original = child_cb.table_index;
-					auto it = to_canonical_table_index.find(original);
-					if (it != to_canonical_table_index.end()) {
-						continue; // We've seen this table index before
-					}
-					TableIndex canonical(CANONICAL_TABLE_INDEX_OFFSET + to_canonical_table_index.size());
-					D_ASSERT(to_canonical_table_index.find(original) == to_canonical_table_index.end());
-					D_ASSERT(restore_original_table_index.find(canonical) == restore_original_table_index.end());
-					to_canonical_table_index.emplace(make_pair(original, canonical));
-					restore_original_table_index.emplace(make_pair(canonical, original));
+	void Initialize(const LogicalOperator &op) {
+		to_canonical_table_index.clear();
+		table_indices.clear();
+		for (auto &child_op : op.children) {
+			for (const auto &child_cb : GetExpandedColumnBindings(*child_op)) {
+				const auto &original = child_cb.table_index;
+				auto it = to_canonical_table_index.find(original);
+				if (it != to_canonical_table_index.end()) {
+					continue; // We've seen this table index before
 				}
+				TableIndex canonical(CANONICAL_TABLE_INDEX_OFFSET + to_canonical_table_index.size());
+				to_canonical_table_index.emplace(make_pair(original, canonical));
 			}
 		}
 	}
 
-	template <ConversionType TYPE>
 	void ConvertTableIndices(LogicalOperator &op) {
 #ifdef D_ASSERT_IS_ENABLED
 		const auto table_indices_verification = op.GetTableIndex();
 #endif
 		switch (op.type) {
 		case LogicalOperatorType::LOGICAL_GET:
-			ConvertTableIndex<TYPE>(op.Cast<LogicalGet>().table_index, 0);
+			ConvertTableIndex(op.Cast<LogicalGet>().table_index, 0);
 			break;
 		case LogicalOperatorType::LOGICAL_CHUNK_GET:
-			ConvertTableIndex<TYPE>(op.Cast<LogicalColumnDataGet>().table_index, 0);
+			ConvertTableIndex(op.Cast<LogicalColumnDataGet>().table_index, 0);
 			break;
 		case LogicalOperatorType::LOGICAL_EXPRESSION_GET:
-			ConvertTableIndex<TYPE>(op.Cast<LogicalExpressionGet>().table_index, 0);
+			ConvertTableIndex(op.Cast<LogicalExpressionGet>().table_index, 0);
 			break;
 		case LogicalOperatorType::LOGICAL_DUMMY_SCAN:
-			ConvertTableIndex<TYPE>(op.Cast<LogicalDummyScan>().table_index, 0);
+			ConvertTableIndex(op.Cast<LogicalDummyScan>().table_index, 0);
 			break;
 		case LogicalOperatorType::LOGICAL_CTE_REF:
-			ConvertTableIndex<TYPE>(op.Cast<LogicalCTERef>().table_index, 0);
+			ConvertTableIndex(op.Cast<LogicalCTERef>().table_index, 0);
 			break;
 		case LogicalOperatorType::LOGICAL_PROJECTION:
-			ConvertTableIndex<TYPE>(op.Cast<LogicalProjection>().table_index, 0);
+			ConvertTableIndex(op.Cast<LogicalProjection>().table_index, 0);
 			break;
 		case LogicalOperatorType::LOGICAL_PIVOT:
-			ConvertTableIndex<TYPE>(op.Cast<LogicalPivot>().pivot_index, 0);
+			ConvertTableIndex(op.Cast<LogicalPivot>().pivot_index, 0);
 			break;
 		case LogicalOperatorType::LOGICAL_UNNEST:
-			ConvertTableIndex<TYPE>(op.Cast<LogicalUnnest>().unnest_index, 0);
+			ConvertTableIndex(op.Cast<LogicalUnnest>().unnest_index, 0);
 			break;
 		case LogicalOperatorType::LOGICAL_WINDOW:
-			ConvertTableIndex<TYPE>(op.Cast<LogicalWindow>().window_index, 0);
+			ConvertTableIndex(op.Cast<LogicalWindow>().window_index, 0);
 			break;
 		case LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY: {
 			auto &aggr = op.Cast<LogicalAggregate>();
-			ConvertTableIndex<TYPE>(aggr.group_index, 0);
-			ConvertTableIndex<TYPE>(aggr.aggregate_index, 1);
+			ConvertTableIndex(aggr.group_index, 0);
+			ConvertTableIndex(aggr.aggregate_index, 1);
 			if (aggr.groupings_index.IsValid()) {
-				ConvertTableIndex<TYPE>(aggr.groupings_index, 2);
+				ConvertTableIndex(aggr.groupings_index, 2);
 			}
 			break;
 		}
@@ -291,226 +294,144 @@ private:
 		case LogicalOperatorType::LOGICAL_COMPARISON_JOIN: {
 			auto &join = op.Cast<LogicalJoin>();
 			if (join.join_type == JoinType::MARK) {
-				ConvertTableIndex<TYPE>(join.mark_index, 0);
+				ConvertTableIndex(join.mark_index, 0);
 			}
 			break;
 		}
 		case LogicalOperatorType::LOGICAL_UNION:
 		case LogicalOperatorType::LOGICAL_EXCEPT:
 		case LogicalOperatorType::LOGICAL_INTERSECT:
-			ConvertTableIndex<TYPE>(op.Cast<LogicalSetOperation>().table_index, 0);
+			ConvertTableIndex(op.Cast<LogicalSetOperation>().table_index, 0);
 			break;
 		default:
 			break;
 		}
 #ifdef D_ASSERT_IS_ENABLED
-		if (TYPE == ConversionType::TO_CANONICAL) {
-			D_ASSERT(table_indices == table_indices_verification);
-		}
+		D_ASSERT(table_indices == table_indices_verification);
 #endif
 	}
 
-	template <ConversionType TYPE>
-	void ConvertProjectionMaps(LogicalOperator &op) {
+	static void ClearProjectionMaps(LogicalOperator &op) {
 		switch (op.type) {
 		case LogicalOperatorType::LOGICAL_ANY_JOIN:
 		case LogicalOperatorType::LOGICAL_COMPARISON_JOIN: {
 			auto &join = op.Cast<LogicalJoin>();
-			if (TYPE == ConversionType::TO_CANONICAL) {
-				D_ASSERT(projection_maps.empty());
-				projection_maps.push_back(std::move(join.left_projection_map));
-				projection_maps.push_back(std::move(join.right_projection_map));
-			} else {
-				D_ASSERT(TYPE == ConversionType::RESTORE_ORIGINAL);
-				D_ASSERT(!projection_maps.empty());
-				join.left_projection_map = std::move(projection_maps[0]);
-				join.right_projection_map = std::move(projection_maps[1]);
-			}
+			join.left_projection_map.clear();
+			join.right_projection_map.clear();
 			break;
 		}
-		case LogicalOperatorType::LOGICAL_FILTER: {
-			auto &filter = op.Cast<LogicalFilter>();
-			if (TYPE == ConversionType::TO_CANONICAL) {
-				D_ASSERT(projection_maps.empty());
-				projection_maps.push_back(std::move(filter.projection_map));
-			} else {
-				D_ASSERT(TYPE == ConversionType::RESTORE_ORIGINAL);
-				D_ASSERT(!projection_maps.empty());
-				filter.projection_map = std::move(projection_maps[0]);
-			}
+		case LogicalOperatorType::LOGICAL_FILTER:
+			op.Cast<LogicalFilter>().projection_map.clear();
 			break;
-		}
-		case LogicalOperatorType::LOGICAL_ORDER_BY: {
-			auto &order = op.Cast<LogicalOrder>();
-			if (TYPE == ConversionType::TO_CANONICAL) {
-				D_ASSERT(projection_maps.empty());
-				projection_maps.push_back(std::move(order.projection_map));
-			} else {
-				D_ASSERT(TYPE == ConversionType::RESTORE_ORIGINAL);
-				D_ASSERT(!projection_maps.empty());
-				order.projection_map = std::move(projection_maps[0]);
-			}
+		case LogicalOperatorType::LOGICAL_ORDER_BY:
+			op.Cast<LogicalOrder>().projection_map.clear();
 			break;
-		}
 		default:
 			break;
 		}
 	}
 
-	template <ConversionType TYPE>
 	void ConvertTableIndex(TableIndex &table_index, const idx_t i) {
-		switch (TYPE) {
-		case ConversionType::TO_CANONICAL:
-			D_ASSERT(table_indices.size() == i);
-			D_ASSERT(table_index_map.find(table_index) == table_index_map.end());
-			table_index_map.emplace(table_index, PlanSignatureColumnIndexMap(allocator));
-			table_indices.emplace_back(table_index);
-			table_index = TableIndex(CANONICAL_TABLE_INDEX_OFFSET + to_canonical_table_index.size() + i);
-			break;
-		case ConversionType::RESTORE_ORIGINAL:
-			table_index = table_indices[i];
-			break;
-		}
+		D_ASSERT(table_indices.size() == i);
+		D_ASSERT(table_index_map.find(table_index) == table_index_map.end());
+		table_index_map.emplace(table_index, PlanSignatureColumnIndexMap(allocator));
+		table_indices.emplace_back(table_index);
+		table_index = TableIndex(CANONICAL_TABLE_INDEX_OFFSET + to_canonical_table_index.size() + i);
 	}
 
-	template <ConversionType TYPE>
 	bool ConvertColumnIndices(LogicalOperator &op) {
 		if (op.type == LogicalOperatorType::LOGICAL_GET) {
 			auto &get = op.Cast<LogicalGet>();
-			switch (TYPE) {
-			case ConversionType::TO_CANONICAL: {
-				// Source ordinality is represented by the bound operators.
-				source_ordinality = get.source_ordinality;
-				get.source_ordinality = OrdinalityType::WITHOUT_ORDINALITY;
-				D_ASSERT(column_ids.empty());
-				// Grab selected GET columns and populate with all possible columns
-				column_ids = std::move(get.GetMutableColumnIds());
-				for (idx_t col_idx = 0; col_idx < get.names.size(); col_idx++) {
-					get.GetMutableColumnIds().push_back(ColumnIndex(col_idx));
-				}
-				for (const auto &vc : get.virtual_columns) {
-					get.GetMutableColumnIds().push_back(ColumnIndex(vc.first));
-				}
+			// Source ordinality is represented by the bound operators.
+			get.source_ordinality = OrdinalityType::WITHOUT_ORDINALITY;
+			// Grab selected GET columns and populate with all possible columns
+			const auto column_ids = get.GetColumnIds();
+			get.GetMutableColumnIds().clear();
+			for (idx_t col_idx = 0; col_idx < get.names.size(); col_idx++) {
+				get.GetMutableColumnIds().push_back(ColumnIndex(col_idx));
+			}
+			for (const auto &vc : get.virtual_columns) {
+				get.GetMutableColumnIds().push_back(ColumnIndex(vc.first));
+			}
 
-				// Also temporarily don't project any columns out
-				projection_ids = std::move(get.projection_ids);
+			// Also don't project any columns out
+			const auto projection_ids = get.projection_ids;
+			get.projection_ids.clear();
 
-				// FIXME: can probably work for nested columns in the future
-				for (const auto &col_id : column_ids) {
-					if (col_id.IsVirtualColumn() || col_id.HasChildren()) {
-						return false;
-					}
-				}
-
-				auto register_filter_index = [&](ProjectionIndex filter_index) {
-					D_ASSERT(filter_index.GetIndex() < column_ids.size());
-					const auto canonical_index = ProjectionIndex(column_ids[filter_index.GetIndex()].GetPrimaryIndex());
-					auto entry = restore_original_table_filter_index.emplace(canonical_index, filter_index);
-					return entry.second || entry.first->second == filter_index;
-				};
-				bool valid_filter_indexes = true;
-				get.table_filters.VisitColumns([&](ProjectionIndex column) {
-					valid_filter_indexes = valid_filter_indexes && register_filter_index(column);
-				});
-				if (!valid_filter_indexes) {
-					restore_original_table_filter_index.clear();
+			// FIXME: can probably work for nested columns in the future
+			for (const auto &col_id : column_ids) {
+				if (col_id.IsVirtualColumn() || col_id.HasChildren()) {
 					return false;
 				}
-				if (!restore_original_table_filter_index.empty()) {
-					get.table_filters.RemapColumns([&](ProjectionIndex column) {
-						return ProjectionIndex(column_ids[column.GetIndex()].GetPrimaryIndex());
-					});
-				}
-
-				// Store mapping for base tables
-				auto &column_index_map = table_index_map.at(table_indices[0]);
-				if (projection_ids.empty()) {
-					for (idx_t col_idx = 0; col_idx < column_ids.size(); col_idx++) {
-						ProjectionIndex primary_index(column_ids[col_idx].GetPrimaryIndex());
-						column_index_map.Insert(ProjectionIndex(col_idx), primary_index);
-					}
-				} else {
-					for (const auto &proj_id : projection_ids) {
-						ProjectionIndex primary_index(column_ids[proj_id].GetPrimaryIndex());
-						column_index_map.Insert(proj_id, primary_index);
-					}
-				}
-				break;
 			}
-			case ConversionType::RESTORE_ORIGINAL:
-				get.source_ordinality = source_ordinality;
-				D_ASSERT(!column_ids.empty());
-				get.GetMutableColumnIds() = std::move(column_ids);
-				D_ASSERT(get.projection_ids.empty());
-				get.projection_ids = std::move(projection_ids);
-				if (!restore_original_table_filter_index.empty()) {
-					get.table_filters.RemapColumns(
-					    [&](ProjectionIndex column) { return restore_original_table_filter_index.at(column); });
+
+			// Filters refer to the columns of the table, so two selected columns cannot refer to the same one
+			unordered_map<ProjectionIndex, ProjectionIndex> filter_indexes;
+			bool valid_filter_indexes = true;
+			get.table_filters.VisitColumns([&](ProjectionIndex column) {
+				D_ASSERT(column.GetIndex() < column_ids.size());
+				const auto canonical_index = ProjectionIndex(column_ids[column.GetIndex()].GetPrimaryIndex());
+				auto entry = filter_indexes.emplace(canonical_index, column);
+				valid_filter_indexes = valid_filter_indexes && (entry.second || entry.first->second == column);
+			});
+			if (!valid_filter_indexes) {
+				return false;
+			}
+			if (!filter_indexes.empty()) {
+				get.table_filters.RemapColumns([&](ProjectionIndex column) {
+					return ProjectionIndex(column_ids[column.GetIndex()].GetPrimaryIndex());
+				});
+			}
+
+			// Store mapping for base tables
+			auto &column_index_map = table_index_map.at(table_indices[0]);
+			if (projection_ids.empty()) {
+				for (idx_t col_idx = 0; col_idx < column_ids.size(); col_idx++) {
+					ProjectionIndex primary_index(column_ids[col_idx].GetPrimaryIndex());
+					column_index_map.Insert(ProjectionIndex(col_idx), primary_index);
 				}
-				break;
+			} else {
+				for (const auto &proj_id : projection_ids) {
+					ProjectionIndex primary_index(column_ids[proj_id].GetPrimaryIndex());
+					column_index_map.Insert(proj_id, primary_index);
+				}
 			}
 		}
 		if (op.type == LogicalOperatorType::LOGICAL_CHUNK_GET) {
 			auto &get = op.Cast<LogicalColumnDataGet>();
-			switch (TYPE) {
-			case ConversionType::TO_CANONICAL: {
-				D_ASSERT(chunk_column_ids.empty());
-				chunk_column_ids = get.GetColumnIds();
+			const auto column_ids = get.GetColumnIds();
 
-				unordered_set<column_t> selected_columns;
-				for (auto column_id : chunk_column_ids) {
-					if (!selected_columns.insert(column_id).second) {
-						return false;
-					}
+			unordered_set<column_t> selected_columns;
+			for (auto column_id : column_ids) {
+				if (!selected_columns.insert(column_id).second) {
+					return false;
 				}
-
-				// Expose all collection columns so pruning does not change the scan signature.
-				vector<column_t> all_column_ids;
-				all_column_ids.reserve(get.chunk_types.size());
-				for (idx_t column_id = 0; column_id < get.chunk_types.size(); column_id++) {
-					all_column_ids.push_back(column_id);
-				}
-				get.SetColumnIds(std::move(all_column_ids));
-
-				auto &column_index_map = table_index_map.at(table_indices[0]);
-				for (idx_t column_idx = 0; column_idx < chunk_column_ids.size(); column_idx++) {
-					column_index_map.Insert(ProjectionIndex(column_idx), ProjectionIndex(chunk_column_ids[column_idx]));
-				}
-				break;
 			}
-			case ConversionType::RESTORE_ORIGINAL:
-				get.SetColumnIds(std::move(chunk_column_ids));
-				break;
+
+			// Expose all collection columns so pruning does not change the scan signature.
+			vector<column_t> all_column_ids;
+			all_column_ids.reserve(get.chunk_types.size());
+			for (idx_t column_id = 0; column_id < get.chunk_types.size(); column_id++) {
+				all_column_ids.push_back(column_id);
+			}
+			get.SetColumnIds(std::move(all_column_ids));
+
+			auto &column_index_map = table_index_map.at(table_indices[0]);
+			for (idx_t column_idx = 0; column_idx < column_ids.size(); column_idx++) {
+				column_index_map.Insert(ProjectionIndex(column_idx), ProjectionIndex(column_ids[column_idx]));
 			}
 		}
 		return true;
 	}
 
-	template <ConversionType TYPE>
-	void ConvertChildren(LogicalOperator &op) {
-		switch (TYPE) {
-		case ConversionType::TO_CANONICAL:
-			D_ASSERT(children.empty());
-			children = std::move(op.children);
-			break;
-		case ConversionType::RESTORE_ORIGINAL:
-			D_ASSERT(op.children.empty());
-			op.children = std::move(children);
-			break;
-		}
-	}
-
-	template <ConversionType TYPE>
 	bool ConvertExpressions(LogicalOperator &op) {
-		idx_t info_idx = 0;
 		bool can_materialize = true;
-		// the conversion writes to every expression and keeps references to them until they are restored
 		std::function<void(ExpressionPtr &)> convert = [&](ExpressionPtr &expr) {
 			if (!expr) {
 				return;
 			}
-			ConvertExpression<TYPE>(expr, info_idx, can_materialize);
-			ExpressionIterator::EnumerateChildren(expr.write(), convert);
+			ConvertExpression(expr, can_materialize);
+			ExpressionIterator::EnumerateChildren(expr, convert);
 		};
 		LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expr) { convert(*expr); });
 		if (op.type == LogicalOperatorType::LOGICAL_GET) {
@@ -519,65 +440,33 @@ private:
 				convert(ExpressionFilter::GetExpressionFilter(*entry, "CommonSubplanOptimizer").expr);
 			}
 		}
-		if (TYPE == ConversionType::RESTORE_ORIGINAL) {
-			for (auto &entry : optional_filter_bindings) {
-				entry.first.get().BindInfoMutable() = std::move(entry.second);
-			}
-			optional_filter_bindings.clear();
-		}
-		D_ASSERT(TYPE != ConversionType::RESTORE_ORIGINAL || info_idx == expression_info.size());
 		return can_materialize;
 	}
 
-	template <ConversionType TYPE>
-	void ConvertExpression(ExpressionPtr &expr_p, idx_t &info_idx, bool &can_materialize) {
-		const auto &table_index_mapping =
-		    TYPE == ConversionType::TO_CANONICAL ? to_canonical_table_index : restore_original_table_index;
-
-		// Determine the default fields: these are cleared when converting to canonical and restored afterwards
-		Identifier alias;
-		QueryLocation query_location;
-		switch (TYPE) {
-		case ConversionType::TO_CANONICAL:
-			expression_info.emplace_back(expr_p->GetAlias(), expr_p->GetQueryLocation());
-			break;
-		case ConversionType::RESTORE_ORIGINAL: {
-			auto &info = expression_info[info_idx++];
-			alias = std::move(info.first);
-			query_location = info.second;
-			break;
-		}
-		}
-
-		if (expr_p->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
+	void ConvertExpression(ExpressionPtr &expr, bool &can_materialize) {
+		if (expr->GetExpressionClass() == ExpressionClass::BOUND_COLUMN_REF) {
 			// Replace column binding
-			auto &col_ref = expr_p->Cast<BoundColumnRefExpression>();
+			auto &col_ref = expr->Cast<BoundColumnRefExpression>();
 			auto binding = col_ref.Binding();
-			const auto lookup_idx = TYPE == ConversionType::TO_CANONICAL
-			                            ? binding.table_index
-			                            : restore_original_table_index.at(binding.table_index);
-			auto &table_map = table_index_map.at(lookup_idx);
-			if (!table_map.Empty<TYPE>()) {
+			auto &table_map = table_index_map.at(binding.table_index);
+			if (!table_map.Empty()) {
 				// Replace column index
-				binding.column_index = table_map.Get<TYPE>(binding.column_index);
+				binding.column_index = table_map.Get(binding.column_index);
 			}
 			// Replace table index
-			binding.table_index = table_index_mapping.at(binding.table_index);
-			expr_p = make_uniq<BoundColumnRefExpression>(std::move(alias), col_ref.GetReturnType(), binding,
-			                                             col_ref.Depth(), query_location);
-		} else {
-			expr_p.write().SetAlias(std::move(alias));
-			expr_p.write().SetQueryLocation(query_location);
+			binding.table_index = to_canonical_table_index.at(binding.table_index);
+			expr = make_uniq<BoundColumnRefExpression>(col_ref.GetReturnType(), binding, col_ref.Depth());
+		} else if (!expr->GetAlias().empty() || expr->GetQueryLocation().IsValid()) {
+			// The alias and query location do not change what an expression computes
+			auto &expression = expr.write();
+			expression.SetAlias(Identifier());
+			expression.SetQueryLocation(QueryLocation());
 		}
-		if (TYPE == ConversionType::TO_CANONICAL && ExpressionFilter::GetOptionalFilterChild(*expr_p)) {
-			auto &function = expr_p.write().Cast<BoundFunctionExpression>();
-			auto copy = function.BindInfo()->Copy();
-			optional_filter_bindings.emplace_back(function, std::move(function.BindInfoMutable()));
-			function.BindInfoMutable() = std::move(copy);
+		if (ExpressionFilter::GetOptionalFilterChild(*expr)) {
 			// Private references index the optional function's arguments, so only clear their metadata.
-			ClearPrivatePredicateMetadata(*ExpressionFilter::GetOptionalFilterChildMutable(function));
+			ClearPrivatePredicateMetadata(*ExpressionFilter::GetOptionalFilterChildMutable(expr.write()));
 		}
-		if (expr_p->IsVolatile()) {
+		if (expr->IsVolatile()) {
 			can_materialize = false;
 		}
 	}
@@ -592,25 +481,10 @@ private:
 	//! Map from original table index to column index map
 	arena_unordered_map<TableIndex, PlanSignatureColumnIndexMap> table_index_map;
 
-	//! Temporary map from original table index to canonical table index (and reverse)
+	//! Temporary map from original table index to canonical table index
 	arena_unordered_map<TableIndex, TableIndex> to_canonical_table_index;
-	arena_unordered_map<TableIndex, TableIndex> restore_original_table_index;
-	//! Temporary map from canonical table filter index to original table filter index
-	arena_unordered_map<ProjectionIndex, ProjectionIndex> restore_original_table_filter_index;
-	//! Temporary vector to store table indices
+	//! Temporary vector to store the original table indices of the operator
 	vector<TableIndex> table_indices;
-	//! Temporary vector to store projection maps
-	vector<vector<ProjectionIndex>> projection_maps;
-
-	//! Utility to temporarily store column ids, projection_ids, table indices, expression info and children
-	OrdinalityType source_ordinality = OrdinalityType::WITHOUT_ORDINALITY;
-	vector<ColumnIndex> column_ids;
-	vector<column_t> chunk_column_ids;
-	vector<ProjectionIndex> projection_ids;
-	vector<pair<Identifier, QueryLocation>> expression_info;
-	//! Restore the original shared bind data after serializing the temporary predicate copies.
-	vector<pair<reference<BoundFunctionExpression>, cow_ptr<FunctionData>>> optional_filter_bindings;
-	vector<LogicalOperatorPtr> children;
 };
 
 class PlanSignatureCreateState;
@@ -625,9 +499,10 @@ private:
 	}
 
 public:
-	static optional_ptr<const PlanSignature> Create(PlanSignatureCreateState &state, LogicalOperator &op,
+	static optional_ptr<const PlanSignature> Create(PlanSignatureCreateState &state, const LogicalOperator &op,
 	                                                vector<reference<const PlanSignature>> &&child_signatures,
-	                                                const vector<vector<ColumnBinding>> &positional_inputs = {});
+	                                                const vector<vector<ColumnBinding>> &positional_inputs = {},
+	                                                PlanSignatureContent content = PlanSignatureContent::FULL);
 
 	PlanSignature(PlanSignature &&) = default;
 	PlanSignature(const PlanSignature &) = delete;
@@ -674,7 +549,7 @@ private:
 		return String::Reference(char_ptr_cast(stream.GetData() + offset), NumericCast<uint32_t>(length));
 	}
 
-	static bool OperatorIsSupported(LogicalOperator &op) {
+	static bool OperatorIsSupported(const LogicalOperator &op) {
 		if (!op.SupportSerialization()) {
 			if (op.type != LogicalOperatorType::LOGICAL_GET) {
 				return false;
@@ -797,7 +672,7 @@ public:
 private:
 	friend class PlanSignature;
 
-	bool SerializeOperator(LogicalOperator &op) {
+	bool SerializeOperator(const LogicalOperator &op) {
 		bool serializable = true;
 		serializer.Begin();
 		try {
@@ -826,29 +701,28 @@ private:
 	    signatures;
 };
 
-optional_ptr<const PlanSignature> PlanSignature::Create(PlanSignatureCreateState &state, LogicalOperator &op,
+optional_ptr<const PlanSignature> PlanSignature::Create(PlanSignatureCreateState &state, const LogicalOperator &op,
                                                         vector<reference<const PlanSignature>> &&child_signatures,
-                                                        const vector<vector<ColumnBinding>> &positional_inputs) {
+                                                        const vector<vector<ColumnBinding>> &positional_inputs,
+                                                        PlanSignatureContent content) {
 	if (!OperatorIsSupported(op)) {
 		return nullptr;
 	}
 
-	auto can_materialize = state.table_index_map.Canonicalize(op);
+	const auto canonical = state.table_index_map.Canonicalize(op, content);
+	if (!canonical) {
+		return nullptr; // Cannot materialize, no point in adding it
+	}
 
 	// Serialize canonical representation of operator
 	const auto offset = state.stream.GetPosition();
 	state.serializer.Begin();
 	state.serializer.WriteProperty(100, "positional_inputs", positional_inputs);
 	state.serializer.End();
-	can_materialize = state.SerializeOperator(op) && can_materialize;
-	const auto length = state.stream.GetPosition() - offset;
-
-	// Convert back from canonical
-	state.table_index_map.Restore(op);
-
-	if (!can_materialize) {
-		return nullptr; // Cannot materialize, no point in adding it
+	if (!state.SerializeOperator(*canonical)) {
+		return nullptr;
 	}
+	const auto length = state.stream.GetPosition() - offset;
 
 	// Collect some statistics so we can select a good candidate later
 	idx_t operator_count = 1;
@@ -1338,7 +1212,7 @@ public:
 	}
 
 private:
-	bool CanExpandExpressionOutputs(LogicalOperator &op) {
+	bool CanExpandExpressionOutputs(const LogicalOperator &op) {
 		switch (op.type) {
 		case LogicalOperatorType::LOGICAL_PROJECTION:
 			break;
@@ -1364,7 +1238,7 @@ private:
 			}
 		}
 		unordered_map<TableIndex, TableIndex> input_tables;
-		for (const auto &binding : GetExpandedColumnBindings(op.children[0].write())) {
+		for (const auto &binding : GetExpandedColumnBindings(*op.children[0])) {
 			const auto canonical_table_index = to_canonical_table_index.at(binding.table_index);
 			auto entry = input_tables.emplace(canonical_table_index, binding.table_index);
 			if (!entry.second && entry.first->second != binding.table_index) {
@@ -1376,7 +1250,7 @@ private:
 	}
 
 	void RegisterExpressionBindings(LogicalOperatorPtr &op) {
-		if (!CanExpandExpressionOutputs(op.write())) {
+		if (!CanExpandExpressionOutputs(*op)) {
 			return;
 		}
 		const auto output_table_index = GetExpressionOutputTableIndex(*op);
@@ -1433,14 +1307,10 @@ private:
 		default:
 			break;
 		}
-		if (CanExpandExpressionOutputs(op.write())) {
-			// Match the row domain separately from the expandable expression outputs.
-			auto expressions = std::move(op.write().expressions);
-			auto signature = PlanSignature::Create(state, op.write(), std::move(child_signatures), positional_inputs);
-			op.write().expressions = std::move(expressions);
-			return signature;
-		}
-		return PlanSignature::Create(state, op.write(), std::move(child_signatures), positional_inputs);
+		// Match the row domain separately from the expandable expression outputs.
+		const auto content =
+		    CanExpandExpressionOutputs(*op) ? PlanSignatureContent::WITHOUT_EXPRESSIONS : PlanSignatureContent::FULL;
+		return PlanSignature::Create(state, *op, std::move(child_signatures), positional_inputs, content);
 	}
 
 	arena_vector<ColumnBinding> GetCanonicalBindings(LogicalOperator &op) {
@@ -1486,9 +1356,7 @@ private:
 		const auto &table_index_map = state.table_index_map.GetMap();
 		const auto canonical_table_index = to_canonical_table_index.at(binding.table_index);
 		auto &table_map = table_index_map.at(binding.table_index);
-		auto column_index = table_map.Empty<ConversionType::TO_CANONICAL>()
-		                        ? binding.column_index
-		                        : table_map.Get<ConversionType::TO_CANONICAL>(binding.column_index);
+		auto column_index = table_map.Empty() ? binding.column_index : table_map.Get(binding.column_index);
 		return ColumnBinding(canonical_table_index, column_index);
 	}
 
@@ -1501,15 +1369,14 @@ private:
 	}
 
 	SubplanBindings GetAvailableBindings(LogicalOperator &op) {
-		vector<reference<LogicalGet>> scans;
-		vector<reference<LogicalOperator>> expression_sources;
-		const auto expanded_bindings = GetExpandedColumnBindings(op, scans, expression_sources);
+		ExpandedBindingSources<LogicalOperator> sources;
+		const auto expanded_bindings = GetExpandedColumnBindings(op, sources);
 		const auto canonical_bindings = GetCanonicalBindings(expanded_bindings);
 		SubplanBindings result;
 		for (idx_t i = 0; i < expanded_bindings.size(); i++) {
 			result.bindings.emplace(canonical_bindings[i], expanded_bindings[i]);
 		}
-		for (auto &scan : scans) {
+		for (auto &scan : sources.scans) {
 			if (!CanExpandScan(scan)) {
 				continue;
 			}
@@ -1520,7 +1387,7 @@ private:
 				entry.first->second = nullptr;
 			}
 		}
-		for (auto &op : expression_sources) {
+		for (auto &op : sources.expression_sources) {
 			auto table_index = to_canonical_table_index.find(GetExpressionOutputTableIndex(op));
 			if (table_index == to_canonical_table_index.end()) {
 				continue; // Generated CTE reader projections expose only their existing bindings.
@@ -1790,16 +1657,16 @@ private:
 			}
 			children.emplace_back(*signature);
 		}
-		auto create = [&]() {
-			return PlanSignature::Create(state, op.write(), std::move(children));
+		auto create = [&](PlanSignatureContent content) {
+			return PlanSignature::Create(state, *op, std::move(children), {}, content);
 		};
 		if (!movable || op->type != LogicalOperatorType::LOGICAL_GET) {
-			return create();
+			return create(PlanSignatureContent::FULL);
 		}
-		auto &get = op.write().Cast<LogicalGet>();
+		auto &get = op->Cast<LogicalGet>();
 		if (!get.children.empty() || get.dynamic_filters || get.extra_info.sample_options ||
 		    get.has_pushed_projection) {
-			return create();
+			return create(PlanSignatureContent::FULL);
 		}
 		bool shareable = true;
 		get.table_filters.VisitFilters([&](const TableFilter &entry, array_ptr<const ProjectionIndex>) {
@@ -1807,11 +1674,10 @@ private:
 			shareable &= CanShareSubplanExpression(*filter.expr) && !ExpressionFilter::IsOptionalFilter(filter);
 		});
 		if (!shareable) {
-			return create();
+			return create(PlanSignatureContent::FULL);
 		}
-		auto filters = std::move(get.table_filters);
-		auto signature = create();
-		get.table_filters = std::move(filters);
+		// The scans of a group only differ in their filters
+		auto signature = create(PlanSignatureContent::WITHOUT_TABLE_FILTERS);
 		candidate.scans.emplace_back(op);
 		return signature;
 	}

@@ -56,8 +56,7 @@ public:
 			for (auto &consumer : info.consumers) {
 				eligible &= !consumer.ref.is_recurring && consumer.ref.correlated_columns == 0;
 			}
-			if (eligible && info.ValidateProducerBindings() &&
-			    LogicalSubtreeIsRepeatable(info.cte.children[0].write())) {
+			if (eligible && info.ValidateProducerBindings() && LogicalSubtreeIsRepeatable(*info.cte.children[0])) {
 				producers.emplace(entry.first, make_uniq<Producer>(std::move(entry.second)));
 			}
 		}

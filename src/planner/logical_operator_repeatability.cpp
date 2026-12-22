@@ -11,7 +11,7 @@
 
 namespace duckdb {
 
-static bool ExpressionIsRepeatable(ExpressionPtr &expression) {
+static bool ExpressionIsRepeatable(const ExpressionPtr &expression) {
 	if (expression->IsVolatile()) {
 		return false;
 	}
@@ -126,32 +126,32 @@ static LogicalOperatorRepeatability ClassifyOperatorType(const LogicalOperator &
 	return LogicalOperatorRepeatability::UNKNOWN;
 }
 
-LogicalOperatorRepeatability ClassifyLogicalOperatorLocalRepeatability(LogicalOperator &op) {
+LogicalOperatorRepeatability ClassifyLogicalOperatorLocalRepeatability(const LogicalOperator &op) {
 	auto classification = ClassifyOperatorType(op);
 	if (classification != LogicalOperatorRepeatability::REPEATABLE) {
 		return classification;
 	}
 	bool expressions_repeatable = true;
-	LogicalOperatorVisitor::EnumerateExpressions(op, [&](ExpressionPtr *expression) {
+	LogicalOperatorVisitor::EnumerateExpressions(op, [&](const ExpressionPtr *expression) {
 		expressions_repeatable = expressions_repeatable && ExpressionIsRepeatable(*expression);
 	});
 	return expressions_repeatable ? LogicalOperatorRepeatability::REPEATABLE
 	                              : LogicalOperatorRepeatability::NON_REPEATABLE;
 }
 
-LogicalOperatorRepeatability ClassifyLogicalOperatorRepeatability(LogicalOperator &op) {
+LogicalOperatorRepeatability ClassifyLogicalOperatorRepeatability(const LogicalOperator &op) {
 	if (op.HasSideEffects()) {
 		return LogicalOperatorRepeatability::NON_REPEATABLE;
 	}
 	return ClassifyLogicalOperatorLocalRepeatability(op);
 }
 
-bool LogicalSubtreeIsRepeatable(LogicalOperator &op) {
+bool LogicalSubtreeIsRepeatable(const LogicalOperator &op) {
 	if (ClassifyLogicalOperatorRepeatability(op) != LogicalOperatorRepeatability::REPEATABLE) {
 		return false;
 	}
 	for (auto &child : op.children) {
-		if (!LogicalSubtreeIsRepeatable(child.write())) {
+		if (!LogicalSubtreeIsRepeatable(*child)) {
 			return false;
 		}
 	}

@@ -97,10 +97,10 @@ LogicalOperatorPtr DisjunctiveJoinRewriter::OptimizeInternal(LogicalOperatorPtr 
 	                           replacements);
 
 	// Every branch must consume the same input occurrences unless copying is proven safe.
-	auto right_materialize = LogicalSubtreeIsRepeatable(right_child.write()) ? CTEMaterialize::CTE_MATERIALIZE_DEFAULT
-	                                                                         : CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
-	auto left_materialize = LogicalSubtreeIsRepeatable(left_child.write()) ? CTEMaterialize::CTE_MATERIALIZE_DEFAULT
-	                                                                       : CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
+	auto right_materialize = LogicalSubtreeIsRepeatable(*right_child) ? CTEMaterialize::CTE_MATERIALIZE_DEFAULT
+	                                                                  : CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
+	auto left_materialize = LogicalSubtreeIsRepeatable(*left_child) ? CTEMaterialize::CTE_MATERIALIZE_DEFAULT
+	                                                                : CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
 	epilogue = make_uniq<LogicalMaterializedCTE>("rhs_cte", right_cte.table_index, right_cte.output_types.size(),
 	                                             std::move(right_child), std::move(epilogue), right_materialize);
 
