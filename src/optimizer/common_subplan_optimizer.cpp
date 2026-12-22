@@ -733,21 +733,97 @@ optional_ptr<const PlanSignature> PlanSignature::Create(PlanSignatureCreateState
 	return state.Intern(PlanSignature(state.stream, offset, length, std::move(child_signatures), operator_count));
 }
 
+//! Numbers the operators of a plan while it is only read, and gives write access to them afterwards
+class PlanNodes {
+public:
+	static constexpr idx_t ROOT = 0;
+
+	explicit PlanNodes(const LogicalOperatorPtr &root) {
+		nodes.emplace_back(root, ROOT, 0, 0);
+	}
+
+public:
+	const LogicalOperatorPtr &Get(idx_t node) const {
+		return nodes[node].op;
+	}
+
+	idx_t Parent(idx_t node) const {
+		return nodes[node].parent;
+	}
+
+	idx_t Depth(idx_t node) const {
+		return nodes[node].depth;
+	}
+
+	idx_t Count() const {
+		return nodes.size();
+	}
+
+	//! Numbers the children of a node, which get consecutive numbers, and returns the number of the first child
+	idx_t AddChildren(idx_t node) {
+		const auto first_child = nodes.size();
+		const auto depth = Depth(node) + 1;
+		auto &children = Get(node)->children;
+		for (idx_t child_idx = 0; child_idx < children.size(); child_idx++) {
+			nodes.emplace_back(children[child_idx], node, child_idx, depth);
+		}
+		return first_child;
+	}
+
+	bool IsWritable() const {
+		return !slots.empty();
+	}
+
+	//! Makes the numbered operators writable: this copies the ones that are shared with another plan
+	void MakeWritable(LogicalOperatorPtr &root) {
+		D_ASSERT(!IsWritable());
+		D_ASSERT(RefersToSameObject(root, Get(ROOT)));
+		slots.reserve(nodes.size());
+		slots.emplace_back(root);
+		for (idx_t node = 1; node < nodes.size(); node++) {
+			auto &slot = slots[nodes[node].parent].get().write().children[nodes[node].child_index];
+			slots.emplace_back(slot);
+			nodes[node].op = slot;
+		}
+	}
+
+	LogicalOperatorPtr &GetMutable(idx_t node) {
+		D_ASSERT(IsWritable());
+		return slots[node];
+	}
+
+private:
+	struct Node {
+		Node(const LogicalOperatorPtr &op, idx_t parent, idx_t child_index, idx_t depth)
+		    : op(op), parent(parent), child_index(child_index), depth(depth) {
+		}
+
+		reference<const LogicalOperatorPtr> op;
+		idx_t parent;
+		idx_t child_index;
+		idx_t depth;
+	};
+
+	vector<Node> nodes;
+	vector<reference<LogicalOperatorPtr>> slots;
+};
+
 struct Subplan {
-	reference<LogicalOperatorPtr> op;
+	//! The number of the operator in PlanNodes
+	idx_t node;
 	arena_vector<ColumnBinding> canonical_bindings;
 };
 
 struct SubplanInfo {
-	SubplanInfo(ArenaAllocator &allocator, LogicalOperatorPtr &op, arena_vector<idx_t> &&canonical_table_indices_p,
+	SubplanInfo(ArenaAllocator &allocator, idx_t node, arena_vector<idx_t> &&canonical_table_indices_p,
 	            arena_vector<ColumnBinding> &&canonical_bindings)
 	    : canonical_table_indices(std::move(canonical_table_indices_p)), subplans(allocator),
-	      lowest_common_ancestor(op) {
-		subplans.push_back({op, std::move(canonical_bindings)});
+	      lowest_common_ancestor(node) {
+		subplans.push_back({node, std::move(canonical_bindings)});
 	}
 	arena_vector<idx_t> canonical_table_indices;
 	arena_vector<Subplan> subplans;
-	reference<LogicalOperatorPtr> lowest_common_ancestor;
+	idx_t lowest_common_ancestor;
 };
 
 using subplan_map_t =
@@ -800,33 +876,16 @@ private:
 //===--------------------------------------------------------------------===//
 class CommonSubplanFinder {
 public:
-	explicit CommonSubplanFinder(ClientContext &context) : state(context) {
+	CommonSubplanFinder(ClientContext &context, const LogicalOperatorPtr &plan) : state(context), nodes(plan) {
 	}
 
 private:
-	struct OperatorInfo {
-		OperatorInfo(LogicalOperatorPtr &parent_p, const idx_t &depth_p) : parent(parent_p), depth(depth_p) {
-		}
-
-		LogicalOperatorPtr &parent;
-		const idx_t depth;
-		optional_ptr<const PlanSignature> signature;
-	};
-
 	struct StackNode {
-		explicit StackNode(LogicalOperatorPtr &op_p) : op(op_p), child_index(0) {
+		StackNode(idx_t node, idx_t first_child) : node(node), first_child(first_child), child_index(0) {
 		}
 
-		bool HasMoreChildren() const {
-			return child_index < op->children.size();
-		}
-
-		LogicalOperatorPtr &GetNextChild() {
-			D_ASSERT(child_index < op->children.size());
-			return op.write().children[child_index++];
-		};
-
-		LogicalOperatorPtr &op;
+		idx_t node;
+		idx_t first_child;
 		idx_t child_index;
 	};
 
@@ -838,19 +897,20 @@ private:
 
 	using subplan_stats_map_t = reference_map_t<const LogicalOperator, SubplanStats>;
 
+	template <class OP>
 	struct SubplanBindings {
 		struct ExpressionSource {
-			ExpressionSource(LogicalOperator &op, const vector<ExpressionPtr> &expressions, SubplanBindings input)
+			ExpressionSource(OP &op, const vector<ExpressionPtr> &expressions, SubplanBindings input)
 			    : op(op), expressions(expressions), input(make_uniq<SubplanBindings>(std::move(input))) {
 			}
 
-			LogicalOperator &op;
+			OP &op;
 			const vector<ExpressionPtr> &expressions;
 			unique_ptr<SubplanBindings> input;
 		};
 
 		column_binding_map_t<ColumnBinding> bindings;
-		unordered_map<TableIndex, optional_ptr<LogicalGet>> scans;
+		unordered_map<TableIndex, optional_ptr<typename ExpandedBindingSources<OP>::scan_type>> scans;
 		unordered_map<TableIndex, unique_ptr<ExpressionSource>> expression_sources;
 
 		bool Contains(const ColumnBinding &binding) const {
@@ -904,50 +964,56 @@ private:
 	};
 
 public:
-	void FindCommonSubplans(reference<LogicalOperatorPtr> root) {
-		// Filtering does not change the tree. Discard its statistics before CTE extraction starts.
+	//! Finds the common subplans without writing to the plan
+	void FindCommonSubplans() {
+		// Discard the statistics before CTE extraction starts.
 		subplan_stats_map_t subplan_stats;
-		CollectCommonSubplans(root, subplan_stats);
+		CollectCommonSubplans(subplan_stats);
 		FilterSubplans(subplan_stats);
 	}
 
 private:
-	void CollectCommonSubplans(reference<LogicalOperatorPtr> root, subplan_stats_map_t &subplan_stats) {
+	idx_t AddChildren(idx_t node) {
+		const auto first_child = nodes.AddChildren(node);
+		signatures.resize(nodes.Count());
+		return first_child;
+	}
+
+	void CollectCommonSubplans(subplan_stats_map_t &subplan_stats) {
 		// Find first operator with more than 1 child
-		while (root.get()->children.size() == 1) {
-			root = root.get().write().children[0];
+		auto root = PlanNodes::ROOT;
+		while (nodes.Get(root)->children.size() == 1) {
+			root = AddChildren(root);
 		}
 
 		// Recurse through query plan using stack-based recursion
 		arena_vector<StackNode> stack(state.allocator);
-		stack.emplace_back(root);
-		operator_infos.emplace(root, OperatorInfo(root, 0));
+		stack.emplace_back(root, AddChildren(root));
 
 		while (!stack.empty()) {
 			auto &current = stack.back();
+			const auto node = current.node;
+			auto &op = *nodes.Get(node);
 
 			// Depth-first
-			if (current.HasMoreChildren()) {
-				auto &child = current.GetNextChild();
-				operator_infos.emplace(child, OperatorInfo(current.op, stack.size()));
-				stack.emplace_back(child);
+			if (current.child_index < op.children.size()) {
+				const auto child = current.first_child + current.child_index++;
+				stack.emplace_back(child, AddChildren(child));
 				continue;
 			}
 
-			subplan_stats.emplace(
-			    *current.op, GetSubplanStats(*current.op, [&](const LogicalOperator &child) -> const SubplanStats & {
-				    return subplan_stats.at(child);
-			    }));
+			subplan_stats.emplace(op, GetSubplanStats(op, [&](const LogicalOperator &child) -> const SubplanStats & {
+				                      return subplan_stats.at(child);
+			                      }));
 
-			if (!RefersToSameObject(current.op, root.get())) {
+			if (node != root) {
 				// We have all child information for this operator now, compute signature
-				D_ASSERT(operator_infos.find(current.op) != operator_infos.end());
-				auto &signature = operator_infos.find(current.op)->second.signature;
-				signature = CreatePlanSignature(current.op);
+				const auto signature = CreatePlanSignature(op, current.first_child);
+				signatures[node] = signature;
 
 				// Add to subplans (if we got actually got a signature)
 				if (signature) {
-					const auto current_op_table_index = current.op->GetTableIndex();
+					const auto current_op_table_index = op.GetTableIndex();
 					auto it = subplans.find(*signature);
 					if (it == subplans.end()) {
 						// New subplan, map table indices
@@ -958,11 +1024,11 @@ private:
 							D_ASSERT(to_canonical_table_index.find(table_index) == to_canonical_table_index.end());
 							to_canonical_table_index.emplace(table_index, next_canonical_table_index);
 						}
-						RegisterExpressionBindings(current.op);
+						RegisterExpressionBindings(op);
 
 						// Add new subplan
-						SubplanInfo subplan_info(state.allocator, current.op, std::move(canonical_table_indices),
-						                         GetCanonicalBindings(current.op.write()));
+						SubplanInfo subplan_info(state.allocator, node, std::move(canonical_table_indices),
+						                         GetCanonicalBindings(op));
 						subplans.emplace(*signature, std::move(subplan_info));
 					} else {
 						auto &info = it->second;
@@ -972,11 +1038,11 @@ private:
 							to_canonical_table_index.emplace(current_op_table_index[i],
 							                                 info.canonical_table_indices[i]);
 						}
-						RegisterExpressionBindings(current.op);
+						RegisterExpressionBindings(op);
 
 						// Add subplan to existing
-						info.subplans.push_back({current.op, GetCanonicalBindings(current.op.write())});
-						info.lowest_common_ancestor = LowestCommonAncestor(info.lowest_common_ancestor, current.op);
+						info.subplans.push_back({node, GetCanonicalBindings(op)});
+						info.lowest_common_ancestor = LowestCommonAncestor(info.lowest_common_ancestor, node);
 					}
 				}
 			}
@@ -1002,10 +1068,7 @@ private:
 				continue;
 			}
 
-			D_ASSERT(operator_infos.find(subplan_info.subplans[0].op) != operator_infos.end());
-			auto &parent_op = operator_infos.find(subplan_info.subplans[0].op)->second.parent;
-			D_ASSERT(operator_infos.find(parent_op) != operator_infos.end());
-			auto &parent_signature = operator_infos.find(parent_op)->second.signature;
+			const auto parent_signature = signatures[nodes.Parent(subplan_info.subplans[0].node)];
 			if (parent_signature) {
 				auto parent_it = subplans.find(*parent_signature);
 				if (parent_it != subplans.end()) {
@@ -1066,6 +1129,9 @@ public:
 				continue; // Nested subplans were replaced by CTE refs that no longer expose the required bindings
 			}
 
+			if (!nodes.IsWritable()) {
+				nodes.MakeWritable(op);
+			}
 			const auto cte_index = optimizer.binder.GenerateTableIndex();
 			const auto cte_name = StringUtil::Format("__common_subplan_%llu", index++);
 			if (!first_cte_index.IsValid()) {
@@ -1080,9 +1146,9 @@ public:
 			for (idx_t subplan_idx = 0; subplan_idx < subplan_info.subplans.size(); subplan_idx++) {
 				auto &subplan = subplan_info.subplans[subplan_idx];
 				// Earlier extractions can introduce new CTE readers within this subplan.
-				subplan.op.get().write().ResolveOperatorTypes();
-				old_bindings[subplan_idx] = subplan.op.get()->GetColumnBindings();
-				old_types[subplan_idx] = subplan.op.get()->types;
+				nodes.GetMutable(subplan.node).write().ResolveOperatorTypes();
+				old_bindings[subplan_idx] = nodes.Get(subplan.node)->GetColumnBindings();
+				old_types[subplan_idx] = nodes.Get(subplan.node)->types;
 				for (auto &cb : subplan.canonical_bindings) {
 					if (required_canonical_binding_set.find(cb) != required_canonical_binding_set.end()) {
 						continue;
@@ -1092,7 +1158,7 @@ public:
 				}
 			}
 
-			auto available_bindings = GetAvailableBindings(primary_subplan.op.get().write());
+			auto available_bindings = GetAvailableBindings(nodes.GetMutable(primary_subplan.node).write());
 			vector<ColumnBinding> materialized_output_bindings;
 			materialized_output_bindings.reserve(required_canonical_bindings.size());
 			column_binding_map_t<idx_t> cte_binding_index;
@@ -1101,17 +1167,17 @@ public:
 				cte_binding_index.emplace(cb, i);
 				materialized_output_bindings.push_back(available_bindings.Expose(cb));
 			}
-			ClearProjectionMaps(primary_subplan.op.get().write());
-			primary_subplan.op.get().write().ResolveOperatorTypes();
+			ClearProjectionMaps(nodes.GetMutable(primary_subplan.node).write());
+			nodes.GetMutable(primary_subplan.node).write().ResolveOperatorTypes();
 
-			const auto materialized_bindings = primary_subplan.op.get()->GetColumnBindings();
+			const auto materialized_bindings = nodes.Get(primary_subplan.node)->GetColumnBindings();
 			column_binding_map_t<idx_t> materialized_binding_index;
 			for (idx_t i = 0; i < materialized_bindings.size(); i++) {
 				materialized_binding_index.emplace(materialized_bindings[i], i);
 			}
 			vector<LogicalType> types;
 			for (auto &binding : materialized_output_bindings) {
-				types.push_back(primary_subplan.op.get()->types[materialized_binding_index.at(binding)]);
+				types.push_back(nodes.Get(primary_subplan.node)->types[materialized_binding_index.at(binding)]);
 			}
 
 			// Get names
@@ -1145,8 +1211,8 @@ public:
 				const auto &subplan = subplan_info.subplans[subplan_idx];
 				const auto cte_ref_index = optimizer.binder.GenerateTableIndex();
 				cte_refs.emplace_back(make_uniq<LogicalCTERef>(cte_ref_index, cte_index, types, col_names));
-				if (subplan.op.get()->has_estimated_cardinality) {
-					cte_refs.back().write().SetEstimatedCardinality(subplan.op.get()->estimated_cardinality);
+				if (nodes.Get(subplan.node)->has_estimated_cardinality) {
+					cte_refs.back().write().SetEstimatedCardinality(nodes.Get(subplan.node)->estimated_cardinality);
 				}
 				auto new_bindings = cte_refs.back()->GetColumnBindings();
 				if (needs_projection[subplan_idx]) {
@@ -1180,7 +1246,7 @@ public:
 
 			// Create the materialized CTE and replace the common subplans with references to it
 			const auto materialized_column_count = types.size();
-			auto materialized_subplan = std::move(primary_subplan.op.get());
+			auto materialized_subplan = std::move(nodes.GetMutable(primary_subplan.node));
 			vector<ExpressionPtr> materialized_select_list;
 			for (idx_t i = 0; i < materialized_output_bindings.size(); i++) {
 				materialized_select_list.emplace_back(
@@ -1197,9 +1263,9 @@ public:
 			}
 			for (idx_t subplan_idx = 0; subplan_idx < subplan_info.subplans.size(); subplan_idx++) {
 				const auto &subplan = subplan_info.subplans[subplan_idx];
-				subplan.op.get() = std::move(cte_refs[subplan_idx]);
+				nodes.GetMutable(subplan.node) = std::move(cte_refs[subplan_idx]);
 			}
-			placement.Insert(subplan_info.lowest_common_ancestor, Identifier(cte_name), cte_index,
+			placement.Insert(nodes.GetMutable(subplan_info.lowest_common_ancestor), Identifier(cte_name), cte_index,
 			                 materialized_column_count, std::move(materialized_projection));
 			pending_replacements.Merge(replacements);
 		}
@@ -1249,15 +1315,15 @@ private:
 		return true;
 	}
 
-	void RegisterExpressionBindings(LogicalOperatorPtr &op) {
-		if (!CanExpandExpressionOutputs(*op)) {
+	void RegisterExpressionBindings(const LogicalOperator &op) {
+		if (!CanExpandExpressionOutputs(op)) {
 			return;
 		}
-		const auto output_table_index = GetExpressionOutputTableIndex(*op);
+		const auto output_table_index = GetExpressionOutputTableIndex(op);
 		auto &expressions = canonical_expressions[to_canonical_table_index.at(output_table_index)];
 		unordered_set<idx_t> used_indexes;
-		for (idx_t i = 0; i < op->expressions.size(); i++) {
-			ExpressionPtr expression = op->expressions[i];
+		for (idx_t i = 0; i < op.expressions.size(); i++) {
+			ExpressionPtr expression = op.expressions[i];
 			expression = ExpressionIterator::PreorderReplace<BoundColumnRefExpression>(
 			    std::move(expression), [&](const BoundColumnRefExpression &ref) {
 				    return ref.WithBinding(GetCanonicalBinding(ref.Binding()));
@@ -1278,25 +1344,24 @@ private:
 		}
 	}
 
-	optional_ptr<const PlanSignature> CreatePlanSignature(LogicalOperatorPtr &op) {
+	optional_ptr<const PlanSignature> CreatePlanSignature(const LogicalOperator &op, idx_t first_child) {
 		vector<reference<const PlanSignature>> child_signatures;
-		for (auto &child : op.write().children) {
-			auto it = operator_infos.find(child);
-			D_ASSERT(it != operator_infos.end());
-			if (!it->second.signature) {
+		for (idx_t child_idx = 0; child_idx < op.children.size(); child_idx++) {
+			const auto signature = signatures[first_child + child_idx];
+			if (!signature) {
 				return nullptr; // Failed to create signature from one of the children
 			}
-			child_signatures.emplace_back(*it->second.signature);
+			child_signatures.emplace_back(*signature);
 		}
 		vector<vector<ColumnBinding>> positional_inputs;
-		switch (op->type) {
+		switch (op.type) {
 		case LogicalOperatorType::LOGICAL_UNION:
 		case LogicalOperatorType::LOGICAL_EXCEPT:
 		case LogicalOperatorType::LOGICAL_INTERSECT:
 		case LogicalOperatorType::LOGICAL_PIVOT:
 		case LogicalOperatorType::LOGICAL_GET:
 			// These operators consume child values by position rather than by bound expressions.
-			for (auto &child : op->children) {
+			for (auto &child : op.children) {
 				auto bindings = child->GetColumnBindings();
 				for (auto &binding : bindings) {
 					binding = GetCanonicalBinding(binding);
@@ -1309,43 +1374,31 @@ private:
 		}
 		// Match the row domain separately from the expandable expression outputs.
 		const auto content =
-		    CanExpandExpressionOutputs(*op) ? PlanSignatureContent::WITHOUT_EXPRESSIONS : PlanSignatureContent::FULL;
-		return PlanSignature::Create(state, *op, std::move(child_signatures), positional_inputs, content);
+		    CanExpandExpressionOutputs(op) ? PlanSignatureContent::WITHOUT_EXPRESSIONS : PlanSignatureContent::FULL;
+		return PlanSignature::Create(state, op, std::move(child_signatures), positional_inputs, content);
 	}
 
-	arena_vector<ColumnBinding> GetCanonicalBindings(LogicalOperator &op) {
+	arena_vector<ColumnBinding> GetCanonicalBindings(const LogicalOperator &op) {
 		// Compute the canonical column bindings coming out of this operator for convenience later
 		const auto original_bindings = op.GetColumnBindings();
 		return GetCanonicalBindings(original_bindings);
 	}
 
-	LogicalOperatorPtr &LowestCommonAncestor(reference<LogicalOperatorPtr> a, reference<LogicalOperatorPtr> b) {
-		auto a_it = operator_infos.find(a);
-		auto b_it = operator_infos.find(b);
-		D_ASSERT(a_it != operator_infos.end() && b_it != operator_infos.end());
-
+	idx_t LowestCommonAncestor(idx_t a, idx_t b) const {
 		// Get parents of a and b until they're at the same depth
-		while (a_it->second.depth > b_it->second.depth) {
-			a = a_it->second.parent;
-			a_it = operator_infos.find(a);
-			D_ASSERT(a_it != operator_infos.end());
+		while (nodes.Depth(a) > nodes.Depth(b)) {
+			a = nodes.Parent(a);
 		}
-		while (b_it->second.depth > a_it->second.depth) {
-			b = b_it->second.parent;
-			b_it = operator_infos.find(b);
-			D_ASSERT(b_it != operator_infos.end());
+		while (nodes.Depth(b) > nodes.Depth(a)) {
+			b = nodes.Parent(b);
 		}
 
 		// Move up one level at a time for both until ancestor is the same
-		while (!RefersToSameObject(a, b)) {
-			a_it = operator_infos.find(a);
-			b_it = operator_infos.find(b);
-			D_ASSERT(a_it != operator_infos.end() && b_it != operator_infos.end());
-			a = a_it->second.parent;
-			b = b_it->second.parent;
+		while (a != b) {
+			a = nodes.Parent(a);
+			b = nodes.Parent(b);
 		}
-
-		return a.get();
+		return a;
 	}
 
 	ColumnBinding GetCanonicalBinding(const ColumnBinding &binding) {
@@ -1368,11 +1421,12 @@ private:
 		return canonical_bindings;
 	}
 
-	SubplanBindings GetAvailableBindings(LogicalOperator &op) {
-		ExpandedBindingSources<LogicalOperator> sources;
+	template <class OP>
+	SubplanBindings<OP> GetAvailableBindings(OP &op) {
+		ExpandedBindingSources<OP> sources;
 		const auto expanded_bindings = GetExpandedColumnBindings(op, sources);
 		const auto canonical_bindings = GetCanonicalBindings(expanded_bindings);
-		SubplanBindings result;
+		SubplanBindings<OP> result;
 		for (idx_t i = 0; i < expanded_bindings.size(); i++) {
 			result.bindings.emplace(canonical_bindings[i], expanded_bindings[i]);
 		}
@@ -1387,8 +1441,8 @@ private:
 				entry.first->second = nullptr;
 			}
 		}
-		for (auto &op : sources.expression_sources) {
-			auto table_index = to_canonical_table_index.find(GetExpressionOutputTableIndex(op));
+		for (auto &source_op : sources.expression_sources) {
+			auto table_index = to_canonical_table_index.find(GetExpressionOutputTableIndex(source_op));
 			if (table_index == to_canonical_table_index.end()) {
 				continue; // Generated CTE reader projections expose only their existing bindings.
 			}
@@ -1396,8 +1450,8 @@ private:
 			if (expressions == canonical_expressions.end()) {
 				continue;
 			}
-			auto source = make_uniq<SubplanBindings::ExpressionSource>(
-			    op, expressions->second, GetAvailableBindings(op.get().children[0].write()));
+			auto source = make_uniq<typename SubplanBindings<OP>::ExpressionSource>(
+			    source_op, expressions->second, GetAvailableBindings(GetChild(source_op.get(), 0)));
 			auto entry = result.expression_sources.emplace(table_index->second, std::move(source));
 			if (!entry.second) {
 				entry.first->second.reset();
@@ -1417,7 +1471,7 @@ private:
 		idx_t primary_subplan_binding_count = 0;
 		for (idx_t subplan_idx = 0; subplan_idx < subplan_info.subplans.size(); subplan_idx++) {
 			auto &subplan = subplan_info.subplans[subplan_idx];
-			const auto available_bindings = GetAvailableBindings(subplan.op.get().write());
+			const auto available_bindings = GetAvailableBindings(*nodes.Get(subplan.node));
 			bool contains_required_bindings = true;
 			for (auto &cb : required_bindings) {
 				if (!available_bindings.Contains(cb)) {
@@ -1465,14 +1519,14 @@ private:
 	}
 
 	bool ShouldMaterialize(const SubplanInfo &subplan_info) const {
-		auto &subplan = subplan_info.subplans[0].op.get();
+		auto &subplan = nodes.Get(subplan_info.subplans[0].node);
 		return CTEInlining::EndsInAggregateOrDistinct(*subplan) ||
 		       (subplan->has_estimated_cardinality &&
 		        IsSelectiveMultiTablePlan(*subplan, subplan->estimated_cardinality));
 	}
 
 	bool ShouldMaterialize(const SubplanInfo &subplan_info, const subplan_stats_map_t &subplan_stats) const {
-		auto &subplan = *subplan_info.subplans[0].op.get();
+		auto &subplan = *nodes.Get(subplan_info.subplans[0].node);
 		const auto &stats = subplan_stats.at(subplan);
 		return stats.ends_in_aggregate_or_distinct ||
 		       (subplan.has_estimated_cardinality && IsSelectiveMultiTablePlan(stats, subplan.estimated_cardinality));
@@ -1548,8 +1602,10 @@ private:
 private:
 	//! State for creating PlanSignature with reusable data structures
 	PlanSignatureCreateState state;
-	//! Mapping from operator to info
-	reference_map_t<LogicalOperatorPtr, OperatorInfo> operator_infos;
+	//! The operators of the plan
+	PlanNodes nodes;
+	//! The signature of each operator, if it has one
+	vector<optional_ptr<const PlanSignature>> signatures;
 	//! Mapping from subplan signature to subplan information
 	subplan_map_t subplans;
 	//! Mapping from original table index to canonical table index
@@ -1565,11 +1621,12 @@ private:
 //===--------------------------------------------------------------------===//
 class CommonJoinFilters {
 	struct Candidate {
-		explicit Candidate(LogicalOperatorPtr &op) : op(op) {
+		explicit Candidate(idx_t op) : op(op) {
 		}
 
-		reference<LogicalOperatorPtr> op;
-		vector<reference<LogicalOperatorPtr>> scans;
+		//! The numbers of the operators in PlanNodes
+		idx_t op;
+		vector<idx_t> scans;
 	};
 
 	struct CandidateGroup {
@@ -1577,15 +1634,15 @@ class CommonJoinFilters {
 			candidates.emplace_back(candidate);
 		}
 
-		bool TryAdd(Candidate &candidate) {
+		bool TryAdd(const PlanNodes &nodes, Candidate &candidate) {
 			auto &primary = candidates[0].get();
 			if (candidate.scans.size() != primary.scans.size()) {
 				return false;
 			}
 			auto varying_scan = differing_scan;
 			for (idx_t i = 0; i < primary.scans.size(); i++) {
-				auto &left = primary.scans[i].get().write().Cast<LogicalGet>();
-				auto &right = candidate.scans[i].get().write().Cast<LogicalGet>();
+				auto &left = nodes.Get(primary.scans[i])->Cast<LogicalGet>();
+				auto &right = nodes.Get(candidate.scans[i])->Cast<LogicalGet>();
 				if (left.GetColumnIds() != right.GetColumnIds()) {
 					return false;
 				}
@@ -1608,17 +1665,17 @@ class CommonJoinFilters {
 	};
 
 public:
-	explicit CommonJoinFilters(ClientContext &context) : state(context) {
+	CommonJoinFilters(ClientContext &context, const LogicalOperatorPtr &plan) : state(context), nodes(plan) {
 	}
 
-	void Normalize(LogicalOperatorPtr &op) {
-		FindCandidates(op);
+	void Normalize(LogicalOperatorPtr &plan) {
+		FindCandidates(PlanNodes::ROOT);
 		for (auto &entry : candidates) {
 			vector<CandidateGroup> groups;
 			for (auto &candidate : entry.second) {
 				bool added = false;
 				for (auto &group : groups) {
-					if (group.TryAdd(candidate)) {
+					if (group.TryAdd(nodes, candidate)) {
 						added = true;
 						break;
 					}
@@ -1628,7 +1685,7 @@ public:
 				}
 			}
 			for (auto &group : groups) {
-				NormalizeGroup(group);
+				NormalizeGroup(plan, group);
 			}
 		}
 	}
@@ -1639,7 +1696,8 @@ private:
 		       op.Cast<LogicalComparisonJoin>().join_type == JoinType::INNER;
 	}
 
-	optional_ptr<const PlanSignature> Signature(LogicalOperatorPtr &op, Candidate &candidate, bool movable) {
+	optional_ptr<const PlanSignature> Signature(idx_t node, Candidate &candidate, bool movable) {
+		auto &op = nodes.Get(node);
 		const bool traverse = movable && (IsInnerJoin(*op) || op->type == LogicalOperatorType::LOGICAL_FILTER);
 		if (traverse) {
 			bool safe = true;
@@ -1650,8 +1708,9 @@ private:
 			}
 		}
 		vector<reference<const PlanSignature>> children;
-		for (auto &child : op.write().children) {
-			auto signature = Signature(child, candidate, traverse);
+		const auto first_child = nodes.AddChildren(node);
+		for (idx_t child_idx = 0; child_idx < op->children.size(); child_idx++) {
+			auto signature = Signature(first_child + child_idx, candidate, traverse);
 			if (!signature) {
 				return nullptr;
 			}
@@ -1678,25 +1737,27 @@ private:
 		}
 		// The scans of a group only differ in their filters
 		auto signature = create(PlanSignatureContent::WITHOUT_TABLE_FILTERS);
-		candidate.scans.emplace_back(op);
+		candidate.scans.emplace_back(node);
 		return signature;
 	}
 
-	void FindCandidates(LogicalOperatorPtr &op) {
+	void FindCandidates(idx_t node) {
+		auto &op = nodes.Get(node);
 		if (IsInnerJoin(*op)) {
-			Candidate candidate(op);
-			auto signature = Signature(op, candidate, true);
+			Candidate candidate(node);
+			auto signature = Signature(node, candidate, true);
 			if (signature) {
 				candidates[*signature].push_back(std::move(candidate));
 			}
 			return;
 		}
-		for (auto &child : op.write().children) {
-			FindCandidates(child);
+		const auto first_child = nodes.AddChildren(node);
+		for (idx_t child_idx = 0; child_idx < op->children.size(); child_idx++) {
+			FindCandidates(first_child + child_idx);
 		}
 	}
 
-	static ExpressionPtr ScanPredicate(LogicalGet &get) {
+	static ExpressionPtr ScanPredicate(const LogicalGet &get) {
 		vector<ExpressionPtr> expressions;
 		get.table_filters.VisitFilters([&](const TableFilter &entry, array_ptr<const ProjectionIndex> columns) {
 			const auto &filter = ExpressionFilter::GetExpressionFilter(entry, "CommonJoinFilters");
@@ -1723,7 +1784,7 @@ private:
 		}
 	}
 
-	void NormalizeGroup(CandidateGroup &candidate_group) {
+	void NormalizeGroup(LogicalOperatorPtr &plan, CandidateGroup &candidate_group) {
 		auto &group = candidate_group.candidates;
 		auto differing_scan = candidate_group.differing_scan;
 		if (group.size() < 2 || !differing_scan.IsValid()) {
@@ -1732,30 +1793,33 @@ private:
 		auto &primary = group[0].get();
 		idx_t cardinality = 0;
 		for (Candidate &candidate : group) {
-			auto &op = *candidate.op.get();
+			auto &op = *nodes.Get(candidate.op);
 			if (!op.has_estimated_cardinality ||
 			    op.estimated_cardinality > NumericLimits<idx_t>::Maximum() - cardinality) {
 				return;
 			}
 			cardinality += op.estimated_cardinality;
 		}
-		if (!CommonSubplanFinder::IsSelectiveMultiTablePlan(*primary.op.get(), cardinality)) {
+		if (!CommonSubplanFinder::IsSelectiveMultiTablePlan(*nodes.Get(primary.op), cardinality)) {
 			return;
 		}
 
 		vector<ExpressionPtr> predicates;
 		vector<TableIndex> table_indexes;
 		for (Candidate &candidate : group) {
-			auto &get = candidate.scans[differing_scan.GetIndex()].get().write().Cast<LogicalGet>();
+			auto &get = nodes.Get(candidate.scans[differing_scan.GetIndex()])->Cast<LogicalGet>();
 			predicates.push_back(ScanPredicate(get));
 			table_indexes.push_back(get.table_index);
 		}
+		if (!nodes.IsWritable()) {
+			nodes.MakeWritable(plan);
+		}
 		for (idx_t i = 0; i < group.size(); i++) {
 			auto &candidate = group[i].get();
-			auto &op = candidate.op.get();
+			auto &op = nodes.GetMutable(candidate.op);
 			const auto old_cardinality = op->estimated_cardinality;
 			const auto old_bindings = op->GetColumnBindings();
-			auto &scan = candidate.scans[differing_scan.GetIndex()].get();
+			auto &scan = nodes.GetMutable(candidate.scans[differing_scan.GetIndex()]);
 			auto &get = scan.write().Cast<LogicalGet>();
 			vector<ExpressionPtr> disjuncts;
 			for (idx_t j = 0; j < predicates.size(); j++) {
@@ -1791,6 +1855,8 @@ private:
 
 private:
 	PlanSignatureCreateState state;
+	//! The operators of the plan
+	PlanNodes nodes;
 	unordered_map<reference<const PlanSignature>, vector<Candidate>, PlanSignatureHash, PlanSignatureEquality>
 	    candidates;
 };
@@ -1802,11 +1868,11 @@ CommonSubplanOptimizer::CommonSubplanOptimizer(Optimizer &optimizer_p) : optimiz
 }
 
 LogicalOperatorPtr CommonSubplanOptimizer::Optimize(LogicalOperatorPtr op) {
-	CommonJoinFilters join_filters(optimizer.context);
+	CommonJoinFilters join_filters(optimizer.context, op);
 	join_filters.Normalize(op);
 	// Bottom-up identification of identical subplans
-	CommonSubplanFinder finder(optimizer.context);
-	finder.FindCommonSubplans(op);
+	CommonSubplanFinder finder(optimizer.context, op);
+	finder.FindCommonSubplans();
 	finder.ConvertSubplansToCTEs(optimizer, op);
 	return op;
 }
