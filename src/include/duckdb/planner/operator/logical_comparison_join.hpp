@@ -26,7 +26,7 @@ public:
 public:
 	explicit LogicalComparisonJoin(JoinType type,
 	                               LogicalOperatorType logical_type = LogicalOperatorType::LOGICAL_COMPARISON_JOIN);
-	//! Throws for a join that has join filters to push down
+	//! The copy pushes its join filters into the same scans
 	LogicalComparisonJoin(const LogicalComparisonJoin &other);
 
 	//! The conditions of the join

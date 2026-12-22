@@ -11,10 +11,8 @@ LogicalComparisonJoin::LogicalComparisonJoin(JoinType join_type, LogicalOperator
 
 LogicalComparisonJoin::LogicalComparisonJoin(const LogicalComparisonJoin &other)
     : LogicalJoin(other), conditions(other.conditions), mark_types(other.mark_types),
-      duplicate_eliminated_columns(other.duplicate_eliminated_columns), delim_flipped(other.delim_flipped) {
-	if (other.filter_pushdown) {
-		throw NotImplementedException("A join that has join filters to push down cannot be copied");
-	}
+      duplicate_eliminated_columns(other.duplicate_eliminated_columns), delim_flipped(other.delim_flipped),
+      filter_pushdown(other.filter_pushdown ? make_uniq<JoinFilterPushdownInfo>(*other.filter_pushdown) : nullptr) {
 }
 
 InsertionOrderPreservingMap<string> LogicalComparisonJoin::ParamsToString() const {

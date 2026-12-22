@@ -11,11 +11,66 @@ LogicalOperatorDeepCopy::LogicalOperatorDeepCopy(Binder &binder, optional_ptr<bo
 }
 
 LogicalOperatorPtr LogicalOperatorDeepCopy::DeepCopy(const LogicalOperatorPtr &op) {
-	auto copy = op->DeepCopy(binder.context);
-	VisitOperator(copy.write());
+	auto copy = op;
+	CopyOperator(copy, false);
 	TableBindingReplacer replacer(table_idx_replacements, parameter_data);
 	replacer.VisitOperator(copy.write());
 	return copy;
+}
+
+//! Scans are bound again, as two scans cannot share bind data or a collection that only one of them can own.
+//! The operators that modify a table do not support a copy of one operator.
+static bool RequiresSerializedCopy(const LogicalOperator &op) {
+	switch (op.type) {
+	case LogicalOperatorType::LOGICAL_GET:
+	case LogicalOperatorType::LOGICAL_CHUNK_GET:
+	case LogicalOperatorType::LOGICAL_INSERT:
+	case LogicalOperatorType::LOGICAL_DELETE:
+	case LogicalOperatorType::LOGICAL_UPDATE:
+	case LogicalOperatorType::LOGICAL_MERGE_INTO:
+		return true;
+	default:
+		return false;
+	}
+}
+
+//! Drops what ties an operator to the rest of the plan it was copied from
+static void ResetPlanState(LogicalOperator &op) {
+	// the callers change what the copy scans
+	op.has_estimated_cardinality = false;
+	switch (op.type) {
+	case LogicalOperatorType::LOGICAL_TOP_N:
+		op.Cast<LogicalTopN>().dynamic_filter.reset();
+		break;
+	case LogicalOperatorType::LOGICAL_TOP_KEY_FILTER:
+		op.Cast<LogicalTopKeyFilter>().dynamic_filter.reset();
+		break;
+	case LogicalOperatorType::LOGICAL_COMPARISON_JOIN:
+	case LogicalOperatorType::LOGICAL_DELIM_JOIN:
+	case LogicalOperatorType::LOGICAL_ASOF_JOIN:
+		op.Cast<LogicalComparisonJoin>().filter_pushdown.reset();
+		break;
+	case LogicalOperatorType::LOGICAL_MATERIALIZED_CTE:
+		op.Cast<LogicalMaterializedCTE>().filter_dependency.reset();
+		break;
+	default:
+		break;
+	}
+}
+
+void LogicalOperatorDeepCopy::CopyOperator(LogicalOperatorPtr &op, bool is_copy) {
+	if (!is_copy && RequiresSerializedCopy(*op)) {
+		// this copies everything below the operator as well
+		op = op->DeepCopy(binder.context);
+		is_copy = true;
+	}
+	// an operator that is shared with the original plan is copied here, its children and expressions stay shared
+	auto &copy = op.write();
+	for (auto &child : copy.children) {
+		CopyOperator(child, is_copy);
+	}
+	ResetPlanState(copy);
+	ReplaceTableIndexes(copy);
 }
 
 // The following templates of TableIndexAccessor with ReplaceTableIndex and ReplaceTableIndexMulti
@@ -78,19 +133,16 @@ void LogicalOperatorDeepCopy::ReplaceTableIndexMulti(LogicalOperator &op) {
 	auto &plan = op.Cast<T>();
 	for (auto &field_ref : TableIndexAccessor<T>::Get(plan)) {
 		auto &field = field_ref.get();
+		if (!field.IsValid()) {
+			continue;
+		}
 		auto new_idx = binder.GenerateTableIndex();
 		table_idx_replacements[field] = new_idx;
 		field = new_idx;
 	}
 }
 
-void LogicalOperatorDeepCopy::VisitOperator(LogicalOperator &op) {
-	// Because we are changing table bindings, VisitOperatorChildren will clear projection maps
-	// Therefore, the recursion is implemented here to avoid that
-	for (auto &child : op.children) {
-		VisitOperator(child.write());
-	}
-
+void LogicalOperatorDeepCopy::ReplaceTableIndexes(LogicalOperator &op) {
 	switch (op.type) {
 	case LogicalOperatorType::LOGICAL_PROJECTION:
 		ReplaceTableIndex<LogicalProjection>(op);
@@ -283,16 +335,12 @@ void TableBindingReplacer::VisitExpression(ExpressionPtr *expression) {
 		if (entry != table_idx_replacements.end()) {
 			expr = bound_column_ref.WithBinding(ColumnBinding(entry->second, bound_column_ref.Binding().column_index));
 		}
-	} else if (expr->GetExpressionClass() == ExpressionClass::BOUND_PARAMETER) {
-		// we have to replace the parameter data if it is a bound parameter
-		// because while the parameter data is copied, it does not contain the
-		// correct pointer to the parameter data
-		auto &bound_parameter = expr.write().Cast<BoundParameterExpression>();
-		if (parameter_data) {
-			auto entry = parameter_data->find(bound_parameter.Identifier());
-			if (entry != parameter_data->end()) {
-				bound_parameter.ParameterDataMutable() = entry->second;
-			}
+	} else if (expr->GetExpressionClass() == ExpressionClass::BOUND_PARAMETER && parameter_data) {
+		// a parameter that was copied by serializing it does not point to the parameter data of the statement
+		auto &bound_parameter = expr->Cast<BoundParameterExpression>();
+		auto entry = parameter_data->find(bound_parameter.Identifier());
+		if (entry != parameter_data->end() && bound_parameter.ParameterData() != entry->second) {
+			expr.write().Cast<BoundParameterExpression>().ParameterDataMutable() = entry->second;
 		}
 	}
 

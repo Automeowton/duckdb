@@ -5,7 +5,11 @@
 #include "duckdb/common/types/column/column_data_collection.hpp"
 #include "duckdb/optimizer/optimizer.hpp"
 #include "duckdb/parser/parser.hpp"
+#include "duckdb/planner/expression/bound_function_expression.hpp"
+#include "duckdb/planner/logical_operator_deep_copy.hpp"
 #include "duckdb/planner/operator/logical_column_data_get.hpp"
+#include "duckdb/planner/operator/logical_comparison_join.hpp"
+#include "duckdb/planner/operator/logical_top_n.hpp"
 #include "duckdb/planner/planner.hpp"
 #include "test_helpers.hpp"
 
@@ -80,19 +84,136 @@ void CopyPlansOfQuery(Connection &con, const string &sql) {
 	con.context->transaction.Commit();
 }
 
-} // namespace
+void CollectOperators(const LogicalOperator &op, vector<reference<const LogicalOperator>> &result) {
+	result.push_back(op);
+	for (auto &child : op.children) {
+		CollectOperators(*child, result);
+	}
+}
 
-TEST_CASE("Logical operators are copied with all of their fields", "[optimizer][logical_operator_copy]") {
-	DuckDB db;
-	Connection con(db);
+unordered_set<TableIndex> CollectTableIndexes(const LogicalOperator &plan) {
+	vector<reference<const LogicalOperator>> operators;
+	CollectOperators(plan, operators);
+	unordered_set<TableIndex> result;
+	for (auto &op : operators) {
+		for (auto &index : op.get().GetTableIndex()) {
+			result.insert(index);
+		}
+	}
+	return result;
+}
+
+void RequireUnsharedPlan(const LogicalOperator &plan) {
+	for (auto &child : plan.children) {
+		REQUIRE_FALSE(child.is_shared());
+		RequireUnsharedPlan(*child);
+	}
+}
+
+void RequireRenumberedCopy(ClientContext &context, Binder &binder, const LogicalOperatorPtr &plan) {
+	string original_bytes;
+	if (!TrySerializePlan(context, *plan, original_bytes)) {
+		return;
+	}
+	auto original_text = plan->ToString();
+	auto original_indexes = CollectTableIndexes(*plan);
+
+	LogicalOperatorDeepCopy copier(binder, nullptr);
+	auto copy = copier.DeepCopy(plan);
+
+	// the original is unchanged, and no operator of it is shared with the copy
+	string bytes_after_copy;
+	REQUIRE(TrySerializePlan(context, *plan, bytes_after_copy));
+	REQUIRE(original_bytes == bytes_after_copy);
+	REQUIRE(plan->ToString() == original_text);
+	RequireUnsharedPlan(*plan);
+	RequireUnsharedPlan(*copy);
+
+	// the copy has the same operators with other table indexes
+	vector<reference<const LogicalOperator>> original_operators;
+	vector<reference<const LogicalOperator>> copy_operators;
+	CollectOperators(*plan, original_operators);
+	CollectOperators(*copy, copy_operators);
+	REQUIRE(original_operators.size() == copy_operators.size());
+	for (idx_t i = 0; i < original_operators.size(); i++) {
+		REQUIRE(&original_operators[i].get() != &copy_operators[i].get());
+		REQUIRE(typeid(original_operators[i].get()) == typeid(copy_operators[i].get()));
+		REQUIRE(original_operators[i].get().GetTableIndex().size() == copy_operators[i].get().GetTableIndex().size());
+		REQUIRE_FALSE(copy_operators[i].get().has_estimated_cardinality);
+	}
+	for (auto &index : CollectTableIndexes(*copy)) {
+		REQUIRE(original_indexes.find(index) == original_indexes.end());
+	}
+
+	// a copy of the plan and a copy of the serialized and deserialized plan are the same
+	auto deserialized_plan = plan->DeepCopy(context);
+	string deserialized_bytes;
+	REQUIRE(TrySerializePlan(context, *deserialized_plan, deserialized_bytes));
+	if (deserialized_bytes != original_bytes) {
+		// the types of aggregate states are not serialized in a fixed order
+		return;
+	}
+	auto shared_binder = Binder::CreateBinder(context);
+	auto serialized_binder = Binder::CreateBinder(context);
+	LogicalOperatorDeepCopy shared_copier(*shared_binder, nullptr);
+	LogicalOperatorDeepCopy serialized_copier(*serialized_binder, nullptr);
+	auto shared_copy = shared_copier.DeepCopy(plan);
+	auto serialized_copy = serialized_copier.DeepCopy(deserialized_plan);
+	string shared_bytes;
+	string serialized_bytes;
+	REQUIRE(TrySerializePlan(context, *shared_copy, shared_bytes));
+	REQUIRE(TrySerializePlan(context, *serialized_copy, serialized_bytes));
+	REQUIRE(shared_bytes == serialized_bytes);
+	REQUIRE(shared_copy->ToString() == serialized_copy->ToString());
+}
+
+void RenumberPlansOfQuery(Connection &con, const string &sql) {
+	INFO(sql);
+	Parser parser(*con.context);
+	parser.ParseQuery(sql);
+	REQUIRE(parser.statements.size() == 1);
+
+	con.context->transaction.BeginTransaction();
+	Planner planner(*con.context);
+	planner.CreatePlan(std::move(parser.statements[0]));
+	auto plan = std::move(planner.plan);
+	RequireRenumberedCopy(*con.context, *planner.binder, plan);
+
+	Optimizer optimizer(*planner.binder, *con.context);
+	plan = optimizer.Optimize(std::move(plan));
+	RequireRenumberedCopy(*con.context, *planner.binder, plan);
+	con.context->transaction.Commit();
+}
+
+LogicalOperatorPtr OptimizedPlan(Connection &con, Planner &planner, const string &sql) {
+	Parser parser(*con.context);
+	parser.ParseQuery(sql);
+	planner.CreatePlan(std::move(parser.statements[0]));
+	Optimizer optimizer(*planner.binder, *con.context);
+	return optimizer.Optimize(std::move(planner.plan));
+}
+
+template <class T>
+optional_ptr<const T> FindOperator(const LogicalOperator &plan, LogicalOperatorType type) {
+	vector<reference<const LogicalOperator>> operators;
+	CollectOperators(plan, operators);
+	for (auto &op : operators) {
+		if (op.get().type == type) {
+			return &op.get().Cast<T>();
+		}
+	}
+	return nullptr;
+}
+
+void CreateCopyTables(Connection &con) {
 	REQUIRE_NO_FAIL(con.Query("CREATE TABLE t (i INTEGER, j INTEGER, s VARCHAR)"));
 	REQUIRE_NO_FAIL(con.Query("INSERT INTO t SELECT range, range % 10, range::VARCHAR FROM range(1000)"));
 	REQUIRE_NO_FAIL(con.Query("CREATE TABLE u (i INTEGER, k INTEGER)"));
 	REQUIRE_NO_FAIL(con.Query("INSERT INTO u SELECT range, range % 7 FROM range(500)"));
-	// a join that has join filters to push down cannot be copied
-	REQUIRE_NO_FAIL(con.Query("SET disabled_optimizers = 'join_filter_pushdown'"));
+}
 
-	const vector<string> queries {
+vector<string> CopiedQueries() {
+	return {
 	    "SELECT 42",
 	    "SELECT i + 1 FROM t WHERE j = 3 AND s LIKE '1%'",
 	    "SELECT * FROM t WHERE 1 = 0",
@@ -125,7 +246,16 @@ TEST_CASE("Logical operators are copied with all of their fields", "[optimizer][
 	    "SELECT * FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.k = t.j AND u.i < t.i)",
 	    "SELECT * FROM range(10) r(x), LATERAL (SELECT r.x + i FROM u LIMIT 2)",
 	};
-	for (auto &query : queries) {
+}
+
+} // namespace
+
+TEST_CASE("Logical operators are copied with all of their fields", "[optimizer][logical_operator_copy]") {
+	DuckDB db;
+	Connection con(db);
+	CreateCopyTables(con);
+
+	for (auto &query : CopiedQueries()) {
 		CopyPlansOfQuery(con, query);
 	}
 }
@@ -189,5 +319,88 @@ TEST_CASE("Writing to a shared logical operator copies only that operator", "[op
 	REQUIRE_FALSE(plan->children[0].shares_with(snapshot->children[0]));
 	REQUIRE(plan->children[0]->estimated_cardinality == 3);
 	REQUIRE(snapshot->ToString() == snapshot_text);
+	con.context->transaction.Commit();
+}
+
+TEST_CASE("A logical plan is copied with new table indexes", "[optimizer][logical_operator_copy]") {
+	DuckDB db;
+	Connection con(db);
+	CreateCopyTables(con);
+
+	for (auto &query : CopiedQueries()) {
+		RenumberPlansOfQuery(con, query);
+	}
+}
+
+TEST_CASE("A copy of a logical plan shares what the new table indexes do not change",
+          "[optimizer][logical_operator_copy]") {
+	DuckDB db;
+	Connection con(db);
+	CreateCopyTables(con);
+
+	Parser parser(*con.context);
+	parser.ParseQuery("SELECT i + 1, 42 FROM t");
+	con.context->transaction.BeginTransaction();
+	Planner planner(*con.context);
+	planner.CreatePlan(std::move(parser.statements[0]));
+	auto plan = std::move(planner.plan);
+	REQUIRE(plan->type == LogicalOperatorType::LOGICAL_PROJECTION);
+
+	LogicalOperatorDeepCopy copier(*planner.binder, nullptr);
+	auto copy = copier.DeepCopy(plan);
+	REQUIRE(copy->type == LogicalOperatorType::LOGICAL_PROJECTION);
+	REQUIRE(copy->expressions.size() == 2);
+
+	// the addition refers to a column of the scan, the constants do not
+	REQUIRE_FALSE(copy->expressions[0].shares_with(plan->expressions[0]));
+	auto &addition = plan->expressions[0]->Cast<BoundFunctionExpression>();
+	auto &copied_addition = copy->expressions[0]->Cast<BoundFunctionExpression>();
+	REQUIRE_FALSE(copied_addition.GetChildren()[0].shares_with(addition.GetChildren()[0]));
+	REQUIRE(copied_addition.GetChildren()[1].shares_with(addition.GetChildren()[1]));
+	REQUIRE(copy->expressions[1].shares_with(plan->expressions[1]));
+	con.context->transaction.Commit();
+}
+
+TEST_CASE("A copy of a logical plan does not push filters into the scans of the original",
+          "[optimizer][logical_operator_copy]") {
+	DuckDB db;
+	Connection con(db);
+	CreateCopyTables(con);
+	con.context->transaction.BeginTransaction();
+
+	{
+		Planner planner(*con.context);
+		auto plan = OptimizedPlan(con, planner, "SELECT * FROM t ORDER BY i LIMIT 5");
+		auto top_n = FindOperator<LogicalTopN>(*plan, LogicalOperatorType::LOGICAL_TOP_N);
+		REQUIRE(top_n);
+		REQUIRE(top_n->dynamic_filter);
+		// a copy of the operator is the same operator of another version of the plan
+		REQUIRE(top_n->Copy()->Cast<LogicalTopN>().dynamic_filter == top_n->dynamic_filter);
+
+		LogicalOperatorDeepCopy copier(*planner.binder, nullptr);
+		auto copy = copier.DeepCopy(plan);
+		auto copied_top_n = FindOperator<LogicalTopN>(*copy, LogicalOperatorType::LOGICAL_TOP_N);
+		REQUIRE(copied_top_n);
+		REQUIRE_FALSE(copied_top_n->dynamic_filter);
+		REQUIRE(top_n->dynamic_filter);
+	}
+	{
+		Planner planner(*con.context);
+		auto plan = OptimizedPlan(con, planner, "SELECT * FROM t JOIN u USING (i)");
+		auto join = FindOperator<LogicalComparisonJoin>(*plan, LogicalOperatorType::LOGICAL_COMPARISON_JOIN);
+		REQUIRE(join);
+		REQUIRE(join->filter_pushdown);
+		auto join_copy = join->Copy();
+		auto &copied_pushdown = join_copy->Cast<LogicalComparisonJoin>().filter_pushdown;
+		REQUIRE(copied_pushdown);
+		REQUIRE(copied_pushdown->probe_info.size() == join->filter_pushdown->probe_info.size());
+
+		LogicalOperatorDeepCopy copier(*planner.binder, nullptr);
+		auto copy = copier.DeepCopy(plan);
+		auto copied_join = FindOperator<LogicalComparisonJoin>(*copy, LogicalOperatorType::LOGICAL_COMPARISON_JOIN);
+		REQUIRE(copied_join);
+		REQUIRE_FALSE(copied_join->filter_pushdown);
+		REQUIRE(join->filter_pushdown);
+	}
 	con.context->transaction.Commit();
 }
