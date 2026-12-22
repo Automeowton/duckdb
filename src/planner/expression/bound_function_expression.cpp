@@ -13,10 +13,23 @@
 
 namespace duckdb {
 
-//! The body of the lambda that the function executes, which is not one of its children
-static optional_ptr<const Expression> GetLambdaExpression(const BoundFunctionExpression &expr) {
-	auto lambda = LambdaFunctions::GetLambda(expr);
-	return lambda ? lambda->LambdaExpr().get() : nullptr;
+//! Whether one of the expressions that the function evaluates has a property. These are its children, which include
+//! the body of its lambda - except for a list function over a NULL list, which returns NULL without running its
+//! lambda: only the captures of that lambda are evaluated
+template <class PROPERTY>
+static bool AnyEvaluatedChild(const BoundFunctionExpression &expr, PROPERTY &&has_property) {
+	auto &function = expr.Function();
+	const bool skip_lambda_body = function.HasBindLambdaCallback() && LambdaFunctions::IsNullList(function);
+	bool result = false;
+	for (auto &child : expr.GetChildren()) {
+		if (skip_lambda_body && child->GetExpressionClass() == ExpressionClass::BOUND_LAMBDA) {
+			ExpressionIterator::EnumerateChildrenSkipLambdaBody(
+			    *child, [&](const Expression &capture) { result = result || has_property(capture); });
+		} else {
+			result = result || has_property(*child);
+		}
+	}
+	return result;
 }
 
 BoundFunctionExpression::BoundFunctionExpression(BoundScalarFunction bound_function,
@@ -52,36 +65,29 @@ bool BoundFunctionExpression::RequiresOrderedExecution() const {
 }
 
 bool BoundFunctionExpression::IsVolatile() const {
-	auto lambda_expr = GetLambdaExpression(*this);
-	return function.GetStability() == FunctionStability::VOLATILE || (lambda_expr && lambda_expr->IsVolatile()) ||
-	       Expression::IsVolatile();
+	return function.GetStability() == FunctionStability::VOLATILE ||
+	       AnyEvaluatedChild(*this, [](const Expression &child) { return child.IsVolatile(); });
 }
 
 bool BoundFunctionExpression::IsConsistent() const {
-	auto lambda_expr = GetLambdaExpression(*this);
-	return function.GetStability() != FunctionStability::VOLATILE && (!lambda_expr || lambda_expr->IsConsistent()) &&
-	       Expression::IsConsistent();
+	return function.GetStability() != FunctionStability::VOLATILE &&
+	       !AnyEvaluatedChild(*this, [](const Expression &child) { return !child.IsConsistent(); });
 }
 
 bool BoundFunctionExpression::IsFoldable() const {
 	// functions with side effects cannot be folded: they have to be executed once for every row
-	auto lambda_expr = GetLambdaExpression(*this);
-	if (lambda_expr && lambda_expr->IsVolatile()) {
-		return false;
-	}
-	return function.GetStability() == FunctionStability::VOLATILE ? false : Expression::IsFoldable();
+	return function.GetStability() != FunctionStability::VOLATILE &&
+	       !AnyEvaluatedChild(*this, [](const Expression &child) { return !child.IsFoldable(); });
 }
 
 bool BoundFunctionExpression::CanThrow() const {
-	auto lambda_expr = GetLambdaExpression(*this);
 	return function.GetErrorMode() == FunctionErrors::CAN_THROW_RUNTIME_ERROR ||
-	       (lambda_expr && lambda_expr->CanThrow()) || Expression::CanThrow();
+	       AnyEvaluatedChild(*this, [](const Expression &child) { return child.CanThrow(); });
 }
 
 bool BoundFunctionExpression::RequiresRebind() const {
-	auto lambda_expr = GetLambdaExpression(*this);
 	return function.GetStability() == FunctionStability::CONSISTENT_WITHIN_QUERY ||
-	       (lambda_expr && lambda_expr->RequiresRebind()) || Expression::RequiresRebind();
+	       AnyEvaluatedChild(*this, [](const Expression &child) { return child.RequiresRebind(); });
 }
 
 string BoundFunctionExpression::ToString() const {
@@ -264,7 +270,7 @@ void RestoreLambdaReferences(unique_ptr<Expression> &expr, const idx_t parameter
 		return;
 	}
 	// this does not enumerate the bodies of the lambdas in the body, whose own functions have restored them
-	ExpressionIterator::EnumerateChildren(
+	ExpressionIterator::EnumerateChildrenSkipLambdaBody(
 	    *expr, [&](unique_ptr<Expression> &child) { RestoreLambdaReferences(child, parameter_count); });
 }
 

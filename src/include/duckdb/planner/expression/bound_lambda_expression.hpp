@@ -49,6 +49,11 @@ public:
 	//! The type of the vector that holds the captures in the argument slot of the lambda: a TUPLE of the captures
 	LogicalType GetCaptureType() const;
 
+	//! Whether the function that takes the lambda can be evaluated without an input: that depends on the captures,
+	//! the parameters are not an input of that function. A lambda with a volatile body is not foldable
+	bool IsScalar() const override;
+	bool IsFoldable() const override;
+
 	string ToString() const override;
 	bool Equals(const BaseExpression &other) const override;
 	unique_ptr<Expression> Copy() const override;

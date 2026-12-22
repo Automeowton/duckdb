@@ -32,7 +32,8 @@ bool InClauseRewriter::HasRewritableInClause(const Expression &expr) {
 		}
 	}
 	bool result = false;
-	ExpressionIterator::EnumerateChildren(expr, [&](const Expression &child) {
+	// an IN in the body of a lambda is not rewritten, see VisitExpression
+	ExpressionIterator::EnumerateChildrenSkipLambdaBody(expr, [&](const Expression &child) {
 		if (!result && HasRewritableInClause(child)) {
 			result = true;
 		}
@@ -80,6 +81,13 @@ void InClauseRewriter::VisitExpression(unique_ptr<Expression> *expression) {
 			}
 			first = false;
 		});
+		return;
+	}
+	if (expr.GetExpressionClass() == ExpressionClass::BOUND_LAMBDA) {
+		// an IN in the body of a lambda must stay an expression: the body runs on the elements that the lambda is
+		// called with, where the mark join cannot be probed
+		ExpressionIterator::EnumerateChildrenSkipLambdaBody(
+		    expr, [&](unique_ptr<Expression> &capture) { VisitExpression(&capture); });
 		return;
 	}
 	LogicalOperatorVisitor::VisitExpression(expression);

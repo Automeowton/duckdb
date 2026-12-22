@@ -7,9 +7,9 @@
 namespace duckdb {
 
 ExecuteFunctionState::ExecuteFunctionState(const Expression &expr, ExpressionExecutorState &root)
-    : ExpressionState(expr, root) {
+    : ExpressionState(expr, root), is_volatile(expr.IsVolatile()) {
 	// Check if the expression is eligible for dictionary optimization
-	if (!expr.IsConsistent() || expr.IsVolatile() || expr.CanThrow()) {
+	if (!expr.IsConsistent() || is_volatile || expr.CanThrow()) {
 		return; // Needs to be consistent, non-volatile, and non-throwing
 	}
 
@@ -246,11 +246,8 @@ void ExpressionExecutor::Execute(const BoundFunctionExpression &expr, Expression
 	state->intermediate_chunk.Reset();
 	auto &arguments = state->intermediate_chunk;
 	// if the input is constant and there function is non-volatile we only need to run it on one value
-	bool all_constant = true;
-	if (expr.Function().GetStability() == FunctionStability::VOLATILE) {
-		// we cannot optimize away constant vectors for volatile functions
-		all_constant = false;
-	}
+	// we cannot optimize away constant vectors for volatile functions, or for functions that run a volatile lambda
+	bool all_constant = !state->Cast<ExecuteFunctionState>().is_volatile;
 	auto default_null_handling = expr.Function().GetNullHandling() == FunctionNullHandling::DEFAULT_NULL_HANDLING;
 	if (!state->types.empty()) {
 		for (idx_t i = 0; i < expr.GetChildren().size(); i++) {
@@ -308,10 +305,7 @@ idx_t ExpressionExecutor::Select(const BoundFunctionExpression &expr, Expression
 	}
 	state->intermediate_chunk.Reset();
 	auto &arguments = state->intermediate_chunk;
-	bool all_constant = true;
-	if (expr.Function().GetStability() == FunctionStability::VOLATILE) {
-		all_constant = false;
-	}
+	bool all_constant = !state->Cast<ExecuteFunctionState>().is_volatile;
 	auto default_null_handling = expr.Function().GetNullHandling() == FunctionNullHandling::DEFAULT_NULL_HANDLING;
 	for (idx_t i = 0; i < expr.GetChildren().size(); i++) {
 		D_ASSERT(state->types[i] == expr.GetChildren()[i]->GetReturnType() ||

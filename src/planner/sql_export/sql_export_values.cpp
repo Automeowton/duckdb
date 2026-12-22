@@ -24,7 +24,6 @@
 #include "duckdb/planner/expression/bound_subquery_expression.hpp"
 #include "duckdb/planner/expression/bound_window_expression.hpp"
 #include "duckdb/planner/expression/bound_aggregate_expression.hpp"
-#include "duckdb/function/lambda_functions.hpp"
 #include "duckdb/planner/expression_iterator.hpp"
 #include "duckdb/planner/logical_operator.hpp"
 #include "duckdb/planner/operator/logical_column_data_get.hpp"
@@ -52,12 +51,8 @@ static bool IsEffectfulSemanticExpression(const Expression &expression) {
 	case ExpressionClass::BOUND_FUNCTION: {
 		auto &bound_function = expression.Cast<BoundFunctionExpression>();
 		auto &function = bound_function.Function();
-		if (function.GetStability() == FunctionStability::VOLATILE ||
-		    function.GetErrorMode() == FunctionErrors::CAN_THROW_RUNTIME_ERROR) {
-			return true;
-		}
-		auto lambda = LambdaFunctions::GetLambda(bound_function);
-		return lambda && (lambda->LambdaExpr()->IsVolatile() || lambda->LambdaExpr()->CanThrow());
+		return function.GetStability() == FunctionStability::VOLATILE ||
+		       function.GetErrorMode() == FunctionErrors::CAN_THROW_RUNTIME_ERROR;
 	}
 	case ExpressionClass::BOUND_AGGREGATE:
 		return expression.Cast<BoundAggregateExpression>().Function().GetStability() == FunctionStability::VOLATILE;
