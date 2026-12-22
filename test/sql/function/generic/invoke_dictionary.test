@@ -1,0 +1,124 @@
+# name: test/sql/function/generic/invoke_dictionary.test
+# description: An invoke that cannot throw runs once per entry of a dictionary, also when its plan is deserialized
+# group: [generic]
+
+require vector_size 2048
+
+load {TEST_DIR}/invoke_dictionary.db
+
+statement ok
+SET force_compression = 'dict_fsst'
+
+statement ok
+CREATE TABLE strings AS
+SELECT CASE i % 4 WHEN 0 THEN '1' WHEN 1 THEN '22' WHEN 2 THEN '333' END AS s, i % 3 AS c, i
+FROM range(10000) t(i)
+
+statement ok
+CREATE TABLE words AS
+SELECT CASE i % 4 WHEN 0 THEN '1' WHEN 1 THEN 'abc' WHEN 2 THEN '333' END AS s, i
+FROM range(10000) t(i)
+
+statement ok
+CHECKPOINT
+
+restart
+
+# versions before v2.1.0 read the body, from which the function is marked as fallible, from the bind data of the function
+foreach verify_serializer false true
+
+statement ok
+SET debug_verify_serializer={verify_serializer}
+
+foreach version v1.0.0 v2.0.0 latest
+
+statement ok
+SET storage_compatibility_version='{version}'
+
+# the result is a dictionary if the body cannot throw and the column is the only input that differs between the rows.
+# Forced row fetching and VARIANT round-trip verification can flatten the vectors under test.
+query I
+WITH types AS MATERIALIZED (
+    SELECT vector_type(s) AS input_type,
+           vector_type(invoke(lambda x: x IS NULL, s)) AS null_type,
+           vector_type(invoke(lambda x: coalesce(x, 'none'), s)) AS coalesce_type,
+           vector_type(invoke(lambda x, y: x = y, s, '22')) AS constant_type,
+           vector_type(invoke(lambda x: invoke(lambda y: y IS NOT DISTINCT FROM '1', x), s)) AS nested_type,
+           vector_type(invoke(lambda x: x::INT, s)) AS throwing_body_type,
+           vector_type(invoke(lambda x: x, s::INT)) AS throwing_argument_type,
+           vector_type(invoke(lambda x: x = c::VARCHAR, s)) AS capture_type,
+           vector_type(invoke(lambda x, y: x = y::VARCHAR, s, c)) AS argument_type
+    FROM strings
+)
+SELECT current_setting('debug_force_fetch_row')
+       OR lower(current_setting('debug_verify_vector')) = 'variant_vector'
+       OR (count(*) > 0 AND bool_and(null_type = 'DICTIONARY_VECTOR')
+           AND bool_and(coalesce_type = 'DICTIONARY_VECTOR')
+           AND bool_and(constant_type = 'DICTIONARY_VECTOR')
+           AND bool_and(nested_type = 'DICTIONARY_VECTOR')
+           AND bool_and(throwing_body_type = 'FLAT_VECTOR')
+           AND bool_and(throwing_argument_type = 'FLAT_VECTOR')
+           AND bool_and(capture_type = 'FLAT_VECTOR')
+           AND bool_and(argument_type = 'FLAT_VECTOR'))
+FROM types
+WHERE input_type = 'DICTIONARY_VECTOR'
+----
+true
+
+# the dictionary holds an entry for NULL, on which the body runs like on the others
+query IIIIII
+SELECT s, invoke(lambda x: x IS NULL, s), invoke(lambda x: coalesce(x, 'none'), s), invoke(lambda x, y: x = y, s, '22'),
+       invoke(lambda x: invoke(lambda y: y IS NOT DISTINCT FROM '1', x), s), count(*)
+FROM strings
+GROUP BY ALL
+ORDER BY ALL
+----
+1	false	1	false	true	2500
+22	false	22	true	false	2500
+333	false	333	false	false	2500
+NULL	true	none	NULL	false	2500
+
+query IIII
+SELECT invoke(lambda x, y: coalesce(x, y), s, NULL) AS r, invoke(lambda x, y: coalesce(y, x), s, NULL) AS q, invoke(lambda x: [x, 'q'], s), count(*)
+FROM strings
+GROUP BY ALL
+ORDER BY ALL
+----
+1	1	[1, q]	2500
+22	22	[22, q]	2500
+333	333	[333, q]	2500
+NULL	NULL	[NULL, q]	2500
+
+# with a capture or a second argument that differs between the rows, and under a filter
+query IIII
+SELECT s, invoke(lambda x: x = c::VARCHAR, s) AS r, invoke(lambda x, y: x = y::VARCHAR, s, c) AS q, count(*)
+FROM strings
+GROUP BY ALL
+ORDER BY ALL
+----
+1	false	false	1667
+1	true	true	833
+22	false	false	2500
+333	false	false	2500
+NULL	NULL	NULL	2500
+
+query II
+SELECT count(*), count(*) FILTER (invoke(lambda x: x IS NULL, s)) FROM strings WHERE i % 7 = 0
+----
+1429	357
+
+# a body that can throw runs on the rows only: not on the dictionary entry 'abc' that the filter removes
+query II
+SELECT sum(invoke(lambda x: x::INT, s)), count(*) FILTER (invoke(lambda x: x IS NULL, s)) FROM words WHERE s IS DISTINCT FROM 'abc'
+----
+835000	2500
+
+# and it still throws its own error
+statement error
+SELECT sum(invoke(lambda x: x::INT, s)) FROM words
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+endloop
+
+endloop
