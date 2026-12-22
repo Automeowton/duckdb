@@ -73,7 +73,8 @@ namespace duckdb {
 Optimizer::Optimizer(Binder &binder, ClientContext &context)
     : context(context), binder(binder), rewriter(context),
       enable_optimizer(Settings::Get<EnableOptimizerSetting>(context)),
-      verify_column_bindings(Settings::Get<DebugVerifyColumnBindingsSetting>(context)) {
+      verify_column_bindings(Settings::Get<DebugVerifyColumnBindingsSetting>(context)),
+      verify_shared_plan(Settings::Get<DebugVerifySharedPlanSetting>(context)) {
 }
 
 ClientContext &Optimizer::GetContext() {
@@ -101,6 +102,73 @@ MetricsTimer Optimizer::StartProfiler(OptimizerType type) {
 	return profiler.StartTimerInternal("optimizer." + StringUtil::Lower(EnumUtil::ToString(type)));
 }
 
+//! Shares a plan with the optimizer that runs on it, which must leave the shared operators as they are
+class SharedPlanVerifier {
+public:
+	explicit SharedPlanVerifier(const LogicalOperatorPtr &plan) {
+		Share(plan, subplans);
+		text = ToString();
+	}
+
+public:
+	void Verify(OptimizerType type) const {
+		if (ToString() != text) {
+			throw InternalException("Optimizer %s changed a plan that is shared", EnumUtil::ToString(type));
+		}
+	}
+
+private:
+	static bool CanCopy(const LogicalOperator &op) {
+		try {
+			op.Copy();
+		} catch (std::exception &) {
+			return false;
+		}
+		return true;
+	}
+
+	//! Shares the largest subplans in which every operator can be copied, returns whether that is the whole plan
+	static bool Share(const LogicalOperatorPtr &op, vector<LogicalOperatorPtr> &result) {
+		vector<LogicalOperatorPtr> children;
+		bool can_copy = CanCopy(*op);
+		for (auto &child : op->children) {
+			can_copy = Share(child, children) && can_copy;
+		}
+		if (can_copy) {
+			result.push_back(op);
+		} else {
+			result.insert(result.end(), children.begin(), children.end());
+		}
+		return can_copy;
+	}
+
+	static void ToString(const LogicalOperator &op, string &result) {
+		result += op.GetName();
+		for (auto &entry : op.ParamsToString()) {
+			result += "\n" + entry.first + ": " + entry.second;
+		}
+		if (op.has_estimated_cardinality) {
+			result += "\n~" + to_string(op.estimated_cardinality);
+		}
+		result += "\n";
+		for (auto &child : op.children) {
+			ToString(*child, result);
+		}
+	}
+
+	string ToString() const {
+		string result;
+		for (auto &subplan : subplans) {
+			ToString(*subplan, result);
+		}
+		return result;
+	}
+
+private:
+	vector<LogicalOperatorPtr> subplans;
+	string text;
+};
+
 void Optimizer::RunOptimizer(OptimizerType type, const std::function<void()> &callback) {
 	context.InterruptCheck();
 
@@ -108,9 +176,17 @@ void Optimizer::RunOptimizer(OptimizerType type, const std::function<void()> &ca
 		// optimizer is marked as disabled: skip
 		return;
 	}
+	unique_ptr<SharedPlanVerifier> shared_plan;
+	if (verify_shared_plan && plan) {
+		shared_plan = make_uniq<SharedPlanVerifier>(plan);
+	}
 	{
 		auto optimizer_timer = StartProfiler(type);
 		callback();
+	}
+	if (shared_plan) {
+		shared_plan->Verify(type);
+		shared_plan.reset();
 	}
 	if (plan) {
 		Verify(plan.write());

@@ -1,0 +1,36 @@
+# name: test/optimizer/verify_shared_plan.test
+# description: Test optimizers that run on a logical plan that is shared
+# group: [optimizer]
+
+statement ok
+SET debug_verify_shared_plan=true;
+
+statement ok
+CREATE TABLE integers AS SELECT range i, range % 10 j FROM range(1000);
+
+# the common subplan is extracted from a plan that is shared
+query II
+EXPLAIN SELECT (SELECT sum(i) FROM integers WHERE j = 3) + (SELECT sum(i) FROM integers WHERE j = 3)
+----
+physical_plan	<REGEX>:.*__common_subplan_1.*
+
+query I
+SELECT (SELECT sum(i) FROM integers WHERE j = 3) + (SELECT sum(i) FROM integers WHERE j = 3)
+----
+99600
+
+query III
+SELECT *
+FROM (SELECT j, sum(i) s FROM integers GROUP BY j) a
+JOIN (SELECT j, sum(i) s FROM integers GROUP BY j) b USING (j)
+ORDER BY j
+LIMIT 2
+----
+0	49500	49500
+1	49600	49600
+
+# a query without a common subplan
+query I
+SELECT count(*) FROM integers a JOIN integers b ON a.i = b.i WHERE a.j < 5
+----
+500
