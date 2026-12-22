@@ -52,7 +52,7 @@ static bool HasOnlyReferenceChildren(const Expression &aggregate) {
 	return true;
 }
 
-optional_ptr<PhysicalOperator> PhysicalPlanGenerator::PlanAsOfLoopJoin(LogicalComparisonJoin &op,
+optional_ptr<PhysicalOperator> PhysicalPlanGenerator::PlanAsOfLoopJoin(const LogicalComparisonJoin &op,
                                                                        PhysicalOperator &probe, PhysicalOperator &build,
                                                                        const idx_t join_cardinality) {
 	// Plan a inverse nested loop join, then aggregate the values to choose the optimal match for each probe row.
@@ -300,7 +300,7 @@ optional_ptr<PhysicalOperator> PhysicalPlanGenerator::PlanAsOfLoopJoin(LogicalCo
 	return proj;
 }
 
-static idx_t ValidateAsOfConditions(LogicalComparisonJoin &op, vector<idx_t> &equi_indexes) {
+static idx_t ValidateAsOfConditions(const LogicalComparisonJoin &op, vector<idx_t> &equi_indexes) {
 	equi_indexes.clear();
 	auto asof_idx = op.conditions.size();
 	for (size_t c = 0; c < op.conditions.size(); ++c) {

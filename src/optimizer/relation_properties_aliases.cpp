@@ -298,8 +298,8 @@ private:
 		return false;
 	}
 
-	void AddJoinEqualities(LogicalOperator &op, const ColumnBindingLayout &output, const vector<MappedAlias> &aliases,
-	                       vector<ColumnAlias> &equivalences) {
+	void AddJoinEqualities(const LogicalOperator &op, const ColumnBindingLayout &output,
+	                       const vector<MappedAlias> &aliases, vector<ColumnAlias> &equivalences) {
 		if (op.type != LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 			return;
 		}

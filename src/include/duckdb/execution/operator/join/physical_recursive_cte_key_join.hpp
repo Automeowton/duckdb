@@ -93,7 +93,7 @@ class PhysicalRecursiveCTEKeyJoin : public CachingPhysicalOperator {
 public:
 	static constexpr const PhysicalOperatorType TYPE = PhysicalOperatorType::RECURSIVE_KEY_JOIN;
 
-	PhysicalRecursiveCTEKeyJoin(PhysicalPlan &physical_plan, LogicalComparisonJoin &op, PhysicalOperator &probe,
+	PhysicalRecursiveCTEKeyJoin(PhysicalPlan &physical_plan, const LogicalComparisonJoin &op, PhysicalOperator &probe,
 	                            PhysicalRecursiveCTEStateScan &state_scan, bool state_on_left,
 	                            vector<idx_t> state_key_indices, vector<idx_t> probe_key_indices,
 	                            vector<ExpressionType> key_comparisons, vector<ExpressionPtr> probe_key_normalizers,

@@ -110,7 +110,7 @@ private:
 	unique_ptr<NodeStatistics> PropagateStatistics(LogicalOperator &node, LogicalOperatorPtr &node_ptr);
 
 	unique_ptr<NodeStatistics> PropagateStatistics(LogicalCopyToFile &op, LogicalOperatorPtr &node_ptr);
-	unique_ptr<NodeStatistics> PropagateStatistics(LogicalCTERef &op, LogicalOperatorPtr &node_ptr);
+	unique_ptr<NodeStatistics> PropagateStatistics(const LogicalCTERef &op, LogicalOperatorPtr &node_ptr);
 	unique_ptr<NodeStatistics> PropagateStatistics(LogicalMaterializedCTE &op, LogicalOperatorPtr &node_ptr);
 	unique_ptr<NodeStatistics> PropagateStatistics(LogicalFilter &op, LogicalOperatorPtr &node_ptr);
 	unique_ptr<NodeStatistics> PropagateStatistics(LogicalGet &op, LogicalOperatorPtr &node_ptr);
@@ -167,7 +167,7 @@ private:
 	bool HandleJoinAlwaysMatches(LogicalJoin &join, LogicalOperatorPtr &node_ptr);
 
 	//! Run a comparison between the statistics and the table filter; returns the prune result
-	FilterPropagateResult PropagateTableFilter(LogicalGet &get, const ExpressionFilter &filter,
+	FilterPropagateResult PropagateTableFilter(const LogicalGet &get, const ExpressionFilter &filter,
 	                                           array_ptr<const ProjectionIndex> columns,
 	                                           unique_ptr<ExpressionFilter> &replacement);
 	//! Narrow scan inputs using conjuncts without changing the installed predicate's evaluation guards.
@@ -179,9 +179,9 @@ private:
 		FilterPropagateResult truth = FilterPropagateResult::NO_PRUNING_POSSIBLE;
 		unique_ptr<ExpressionFilter> specialization;
 	};
-	ScanFilterAnalysis PropagateWholeScanPredicate(LogicalGet &get, const ExpressionFilter &filter,
+	ScanFilterAnalysis PropagateWholeScanPredicate(const LogicalGet &get, const ExpressionFilter &filter,
 	                                               array_ptr<const ProjectionIndex> columns, ExpressionPtr logical);
-	ScanFilterAnalysis AnalyzeScanFilter(LogicalGet &get, const ExpressionFilter &filter,
+	ScanFilterAnalysis AnalyzeScanFilter(const LogicalGet &get, const ExpressionFilter &filter,
 	                                     array_ptr<const ProjectionIndex> columns);
 	bool PruneSafeScanFilters(LogicalGet &get, bool &can_skip_evaluation);
 	//! Attach verification statistics to the scan filters that propagation leaves as they are

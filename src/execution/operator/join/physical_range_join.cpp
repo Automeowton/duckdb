@@ -335,9 +335,9 @@ bool PhysicalRangeJoin::LessThan(const JoinCondition &a, const JoinCondition &b)
 	}
 }
 
-PhysicalRangeJoin::PhysicalRangeJoin(PhysicalPlan &physical_plan, LogicalComparisonJoin &op, PhysicalOperatorType type,
-                                     PhysicalOperator &left, PhysicalOperator &right, vector<JoinCondition> cond,
-                                     JoinType join_type, idx_t estimated_cardinality,
+PhysicalRangeJoin::PhysicalRangeJoin(PhysicalPlan &physical_plan, const LogicalComparisonJoin &op,
+                                     PhysicalOperatorType type, PhysicalOperator &left, PhysicalOperator &right,
+                                     vector<JoinCondition> cond, JoinType join_type, idx_t estimated_cardinality,
                                      unique_ptr<JoinFilterPushdownInfo> pushdown_info)
     : PhysicalComparisonJoin(physical_plan, op, type, std::move(cond), join_type, estimated_cardinality) {
 	filter_pushdown = std::move(pushdown_info);

@@ -85,7 +85,7 @@ static void GetComparedBindings(LogicalOperator &op, column_binding_set_t &bindi
 //! aggregate, a set operation or a reference to a materialized CTE is traced to the scans below it.
 //! Columns that any other operator computes (a window, an unnest, a recursive CTE, ...) are not traced: a comparison
 //! with such a column is only folded by the statistics propagation that runs after the join order.
-static void AddSourceBindings(LogicalOperator &op, column_binding_set_t &bindings,
+static void AddSourceBindings(const LogicalOperator &op, column_binding_set_t &bindings,
                               unordered_map<TableIndex, vector<ColumnBinding>> &cte_bindings) {
 	auto is_compared = [&](TableIndex table_index, idx_t column_idx) {
 		return bindings.find(ColumnBinding(table_index, ProjectionIndex(column_idx))) != bindings.end();
@@ -133,8 +133,8 @@ static void AddSourceBindings(LogicalOperator &op, column_binding_set_t &binding
 	case LogicalOperatorType::LOGICAL_MATERIALIZED_CTE: {
 		// the references to the CTE are in the query that uses it: trace that before the definition
 		cte_bindings[op.Cast<LogicalMaterializedCTE>().table_index] = op.children[0]->GetColumnBindings();
-		AddSourceBindings(op.children[1].write(), bindings, cte_bindings);
-		AddSourceBindings(op.children[0].write(), bindings, cte_bindings);
+		AddSourceBindings(*op.children[1], bindings, cte_bindings);
+		AddSourceBindings(*op.children[0], bindings, cte_bindings);
 		return;
 	}
 	case LogicalOperatorType::LOGICAL_CTE_REF: {
@@ -155,7 +155,7 @@ static void AddSourceBindings(LogicalOperator &op, column_binding_set_t &binding
 		break;
 	}
 	for (auto &child : op.children) {
-		AddSourceBindings(child.write(), bindings, cte_bindings);
+		AddSourceBindings(*child, bindings, cte_bindings);
 	}
 }
 

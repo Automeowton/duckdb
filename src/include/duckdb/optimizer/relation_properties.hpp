@@ -97,10 +97,10 @@ public:
 private:
 	bool IsDistinctOnProjectedKeys(LogicalOperator &op, column_binding_set_t keys);
 	vector<column_binding_set_t> ComputeUniqueSets(LogicalOperator &op);
-	static vector<column_binding_set_t> ComputeScanUniqueSets(LogicalGet &get);
-	static vector<column_binding_set_t> ComputeAggregateUniqueSets(LogicalAggregate &aggr);
+	static vector<column_binding_set_t> ComputeScanUniqueSets(const LogicalGet &get);
+	static vector<column_binding_set_t> ComputeAggregateUniqueSets(const LogicalAggregate &aggr);
 	vector<column_binding_set_t> ComputeProjectionUniqueSets(LogicalProjection &projection);
-	vector<column_binding_set_t> ComputeCTEUniqueSets(LogicalCTERef &cte_ref);
+	vector<column_binding_set_t> ComputeCTEUniqueSets(const LogicalCTERef &cte_ref);
 	static vector<column_binding_set_t> RemapUniqueSets(const vector<column_binding_set_t> &sets,
 	                                                    const column_binding_map_t<ColumnBinding> &bindings);
 	vector<column_binding_set_t> ComputeJoinUniqueSets(LogicalComparisonJoin &join);

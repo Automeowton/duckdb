@@ -220,8 +220,8 @@ void LogicalComparisonJoin::ExtractJoinConditions(ClientContext &context, JoinTy
                                                   vector<ExpressionPtr> &expressions,
                                                   vector<JoinCondition> &conditions) {
 	unordered_set<TableIndex> left_bindings, right_bindings;
-	LogicalJoin::GetTableReferences(left_child.write(), left_bindings);
-	LogicalJoin::GetTableReferences(right_child.write(), right_bindings);
+	LogicalJoin::GetTableReferences(*left_child, left_bindings);
+	LogicalJoin::GetTableReferences(*right_child, right_bindings);
 	return ExtractJoinConditions(context, type, ref_type, left_child, right_child, left_bindings, right_bindings,
 	                             expressions, conditions);
 }
@@ -357,8 +357,8 @@ static bool IsDependentCondition(const Expression &expr) {
 static ExpressionPtr PushSingleSideConjuncts(JoinType type, JoinRefType ref_type, LogicalOperatorPtr &left_child,
                                              LogicalOperatorPtr &right_child, ExpressionPtr condition) {
 	unordered_set<TableIndex> left_bindings, right_bindings;
-	LogicalJoin::GetTableReferences(left_child.write(), left_bindings);
-	LogicalJoin::GetTableReferences(right_child.write(), right_bindings);
+	LogicalJoin::GetTableReferences(*left_child, left_bindings);
+	LogicalJoin::GetTableReferences(*right_child, right_bindings);
 
 	vector<ExpressionPtr> expressions;
 	expressions.push_back(std::move(condition));

@@ -6,7 +6,7 @@
 
 namespace duckdb {
 
-PhysicalJoin::PhysicalJoin(PhysicalPlan &physical_plan, LogicalOperator &op, PhysicalOperatorType type,
+PhysicalJoin::PhysicalJoin(PhysicalPlan &physical_plan, const LogicalOperator &op, PhysicalOperatorType type,
                            JoinType join_type, idx_t estimated_cardinality)
     : CachingPhysicalOperator(physical_plan, type, op.types, estimated_cardinality), join_type(join_type) {
 }

@@ -26,10 +26,10 @@ static void VerifyPlan(ClientContext &context, LogicalOperator &op) {
 	}
 }
 
-static TableIndex GetMaxTableIndex(LogicalOperator &op) {
+static TableIndex GetMaxTableIndex(const LogicalOperator &op) {
 	TableIndex result(0);
 	for (auto &child : op.children) {
-		result = MaxValue<TableIndex>(result, GetMaxTableIndex(child.write()));
+		result = MaxValue<TableIndex>(result, GetMaxTableIndex(*child));
 	}
 	auto indexes = op.GetTableIndex();
 	for (auto &index : indexes) {
@@ -129,7 +129,7 @@ BoundStatement Binder::Bind(LogicalPlanStatement &stmt) {
 		throw InternalException("LogicalPlanStatement should be bound in root binder");
 	}
 	VerifyPlan(context, result.plan.write());
-	global_binder_state->bound_tables = GetMaxTableIndex(result.plan.write()).index + 1;
+	global_binder_state->bound_tables = GetMaxTableIndex(*result.plan).index + 1;
 	HoistResultCasts(*this, result.plan, result.plan);
 	return result;
 }

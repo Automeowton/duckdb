@@ -29,7 +29,7 @@ public:
 
 	bool HasSimpleProjections() const;
 	bool CanRemove() const;
-	bool ContainsDemand(LogicalOperator &demand, const vector<idx_t> &demand_indices) const;
+	bool ContainsDemand(const LogicalOperator &demand, const vector<idx_t> &demand_indices) const;
 	const JoinCondition &GetCondition(idx_t key) const {
 		return join->conditions[conditions[key]];
 	}

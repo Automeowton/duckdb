@@ -130,7 +130,7 @@ void LateMaterialization::ReplaceTableReferences(ExpressionPtr &root_expr, Table
 	    });
 }
 
-ExpressionPtr LateMaterialization::GetExpression(LogicalOperator &op, ProjectionIndex column_index) {
+ExpressionPtr LateMaterialization::GetExpression(const LogicalOperator &op, ProjectionIndex column_index) {
 	switch (op.type) {
 	case LogicalOperatorType::LOGICAL_GET: {
 		auto &get = op.Cast<LogicalGet>();
@@ -152,7 +152,7 @@ ExpressionPtr LateMaterialization::GetExpression(LogicalOperator &op, Projection
 	}
 }
 
-void LateMaterialization::ReplaceExpressionReferences(LogicalOperator &next_op, ExpressionPtr &root_expr) {
+void LateMaterialization::ReplaceExpressionReferences(const LogicalOperator &next_op, ExpressionPtr &root_expr) {
 	ExpressionIterator::VisitExpressionMutable<BoundColumnRefExpression>(root_expr, [&](ExpressionPtr &expr) {
 		auto &bound_column_ref = expr->Cast<BoundColumnRefExpression>();
 		expr = GetExpression(next_op, bound_column_ref.Binding().column_index);

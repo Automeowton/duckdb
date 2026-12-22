@@ -226,9 +226,9 @@ LogicalPlanSQLExportResult LogicalProjection::ToSQL(LogicalPlanSQLExportContext 
 }
 
 static LogicalPlanVerificationResult<unique_ptr<OrderModifier>>
-ExportOrderModifier(LogicalOperator &op, LogicalPlanSQLExportContext &context, const LogicalPlanVerificationPath &path,
-                    const vector<BoundOrderByNode> &orders, const BoundExpressionSQLExportContext &expression_context,
-                    idx_t expression_ordinal) {
+ExportOrderModifier(const LogicalOperator &op, LogicalPlanSQLExportContext &context,
+                    const LogicalPlanVerificationPath &path, const vector<BoundOrderByNode> &orders,
+                    const BoundExpressionSQLExportContext &expression_context, idx_t expression_ordinal) {
 	using Result = LogicalPlanVerificationResult<unique_ptr<OrderModifier>>;
 	auto expressions = LogicalPlanSQLExportHelpers::CollectExpressions(op);
 	auto modifier = make_uniq<OrderModifier>();

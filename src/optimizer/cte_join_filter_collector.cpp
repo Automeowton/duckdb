@@ -126,7 +126,7 @@ static bool ContainsCTEJoinKeys(TableIndex table_index, idx_t column_count,
 	return true;
 }
 
-static bool ContainsCTEJoinKeys(LogicalOperator &op, const vector<CTEJoinFilterCollector::CTEJoinKey> &keys) {
+static bool ContainsCTEJoinKeys(const LogicalOperator &op, const vector<CTEJoinFilterCollector::CTEJoinKey> &keys) {
 	switch (op.type) {
 	case LogicalOperatorType::LOGICAL_CTE_REF: {
 		auto &ref = op.Cast<LogicalCTERef>();
@@ -152,7 +152,8 @@ static bool ContainsCTEJoinKeys(LogicalOperator &op, const vector<CTEJoinFilterC
 	return true;
 }
 
-static bool MapCTEJoinProjection(LogicalProjection &projection, vector<CTEJoinFilterCollector::CTEJoinKey> &keys) {
+static bool MapCTEJoinProjection(const LogicalProjection &projection,
+                                 vector<CTEJoinFilterCollector::CTEJoinKey> &keys) {
 	for (auto &key : keys) {
 		if (key.binding.table_index != projection.table_index) {
 			return false;
@@ -165,7 +166,7 @@ static bool MapCTEJoinProjection(LogicalProjection &projection, vector<CTEJoinFi
 }
 
 //! Group columns of an aggregate carry the distinct values of their input expressions
-static bool MapCTEJoinAggregate(LogicalAggregate &aggregate, vector<CTEJoinFilterCollector::CTEJoinKey> &keys) {
+static bool MapCTEJoinAggregate(const LogicalAggregate &aggregate, vector<CTEJoinFilterCollector::CTEJoinKey> &keys) {
 	for (auto &key : keys) {
 		if (key.binding.table_index != aggregate.group_index) {
 			return false;
@@ -389,8 +390,8 @@ void CTEJoinFilterCollector::PushFilter(LogicalOperator &op, const CTEJoinSource
 		    join.join_type != JoinType::ANTI && join.join_type != JoinType::MARK) {
 			return;
 		}
-		auto push_left = ContainsCTEJoinKeys(op.children[0].write(), target_keys);
-		auto push_right = join.join_type == JoinType::INNER && ContainsCTEJoinKeys(op.children[1].write(), target_keys);
+		auto push_left = ContainsCTEJoinKeys(*op.children[0], target_keys);
+		auto push_right = join.join_type == JoinType::INNER && ContainsCTEJoinKeys(*op.children[1], target_keys);
 		if (push_left && push_right) {
 			PushFilter(op.children[0].write(), source, source_keys, CopyCTEJoinKeys(target_keys), comparisons);
 			PushFilter(op.children[1].write(), source, source_keys, std::move(target_keys), comparisons);

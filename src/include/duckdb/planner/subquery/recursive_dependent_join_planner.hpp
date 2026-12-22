@@ -32,7 +32,7 @@ private:
 	}
 	static bool TryRewritePairDependentJoinCondition(Binder &binder, LogicalOperatorPtr &op,
 	                                                 BindingReplacementGraph &replacements);
-	static bool CanRewritePairDependentJoinCondition(LogicalOperator &op);
+	static bool CanRewritePairDependentJoinCondition(const LogicalOperator &op);
 	static LogicalOperatorPtr PlanPairDependentLateralJoin(Binder &binder, LogicalOperatorPtr left,
 	                                                       LogicalOperatorPtr right, ExpressionPtr condition,
 	                                                       const unordered_set<TableIndex> &left_bindings,

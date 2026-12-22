@@ -14,7 +14,8 @@
 
 namespace duckdb {
 
-optional_idx AggregateRewriteHelper::GetDirectReferenceIndex(const Expression &expression, LogicalOperator &input) {
+optional_idx AggregateRewriteHelper::GetDirectReferenceIndex(const Expression &expression,
+                                                             const LogicalOperator &input) {
 	return ColumnOriginHelper::GetDirectReferenceIndex(expression, input);
 }
 

@@ -27,7 +27,7 @@ public:
 	static constexpr const PhysicalOperatorType TYPE = PhysicalOperatorType::CREATE_INDEX;
 
 public:
-	PhysicalCreateIndex(PhysicalPlan &physical_plan, LogicalOperator &op, TableCatalogEntry &table,
+	PhysicalCreateIndex(PhysicalPlan &physical_plan, const LogicalOperator &op, TableCatalogEntry &table,
 	                    const vector<column_t> &column_ids, unique_ptr<CreateIndexInfo> info,
 	                    vector<ExpressionPtr> unbound_expressions, idx_t estimated_cardinality, IndexType index_type,
 	                    unique_ptr<IndexBuildBindData> bind_data, unique_ptr<AlterTableInfo> alter_table_info);

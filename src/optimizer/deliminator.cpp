@@ -147,7 +147,7 @@ bool Deliminator::HasSelection(const LogicalOperator &op) {
 	return false;
 }
 
-static bool OperatorIsDelimGet(LogicalOperator &op) {
+static bool OperatorIsDelimGet(const LogicalOperator &op) {
 	if (op.type == LogicalOperatorType::LOGICAL_DELIM_GET) {
 		return true;
 	}
@@ -170,7 +170,7 @@ void Deliminator::FindJoinWithDelimGet(LogicalOperatorPtr &op, DelimCandidate &c
 	}
 
 	if (op->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN &&
-	    (OperatorIsDelimGet(op.write().children[0].write()) || OperatorIsDelimGet(op.write().children[1].write()))) {
+	    (OperatorIsDelimGet(*op->children[0]) || OperatorIsDelimGet(*op->children[1]))) {
 		candidate.joins.emplace_back(op, depth);
 	}
 }
@@ -193,7 +193,7 @@ bool Deliminator::RemoveJoinWithDelimGet(LogicalComparisonJoin &delim_join, cons
 	}
 
 	// Get the index (left or right) of the DelimGet side of the join
-	const idx_t delim_idx = OperatorIsDelimGet(join.write().children[0].write()) ? 0 : 1;
+	const idx_t delim_idx = OperatorIsDelimGet(*join->children[0]) ? 0 : 1;
 
 	// Get the filter (if any)
 	optional_ptr<LogicalFilter> filter;
@@ -341,7 +341,7 @@ bool Deliminator::RemoveInequalityJoinWithDelimGet(LogicalComparisonJoin &delim_
 	}
 
 	// Get the index (left or right) of the DelimGet side of the join
-	const idx_t delim_idx = OperatorIsDelimGet(join.write().children[0].write()) ? 0 : 1;
+	const idx_t delim_idx = OperatorIsDelimGet(*join->children[0]) ? 0 : 1;
 
 	vector<JoinCondition> rewritten_conditions;
 	rewritten_conditions.reserve(delim_conditions.size());
@@ -369,7 +369,7 @@ bool Deliminator::RemoveInequalityJoinWithDelimGet(LogicalComparisonJoin &delim_
 				auto original_join_comparison = join_condition.GetComparisonType(); // Save original for later check
 				if (delim_join.join_type == JoinType::MARK &&
 				    original_join_comparison == ExpressionType::COMPARE_NOTEQUAL) {
-					if (!nullability.IsNotNull(delim_join.children[0].write(), delim_condition.GetLHS())) {
+					if (!nullability.IsNotNull(*delim_join.children[0], delim_condition.GetLHS())) {
 						return false;
 					}
 				}

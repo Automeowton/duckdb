@@ -512,7 +512,7 @@ optional_ptr<LogicalOperator> RelationStatsExtractor::GetCTEDefinition(const Log
 	return GetCTEScope().Find(cte_ref);
 }
 
-optional<RelationStats> RelationStatsExtractor::ExtractCTERef(LogicalCTERef &cte_ref) {
+optional<RelationStats> RelationStatsExtractor::ExtractCTERef(const LogicalCTERef &cte_ref) {
 	auto definition = GetCTEDefinition(cte_ref);
 	if (!definition) {
 		return {};

@@ -79,8 +79,8 @@ LogicalOperatorPtr FilterPushdown::PushdownCrossProduct(LogicalOperatorPtr op) {
 		}
 		// check to see into which side we should push the filters
 		// first get the LHS and RHS bindings
-		LogicalJoin::GetTableReferences(op.write().children[0].write(), left_bindings);
-		LogicalJoin::GetTableReferences(op.write().children[1].write(), right_bindings);
+		LogicalJoin::GetTableReferences(*op->children[0], left_bindings);
+		LogicalJoin::GetTableReferences(*op->children[1], right_bindings);
 		// now check the set of filters
 		for (auto &f : filters) {
 			auto side = JoinSide::GetJoinSide(f->bindings, left_bindings, right_bindings);

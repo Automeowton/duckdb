@@ -439,9 +439,9 @@ void Planner::CreatePlan(unique_ptr<SQLStatement> statement) {
 	}
 }
 
-static bool OperatorSupportsSerialization(LogicalOperator &op) {
+static bool OperatorSupportsSerialization(const LogicalOperator &op) {
 	for (auto &child : op.children) {
-		if (!OperatorSupportsSerialization(child.write())) {
+		if (!OperatorSupportsSerialization(*child)) {
 			return false;
 		}
 	}
@@ -458,7 +458,7 @@ void Planner::VerifyPlan(ClientContext &context, LogicalOperatorPtr &op, optiona
 		return;
 	}
 	//! SELECT only for now
-	if (!OperatorSupportsSerialization(op.write())) {
+	if (!OperatorSupportsSerialization(*op)) {
 		return;
 	}
 

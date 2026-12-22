@@ -31,7 +31,7 @@ static bool IsSingleRow(LogicalOperator &op) {
 	return aggregate.groups.empty() && aggregate.grouping_sets.size() <= 1;
 }
 
-static bool PreservesDomainLayout(LogicalOperator &input, const vector<ProjectionIndex> &map,
+static bool PreservesDomainLayout(const LogicalOperator &input, const vector<ProjectionIndex> &map,
                                   const DomainAnalysis &analysis) {
 	if (map.empty()) {
 		return true;
@@ -56,7 +56,7 @@ static optional_ptr<LogicalComparisonJoin> MatchRecoveryChain(LogicalComparisonJ
 	     outer.join_type != JoinType::INNER) ||
 	    !outer.expressions.empty() || !outer.duplicate_eliminated_columns.empty() || outer.filter_pushdown ||
 	    outer.children[1]->type != LogicalOperatorType::LOGICAL_PROJECTION ||
-	    !PreservesDomainLayout(outer.children[0].write(), outer.left_projection_map, analysis)) {
+	    !PreservesDomainLayout(*outer.children[0], outer.left_projection_map, analysis)) {
 		return nullptr;
 	}
 	optional_ptr<LogicalOperator> node = outer.children[1].write();
@@ -71,8 +71,8 @@ static optional_ptr<LogicalComparisonJoin> MatchRecoveryChain(LogicalComparisonJ
 			auto &join = node->Cast<LogicalComparisonJoin>();
 			if (join.join_type != JoinType::LEFT || !join.expressions.empty() ||
 			    !join.duplicate_eliminated_columns.empty() || join.filter_pushdown ||
-			    !PreservesDomainLayout(join.children[0].write(), join.left_projection_map, analysis) ||
-			    !PreservesDomainLayout(join.children[1].write(), join.right_projection_map, analysis)) {
+			    !PreservesDomainLayout(*join.children[0], join.left_projection_map, analysis) ||
+			    !PreservesDomainLayout(*join.children[1], join.right_projection_map, analysis)) {
 				return nullptr;
 			}
 			if (!join.conditions.empty()) {
@@ -89,8 +89,8 @@ static optional_ptr<LogicalComparisonJoin> MatchRecoveryChain(LogicalComparisonJ
 	}
 }
 
-static optional_ptr<const BoundColumnRefExpression> ForwardedColumn(LogicalOperator &projection, ColumnBinding binding,
-                                                                    const DomainAnalysis &analysis) {
+static optional_ptr<const BoundColumnRefExpression>
+ForwardedColumn(const LogicalOperator &projection, ColumnBinding binding, const DomainAnalysis &analysis) {
 	auto index = analysis.BindingIndex(projection, binding);
 	return index.IsValid() ? DomainExpression::DirectColumn(*projection.expressions[index.GetIndex()]) : nullptr;
 }
@@ -124,7 +124,7 @@ static bool MatchesGroupedRHS(LogicalOperator &rhs, vector<ColumnBinding> keys, 
 }
 
 //! Identify the CTE column forwarded by an unfiltered reader of the source.
-static optional<ColumnBinding> TraceSourceColumn(LogicalOperator &op, ColumnBinding binding,
+static optional<ColumnBinding> TraceSourceColumn(const LogicalOperator &op, ColumnBinding binding,
                                                  const DomainAnalysis &analysis) {
 	auto &input = analysis.Get(op);
 	auto reader = input.row_source;
@@ -139,7 +139,7 @@ static optional<ColumnBinding> TraceSourceColumn(LogicalOperator &op, ColumnBind
 //! Every domain output compares one distinct group of the same materialized CTE, exactly once.
 static optional<vector<ColumnBinding>> MatchDomainKeys(LogicalComparisonJoin &join, idx_t key_count,
                                                        DomainAnalysis &analysis) {
-	auto &domain = join.children[0].write();
+	auto &domain = *join.children[0];
 	auto &input = analysis.Get(domain);
 	auto &bindings = analysis.Bindings(domain);
 	if (key_count == 0 || bindings.size() != key_count || join.conditions.size() != key_count ||
@@ -169,7 +169,7 @@ static optional<vector<ColumnBinding>> MatchDomainKeys(LogicalComparisonJoin &jo
 		}
 		matched[group.column_index.GetIndex()] = true;
 		auto column = DomainExpression::DirectColumn(*distinct.groups[group.column_index]);
-		auto origin = column ? TraceSourceColumn(distinct.children[0].write(), column->Binding(), analysis) : nullopt;
+		auto origin = column ? TraceSourceColumn(*distinct.children[0], column->Binding(), analysis) : nullopt;
 		if (!origin) {
 			return {};
 		}
@@ -193,7 +193,7 @@ public:
 
 struct ProjectionKeyUses {
 public:
-	explicit ProjectionKeyUses(LogicalOperator &projection) {
+	explicit ProjectionKeyUses(const LogicalOperator &projection) {
 		vector<reference<const Expression>> pending;
 		for (auto &expression : projection.expressions) {
 			pending.push_back(*expression);
@@ -256,7 +256,7 @@ static bool TraceProjectedKeys(const vector<reference<LogicalOperator>> &chain, 
 }
 
 bool DomainRecovery::MatchOuterKeys(const vector<ColumnBinding> &source_keys) {
-	auto &demand = outer.children[0].write();
+	auto &demand = *outer.children[0];
 	vector<RecoveryOuterKey> keys;
 	for (auto &condition : outer.conditions) {
 		if (!condition.IsComparison() || condition.GetComparisonType() != ExpressionType::COMPARE_NOT_DISTINCT_FROM) {
@@ -281,7 +281,7 @@ bool DomainRecovery::MatchOuterKeys(const vector<ColumnBinding> &source_keys) {
 	vector<bool> matched(keys.size(), false);
 	demand_indices.resize(keys.size());
 	for (auto &key : keys) {
-		auto index = analysis.BindingIndex(domain_join.children[0].write(), key.binding);
+		auto index = analysis.BindingIndex(*domain_join.children[0], key.binding);
 		if (!index.IsValid() || matched[index.GetIndex()] || key.source != source_keys[index.GetIndex()]) {
 			return false;
 		}
@@ -310,14 +310,14 @@ void DomainRecovery::MatchAggregateRestriction() {
 	for (idx_t index = 0; index < domain_join.conditions.size(); index++) {
 		auto group = match->group_indices[index];
 		auto &condition = domain_join.conditions[index];
-		auto domain_key = analysis.ReferenceIndex(condition.GetLHS(), domain_join.children[0].write());
+		auto domain_key = analysis.ReferenceIndex(condition.GetLHS(), *domain_join.children[0]);
 		demand_keys[group] = demand_indices[domain_key.GetIndex()];
 		comparisons[group] = condition.GetComparisonType();
 	}
 	DomainRestriction candidate(analysis, match->aggregate, comparisons);
 	auto join = candidate.GetJoin();
-	if (join && analysis.ReadsEarlierSources(join->children[0].write(), source) &&
-	    candidate.ContainsDemand(outer.children[0].write(), demand_keys)) {
+	if (join && analysis.ReadsEarlierSources(*join->children[0], source) &&
+	    candidate.ContainsDemand(*outer.children[0], demand_keys)) {
 		restriction.emplace(AggregateRestriction {match->aggregate, std::move(candidate)});
 	}
 }
@@ -342,13 +342,13 @@ optional<DomainRecovery> DomainRecovery::Match(DomainAnalysis &analysis, Logical
 }
 
 //! Only a single direct reader is needed by the matched domain shapes.
-static idx_t CountDomainReference(LogicalOperator &op, TableIndex source, const DomainAnalysis &analysis) {
+static idx_t CountDomainReference(const LogicalOperator &op, TableIndex source, const DomainAnalysis &analysis) {
 	auto reference = analysis.Get(op).single_reference;
 	return reference && reference->cte_index == source ? 1 : 0;
 }
 
 //! Credit an inline domain, or a shared producer whose last readers disappear with the rewrite.
-static ReleasedDomainWork FindReleasedDomainWork(LogicalOperator &demand, LogicalOperator &domain,
+static ReleasedDomainWork FindReleasedDomainWork(const LogicalOperator &demand, LogicalOperator &domain,
                                                  optional_ptr<LogicalOperator> restriction_keys, TableIndex source,
                                                  const DomainAnalysis &analysis) {
 	ReleasedDomainWork released;
@@ -527,8 +527,8 @@ void DomainRecovery::Apply(Optimizer &optimizer, LogicalOperatorPtr &op, const D
 		return;
 	}
 	auto old_bindings = analysis.Bindings(outer);
-	auto outer_bindings = analysis.Bindings(outer.children[0].write());
-	auto &domain_bindings = analysis.Bindings(domain_join.children[0].write());
+	auto outer_bindings = analysis.Bindings(*outer.children[0]);
+	auto &domain_bindings = analysis.Bindings(*domain_join.children[0]);
 	BindingReplacementGraph keys;
 	for (idx_t index = 0; index < demand_indices.size(); index++) {
 		keys.Add(domain_bindings[index], outer_bindings[demand_indices[index]]);

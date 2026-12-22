@@ -6,7 +6,7 @@
 
 namespace duckdb {
 
-PhysicalComparisonJoin::PhysicalComparisonJoin(PhysicalPlan &physical_plan, LogicalOperator &op,
+PhysicalComparisonJoin::PhysicalComparisonJoin(PhysicalPlan &physical_plan, const LogicalOperator &op,
                                                PhysicalOperatorType type, vector<JoinCondition> conditions_p,
                                                JoinType join_type, idx_t estimated_cardinality)
     : PhysicalJoin(physical_plan, op, type, join_type, estimated_cardinality) {

@@ -95,9 +95,9 @@ public:
 	void Initialize(LogicalOperator &root);
 	void EnterOperator(LogicalOperator &op);
 	void EnterChild(LogicalOperator &op, idx_t child_index);
-	void LeaveOperator(LogicalOperator &op);
+	void LeaveOperator(const LogicalOperator &op);
 	idx_t ReferenceCount(TableIndex index) const;
-	bool ReadsEarlierSources(LogicalOperator &op, TableIndex source) const;
+	bool ReadsEarlierSources(const LogicalOperator &op, TableIndex source) const;
 	optional_ptr<LogicalCTE> FindOwner(TableIndex index) const;
 	optional_ptr<LogicalMaterializedCTE> FindMaterializedOwner(TableIndex index) const;
 	bool InRecursiveScope() const;
@@ -134,17 +134,17 @@ public:
 
 private:
 	void SummarizeSafety(LogicalOperator &op, DomainInput &result);
-	void SummarizeSources(LogicalOperator &op, DomainInput &result);
-	void SummarizePassthrough(LogicalOperator &op, DomainInput &result);
+	void SummarizeSources(const LogicalOperator &op, DomainInput &result);
+	void SummarizePassthrough(const LogicalOperator &op, DomainInput &result);
 	void SummarizeReference(LogicalCTERef &ref, DomainInput &result);
 	void SummarizeDomain(LogicalAggregate &aggregate, DomainInput &result);
 	void SummarizeStructure(LogicalOperator &op, DomainInput &result);
 
 	bool RegisterOwner(LogicalCTE &cte);
 
-	void CaptureColumns(LogicalOperator &op, DomainInput &result);
-	void CaptureKeys(LogicalOperator &op, const DomainInput &input);
-	void PublishKeys(LogicalMaterializedCTE &cte);
+	void CaptureColumns(const LogicalOperator &op, DomainInput &result);
+	void CaptureKeys(const LogicalOperator &op, const DomainInput &input);
+	void PublishKeys(const LogicalMaterializedCTE &cte);
 
 private:
 	//! Current operator facts and binding provenance.

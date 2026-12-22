@@ -230,7 +230,7 @@ private:
 	unique_ptr<PhysicalPlan> PlanInternal(LogicalOperator &logical);
 	bool PreserveInsertionOrder(PhysicalOperator &plan);
 	bool UseBatchIndex(PhysicalOperator &plan);
-	optional_ptr<PhysicalOperator> PlanAsOfLoopJoin(LogicalComparisonJoin &op, PhysicalOperator &probe,
+	optional_ptr<PhysicalOperator> PlanAsOfLoopJoin(const LogicalComparisonJoin &op, PhysicalOperator &probe,
 	                                                PhysicalOperator &build, const idx_t join_cardinality);
 	optional_ptr<PhysicalOperator> PlanAsOfInequalityJoin(LogicalComparisonJoin &op, PhysicalOperator &probe,
 	                                                      PhysicalOperator &build, const idx_t lhs_cardinality,

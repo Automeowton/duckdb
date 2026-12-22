@@ -92,9 +92,9 @@ static unique_ptr<FunctionData> JsonSerializePlanBind(BindScalarFunctionInput &i
 	return make_uniq<JsonSerializePlanBindData>(skip_if_null, skip_if_empty, skip_if_default, format, optimize);
 }
 
-static bool OperatorSupportsSerialization(LogicalOperator &op, string &operator_name) {
+static bool OperatorSupportsSerialization(const LogicalOperator &op, string &operator_name) {
 	for (auto &child : op.children) {
-		if (!OperatorSupportsSerialization(child.write(), operator_name)) {
+		if (!OperatorSupportsSerialization(*child, operator_name)) {
 			return false;
 		}
 	}
@@ -151,7 +151,7 @@ static void JsonSerializePlanFunction(DataChunk &args, ExpressionState &state, V
 				resolver.VisitOperator(plan.write());
 
 				string operator_name;
-				if (!OperatorSupportsSerialization(plan.write(), operator_name)) {
+				if (!OperatorSupportsSerialization(*plan, operator_name)) {
 					throw InvalidInputException("Operator '%s' does not support serialization", operator_name);
 				}
 

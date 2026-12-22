@@ -45,7 +45,7 @@ private:
 	column_binding_set_t column_references;
 
 private:
-	void VisitOperatorInternal(LogicalOperator &op);
+	void VisitOperatorInternal(const LogicalOperator &op);
 	void StandardVisitOperator(LogicalOperator &op);
 	void ExtractUnusedColumnBindings(const vector<ColumnBinding> &bindings, column_binding_set_t &unused_bindings);
 	static void GenerateProjectionMap(vector<ColumnBinding> bindings, column_binding_set_t &unused_bindings,

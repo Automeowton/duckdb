@@ -7,8 +7,9 @@
 
 namespace duckdb {
 
-PhysicalCreateTable::PhysicalCreateTable(PhysicalPlan &physical_plan, LogicalOperator &op, SchemaCatalogEntry &schema,
-                                         unique_ptr<BoundCreateTableInfo> info, idx_t estimated_cardinality)
+PhysicalCreateTable::PhysicalCreateTable(PhysicalPlan &physical_plan, const LogicalOperator &op,
+                                         SchemaCatalogEntry &schema, unique_ptr<BoundCreateTableInfo> info,
+                                         idx_t estimated_cardinality)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::CREATE_TABLE, op.types, estimated_cardinality),
       schema(schema), info(std::move(info)) {
 }

@@ -18,11 +18,11 @@ public:
 	static constexpr const PhysicalOperatorType TYPE = PhysicalOperatorType::NESTED_LOOP_JOIN;
 
 public:
-	PhysicalNestedLoopJoin(PhysicalPlan &physical_plan, ClientContext &context, LogicalComparisonJoin &op,
+	PhysicalNestedLoopJoin(PhysicalPlan &physical_plan, ClientContext &context, const LogicalComparisonJoin &op,
 	                       PhysicalOperator &left, PhysicalOperator &right, vector<JoinCondition> cond,
 	                       JoinType join_type, idx_t estimated_cardinality,
 	                       unique_ptr<JoinFilterPushdownInfo> pushdown_info);
-	PhysicalNestedLoopJoin(PhysicalPlan &physical_plan, ClientContext &context, LogicalComparisonJoin &op,
+	PhysicalNestedLoopJoin(PhysicalPlan &physical_plan, ClientContext &context, const LogicalComparisonJoin &op,
 	                       PhysicalOperator &left, PhysicalOperator &right, vector<JoinCondition> cond,
 	                       JoinType join_type, idx_t estimated_cardinality);
 

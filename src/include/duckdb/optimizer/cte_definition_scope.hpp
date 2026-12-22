@@ -80,7 +80,7 @@ public:
 
 public:
 	optional_ptr<LogicalOperator> Push(LogicalOperator &op);
-	void Pop(LogicalOperator &op, optional_ptr<LogicalOperator> previous);
+	void Pop(const LogicalOperator &op, optional_ptr<LogicalOperator> previous);
 
 private:
 	optional_ptr<const CTEDefinitionScope> &active_scope;

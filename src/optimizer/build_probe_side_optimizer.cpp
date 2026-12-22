@@ -31,7 +31,7 @@ struct JoinFilterBuildSideHeuristics {
 	static constexpr idx_t SEMI_JOIN_FILTER_TARGET_RATIO = 3;
 };
 
-static void GetRowidBindings(LogicalOperator &op, vector<ColumnBinding> &bindings) {
+static void GetRowidBindings(const LogicalOperator &op, vector<ColumnBinding> &bindings) {
 	if (op.type == LogicalOperatorType::LOGICAL_GET) {
 		auto &get = op.Cast<LogicalGet>();
 		auto get_bindings = get.GetColumnBindings();
@@ -50,7 +50,7 @@ static void GetRowidBindings(LogicalOperator &op, vector<ColumnBinding> &binding
 		}
 	}
 	for (auto &child : op.children) {
-		GetRowidBindings(child.write(), bindings);
+		GetRowidBindings(*child, bindings);
 	}
 }
 
@@ -281,15 +281,15 @@ double BuildProbeSideOptimizer::GetBuildSize(vector<LogicalType> types, const id
 	return MaxValue<double>(static_cast<double>(row_width) * static_cast<double>(cardinality), sizeof(ht_entry_t));
 }
 
-idx_t BuildProbeSideOptimizer::ChildHasJoins(LogicalOperator &op) {
+idx_t BuildProbeSideOptimizer::ChildHasJoins(const LogicalOperator &op) {
 	if (op.children.empty()) {
 		return 0;
 	} else if (op.type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN ||
 	           op.type == LogicalOperatorType::LOGICAL_ASOF_JOIN ||
 	           op.type == LogicalOperatorType::LOGICAL_CROSS_PRODUCT) {
-		return 1 + ChildHasJoins(op.children[0].write()) + ChildHasJoins(op.children[1].write());
+		return 1 + ChildHasJoins(*op.children[0]) + ChildHasJoins(*op.children[1]);
 	}
-	return ChildHasJoins(op.children[0].write());
+	return ChildHasJoins(*op.children[0]);
 }
 
 bool BuildProbeSideOptimizer::TryFlipJoinChildren(LogicalOperator &op) {
@@ -336,8 +336,8 @@ bool BuildProbeSideOptimizer::TryFlipJoinChildren(LogicalOperator &op) {
 		}
 	}
 
-	idx_t left_child_joins = ChildHasJoins(op.children[0].write());
-	idx_t right_child_joins = ChildHasJoins(op.children[1].write());
+	idx_t left_child_joins = ChildHasJoins(*op.children[0]);
+	idx_t right_child_joins = ChildHasJoins(*op.children[1]);
 	// if the right child is a table scan, and the left child has joins, we should prefer the left child
 	// to be the build side. Since the tuples of the left side will already have been built on/be in flight,
 	// it will be faster to build on them again.

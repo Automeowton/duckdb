@@ -117,7 +117,7 @@ void DomainStatistics::Invalidate(LogicalOperator &op) {
 	}
 }
 
-bool DomainStatistics::ScanHasIndex(LogicalGet &get) {
+bool DomainStatistics::ScanHasIndex(const LogicalGet &get) {
 	auto table = get.GetTable();
 	if (!table || !table->IsDuckTable()) {
 		return false;
@@ -220,7 +220,7 @@ optional<RelationStats> DomainStatistics::EstimateStats(Entry &entry) {
 	return RelationStatisticsHelper::ExtractOperatorStats(op, context, children, input_layout.layout->bindings);
 }
 
-void DomainStatistics::CaptureCardinalityBounds(LogicalOperator &op, Estimate &result) {
+void DomainStatistics::CaptureCardinalityBounds(const LogicalOperator &op, Estimate &result) {
 	switch (op.type) {
 	case LogicalOperatorType::LOGICAL_PROJECTION:
 	case LogicalOperatorType::LOGICAL_FILTER:
@@ -276,7 +276,7 @@ unique_ptr<BaseStatistics> DomainStatistics::ExpressionBounds(const Expression &
 	return stats;
 }
 
-void DomainStatistics::CaptureBounds(LogicalOperator &op, Estimate &result) {
+void DomainStatistics::CaptureBounds(const LogicalOperator &op, Estimate &result) {
 	auto &layout = analysis.Get(op).layout;
 	if (!layout) {
 		return;

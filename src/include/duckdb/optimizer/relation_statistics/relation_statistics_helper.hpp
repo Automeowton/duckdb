@@ -71,8 +71,8 @@ public:
 	static RelationStats ExtractDelimGetStats(LogicalDelimGet &delim_get, ClientContext &context);
 	static RelationStats ExtractDummyScanStats(LogicalDummyScan &dummy_scan, ClientContext &context);
 	static RelationStats ExtractExpressionGetStats(LogicalExpressionGet &expression_get, ClientContext &context);
-	static RelationStats ExtractColumnDataGetStats(LogicalColumnDataGet &column_data_get, ClientContext &context);
-	static RelationStats ExtractExplainStats(LogicalOperator &op);
+	static RelationStats ExtractColumnDataGetStats(const LogicalColumnDataGet &column_data_get, ClientContext &context);
+	static RelationStats ExtractExplainStats(const LogicalOperator &op);
 	static optional<RelationStats> ExtractOperatorStats(LogicalOperator &op, ClientContext &context,
 	                                                    const vector<reference<const RelationStats>> &child_stats);
 	//! The caller has already validated the child snapshots and resolved the output layout.
@@ -87,9 +87,9 @@ public:
 	static optional<RelationStats> ExtractAggregationStats(LogicalAggregate &aggregate,
 	                                                       const RelationStats &child_stats,
 	                                                       RelationStatsExtractor &extractor);
-	static optional<RelationStats> ExtractWindowStats(LogicalWindow &window, const RelationStats &child_stats);
-	static optional<RelationStats> ExtractFilterStats(LogicalFilter &filter, const RelationStats &child_stats);
-	static optional<RelationStats> ExtractFilterStats(LogicalFilter &filter, const RelationStats &child_stats,
+	static optional<RelationStats> ExtractWindowStats(const LogicalWindow &window, const RelationStats &child_stats);
+	static optional<RelationStats> ExtractFilterStats(const LogicalFilter &filter, const RelationStats &child_stats);
+	static optional<RelationStats> ExtractFilterStats(const LogicalFilter &filter, const RelationStats &child_stats,
 	                                                  const vector<ExpressionPtr> &expressions);
 	//! Resolve positional predicates against the input and project the conditioned columns to the output.
 	static optional<RelationStats> ExtractFilterStats(const RelationStats &child_stats,
@@ -102,16 +102,16 @@ public:
 	static RelationStats ConditionFilterStats(const RelationStats &input,
 	                                          const vector<reference<const Expression>> &expressions,
 	                                          const vector<ColumnBinding> &bindings);
-	static optional<RelationStats> ExtractLimitStats(LogicalLimit &limit, const RelationStats &child_stats);
-	static RelationStats ExtractEmptyResultStats(LogicalEmptyResult &empty);
-	static optional<RelationStats> ProjectOutputStats(const RelationStats &stats, LogicalOperator &op);
+	static optional<RelationStats> ExtractLimitStats(const LogicalLimit &limit, const RelationStats &child_stats);
+	static RelationStats ExtractEmptyResultStats(const LogicalEmptyResult &empty);
+	static optional<RelationStats> ProjectOutputStats(const RelationStats &stats, const LogicalOperator &op);
 	static optional<RelationStats> ProjectOutputStats(const RelationStats &stats,
 	                                                  const vector<ColumnBinding> &bindings);
-	static optional<RelationStats> RebindOutputStats(const RelationStats &stats, LogicalOperator &op);
+	static optional<RelationStats> RebindOutputStats(const RelationStats &stats, const LogicalOperator &op);
 	//! A frontier row estimate carries no value-domain, uniqueness or cardinality-bound evidence from its seed.
 	static RelationStats RecursiveReferenceStats(const RelationStats &input, CardinalityValue rows);
 	static optional<DistinctCount> SelectTotalDomain(const vector<DistinctCount> &domains);
-	static void ApplySemiAntiJoinStats(LogicalComparisonJoin &join, const RelationStats &left,
+	static void ApplySemiAntiJoinStats(const LogicalComparisonJoin &join, const RelationStats &left,
 	                                   const RelationStats &right, RelationStats &result);
 	static idx_t CardinalityFromDouble(double cardinality);
 	static CardinalityValue EstimateDistinctCardinality(const vector<DistinctCount> &distinct_counts,
@@ -159,8 +159,9 @@ public:
 	EstimateSemiAntiJoinCardinality(CardinalityValue preserved_cardinality, CardinalityValue rhs_cardinality,
 	                                CardinalityValue rhs_row_retention, JoinType join_type,
 	                                const vector<SemiAntiJoinDomain> &domains, bool has_residual);
-	static SemiAntiJoinCardinalityEstimate
-	EstimateSemiAntiJoinCardinality(LogicalComparisonJoin &join, const RelationStats &left, const RelationStats &right);
+	static SemiAntiJoinCardinalityEstimate EstimateSemiAntiJoinCardinality(const LogicalComparisonJoin &join,
+	                                                                       const RelationStats &left,
+	                                                                       const RelationStats &right);
 	//! Estimate rows and groups for a matched tuple restriction with column-reference conditions.
 	static optional<TupleDomainRestrictionEstimate> EstimateTupleDomainRestriction(LogicalComparisonJoin &restriction,
 	                                                                               const RelationStats &input,

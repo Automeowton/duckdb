@@ -141,7 +141,7 @@ public:
 	};
 
 public:
-	PhysicalRangeJoin(PhysicalPlan &physical_plan, LogicalComparisonJoin &op, PhysicalOperatorType type,
+	PhysicalRangeJoin(PhysicalPlan &physical_plan, const LogicalComparisonJoin &op, PhysicalOperatorType type,
 	                  PhysicalOperator &left, PhysicalOperator &right, vector<JoinCondition> cond, JoinType join_type,
 	                  idx_t estimated_cardinality, unique_ptr<JoinFilterPushdownInfo> pushdown_info);
 

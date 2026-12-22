@@ -15,12 +15,12 @@ struct TableColumnOrigin {
 };
 
 struct ColumnOriginHelper {
-	static optional_idx GetDirectReferenceIndex(const Expression &expression, LogicalOperator &input);
-	static optional_idx GetInvertibleReferenceIndex(const Expression &expression, LogicalOperator &input);
+	static optional_idx GetDirectReferenceIndex(const Expression &expression, const LogicalOperator &input);
+	static optional_idx GetInvertibleReferenceIndex(const Expression &expression, const LogicalOperator &input);
 
-	static optional<TableColumnOrigin> GetTableColumnOrigin(LogicalOperator &op, idx_t output_idx,
+	static optional<TableColumnOrigin> GetTableColumnOrigin(const LogicalOperator &op, idx_t output_idx,
 	                                                        bool allow_filtered = false);
-	static optional<TableColumnOrigin> GetTableColumnOrigin(LogicalOperator &op, const Expression &expression,
+	static optional<TableColumnOrigin> GetTableColumnOrigin(const LogicalOperator &op, const Expression &expression,
 	                                                        bool allow_filtered = false);
 	//! Resolve complete-population origins together, sharing binding lookup across columns.
 	static vector<optional<TableColumnOrigin>> GetTableColumnOrigins(LogicalOperator &op);

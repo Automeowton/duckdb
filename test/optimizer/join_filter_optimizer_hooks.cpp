@@ -12,7 +12,7 @@ struct JoinFilterHookTest : OptimizerExtensionInfo {
 	idx_t join_filters = 0;
 	idx_t cte_alternatives = 0;
 
-	static void Inspect(LogicalOperator &op, JoinFilterHookTest &info) {
+	static void Inspect(const LogicalOperator &op, JoinFilterHookTest &info) {
 		if (op.type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 			auto &join = op.Cast<LogicalComparisonJoin>();
 			if (join.filter_pushdown) {
@@ -25,7 +25,7 @@ struct JoinFilterHookTest : OptimizerExtensionInfo {
 			}
 		}
 		for (auto &child : op.children) {
-			Inspect(child.write(), info);
+			Inspect(*child, info);
 		}
 	}
 
@@ -33,7 +33,7 @@ struct JoinFilterHookTest : OptimizerExtensionInfo {
 		auto &info = static_cast<JoinFilterHookTest &>(*input.info);
 		info.join_filters = 0;
 		info.cte_alternatives = 0;
-		Inspect(plan.write(), info);
+		Inspect(*plan, info);
 	}
 };
 

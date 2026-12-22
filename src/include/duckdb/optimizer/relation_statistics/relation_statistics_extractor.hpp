@@ -91,7 +91,7 @@ private:
 	optional_ptr<LogicalOperator> GetGroupingCTEDefinition(const LogicalCTERef &ref);
 	vector<group_input_t> PrepareGroupEstimate(LogicalOperator &op, vector<idx_t> groups, GroupEstimate &estimate);
 	optional<RelationStats> ExtractInternal(LogicalOperator &op);
-	optional<RelationStats> ExtractCTERef(LogicalCTERef &cte_ref);
+	optional<RelationStats> ExtractCTERef(const LogicalCTERef &cte_ref);
 
 private:
 	//! Query context and caller-provided lookups for visible CTEs and published statistics.

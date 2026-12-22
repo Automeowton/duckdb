@@ -52,7 +52,7 @@ optional_ptr<const RelationStats> JoinOrderSourceStats::FindScanStats(const Logi
 	return entry == scans.end() ? nullptr : optional_ptr<const RelationStats>(entry->second.stats);
 }
 
-static idx_t SourceChildCount(LogicalOperator &op) {
+static idx_t SourceChildCount(const LogicalOperator &op) {
 	switch (op.type) {
 	case LogicalOperatorType::LOGICAL_PROJECTION:
 	case LogicalOperatorType::LOGICAL_FILTER:
@@ -103,7 +103,7 @@ static void AddSourceEqualities(JoinEqualityGroups &groups, const Expression &ex
 	}
 }
 
-static void MergeEquivalentSources(LogicalOperator &op, join_column_sources_t &inputs) {
+static void MergeEquivalentSources(const LogicalOperator &op, join_column_sources_t &inputs) {
 	auto is_inner = op.type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN &&
 	                op.Cast<LogicalComparisonJoin>().join_type == JoinType::INNER;
 	if (!is_inner && op.type != LogicalOperatorType::LOGICAL_FILTER) {

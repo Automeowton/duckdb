@@ -136,10 +136,12 @@ void RequireRenumberedCopy(ClientContext &context, Binder &binder, const Logical
 	CollectOperators(*copy, copy_operators);
 	REQUIRE(original_operators.size() == copy_operators.size());
 	for (idx_t i = 0; i < original_operators.size(); i++) {
-		REQUIRE(&original_operators[i].get() != &copy_operators[i].get());
-		REQUIRE(typeid(original_operators[i].get()) == typeid(copy_operators[i].get()));
-		REQUIRE(original_operators[i].get().GetTableIndex().size() == copy_operators[i].get().GetTableIndex().size());
-		REQUIRE_FALSE(copy_operators[i].get().has_estimated_cardinality);
+		auto &original = original_operators[i].get();
+		auto &copied = copy_operators[i].get();
+		REQUIRE(&original != &copied);
+		REQUIRE(typeid(original) == typeid(copied));
+		REQUIRE(original.GetTableIndex().size() == copied.GetTableIndex().size());
+		REQUIRE_FALSE(copied.has_estimated_cardinality);
 	}
 	for (auto &index : CollectTableIndexes(*copy)) {
 		REQUIRE(original_indexes.find(index) == original_indexes.end());

@@ -72,7 +72,7 @@ private:
 	                                                    const ExistenceMatch &match) const;
 	bool TransferKeyCondition(const Expression &predicate, const ColumnBindingLayout &base_layout,
 	                          const ColumnBindingLayout &domain_layout, ExistenceMatch &match);
-	DomainChoice Choose(LogicalComparisonJoin &join, const ExistenceMatch &match);
+	DomainChoice Choose(const LogicalComparisonJoin &join, const ExistenceMatch &match);
 
 private:
 	//! Published facts shared with the other domain consumers in this plan.
@@ -339,7 +339,7 @@ bool ExistenceDomainUse::TransferPredicates(ExistenceMatch &match) {
 	return !match.conditions.empty();
 }
 
-DomainChoice ExistenceDomainUse::Choose(LogicalComparisonJoin &join, const ExistenceMatch &match) {
+DomainChoice ExistenceDomainUse::Choose(const LogicalComparisonJoin &join, const ExistenceMatch &match) {
 	auto outer = analysis.Stats(*join.children[0]);
 	auto domain = analysis.Stats(*match.domain);
 	auto base = analysis.Stats(*match.restriction->children[match.base_side]);

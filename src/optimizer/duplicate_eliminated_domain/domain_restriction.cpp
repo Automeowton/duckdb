@@ -53,8 +53,8 @@ optional_ptr<LogicalComparisonJoin> DomainRestriction::Find(LogicalOperator &inp
 		if (!condition.IsComparison() ||
 		    (condition.GetComparisonType() != ExpressionType::COMPARE_EQUAL &&
 		     condition.GetComparisonType() != ExpressionType::COMPARE_NOT_DISTINCT_FROM) ||
-		    !analysis.ReferenceIndex(condition.GetLHS(), join.children[0].write()).IsValid() ||
-		    !analysis.ReferenceIndex(condition.GetRHS(), join.children[1].write()).IsValid() ||
+		    !analysis.ReferenceIndex(condition.GetLHS(), *join.children[0]).IsValid() ||
+		    !analysis.ReferenceIndex(condition.GetRHS(), *join.children[1]).IsValid() ||
 		    !matched.emplace(condition.GetLHS(), index).second) {
 			return nullptr;
 		}
@@ -94,7 +94,7 @@ bool DomainRestriction::CanRemove() const {
 	return analysis.Estimate(aggregate).aggregate_can_expand;
 }
 
-bool DomainRestriction::ContainsDemand(LogicalOperator &demand, const vector<idx_t> &demand_indices) const {
+bool DomainRestriction::ContainsDemand(const LogicalOperator &demand, const vector<idx_t> &demand_indices) const {
 	if (!join || !HasSimpleProjections()) {
 		return false;
 	}

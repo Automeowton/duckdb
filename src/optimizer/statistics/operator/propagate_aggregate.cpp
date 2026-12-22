@@ -333,7 +333,7 @@ void CapGroupedAggregateCardinalityByKeyDomain(LogicalAggregate &aggr, optional_
 
 } // namespace
 
-static bool PruneAggregatePartitions(LogicalGet &get, ClientContext &context,
+static bool PruneAggregatePartitions(const LogicalGet &get, ClientContext &context,
                                      vector<PartitionStatistics> &partition_stats) {
 	vector<PartitionFilterStatistics> filters;
 	bool can_skip_evaluation = true;

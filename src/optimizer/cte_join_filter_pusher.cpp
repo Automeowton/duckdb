@@ -16,9 +16,10 @@
 
 namespace duckdb {
 
-static bool CanAffordCTEJoinSource(ClientContext &context, LogicalOperator &op, CardinalityValue target_cardinality) {
+static bool CanAffordCTEJoinSource(ClientContext &context, const LogicalOperator &op,
+                                   CardinalityValue target_cardinality) {
 	if (op.type == LogicalOperatorType::LOGICAL_FILTER || op.type == LogicalOperatorType::LOGICAL_PROJECTION) {
-		return op.children.size() == 1 && CanAffordCTEJoinSource(context, op.children[0].write(), target_cardinality);
+		return op.children.size() == 1 && CanAffordCTEJoinSource(context, *op.children[0], target_cardinality);
 	}
 	if (op.type != LogicalOperatorType::LOGICAL_GET || !op.children.empty()) {
 		return false;

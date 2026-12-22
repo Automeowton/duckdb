@@ -223,7 +223,7 @@ bool JoinSimplification::IsNullFilter(const Expression &expr, ColumnBinding &bin
 	return GetNullPreservingColumnBinding(child, binding);
 }
 
-void JoinSimplification::InitializeRequiredColumns(LogicalOperator &op) {
+void JoinSimplification::InitializeRequiredColumns(const LogicalOperator &op) {
 	if (initialized_required_columns) {
 		return;
 	}
@@ -242,7 +242,7 @@ bool JoinSimplification::FiltersNulls(ExpressionType comparison_type) {
 // Join Rewrite Helpers
 //===--------------------------------------------------------------------===//
 
-vector<ColumnBinding> JoinSimplification::GetRightBindings(LogicalJoin &join) {
+vector<ColumnBinding> JoinSimplification::GetRightBindings(const LogicalJoin &join) {
 	return LogicalOperator::MapBindings(join.children[1]->GetColumnBindings(), join.right_projection_map);
 }
 
@@ -264,7 +264,7 @@ bool JoinSimplification::HasRequiredColumns(const vector<ColumnBinding> &binding
 	return false;
 }
 
-void JoinSimplification::EraseNullRequiredColumns(LogicalOperator &child) {
+void JoinSimplification::EraseNullRequiredColumns(const LogicalOperator &child) {
 	for (const auto &binding : child.GetColumnBindings()) {
 		null_required_columns.erase(binding);
 	}
@@ -416,7 +416,7 @@ void JoinSimplification::VisitComparisonJoin(LogicalComparisonJoin &join, Logica
 	VisitJoinChildren(op_ptr.write(), left, right, false);
 }
 
-void JoinSimplification::VisitInnerOrSemiJoin(LogicalComparisonJoin &join, LogicalOperator &op) {
+void JoinSimplification::VisitInnerOrSemiJoin(const LogicalComparisonJoin &join, LogicalOperator &op) {
 	for (const auto &condition : join.conditions) {
 		if (!condition.IsComparison()) {
 			continue;
@@ -441,7 +441,7 @@ void JoinSimplification::VisitOuterJoin(LogicalComparisonJoin &join, LogicalOper
 	if (SimplifiesOuterJoins() && TryConvertLeftToAntiJoin(join)) {
 		auto right_bindings = GetRightBindings(join);
 		AddRequiredColumns(join.conditions);
-		EraseNullRequiredColumns(join.children[1].write());
+		EraseNullRequiredColumns(*join.children[1]);
 		JoinSidesIgnoreDuplicates(join.join_type, parent.ignores_duplicates, left, right);
 		VisitJoinChildren(op, left, right, true);
 		// only operators above the join see the right side as NULL, not the right child itself
@@ -461,10 +461,10 @@ void JoinSimplification::VisitOuterJoin(LogicalComparisonJoin &join, LogicalOper
 	// NULL values in the NULL-extended side can be introduced by this join itself,
 	// so columns of that side are not guaranteed to be NULL below the join
 	if (join.join_type == JoinType::LEFT || join.join_type == JoinType::OUTER) {
-		EraseNullRequiredColumns(join.children[1].write());
+		EraseNullRequiredColumns(*join.children[1]);
 	}
 	if (join.join_type == JoinType::RIGHT || join.join_type == JoinType::OUTER) {
-		EraseNullRequiredColumns(join.children[0].write());
+		EraseNullRequiredColumns(*join.children[0]);
 	}
 	JoinSidesIgnoreDuplicates(join.join_type, parent.ignores_duplicates, left, right);
 	VisitJoinChildren(op, left, right, true);
@@ -532,21 +532,21 @@ void JoinSimplification::VisitFilter(LogicalFilter &filter, LogicalOperator &op)
 	}
 }
 
-void JoinSimplification::VisitOrder(LogicalOrder &order, LogicalOperator &op) {
+void JoinSimplification::VisitOrder(const LogicalOrder &order, LogicalOperator &op) {
 	for (const auto &order_node : order.orders) {
 		AddRequiredColumns(*order_node.expression);
 	}
 	VisitChild(op, 0, UnknownInfo());
 }
 
-void JoinSimplification::VisitTopN(LogicalTopN &top_n, LogicalOperator &op) {
+void JoinSimplification::VisitTopN(const LogicalTopN &top_n, LogicalOperator &op) {
 	for (const auto &order_node : top_n.orders) {
 		AddRequiredColumns(*order_node.expression);
 	}
 	VisitChildInNewContext(op, 0, required_columns, UnknownInfo());
 }
 
-void JoinSimplification::VisitAggregate(LogicalAggregate &aggregate, LogicalOperator &op) {
+void JoinSimplification::VisitAggregate(const LogicalAggregate &aggregate, LogicalOperator &op) {
 	column_binding_set_t child_required_columns;
 	for (const auto &expr : aggregate.groups) {
 		AddColumnReferences(*expr, child_required_columns);

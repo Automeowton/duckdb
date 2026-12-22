@@ -116,7 +116,7 @@ ConstantPropagation::ConstantMap ConstantPropagation::ExtractConstants(TableInde
 	return result;
 }
 
-ConstantPropagation::ConstantMap ConstantPropagation::GetOutputConstants(LogicalOperator &op,
+ConstantPropagation::ConstantMap ConstantPropagation::GetOutputConstants(const LogicalOperator &op,
                                                                          const ConstantMap &constants) {
 	switch (op.type) {
 	case LogicalOperatorType::LOGICAL_PROJECTION: {

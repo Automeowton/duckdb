@@ -33,7 +33,7 @@ static bool SampleIsRepeatable(const optional_ptr<SampleOptions> sample) {
 	return !sample || sample->repeatable;
 }
 
-static LogicalOperatorRepeatability ClassifyOperatorType(LogicalOperator &op) {
+static LogicalOperatorRepeatability ClassifyOperatorType(const LogicalOperator &op) {
 	switch (op.type) {
 	case LogicalOperatorType::LOGICAL_PROJECTION:
 	case LogicalOperatorType::LOGICAL_FILTER:

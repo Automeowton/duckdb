@@ -344,9 +344,10 @@ private:
 	void FindWindowFilterTargets(LogicalWindow &window, const vector<JoinFilterPushdownBinding> &columns,
 	                             FilterTargets &targets);
 	static void FindScanFilterTargets(LogicalGet &get, const FilterColumns &state, FilterTargets &targets);
-	static void PushdownProjectionColumns(LogicalProjection &proj, const vector<JoinFilterPushdownBinding> &columns,
+	static void PushdownProjectionColumns(const LogicalProjection &proj,
+	                                      const vector<JoinFilterPushdownBinding> &columns,
 	                                      vector<JoinFilterPushdownBinding> &projected_columns);
-	static void PushdownAggregateColumns(LogicalAggregate &aggr, const vector<JoinFilterPushdownBinding> &columns,
+	static void PushdownAggregateColumns(const LogicalAggregate &aggr, const vector<JoinFilterPushdownBinding> &columns,
 	                                     vector<JoinFilterPushdownBinding> &group_columns);
 	static vector<JoinFilterPushdownBinding>
 	ExpandEquivalentFilterColumns(const filter_equality_graph_t &equalities,
@@ -375,7 +376,7 @@ private:
 	unordered_set<TableIndex> skippable_ctes;
 };
 
-void FilterTargetFinder::PushdownProjectionColumns(LogicalProjection &proj,
+void FilterTargetFinder::PushdownProjectionColumns(const LogicalProjection &proj,
                                                    const vector<JoinFilterPushdownBinding> &columns,
                                                    vector<JoinFilterPushdownBinding> &projected_columns) {
 	for (auto &filter : columns) {
@@ -391,7 +392,7 @@ void FilterTargetFinder::PushdownProjectionColumns(LogicalProjection &proj,
 	}
 }
 
-void FilterTargetFinder::PushdownAggregateColumns(LogicalAggregate &aggr,
+void FilterTargetFinder::PushdownAggregateColumns(const LogicalAggregate &aggr,
                                                   const vector<JoinFilterPushdownBinding> &columns,
                                                   vector<JoinFilterPushdownBinding> &group_columns) {
 	for (auto &filter : columns) {
@@ -1533,7 +1534,7 @@ static bool FilterRequiresLeftJoinMatch(Optimizer &optimizer, const Expression &
 	return FilterPushdown::FilterRemovesNull(optimizer, *predicate, nullable);
 }
 
-static void AttachLeftJoinFilter(LogicalComparisonJoin &join, LogicalGet &scan,
+static void AttachLeftJoinFilter(LogicalComparisonJoin &join, const LogicalGet &scan,
                                  JoinFilterPushdownFilter::Composite tuple,
                                  shared_ptr<DynamicTableFilterSet> alternative) {
 	auto pushdown = make_uniq<JoinFilterPushdownInfo>();
@@ -1558,8 +1559,8 @@ void JoinFilterPushdownOptimizer::GenerateLeftJoinAlternatives(LogicalFilter &fi
 	}
 	// If both joins miss, all right-side bindings are NULL. At least one build must match for the row to survive.
 	unordered_set<TableIndex> nullable;
-	LogicalJoin::GetTableReferences(upper->children[1].write(), nullable);
-	LogicalJoin::GetTableReferences(lower->children[1].write(), nullable);
+	LogicalJoin::GetTableReferences(*upper->children[1], nullable);
+	LogicalJoin::GetTableReferences(*lower->children[1], nullable);
 	bool requires_match = false;
 	for (auto &expr : filter.expressions) {
 		if (expr->IsVolatile() || expr->CanThrow() || ExpressionBarrier::Contains(*expr)) {

@@ -20,7 +20,7 @@ public:
 	static constexpr const PhysicalOperatorType TYPE = PhysicalOperatorType::BLOCKWISE_NL_JOIN;
 
 public:
-	PhysicalBlockwiseNLJoin(PhysicalPlan &physical_plan, LogicalOperator &op, PhysicalOperator &left,
+	PhysicalBlockwiseNLJoin(PhysicalPlan &physical_plan, const LogicalOperator &op, PhysicalOperator &left,
 	                        PhysicalOperator &right, ExpressionPtr condition, JoinType join_type,
 	                        idx_t estimated_cardinality);
 

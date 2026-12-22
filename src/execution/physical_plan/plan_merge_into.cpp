@@ -41,7 +41,7 @@ PhysicalOperator &PlanMergeActionSource(PhysicalPlanGenerator &planner, Physical
 //===--------------------------------------------------------------------===//
 // DuckDB merge into planning
 //===--------------------------------------------------------------------===//
-unique_ptr<MergeIntoOperator> PlanMergeIntoAction(ClientContext &context, LogicalMergeInto &op,
+unique_ptr<MergeIntoOperator> PlanMergeIntoAction(ClientContext &context, const LogicalMergeInto &op,
                                                   PhysicalPlanGenerator &planner, PhysicalOperator &plan,
                                                   MergeActionCondition condition, BoundMergeIntoAction &action) {
 	auto result = make_uniq<MergeIntoOperator>();
@@ -166,7 +166,7 @@ PhysicalOperator &DuckCatalog::PlanMergeInto(ClientContext &context, PhysicalPla
 //===--------------------------------------------------------------------===//
 //! The row id columns are the trailing columns of the merge input - the merge binder appends them with the same
 //! helper that a regular DELETE/UPDATE uses, so they are in the order that the catalog expects them in
-static vector<ExpressionPtr> PlanMergeRowIdReferences(LogicalMergeInto &op, PhysicalOperator &plan) {
+static vector<ExpressionPtr> PlanMergeRowIdReferences(const LogicalMergeInto &op, PhysicalOperator &plan) {
 	vector<ExpressionPtr> result;
 	for (idx_t i = op.row_id_start; i < plan.types.size(); i++) {
 		result.push_back(make_uniq<BoundReferenceExpression>(plan.types[i], i));
@@ -190,7 +190,7 @@ static void CastActionExpressionsToColumnTypes(ClientContext &context, TableCata
 	}
 }
 
-static vector<unique_ptr<BoundConstraint>> CopyBoundConstraints(LogicalMergeInto &op) {
+static vector<unique_ptr<BoundConstraint>> CopyBoundConstraints(const LogicalMergeInto &op) {
 	vector<unique_ptr<BoundConstraint>> result;
 	for (auto &constraint : op.bound_constraints) {
 		result.push_back(constraint->Copy());
@@ -200,7 +200,7 @@ static vector<unique_ptr<BoundConstraint>> CopyBoundConstraints(LogicalMergeInto
 
 //! Plans a merge action through the regular INSERT/UPDATE/DELETE planning of the catalog - the source of the action
 //! takes the place of the child plan that the operators of a regular INSERT/UPDATE/DELETE read from
-static unique_ptr<MergeIntoOperator> PlanGenericMergeIntoAction(ClientContext &context, LogicalMergeInto &op,
+static unique_ptr<MergeIntoOperator> PlanGenericMergeIntoAction(ClientContext &context, const LogicalMergeInto &op,
                                                                 PhysicalPlanGenerator &planner, PhysicalOperator &plan,
                                                                 MergeActionCondition condition,
                                                                 BoundMergeIntoAction &action) {

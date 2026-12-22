@@ -186,7 +186,7 @@ struct LogicalPlanVerificationState {
 		issues.push_back(std::move(issue));
 	}
 
-	void AddNullOperatorChild(LogicalOperator &op, const LogicalPlanVerificationPath &path, idx_t child_index) {
+	void AddNullOperatorChild(const LogicalOperator &op, const LogicalPlanVerificationPath &path, idx_t child_index) {
 		LogicalPlanVerificationIssue issue;
 		issue.code = LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT;
 		issue.path = path;
@@ -197,7 +197,7 @@ struct LogicalPlanVerificationState {
 		issues.push_back(std::move(issue));
 	}
 
-	void AddNullOperatorExpression(LogicalOperator &op, const LogicalPlanVerificationPath &path,
+	void AddNullOperatorExpression(const LogicalOperator &op, const LogicalPlanVerificationPath &path,
 	                               idx_t expression_index) {
 		LogicalPlanVerificationIssue issue;
 		issue.code = LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT;
@@ -246,7 +246,7 @@ private:
 		issue.facts.emplace_back("column_index_valid", Value::BOOLEAN(binding.column_index.IsValid()));
 	}
 
-	static LogicalPlanVerificationConstructIdentity GetOperatorConstruct(LogicalOperator &op) {
+	static LogicalPlanVerificationConstructIdentity GetOperatorConstruct(const LogicalOperator &op) {
 		if (op.type == LogicalOperatorType::LOGICAL_EXTENSION_OPERATOR) {
 			auto identifier = op.Cast<LogicalExtensionOperator>().GetTypeBindingVerificationIdentifier();
 			if (identifier && !identifier->empty()) {

@@ -38,7 +38,8 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalMate
 	return result;
 }
 
-unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalCTERef &op, LogicalOperatorPtr &node_ptr) {
+unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(const LogicalCTERef &op,
+                                                                     LogicalOperatorPtr &node_ptr) {
 	if (op.is_recurring) {
 		// the recurring table is filled during execution - the definition does not describe it
 		return nullptr;

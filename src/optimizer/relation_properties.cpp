@@ -239,7 +239,7 @@ static bool KeyIsAddedByRunningTransaction(TableCatalogEntry &table, const Uniqu
 	return false;
 }
 
-vector<column_binding_set_t> RelationProperties::ComputeScanUniqueSets(LogicalGet &get) {
+vector<column_binding_set_t> RelationProperties::ComputeScanUniqueSets(const LogicalGet &get) {
 	vector<column_binding_set_t> result;
 	// Table-in/out functions need not preserve the multiplicity of their input keys.
 	if (!get.children.empty() || get.GetColumnIds().empty()) {
@@ -308,7 +308,7 @@ vector<column_binding_set_t> RelationProperties::ComputeScanUniqueSets(LogicalGe
 	return result;
 }
 
-vector<column_binding_set_t> RelationProperties::ComputeAggregateUniqueSets(LogicalAggregate &aggr) {
+vector<column_binding_set_t> RelationProperties::ComputeAggregateUniqueSets(const LogicalAggregate &aggr) {
 	// the groups of the grouping set of an aggregate with a single grouping set
 	//	TODO: use child FDs to simplify groupings.
 	vector<column_binding_set_t> result;
@@ -372,7 +372,7 @@ vector<column_binding_set_t> RelationProperties::RemapUniqueSets(const vector<co
 	return result;
 }
 
-vector<column_binding_set_t> RelationProperties::ComputeCTEUniqueSets(LogicalCTERef &cte_ref) {
+vector<column_binding_set_t> RelationProperties::ComputeCTEUniqueSets(const LogicalCTERef &cte_ref) {
 	if (!cte_scope || cte_ref.is_recurring) {
 		return {};
 	}

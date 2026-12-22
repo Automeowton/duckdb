@@ -41,13 +41,14 @@ public:
 	};
 
 public:
-	PhysicalHashJoin(PhysicalPlan &physical_plan, LogicalOperator &op, PhysicalOperator &left, PhysicalOperator &right,
-	                 vector<JoinCondition> conds, JoinType join_type,
+	PhysicalHashJoin(PhysicalPlan &physical_plan, const LogicalOperator &op, PhysicalOperator &left,
+	                 PhysicalOperator &right, vector<JoinCondition> conds, JoinType join_type,
 	                 const vector<ProjectionIndex> &left_projection_map,
 	                 const vector<ProjectionIndex> &right_projection_map, vector<LogicalType> delim_types,
 	                 idx_t estimated_cardinality, unique_ptr<JoinFilterPushdownInfo> pushdown_info);
-	PhysicalHashJoin(PhysicalPlan &physical_plan, LogicalOperator &op, PhysicalOperator &left, PhysicalOperator &right,
-	                 vector<JoinCondition> cond, JoinType join_type, idx_t estimated_cardinality);
+	PhysicalHashJoin(PhysicalPlan &physical_plan, const LogicalOperator &op, PhysicalOperator &left,
+	                 PhysicalOperator &right, vector<JoinCondition> cond, JoinType join_type,
+	                 idx_t estimated_cardinality);
 
 	//! Initialize HT for this operator
 	unique_ptr<JoinHashTable> InitializeHashTable(ClientContext &context, idx_t initial_radix_bits) const;
