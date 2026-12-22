@@ -8,7 +8,7 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalWindow> LogicalWindow::CreateRowNumberWindow(Binder &binder, unique_ptr<LogicalOperator> child,
+unique_ptr<LogicalWindow> LogicalWindow::CreateRowNumberWindow(Binder &binder, LogicalOperatorPtr child,
                                                                TableIndex table_index, vector<ExpressionPtr> partitions,
                                                                vector<BoundOrderByNode> orders) {
 	auto window = make_uniq<LogicalWindow>(table_index, optional_idx());
@@ -25,7 +25,7 @@ unique_ptr<LogicalWindow> LogicalWindow::CreateRowNumberWindow(Binder &binder, u
 	return window;
 }
 
-vector<ColumnBinding> LogicalWindow::GetColumnBindings() {
+vector<ColumnBinding> LogicalWindow::GetColumnBindings() const {
 	auto child_bindings = children[0]->GetColumnBindings();
 	for (auto window_col_idx : ProjectionIndex::GetIndexes(expressions.size())) {
 		child_bindings.emplace_back(window_index, window_col_idx);

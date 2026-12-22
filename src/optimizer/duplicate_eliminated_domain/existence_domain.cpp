@@ -62,7 +62,7 @@ public:
 	}
 
 public:
-	bool Apply(unique_ptr<LogicalOperator> &op);
+	bool Apply(LogicalOperatorPtr &op);
 
 private:
 	bool MatchRecovery(LogicalComparisonJoin &join, ExistenceMatch &match);
@@ -102,7 +102,7 @@ bool ExistenceDomainUse::MatchRestriction(LogicalOperator &input, ExistenceMatch
 				match.predicates.push_back(*expression);
 			}
 		}
-		current = *current->children[0];
+		current = current->children[0].write();
 	}
 	if (current->children.size() != 2 || current->HasProjectionMap()) {
 		return false;
@@ -138,7 +138,7 @@ bool ExistenceDomainUse::MatchRestriction(LogicalOperator &input, ExistenceMatch
 bool ExistenceDomainUse::MatchRecovery(LogicalComparisonJoin &join, ExistenceMatch &match) {
 	if ((join.join_type != JoinType::MARK && join.join_type != JoinType::SEMI && join.join_type != JoinType::ANTI) ||
 	    !join.expressions.empty() || !join.duplicate_eliminated_columns.empty() || !join.right_projection_map.empty() ||
-	    join.filter_pushdown || !MatchRestriction(*join.children[1], match)) {
+	    join.filter_pushdown || !MatchRestriction(join.children[1].write(), match)) {
 		return false;
 	}
 	match.recovery = join.join_type;
@@ -358,13 +358,13 @@ DomainChoice ExistenceDomainUse::Choose(LogicalComparisonJoin &join, const Exist
 	                                        DomainCostModel::EstimateReleasedWork(analysis, released));
 }
 
-bool ExistenceDomainUse::Apply(unique_ptr<LogicalOperator> &op) {
+bool ExistenceDomainUse::Apply(LogicalOperatorPtr &op) {
 	if (op->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
-		auto &join = op->Cast<LogicalComparisonJoin>();
+		auto &join = op.write().Cast<LogicalComparisonJoin>();
 		ExistenceMatch match;
 		if (MatchRecovery(join, match) && TransferPredicates(match) && !Choose(join, match).IsKeep()) {
 			auto base = std::move(match.restriction->children[match.base_side]);
-			analysis.RemoveSubtree(*join.children[1]);
+			analysis.RemoveSubtree(join.children[1].write());
 			if (!match.filters.empty()) {
 				auto filter = make_uniq<LogicalFilter>();
 				filter->expressions = std::move(match.filters);
@@ -383,7 +383,7 @@ bool ExistenceDomainUse::Apply(unique_ptr<LogicalOperator> &op) {
 	return false;
 }
 
-bool DuplicateEliminatedDomainOptimizer::TryOptimizeExistence(unique_ptr<LogicalOperator> &op) {
+bool DuplicateEliminatedDomainOptimizer::TryOptimizeExistence(LogicalOperatorPtr &op) {
 	ExistenceDomainUse use(analysis);
 	return use.Apply(op);
 }

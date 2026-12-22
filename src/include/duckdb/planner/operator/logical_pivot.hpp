@@ -24,17 +24,20 @@ public:
 	static constexpr const LogicalOperatorType TYPE = LogicalOperatorType::LOGICAL_PIVOT;
 
 public:
-	LogicalPivot(TableIndex pivot_idx, unique_ptr<LogicalOperator> plan, BoundPivotInfo info);
+	LogicalPivot(TableIndex pivot_idx, LogicalOperatorPtr plan, BoundPivotInfo info);
 
 	TableIndex pivot_index;
 	//! The bound pivot info
 	BoundPivotInfo bound_pivot;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalPivot>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 	vector<TableIndex> GetTableIndex() const override;
 	string GetName() const override;
 

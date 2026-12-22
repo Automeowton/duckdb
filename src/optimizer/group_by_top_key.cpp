@@ -256,7 +256,7 @@ GroupByTopKey::GroupByTopKey(Optimizer &optimizer) : optimizer(optimizer) {
 //===--------------------------------------------------------------------===//
 // LIMIT over a grouped aggregate
 //===--------------------------------------------------------------------===//
-unique_ptr<LogicalOperator> GroupByTopKey::LimitToTopN(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr GroupByTopKey::LimitToTopN(LogicalOperatorPtr op) {
 	auto &limit = op->Cast<LogicalLimit>();
 	if (limit.limit_val.Type() != LimitNodeType::CONSTANT_VALUE) {
 		return op;
@@ -275,14 +275,14 @@ unique_ptr<LogicalOperator> GroupByTopKey::LimitToTopN(unique_ptr<LogicalOperato
 	// The projections move above the Top-N, where they only see the rows that are returned: an expression that is
 	// volatile (a sequence has to advance for the rows that the OFFSET skips, as in the limit pushdown) or that can
 	// throw has to stay below the LIMIT.
-	reference<LogicalOperator> child = *op->children[0];
+	reference<LogicalOperator> child = op.write().children[0].write();
 	while (child.get().type == LogicalOperatorType::LOGICAL_PROJECTION) {
 		for (auto &expr : child.get().expressions) {
 			if (expr->IsVolatile() || expr->CanThrow()) {
 				return op;
 			}
 		}
-		child = *child.get().children[0];
+		child = child.get().children[0].write();
 	}
 	if (child.get().type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
 		return op;
@@ -323,10 +323,10 @@ unique_ptr<LogicalOperator> GroupByTopKey::LimitToTopN(unique_ptr<LogicalOperato
 	}
 
 	// detach the projections and the aggregate
-	vector<unique_ptr<LogicalOperator>> projections;
-	auto node = std::move(op->children[0]);
+	vector<LogicalOperatorPtr> projections;
+	auto node = std::move(op.write().children[0]);
 	while (node->type == LogicalOperatorType::LOGICAL_PROJECTION) {
-		auto next = std::move(node->children[0]);
+		auto next = std::move(node.write().children[0]);
 		projections.push_back(std::move(node));
 		node = std::move(next);
 	}
@@ -343,12 +343,12 @@ unique_ptr<LogicalOperator> GroupByTopKey::LimitToTopN(unique_ptr<LogicalOperato
 	}
 	topn->AddChild(std::move(node));
 	topn->SetEstimatedCardinality(cardinality);
-	unique_ptr<LogicalOperator> result = std::move(topn);
+	LogicalOperatorPtr result = std::move(topn);
 	// the projections are one row in, one row out: they move above the Top-N
 	while (!projections.empty()) {
 		auto projection = std::move(projections.back());
 		projections.pop_back();
-		projection->children[0] = std::move(result);
+		projection.write().children[0] = std::move(result);
 		result = std::move(projection);
 	}
 	return result;
@@ -366,10 +366,10 @@ bool GroupByTopKey::TryMatch(LogicalOperator &op, TopKeyMatch &match) {
 	match.limit = topn.limit + topn.offset;
 	// the projections down to the aggregate: a filter (HAVING) or anything else ends the match
 	vector<reference<LogicalOperator>> projections;
-	reference<LogicalOperator> child = *op.children[0];
+	reference<LogicalOperator> child = op.children[0].write();
 	while (child.get().type == LogicalOperatorType::LOGICAL_PROJECTION) {
 		projections.push_back(child);
-		child = *child.get().children[0];
+		child = child.get().children[0].write();
 	}
 	if (child.get().type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
 		return false;
@@ -431,11 +431,10 @@ bool GroupByTopKey::TryMatch(LogicalOperator &op, TopKeyMatch &match) {
 	return !match.prefix.empty();
 }
 
-unique_ptr<LogicalOperator> GroupByTopKey::MaterializeKeys(LogicalAggregate &aggregate,
-                                                           unique_ptr<LogicalOperator> input,
-                                                           vector<BoundOrderByNode> &keys) {
+LogicalOperatorPtr GroupByTopKey::MaterializeKeys(LogicalAggregate &aggregate, LogicalOperatorPtr input,
+                                                  vector<BoundOrderByNode> &keys) {
 	const auto projection_index = optimizer.binder.GenerateTableIndex();
-	input->ResolveOperatorTypes();
+	input.write().ResolveOperatorTypes();
 	const auto input_bindings = input->GetColumnBindings();
 	D_ASSERT(input_bindings.size() == input->types.size());
 	// forward every column of the input
@@ -483,7 +482,7 @@ void GroupByTopKey::Rewrite(LogicalAggregate &aggregate, TopKeyMatch &match) {
 	if (needs_projection) {
 		input = MaterializeKeys(aggregate, std::move(input), match.prefix);
 	}
-	input->ResolveOperatorTypes();
+	input.write().ResolveOperatorTypes();
 
 	auto filter = make_uniq<LogicalTopKeyFilter>(std::move(match.prefix), match.limit);
 	if (input->has_estimated_cardinality) {
@@ -500,28 +499,29 @@ void GroupByTopKey::Rewrite(LogicalAggregate &aggregate, TopKeyMatch &match) {
 		// the bound is the n-th key itself and the rows of its group pass: always <= (>= if descending)
 		const auto comparison_type = first.type == OrderType::ASCENDING ? ExpressionType::COMPARE_LESSTHANOREQUALTO
 		                                                                : ExpressionType::COMPARE_GREATERTHANOREQUALTO;
-		filter->dynamic_filter = TopN::PushDynamicFilterIntoScans(
-		    optimizer.context, *filter->children[0], first.expression->Cast<BoundColumnRefExpression>().Binding(), type,
-		    first.null_order == OrderByNullType::NULLS_FIRST, comparison_type);
+		filter->dynamic_filter =
+		    TopN::PushDynamicFilterIntoScans(optimizer.context, filter->children[0].write(),
+		                                     first.expression->Cast<BoundColumnRefExpression>().Binding(), type,
+		                                     first.null_order == OrderByNullType::NULLS_FIRST, comparison_type);
 	}
 	aggregate.children[0] = std::move(filter);
 }
 
-unique_ptr<LogicalOperator> GroupByTopKey::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr GroupByTopKey::Optimize(LogicalOperatorPtr op) {
 	if (op->type == LogicalOperatorType::LOGICAL_LIMIT) {
 		op = LimitToTopN(std::move(op));
 	}
 	if (op->type == LogicalOperatorType::LOGICAL_TOP_N) {
 		TopKeyMatch match;
-		if (TryMatch(*op, match)) {
-			reference<LogicalOperator> aggregate = *op->children[0];
+		if (TryMatch(op.write(), match)) {
+			reference<LogicalOperator> aggregate = op.write().children[0].write();
 			for (idx_t i = 0; i < match.depth; i++) {
-				aggregate = *aggregate.get().children[0];
+				aggregate = aggregate.get().children[0].write();
 			}
 			Rewrite(aggregate.get().Cast<LogicalAggregate>(), match);
 		}
 	}
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		child = Optimize(std::move(child));
 	}
 	return op;

@@ -16,11 +16,11 @@ namespace duckdb {
 //! below a GROUP BY, a DISTINCT, a join, a set operation or another ORDER BY.
 class RemoveRedundantOrder {
 public:
-	void Optimize(unique_ptr<LogicalOperator> &op);
+	void Optimize(LogicalOperatorPtr &op);
 
 private:
 	//! Visit op; order_discarded is true when no operator above op reads the order of its output
-	void Optimize(unique_ptr<LogicalOperator> &op, bool order_discarded);
+	void Optimize(LogicalOperatorPtr &op, bool order_discarded);
 };
 
 } // namespace duckdb

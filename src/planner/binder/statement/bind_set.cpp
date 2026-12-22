@@ -16,7 +16,7 @@ BoundStatement Binder::Bind(SetVariableStatement &stmt) {
 
 	// evaluate the scalar value
 	Value value;
-	unique_ptr<LogicalOperator> op;
+	LogicalOperatorPtr op;
 	if (stmt.scope != SetScope::VARIABLE) {
 		ConstantBinder default_binder(*this, context, "SET value");
 		auto bound_value = default_binder.Bind(*stmt.value);
@@ -36,7 +36,7 @@ BoundStatement Binder::Bind(SetVariableStatement &stmt) {
 	}
 	result.plan = make_uniq<LogicalSet>(stmt.name, std::move(value), stmt.scope);
 	if (op) {
-		result.plan->children.push_back(std::move(op));
+		result.plan.write().children.push_back(std::move(op));
 	}
 	auto &properties = GetStatementProperties();
 	properties.return_type = StatementReturnType::NOTHING;

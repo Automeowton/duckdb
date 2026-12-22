@@ -143,7 +143,7 @@ TEST_CASE("RelationProperties uses the same cast proof for projected keys", "[ap
 		                  "TRY_CAST(id AS TINYINT) AS try_key FROM projection_keys");
 		Planner planner(*connection.context);
 		planner.CreatePlan(std::move(parser.statements[0]));
-		auto &projection = *planner.plan;
+		auto &projection = planner.plan.write();
 		const auto bindings = projection.GetColumnBindings();
 		REQUIRE(bindings.size() == 4);
 
@@ -258,7 +258,7 @@ TEST_CASE("Rebound recursive payload aggregates use the reader's singleton ident
 	stream.Rewind();
 	bound_parameter_map_t parameters;
 	auto rebound = BinaryDeserializer::Deserialize<LogicalOperator>(stream, *reader.context, parameters);
-	rebound->ResolveOperatorTypes();
+	rebound.write().ResolveOperatorTypes();
 	auto result = reader.Query(make_uniq<LogicalPlanStatement>(std::move(rebound)));
 	result->Complete();
 	result->ThrowIfError();

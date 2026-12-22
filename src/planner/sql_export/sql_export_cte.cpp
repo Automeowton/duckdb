@@ -29,8 +29,8 @@ LogicalPlanSQLExportResult LogicalMaterializedCTE::ToSQL(LogicalPlanSQLExportCon
 		return LogicalPlanSQLExportResult::Failure(fields);
 	}
 	auto name = export_context.NextRelationAlias(cte.ctename);
-	auto producer =
-	    export_context.ExportNamedProducer(*cte.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0), name);
+	auto producer = export_context.ExportNamedProducer(cte.children[0].write(),
+	                                                   LogicalPlanSQLExportHelpers::PlanChildPath(path, 0), name);
 	if (producer.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(producer);
 	}
@@ -38,11 +38,11 @@ LogicalPlanSQLExportResult LogicalMaterializedCTE::ToSQL(LogicalPlanSQLExportCon
 	auto consumer_path = LogicalPlanSQLExportHelpers::PlanChildPath(path, 1);
 	// A data-modifying consumer exports as the statement itself rather than a relation to select from.
 	auto consumer = [&]() -> LogicalPlanVerificationResult<LogicalPlanSQLExportedChild> {
-		if (!SQLExportDMLHelpers::MatchDMLBody(*cte.children[1]) ||
-		    SQLExportDMLHelpers::ContainsReplacedBoundary(export_context, *cte.children[1])) {
-			return export_context.ExportChild(*cte.children[1], consumer_path);
+		if (!SQLExportDMLHelpers::MatchDMLBody(cte.children[1].write()) ||
+		    SQLExportDMLHelpers::ContainsReplacedBoundary(export_context, cte.children[1].write())) {
+			return export_context.ExportChild(cte.children[1].write(), consumer_path);
 		}
-		auto body = SQLExportDMLHelpers::ExportBody(export_context, *cte.children[1], consumer_path);
+		auto body = SQLExportDMLHelpers::ExportBody(export_context, cte.children[1].write(), consumer_path);
 		if (body.HasError()) {
 			return LogicalPlanVerificationResult<LogicalPlanSQLExportedChild>::Failure(body);
 		}
@@ -162,13 +162,13 @@ LogicalPlanSQLExportResult LogicalRecursiveCTE::ExportSQLDefinition(LogicalPlanS
 	if (fields.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(fields);
 	}
-	auto seed = export_context.Export(*cte.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto seed = export_context.Export(cte.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (seed.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(seed);
 	}
 	export_context.PushNamedRelation(cte.table_index, name, false);
 	export_context.PushNamedRelation(cte.table_index, name, true);
-	auto step = export_context.Export(*cte.children[1], LogicalPlanSQLExportHelpers::PlanChildPath(path, 1));
+	auto step = export_context.Export(cte.children[1].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 1));
 	auto recurring_references = export_context.PopNamedRelation();
 	auto references = export_context.PopNamedRelation();
 	if (step.HasError()) {
@@ -274,11 +274,11 @@ LogicalPlanSQLExportContext::ExportNamedProducer(LogicalOperator &op, const Logi
 		D_ASSERT(op.children.size() == 1);
 		auto fields = LogicalPlanSQLExportHelpers::CreateFields(op, path);
 		auto child_path = LogicalPlanSQLExportHelpers::PlanChildPath(path, 0);
-		auto child_fields = LogicalPlanSQLExportHelpers::CreateFields(*op.children[0], child_path);
+		auto child_fields = LogicalPlanSQLExportHelpers::CreateFields(op.children[0].write(), child_path);
 		if (fields.IsSuccess() && child_fields.IsSuccess() &&
 		    LogicalPlanSQLExportHelpers::IsIdentityProjection(op.Cast<LogicalProjection>(), child_fields.GetValue())) {
 			ancestors.push_back(op);
-			auto exported = ExportNamedProducer(*op.children[0], child_path, name);
+			auto exported = ExportNamedProducer(op.children[0].write(), child_path, name);
 			ancestors.pop_back();
 			if (exported.IsSuccess()) {
 				exported.GetValue().relation.fields = std::move(fields.GetValue());

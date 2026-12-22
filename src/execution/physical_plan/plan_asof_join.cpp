@@ -349,12 +349,12 @@ PhysicalOperator &PhysicalPlanGenerator::PlanAsOfJoin(LogicalComparisonJoin &op)
 
 	// now visit the children
 	D_ASSERT(op.children.size() == 2);
-	idx_t lhs_cardinality = op.children[0]->EstimateCardinality(context);
-	idx_t rhs_cardinality = op.children[1]->EstimateCardinality(context);
+	idx_t lhs_cardinality = op.children[0].write().EstimateCardinality(context);
+	idx_t rhs_cardinality = op.children[1].write().EstimateCardinality(context);
 	// Estimate the join cardinality before planning the children - planning consumes the bind data of their scans
 	const idx_t join_cardinality = op.EstimateCardinality(context);
-	auto &left = CreatePlanRecursive(*op.children[0]);
-	auto &right = CreatePlanRecursive(*op.children[1]);
+	auto &left = CreatePlanRecursive(op.children[0].write());
+	auto &right = CreatePlanRecursive(op.children[1].write());
 
 	//	Validate
 	vector<idx_t> equi_indexes;

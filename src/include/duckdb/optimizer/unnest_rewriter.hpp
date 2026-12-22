@@ -57,29 +57,27 @@ public:
 	explicit UnnestRewriter(ClientContext &context) : context(context) {
 	}
 	//! Rewrite duplicate eliminated joins with UNNESTs
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr op);
 
 private:
 	ClientContext &context;
 	//! Find delim joins that contain an UNNEST
-	void FindCandidates(unique_ptr<LogicalOperator> &root, unique_ptr<LogicalOperator> &op,
-	                    vector<reference<unique_ptr<LogicalOperator>>> &candidates);
+	void FindCandidates(LogicalOperatorPtr &root, LogicalOperatorPtr &op,
+	                    vector<reference<LogicalOperatorPtr>> &candidates);
 	//! Rewrite materialized CTEs that encode duplicate eliminated UNNEST joins
-	bool RewriteCTECandidates(unique_ptr<LogicalOperator> &root, unique_ptr<LogicalOperator> &op,
-	                          UnnestRewriterPlanUpdater &updater);
+	bool RewriteCTECandidates(LogicalOperatorPtr &root, LogicalOperatorPtr &op, UnnestRewriterPlanUpdater &updater);
 	//! Rewrite a materialized CTE that encodes one duplicate eliminated UNNEST join
-	bool RewriteCTECandidate(unique_ptr<LogicalOperator> &root, unique_ptr<LogicalOperator> &candidate,
+	bool RewriteCTECandidate(LogicalOperatorPtr &root, LogicalOperatorPtr &candidate,
 	                         UnnestRewriterPlanUpdater &updater);
 	//! Rewrite a materialized CTE where the deduplicated input has already been inlined
-	bool RewriteInlineCTEDedupCandidate(unique_ptr<LogicalOperator> &root, unique_ptr<LogicalOperator> &candidate,
+	bool RewriteInlineCTEDedupCandidate(LogicalOperatorPtr &root, LogicalOperatorPtr &candidate,
 	                                    UnnestRewriterPlanUpdater &updater);
 	//! Rewrite a delim join that contains an UNNEST
-	bool RewriteCandidate(unique_ptr<LogicalOperator> &candidate);
+	bool RewriteCandidate(LogicalOperatorPtr &candidate);
 	//! Update the bindings of the RHS sequence of LOGICAL_PROJECTION(s)
-	void UpdateRHSBindings(unique_ptr<LogicalOperator> &plan, unique_ptr<LogicalOperator> &candidate,
-	                       UnnestRewriterPlanUpdater &updater);
+	void UpdateRHSBindings(LogicalOperatorPtr &plan, LogicalOperatorPtr &candidate, UnnestRewriterPlanUpdater &updater);
 	//! Update the bindings of the BOUND_UNNEST expression of the LOGICAL_UNNEST
-	void UpdateBoundUnnestBindings(UnnestRewriterPlanUpdater &updater, unique_ptr<LogicalOperator> &candidate);
+	void UpdateBoundUnnestBindings(UnnestRewriterPlanUpdater &updater, LogicalOperatorPtr &candidate);
 
 	//! Store all delim columns of the delim join
 	void GetDelimColumns(LogicalOperator &op);

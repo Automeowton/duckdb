@@ -22,7 +22,7 @@ DomainRecovery::DomainRecovery(DomainAnalysis &analysis_p, LogicalComparisonJoin
 static bool IsSingleRow(LogicalOperator &op) {
 	reference<LogicalOperator> current = op;
 	while (current.get().type == LogicalOperatorType::LOGICAL_PROJECTION) {
-		current = *current.get().children[0];
+		current = current.get().children[0].write();
 	}
 	if (current.get().type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
 		return false;
@@ -56,10 +56,10 @@ static optional_ptr<LogicalComparisonJoin> MatchRecoveryChain(LogicalComparisonJ
 	     outer.join_type != JoinType::INNER) ||
 	    !outer.expressions.empty() || !outer.duplicate_eliminated_columns.empty() || outer.filter_pushdown ||
 	    outer.children[1]->type != LogicalOperatorType::LOGICAL_PROJECTION ||
-	    !PreservesDomainLayout(*outer.children[0], outer.left_projection_map, analysis)) {
+	    !PreservesDomainLayout(outer.children[0].write(), outer.left_projection_map, analysis)) {
 		return nullptr;
 	}
-	optional_ptr<LogicalOperator> node = *outer.children[1];
+	optional_ptr<LogicalOperator> node = outer.children[1].write();
 	while (true) {
 		if (node->type == LogicalOperatorType::LOGICAL_PROJECTION) {
 			for (auto &expression : node->expressions) {
@@ -71,21 +71,21 @@ static optional_ptr<LogicalComparisonJoin> MatchRecoveryChain(LogicalComparisonJ
 			auto &join = node->Cast<LogicalComparisonJoin>();
 			if (join.join_type != JoinType::LEFT || !join.expressions.empty() ||
 			    !join.duplicate_eliminated_columns.empty() || join.filter_pushdown ||
-			    !PreservesDomainLayout(*join.children[0], join.left_projection_map, analysis) ||
-			    !PreservesDomainLayout(*join.children[1], join.right_projection_map, analysis)) {
+			    !PreservesDomainLayout(join.children[0].write(), join.left_projection_map, analysis) ||
+			    !PreservesDomainLayout(join.children[1].write(), join.right_projection_map, analysis)) {
 				return nullptr;
 			}
 			if (!join.conditions.empty()) {
 				return join;
 			}
-			if (!IsSingleRow(*join.children[1])) {
+			if (!IsSingleRow(join.children[1].write())) {
 				return nullptr;
 			}
 		} else {
 			return nullptr;
 		}
 		chain.push_back(*node);
-		node = *node->children[0];
+		node = node->children[0].write();
 	}
 }
 
@@ -108,7 +108,7 @@ static bool MatchesGroupedRHS(LogicalOperator &rhs, vector<ColumnBinding> keys, 
 				key = column->Binding();
 			}
 		}
-		node = *node->children[0];
+		node = node->children[0].write();
 	}
 	if (node->type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
 		return false;
@@ -139,7 +139,7 @@ static optional<ColumnBinding> TraceSourceColumn(LogicalOperator &op, ColumnBind
 //! Every domain output compares one distinct group of the same materialized CTE, exactly once.
 static optional<vector<ColumnBinding>> MatchDomainKeys(LogicalComparisonJoin &join, idx_t key_count,
                                                        DomainAnalysis &analysis) {
-	auto &domain = *join.children[0];
+	auto &domain = join.children[0].write();
 	auto &input = analysis.Get(domain);
 	auto &bindings = analysis.Bindings(domain);
 	if (key_count == 0 || bindings.size() != key_count || join.conditions.size() != key_count ||
@@ -169,14 +169,14 @@ static optional<vector<ColumnBinding>> MatchDomainKeys(LogicalComparisonJoin &jo
 		}
 		matched[group.column_index.GetIndex()] = true;
 		auto column = DomainExpression::DirectColumn(*distinct.groups[group.column_index]);
-		auto origin = column ? TraceSourceColumn(*distinct.children[0], column->Binding(), analysis) : nullopt;
+		auto origin = column ? TraceSourceColumn(distinct.children[0].write(), column->Binding(), analysis) : nullopt;
 		if (!origin) {
 			return {};
 		}
 		sources[index.GetIndex()] = *origin;
 		rhs_keys.push_back(rhs->Binding());
 	}
-	if (!MatchesGroupedRHS(*join.children[1], std::move(rhs_keys), analysis)) {
+	if (!MatchesGroupedRHS(join.children[1].write(), std::move(rhs_keys), analysis)) {
 		return {};
 	}
 	return sources;
@@ -256,7 +256,7 @@ static bool TraceProjectedKeys(const vector<reference<LogicalOperator>> &chain, 
 }
 
 bool DomainRecovery::MatchOuterKeys(const vector<ColumnBinding> &source_keys) {
-	auto &demand = *outer.children[0];
+	auto &demand = outer.children[0].write();
 	vector<RecoveryOuterKey> keys;
 	for (auto &condition : outer.conditions) {
 		if (!condition.IsComparison() || condition.GetComparisonType() != ExpressionType::COMPARE_NOT_DISTINCT_FROM) {
@@ -281,7 +281,7 @@ bool DomainRecovery::MatchOuterKeys(const vector<ColumnBinding> &source_keys) {
 	vector<bool> matched(keys.size(), false);
 	demand_indices.resize(keys.size());
 	for (auto &key : keys) {
-		auto index = analysis.BindingIndex(*domain_join.children[0], key.binding);
+		auto index = analysis.BindingIndex(domain_join.children[0].write(), key.binding);
 		if (!index.IsValid() || matched[index.GetIndex()] || key.source != source_keys[index.GetIndex()]) {
 			return false;
 		}
@@ -292,7 +292,7 @@ bool DomainRecovery::MatchOuterKeys(const vector<ColumnBinding> &source_keys) {
 }
 
 void DomainRecovery::MatchAggregateRestriction() {
-	auto &input = *domain_join.children[1];
+	auto &input = domain_join.children[1].write();
 	vector<idx_t> aggregate_keys;
 	for (auto &condition : domain_join.conditions) {
 		auto index = analysis.ReferenceIndex(condition.GetRHS(), input);
@@ -310,14 +310,14 @@ void DomainRecovery::MatchAggregateRestriction() {
 	for (idx_t index = 0; index < domain_join.conditions.size(); index++) {
 		auto group = match->group_indices[index];
 		auto &condition = domain_join.conditions[index];
-		auto domain_key = analysis.ReferenceIndex(condition.GetLHS(), *domain_join.children[0]);
+		auto domain_key = analysis.ReferenceIndex(condition.GetLHS(), domain_join.children[0].write());
 		demand_keys[group] = demand_indices[domain_key.GetIndex()];
 		comparisons[group] = condition.GetComparisonType();
 	}
 	DomainRestriction candidate(analysis, match->aggregate, comparisons);
 	auto join = candidate.GetJoin();
-	if (join && analysis.ReadsEarlierSources(*join->children[0], source) &&
-	    candidate.ContainsDemand(*outer.children[0], demand_keys)) {
+	if (join && analysis.ReadsEarlierSources(join->children[0].write(), source) &&
+	    candidate.ContainsDemand(outer.children[0].write(), demand_keys)) {
 		restriction.emplace(AggregateRestriction {match->aggregate, std::move(candidate)});
 	}
 }
@@ -354,7 +354,7 @@ static ReleasedDomainWork FindReleasedDomainWork(LogicalOperator &demand, Logica
 	ReleasedDomainWork released;
 	reference<LogicalOperator> production = domain;
 	while (production.get().type == LogicalOperatorType::LOGICAL_PROJECTION) {
-		production = *production.get().children[0];
+		production = production.get().children[0].write();
 	}
 	auto released_source_references =
 	    CountDomainReference(domain, source, analysis) +
@@ -368,7 +368,7 @@ static ReleasedDomainWork FindReleasedDomainWork(LogicalOperator &demand, Logica
 		                       CountDomainReference(domain, index, analysis) +
 		                           (restriction_keys ? CountDomainReference(*restriction_keys, index, analysis) : 0);
 		if (production_stops) {
-			production = *owner->children[0];
+			production = owner->children[0].write();
 			released_source_references += CountDomainReference(production, source, analysis);
 		}
 	}
@@ -379,7 +379,7 @@ static ReleasedDomainWork FindReleasedDomainWork(LogicalOperator &demand, Logica
 	if (owner && owner->materialize != CTEMaterialize::CTE_MATERIALIZE_ALWAYS &&
 	    CountDomainReference(demand, source, analysis) == 1 &&
 	    analysis.ReferenceCount(source) == 1 + released_source_references) {
-		released.source = *owner->children[0];
+		released.source = owner->children[0].write();
 	}
 	return released;
 }
@@ -413,8 +413,8 @@ optional<double> DomainRecovery::RecoverySavings(const ReleasedDomainWork &relea
 }
 
 DomainChoice DomainRecovery::Choose() const {
-	auto &demand = *outer.children[0];
-	auto &domain = *domain_join.children[0];
+	auto &demand = outer.children[0].write();
+	auto &domain = domain_join.children[0].write();
 	auto collapse_released = FindReleasedDomainWork(demand, domain, nullptr, source, analysis);
 	auto recovery_savings = RecoverySavings(collapse_released);
 	DomainChoice choice;
@@ -428,7 +428,8 @@ DomainChoice DomainRecovery::Choose() const {
 	DomainCostModel costs(analysis, restriction->aggregate);
 	choice.Consider(costs.ChooseRestriction(existing));
 	if (recovery_savings) {
-		auto released = FindReleasedDomainWork(demand, domain, *existing.GetJoin()->children[1], source, analysis);
+		auto released =
+		    FindReleasedDomainWork(demand, domain, existing.GetJoin()->children[1].write(), source, analysis);
 		// Credit only the work released in addition to collapsing recovery alone.
 		if (collapse_released.production) {
 			released.production = nullptr;
@@ -447,8 +448,7 @@ DomainChoice DomainRecovery::Choose() const {
 	return choice;
 }
 
-unique_ptr<LogicalOperator> DomainRecovery::SpliceJoin(unique_ptr<LogicalOperator> &op,
-                                                       const BindingReplacementGraph &keys) {
+LogicalOperatorPtr DomainRecovery::SpliceJoin(LogicalOperatorPtr &op, const BindingReplacementGraph &keys) {
 	auto top = std::move(outer.children[1]);
 	auto &slot = chain.back().get().children[0];
 	D_ASSERT(slot.get() == &domain_join);
@@ -487,8 +487,8 @@ void DomainRecovery::PassOuterColumns(vector<ColumnBinding> bindings, const Bind
 }
 
 //! The lifted projection emits its original RHS columns followed by the appended outer columns.
-static unique_ptr<LogicalOperator> RestoreRecoveryLayout(Optimizer &optimizer, unique_ptr<LogicalOperator> top,
-                                                         idx_t rhs_count, const vector<ProjectionIndex> &rhs_map) {
+static LogicalOperatorPtr RestoreRecoveryLayout(Optimizer &optimizer, LogicalOperatorPtr top, idx_t rhs_count,
+                                                const vector<ProjectionIndex> &rhs_map) {
 	auto table = top->Cast<LogicalProjection>().table_index;
 	vector<ExpressionPtr> expressions;
 	auto append = [&](ProjectionIndex index) {
@@ -512,11 +512,11 @@ static unique_ptr<LogicalOperator> RestoreRecoveryLayout(Optimizer &optimizer, u
 	return std::move(projection);
 }
 
-void DomainRecovery::Apply(Optimizer &optimizer, unique_ptr<LogicalOperator> &op, const DomainChoice &choice,
+void DomainRecovery::Apply(Optimizer &optimizer, LogicalOperatorPtr &op, const DomainChoice &choice,
                            BindingReplacementGraph &replacements) {
 	D_ASSERT(choice.restriction == RestrictionAction::KEEP || choice.restriction == RestrictionAction::REMOVE);
 	if (restriction && choice.restriction == RestrictionAction::REMOVE) {
-		analysis.InvalidateProjectionPath(*domain_join.children[1], restriction->aggregate);
+		analysis.InvalidateProjectionPath(domain_join.children[1].write(), restriction->aggregate);
 		restriction->input.Remove();
 	}
 	if (choice.recovery == RecoveryAction::KEEP) {
@@ -527,8 +527,8 @@ void DomainRecovery::Apply(Optimizer &optimizer, unique_ptr<LogicalOperator> &op
 		return;
 	}
 	auto old_bindings = analysis.Bindings(outer);
-	auto outer_bindings = analysis.Bindings(*outer.children[0]);
-	auto &domain_bindings = analysis.Bindings(*domain_join.children[0]);
+	auto outer_bindings = analysis.Bindings(outer.children[0].write());
+	auto &domain_bindings = analysis.Bindings(domain_join.children[0].write());
 	BindingReplacementGraph keys;
 	for (idx_t index = 0; index < demand_indices.size(); index++) {
 		keys.Add(domain_bindings[index], outer_bindings[demand_indices[index]]);
@@ -541,9 +541,9 @@ void DomainRecovery::Apply(Optimizer &optimizer, unique_ptr<LogicalOperator> &op
 	ColumnBindingRewrite::ReplaceOutputBindings(op, old_bindings, replacements);
 }
 
-bool DuplicateEliminatedDomainOptimizer::TryPullUpOuterDomainJoin(unique_ptr<LogicalOperator> &op,
+bool DuplicateEliminatedDomainOptimizer::TryPullUpOuterDomainJoin(LogicalOperatorPtr &op,
                                                                   BindingReplacementGraph &replacements) {
-	auto recovery = DomainRecovery::Match(analysis, op->Cast<LogicalComparisonJoin>());
+	auto recovery = DomainRecovery::Match(analysis, op.write().Cast<LogicalComparisonJoin>());
 	if (!recovery) {
 		return false;
 	}

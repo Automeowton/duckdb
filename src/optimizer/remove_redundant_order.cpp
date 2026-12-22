@@ -39,36 +39,36 @@ bool SetOperationDiscardsOrder(const LogicalSetOperation &setop) {
 
 } // namespace
 
-void RemoveRedundantOrder::Optimize(unique_ptr<LogicalOperator> &op) {
+void RemoveRedundantOrder::Optimize(LogicalOperatorPtr &op) {
 	// the order of the query result is observable
 	Optimize(op, false);
 }
 
-void RemoveRedundantOrder::Optimize(unique_ptr<LogicalOperator> &op, bool order_discarded) {
+void RemoveRedundantOrder::Optimize(LogicalOperatorPtr &op, bool order_discarded) {
 	switch (op->type) {
 	case LogicalOperatorType::LOGICAL_ORDER_BY: {
 		if (order_discarded && !op->HasProjectionMap()) {
 			// nothing above reads the order: drop the sort and look at its input in the same context
-			auto child = std::move(op->children[0]);
+			auto child = std::move(op.write().children[0]);
 			op = std::move(child);
 			Optimize(op, true);
 			return;
 		}
 		// a sort replaces whatever order its input had
-		Optimize(op->children[0], true);
+		Optimize(op.write().children[0], true);
 		return;
 	}
 	case LogicalOperatorType::LOGICAL_TOP_N:
-		Optimize(op->children[0], true);
+		Optimize(op.write().children[0], true);
 		return;
 	case LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY:
-		Optimize(op->children[0], AggregateDiscardsOrder(op->Cast<LogicalAggregate>()));
+		Optimize(op.write().children[0], AggregateDiscardsOrder(op->Cast<LogicalAggregate>()));
 		return;
 	case LogicalOperatorType::LOGICAL_UNION:
 	case LogicalOperatorType::LOGICAL_EXCEPT:
 	case LogicalOperatorType::LOGICAL_INTERSECT: {
 		auto discards = order_discarded || SetOperationDiscardsOrder(op->Cast<LogicalSetOperation>());
-		for (auto &child : op->children) {
+		for (auto &child : op.write().children) {
 			Optimize(child, discards);
 		}
 		return;
@@ -78,7 +78,7 @@ void RemoveRedundantOrder::Optimize(unique_ptr<LogicalOperator> &op, bool order_
 	case LogicalOperatorType::LOGICAL_CROSS_PRODUCT:
 	case LogicalOperatorType::LOGICAL_ASOF_JOIN:
 		// joins do not preserve the order of either input
-		for (auto &child : op->children) {
+		for (auto &child : op.write().children) {
 			Optimize(child, true);
 		}
 		return;
@@ -86,11 +86,11 @@ void RemoveRedundantOrder::Optimize(unique_ptr<LogicalOperator> &op, bool order_
 	case LogicalOperatorType::LOGICAL_FILTER:
 	case LogicalOperatorType::LOGICAL_UNNEST:
 		// row-wise operators neither read nor change the order: the operators above them decide
-		Optimize(op->children[0], order_discarded);
+		Optimize(op.write().children[0], order_discarded);
 		return;
 	default:
 		// everything else (LIMIT, window functions, samples, CTEs, DML sinks, ...) may read its input in order
-		for (auto &child : op->children) {
+		for (auto &child : op.write().children) {
 			Optimize(child, false);
 		}
 		return;

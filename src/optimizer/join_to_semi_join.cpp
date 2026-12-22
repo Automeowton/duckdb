@@ -345,7 +345,7 @@ public:
 			ctes.push_back(op);
 		}
 		for (auto &child : op.children) {
-			CollectCTEs(*child, ctes);
+			CollectCTEs(child.write(), ctes);
 		}
 	}
 
@@ -381,10 +381,10 @@ public:
 		return result;
 	}
 
-	static unique_ptr<LogicalOperator> &SlotAt(unique_ptr<LogicalOperator> &op, const vector<idx_t> &path) {
-		reference<unique_ptr<LogicalOperator>> slot = op;
+	static LogicalOperatorPtr &SlotAt(LogicalOperatorPtr &op, const vector<idx_t> &path) {
+		reference<LogicalOperatorPtr> slot = op;
 		for (auto child : path) {
-			slot = slot.get()->children[child];
+			slot = slot.get().write().children[child];
 		}
 		return slot.get();
 	}
@@ -455,13 +455,13 @@ public:
 		}
 		for (idx_t i = 0; i < op.children.size(); i++) {
 			path.push_back(i);
-			CollectRegion(*op.children[i], path, leaves, predicates);
+			CollectRegion(op.children[i].write(), path, leaves, predicates);
 			path.pop_back();
 		}
 	}
 
 	//! A relation of the region that only filters one other relation of it
-	bool FindRewrite(unique_ptr<LogicalOperator> &op, bool ignores, const table_set_t &used, const vector<Leaf> &leaves,
+	bool FindRewrite(LogicalOperatorPtr &op, bool ignores, const table_set_t &used, const vector<Leaf> &leaves,
 	                 const vector<Predicate> &predicates, Rewrite &rewrite) const {
 		if (leaves.size() < 2) {
 			return false;
@@ -582,24 +582,24 @@ public:
 	}
 
 	//! A filter of the region that lost every predicate goes
-	static void RemoveEmptyFilters(unique_ptr<LogicalOperator> &op) {
+	static void RemoveEmptyFilters(LogicalOperatorPtr &op) {
 		while (op->type == LogicalOperatorType::LOGICAL_FILTER && IsRegionNode(*op) && op->expressions.empty()) {
-			auto child = std::move(op->children[0]);
+			auto child = std::move(op.write().children[0]);
 			op = std::move(child);
 		}
 		if (IsRegionNode(*op)) {
-			for (auto &child : op->children) {
+			for (auto &child : op.write().children) {
 				RemoveEmptyFilters(child);
 			}
 		}
 	}
 
 	//! Applies one rewrite to the region rooted at `op`; returns whether it did
-	bool RewriteRegion(unique_ptr<LogicalOperator> &op, bool ignores, const table_set_t &used) {
+	bool RewriteRegion(LogicalOperatorPtr &op, bool ignores, const table_set_t &used) {
 		vector<Leaf> leaves;
 		vector<Predicate> predicates;
 		vector<idx_t> path;
-		CollectRegion(*op, path, leaves, predicates);
+		CollectRegion(op.write(), path, leaves, predicates);
 		Rewrite rewrite;
 		if (!FindRewrite(op, ignores, used, leaves, predicates, rewrite)) {
 			return false;
@@ -616,21 +616,23 @@ public:
 			auto &node = SlotAt(op, predicate.path);
 			switch (predicate.slot) {
 			case PredicateSlot::FILTER_EXPRESSION:
-				expressions.push_back(std::move(node->expressions[predicate.index]));
-				node->expressions.erase_at(predicate.index);
+				expressions.push_back(std::move(node.write().expressions[predicate.index]));
+				node.write().expressions.erase_at(predicate.index);
 				break;
 			case PredicateSlot::JOIN_CONDITION: {
-				auto &conditions = node->Cast<LogicalComparisonJoin>().conditions;
+				auto &conditions = node.write().Cast<LogicalComparisonJoin>().conditions;
 				expressions.push_back(JoinCondition::CreateExpression(std::move(conditions[predicate.index])));
 				conditions.erase_at(predicate.index);
 				if (conditions.empty()) {
-					node = make_uniq<LogicalCrossProduct>(std::move(node->children[0]), std::move(node->children[1]));
+					node = make_uniq<LogicalCrossProduct>(std::move(node.write().children[0]),
+					                                      std::move(node.write().children[1]));
 				}
 				break;
 			}
 			case PredicateSlot::ANY_JOIN_CONDITION:
-				expressions.push_back(std::move(node->Cast<LogicalAnyJoin>().condition));
-				node = make_uniq<LogicalCrossProduct>(std::move(node->children[0]), std::move(node->children[1]));
+				expressions.push_back(std::move(node.write().Cast<LogicalAnyJoin>().condition));
+				node = make_uniq<LogicalCrossProduct>(std::move(node.write().children[0]),
+				                                      std::move(node.write().children[1]));
 				break;
 			}
 		}
@@ -648,7 +650,7 @@ public:
 		// the cross product that held R is its other child now
 		vector<idx_t> parent_path(removed.path.begin(), removed.path.end() - 1);
 		auto &parent = SlotAt(op, parent_path);
-		auto other = std::move(parent->children[1 - removed.path.back()]);
+		auto other = std::move(parent.write().children[1 - removed.path.back()]);
 		parent = std::move(other);
 		RemoveEmptyFilters(op);
 		return true;
@@ -676,7 +678,7 @@ bool JoinToSemiJoin::IsRegionNode(const LogicalOperator &op) {
 	return JoinRegionRewriter::IsRegionNode(op);
 }
 
-bool JoinToSemiJoin::RewriteRegion(unique_ptr<LogicalOperator> &op, bool ignores_duplicates,
+bool JoinToSemiJoin::RewriteRegion(LogicalOperatorPtr &op, bool ignores_duplicates,
                                    const unordered_set<TableIndex> &read_tables) {
 	return rewriter->RewriteRegion(op, ignores_duplicates, read_tables);
 }

@@ -430,7 +430,7 @@ static unique_ptr<SelectNode> PivotFinalOperator(PivotBindState &bind_state, Piv
 }
 
 void ExtractPivotAggregates(BoundStatement &node, vector<ExpressionPtr> &aggregates) {
-	reference<LogicalOperator> op(*node.plan);
+	reference<LogicalOperator> op(node.plan.write());
 	bool found_first_aggregate = false;
 	while (true) {
 		if (op.get().type == LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
@@ -442,7 +442,7 @@ void ExtractPivotAggregates(BoundStatement &node, vector<ExpressionPtr> &aggrega
 		if (op.get().children.size() != 1) {
 			throw InternalException("Pivot - expected an aggregate");
 		}
-		op = *op.get().children[0];
+		op = op.get().children[0].write();
 	}
 	auto &aggr_op = op.get().Cast<LogicalAggregate>();
 	for (auto &aggr : aggr_op.expressions) {

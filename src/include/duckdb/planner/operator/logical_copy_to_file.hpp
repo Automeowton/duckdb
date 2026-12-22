@@ -71,10 +71,10 @@ public:
 	LogicalPlanSQLExportResult ToSQL(LogicalPlanSQLExportContext &context,
 	                                 const LogicalPlanVerificationPath &path) override;
 
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 	idx_t EstimateCardinality(ClientContext &context) override;
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 	static vector<LogicalType> GetTypesWithoutPartitions(const vector<LogicalType> &col_types,
 	                                                     const vector<idx_t> &part_cols, bool write_part_cols);
 	static vector<Identifier> GetNamesWithoutPartitions(const vector<Identifier> &col_names,

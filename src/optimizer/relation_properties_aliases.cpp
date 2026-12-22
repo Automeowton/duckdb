@@ -121,7 +121,7 @@ public:
 				continue;
 			}
 			if (TryMapUnaryAliases(op, aliases, equivalences)) {
-				pending.push_back({*op.children[0], std::move(aliases)});
+				pending.push_back({op.children[0].write(), std::move(aliases)});
 				continue;
 			}
 			if (op.type == LogicalOperatorType::LOGICAL_CTE_REF) {
@@ -135,7 +135,7 @@ public:
 			if (op.type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE && op.children.size() == 2) {
 				auto previous = definitions.Push(op);
 				pending.push_back({op, {}, AliasRequestType::RESTORE_SCOPE, previous});
-				pending.push_back({*op.children[1], std::move(aliases)});
+				pending.push_back({op.children[1].write(), std::move(aliases)});
 				continue;
 			}
 			if (op.type == LogicalOperatorType::LOGICAL_UNION && op.Cast<LogicalSetOperation>().setop_all &&
@@ -204,7 +204,7 @@ private:
 				return;
 			}
 		}
-		AliasRequest arm {*children[state.next_arm++], request.aliases};
+		AliasRequest arm {children[state.next_arm++].write(), request.aliases};
 		pending.push_back(std::move(request));
 		pending.push_back(std::move(arm));
 	}
@@ -262,7 +262,7 @@ private:
 
 	bool TryMapUnaryAliases(LogicalOperator &op, vector<MappedAlias> &aliases, vector<ColumnAlias> &equivalences) {
 		if (op.type == LogicalOperatorType::LOGICAL_PROJECTION && op.children.size() == 1) {
-			auto layout = layouts.Get(*op.children[0]);
+			auto layout = layouts.Get(op.children[0].write());
 			for (auto &alias : aliases) {
 				if (alias.position.IsValid()) {
 					auto index = alias.position.GetIndex();
@@ -345,7 +345,7 @@ private:
 		AddJoinEqualities(join, *output, aliases, equivalences);
 		// Each input is a separate row stream. Visit the left one first to preserve discovery order.
 		for (idx_t child_index = join.children.size(); child_index-- > 0;) {
-			auto &child = *join.children[child_index];
+			auto &child = join.children[child_index].write();
 			auto layout = layouts.Get(child);
 			vector<MappedAlias> mapped;
 			for (auto alias : aliases) {

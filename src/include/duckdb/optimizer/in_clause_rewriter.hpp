@@ -25,11 +25,11 @@ public:
 	ClientContext &context;
 	Optimizer &optimizer;
 	optional_ptr<LogicalOperator> current_op;
-	unique_ptr<LogicalOperator> root;
+	LogicalOperatorPtr root;
 
 public:
 	static bool HasRewritableInClause(const Expression &expr);
-	unique_ptr<LogicalOperator> Rewrite(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Rewrite(LogicalOperatorPtr op);
 	//! skips error-capture interiors (TRY, has_error) and guarded conjunction/CASE/COALESCE children:
 	//! the rewrite would move the probe's evaluation (and its errors) below the operator, outside the
 	//! capture or the guard

@@ -10,6 +10,7 @@
 #include "duckdb/planner/column_binding_map.hpp"
 #include "duckdb/planner/logical_operator_visitor.hpp"
 #include "duckdb/planner/expression/bound_columnref_expression.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 class Optimizer;
@@ -20,18 +21,18 @@ class PartialAggregatePushdown : public LogicalOperatorVisitor {
 public:
 	explicit PartialAggregatePushdown(Optimizer &optimizer);
 
-	void VisitOperator(unique_ptr<LogicalOperator> &op) override;
+	void VisitOperator(LogicalOperatorPtr &op) override;
 
 private:
 	//! Inline projection chains between the aggregate and comparison join.
 	bool FuseInterveningProjections(LogicalOperator &op);
 	//! Double-eager (Yan & Larson "eager group-by-count"): pre-aggregate BOTH join inputs by the join key and
 	//! reconstruct aggregates above by repeating each side's state by the other side's row count.
-	bool TryDoubleEagerPushdown(unique_ptr<LogicalOperator> &op);
+	bool TryDoubleEagerPushdown(LogicalOperatorPtr &op);
 	//! Pre-aggregate count on the non-preserved side of a LEFT or RIGHT join.
-	bool TryOwnerOuterCountPushdown(unique_ptr<LogicalOperator> &op);
+	bool TryOwnerOuterCountPushdown(LogicalOperatorPtr &op);
 	//! One-sided eager group-by: push a partial aggregate (via state export) below the join on one side only.
-	bool TryPushdownAggregate(unique_ptr<LogicalOperator> &op);
+	bool TryPushdownAggregate(LogicalOperatorPtr &op);
 	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override;
 
 private:

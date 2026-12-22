@@ -7,13 +7,12 @@
 
 namespace duckdb {
 
-LogicalExplain::LogicalExplain(unique_ptr<LogicalOperator> plan, ExplainType explain_type,
-                               const ProfilerPrintFormat &format)
+LogicalExplain::LogicalExplain(LogicalOperatorPtr plan, ExplainType explain_type, const ProfilerPrintFormat &format)
     : LogicalOperator(LogicalOperatorType::LOGICAL_EXPLAIN), explain_type(explain_type), format(format) {
 	children.push_back(std::move(plan));
 }
 
-unique_ptr<LogicalOperator> LogicalExplain::CreateSQLResult(ClientContext &context, TableIndex table_index) {
+LogicalOperatorPtr LogicalExplain::CreateSQLResult(ClientContext &context, TableIndex table_index) {
 	D_ASSERT(explain_type == ExplainType::EXPLAIN_SQL);
 	D_ASSERT(children.size() == 1);
 	LogicalPlanSQLExportOptions options;
@@ -30,7 +29,7 @@ unique_ptr<LogicalOperator> LogicalExplain::CreateSQLResult(ClientContext &conte
 		options.output_names = sql_output_names;
 		break;
 	}
-	auto exported = LogicalPlanSQLExporter::Export(context, *children[0], options);
+	auto exported = LogicalPlanSQLExporter::Export(context, children[0].write(), options);
 	if (exported.HasError()) {
 		auto &issue = exported.GetIssues()[0];
 		auto message = "EXPLAIN (SQL) cannot render this query: " + issue.message;
@@ -87,7 +86,7 @@ bool LogicalExplain::SupportSerialization() const {
 void LogicalExplain::ResolveTypes() {
 	types = {LogicalType::VARCHAR, LogicalType::VARCHAR};
 }
-vector<ColumnBinding> LogicalExplain::GetColumnBindings() {
+vector<ColumnBinding> LogicalExplain::GetColumnBindings() const {
 	vector<ColumnBinding> result;
 	TableIndex explain_tbl_idx(0);
 	for (auto explain_col_idx : ProjectionIndex::GetIndexes(2)) {

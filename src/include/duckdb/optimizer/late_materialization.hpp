@@ -11,6 +11,7 @@
 #include "duckdb/common/constants.hpp"
 #include "duckdb/optimizer/remove_unused_columns.hpp"
 #include "duckdb/common/table_column.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 class LogicalOperator;
@@ -23,13 +24,13 @@ class LateMaterialization : public BaseColumnPruner {
 public:
 	explicit LateMaterialization(Optimizer &optimizer);
 
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr op);
 
 private:
-	bool TryLateMaterialization(unique_ptr<LogicalOperator> &op);
+	bool TryLateMaterialization(LogicalOperatorPtr &op);
 
 	unique_ptr<LogicalGet> ConstructLHS(LogicalGet &get);
-	vector<ColumnBinding> ConstructRHS(unique_ptr<LogicalOperator> &op);
+	vector<ColumnBinding> ConstructRHS(LogicalOperatorPtr &op);
 	vector<idx_t> GetOrInsertRowIds(LogicalGet &get);
 
 	void ReplaceTopLevelTableIndex(LogicalOperator &op, TableIndex new_index);

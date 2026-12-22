@@ -24,7 +24,7 @@ public:
 	static constexpr const LogicalOperatorType TYPE = LogicalOperatorType::LOGICAL_EMPTY_RESULT;
 
 public:
-	explicit LogicalEmptyResult(unique_ptr<LogicalOperator> op);
+	explicit LogicalEmptyResult(LogicalOperatorPtr op);
 	LogicalEmptyResult(vector<LogicalType> return_types, vector<ColumnBinding> bindings);
 
 	//! The set of return types of the empty result
@@ -33,11 +33,14 @@ public:
 	vector<ColumnBinding> bindings;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return bindings;
 	}
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalEmptyResult>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 	idx_t EstimateCardinality(ClientContext &context) override {
 		return 0;
 	}

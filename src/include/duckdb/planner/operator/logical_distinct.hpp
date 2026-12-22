@@ -24,6 +24,7 @@ public:
 public:
 	explicit LogicalDistinct(DistinctType distinct_type);
 	explicit LogicalDistinct(vector<ExpressionPtr> targets, DistinctType distinct_type);
+	LogicalDistinct(const LogicalDistinct &other);
 
 	//! Whether or not this is a DISTINCT or DISTINCT ON
 	DistinctType distinct_type;
@@ -35,12 +36,15 @@ public:
 public:
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
 
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return children[0]->GetColumnBindings();
 	}
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalDistinct>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
 protected:
 	void ResolveTypes() override;

@@ -97,9 +97,9 @@ ExpressionPtr ConstantOrNullSimplification::SimplifyExpression(LogicalOperator &
 	return expr;
 }
 
-void ConstantOrNullSimplification::OptimizeFilter(unique_ptr<LogicalOperator> &op, bool plan_has_side_effects,
+void ConstantOrNullSimplification::OptimizeFilter(LogicalOperatorPtr &op, bool plan_has_side_effects,
                                                   NotNullExpressionAnalyzer &analyzer) {
-	auto &filter = op->Cast<LogicalFilter>();
+	auto &filter = op.write().Cast<LogicalFilter>();
 	if (filter.children.size() != 1) {
 		return;
 	}
@@ -112,7 +112,7 @@ void ConstantOrNullSimplification::OptimizeFilter(unique_ptr<LogicalOperator> &o
 	remaining_expressions.reserve(filter.expressions.size());
 	bool volatile_seen = false;
 	for (auto &expr : filter.expressions) {
-		expr = SimplifyExpression(*filter.children[0], std::move(expr), analyzer, allow_folding);
+		expr = SimplifyExpression(filter.children[0].write(), std::move(expr), analyzer, allow_folding);
 		auto value = GetBooleanConstant(*expr);
 		if (!value.has_value()) {
 			volatile_seen = volatile_seen || expr->IsVolatile();
@@ -143,16 +143,16 @@ void ConstantOrNullSimplification::OptimizeFilter(unique_ptr<LogicalOperator> &o
 	filter.expressions = std::move(remaining_expressions);
 }
 
-unique_ptr<LogicalOperator> ConstantOrNullSimplification::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr ConstantOrNullSimplification::Optimize(LogicalOperatorPtr op) {
 	const bool has_side_effects = op->HasSideEffects();
-	NotNullExpressionAnalyzer analyzer(context, *op);
+	NotNullExpressionAnalyzer analyzer(context, op.write());
 	OptimizeInternal(op, has_side_effects, analyzer);
 	return op;
 }
 
-void ConstantOrNullSimplification::OptimizeInternal(unique_ptr<LogicalOperator> &op, bool plan_has_side_effects,
+void ConstantOrNullSimplification::OptimizeInternal(LogicalOperatorPtr &op, bool plan_has_side_effects,
                                                     NotNullExpressionAnalyzer &analyzer) {
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		OptimizeInternal(child, plan_has_side_effects, analyzer);
 	}
 

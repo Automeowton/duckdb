@@ -19,17 +19,17 @@ class LogicalMaterializedCTE;
 //! Rewrites fully decorrelated DelimJoins into materialized CTEs.
 class DelimJoinCTERewriter {
 public:
-	static void Rewrite(Binder &binder, unique_ptr<LogicalOperator> &plan);
+	static void Rewrite(Binder &binder, LogicalOperatorPtr &plan);
 
 private:
 	struct RewriteResult;
 	explicit DelimJoinCTERewriter(Binder &binder);
 
-	void Rewrite(unique_ptr<LogicalOperator> &plan);
-	RewriteResult RewriteDelimJoinsToCTEs(unique_ptr<LogicalOperator> &plan, LogicalOperator &rewrite_root,
+	void Rewrite(LogicalOperatorPtr &plan);
+	RewriteResult RewriteDelimJoinsToCTEs(LogicalOperatorPtr &plan, LogicalOperator &rewrite_root,
 	                                      bool null_rejecting_filter_above = false,
 	                                      bool preserve_evidence_side = false);
-	RewriteResult MaterializeDelimJoinAsCTE(unique_ptr<LogicalOperator> &plan, LogicalOperator &rewrite_root,
+	RewriteResult MaterializeDelimJoinAsCTE(LogicalOperatorPtr &plan, LogicalOperator &rewrite_root,
 	                                        bool null_rejecting_filter_above, bool preserve_evidence_side,
 	                                        bool preserve_nested_evidence_side,
 	                                        optional_ptr<LogicalMaterializedCTE> input_domain);

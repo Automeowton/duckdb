@@ -173,7 +173,7 @@ bool FilterPushdown::OnlyRanksWithoutArguments(const LogicalWindow &window) {
 	return true;
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownWindow(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushdownWindow(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_WINDOW);
 	auto &window = op->Cast<LogicalWindow>();
 	auto pushdown = CreateChildPushdown();
@@ -259,7 +259,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownWindow(unique_ptr<LogicalOpe
 		leftover_filters.push_back(std::move(filters.at(i)));
 	}
 
-	op->children[0] = pushdown.Rewrite(std::move(op->children[0]));
+	op.write().children[0] = pushdown.Rewrite(std::move(op.write().children[0]));
 	filters = std::move(leftover_filters);
 	return PushFinalFilters(std::move(op));
 }

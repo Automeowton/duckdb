@@ -6,7 +6,7 @@ LogicalOrder::LogicalOrder(vector<BoundOrderByNode> orders)
     : LogicalOperator(LogicalOperatorType::LOGICAL_ORDER_BY), orders(std::move(orders)) {
 }
 
-vector<ColumnBinding> LogicalOrder::GetColumnBindings() {
+vector<ColumnBinding> LogicalOrder::GetColumnBindings() const {
 	auto child_bindings = children[0]->GetColumnBindings();
 	if (!HasProjectionMap()) {
 		return child_bindings;

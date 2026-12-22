@@ -44,8 +44,13 @@ public:
 	//! The NEW.col references from child[1] that correlate with child[0]
 	CorrelatedColumns correlated_columns;
 
+public:
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalTrigger>(*this);
+	}
+
 protected:
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 	void ResolveTypes() override;
 };
 

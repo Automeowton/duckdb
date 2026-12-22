@@ -154,14 +154,14 @@ void CreateViewOver(Connection &con, unique_ptr<TableRef> table_ref, const strin
 	con.Query(std::move(statement))->ThrowIfError("Failed to create view '" + name + "': ");
 }
 
-unique_ptr<LogicalOperator> TestExtractPlan(Connection &con, const string &query) {
+LogicalOperatorPtr TestExtractPlan(Connection &con, const string &query) {
 	auto &context = *con.context;
 	Parser parser(context);
 	parser.ParseQuery(query);
 	if (parser.statements.size() != 1) {
 		throw InvalidInputException("TestExtractPlan can only plan a single statement");
 	}
-	unique_ptr<LogicalOperator> plan;
+	LogicalOperatorPtr plan;
 	context.RunFunctionInTransaction([&]() {
 		Planner planner(context);
 		planner.CreatePlan(std::move(parser.statements[0]));
@@ -170,11 +170,11 @@ unique_ptr<LogicalOperator> TestExtractPlan(Connection &con, const string &query
 		Optimizer optimizer(*planner.binder, context);
 		plan = optimizer.Optimize(std::move(planner.plan));
 
-		LogicalPlanVerifier::Verify(context, *plan);
+		LogicalPlanVerifier::Verify(context, plan.write());
 		// the resolver checks the column references against the operator types, which the optimizer leaves stale
-		plan->ResolveOperatorTypes();
+		plan.write().ResolveOperatorTypes();
 		ColumnBindingResolver resolver;
-		resolver.VisitOperator(*plan);
+		resolver.VisitOperator(plan.write());
 	});
 	return plan;
 }

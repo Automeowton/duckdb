@@ -33,8 +33,8 @@ TEST_CASE("Logical plan SQL export preserves partial CTE streams and errors",
 		    connection, producer
 		                    ? "WITH c AS MATERIALIZED (SELECT CAST(s AS INTEGER) x FROM cte_stream) SELECT x FROM c"
 		                    : "WITH c AS MATERIALIZED (SELECT s FROM cte_stream) SELECT CAST(s AS INTEGER) FROM c");
-		REQUIRE(FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_MATERIALIZED_CTE));
-		auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+		REQUIRE(FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_MATERIALIZED_CTE));
+		auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 		REQUIRE(exported.IsSuccess());
 		QueryParameters parameters;
 		auto check = [&](unique_ptr<QueryResult> result) {
@@ -85,10 +85,10 @@ TEST_CASE("Logical plan SQL export rejects recursive wrappers when inlining is u
 	connection.BeginTransaction();
 	auto plan = OptimizeLogicalPlanExportQuery(
 	    connection, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<3) SELECT x FROM c LIMIT 1");
-	REQUIRE(FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_RECURSIVE_CTE));
-	REQUIRE_FALSE(FindLogicalPlanExportOperator(*plan, LogicalOperatorType::LOGICAL_MATERIALIZED_CTE));
+	REQUIRE(FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_RECURSIVE_CTE));
+	REQUIRE_FALSE(FindLogicalPlanExportOperator(plan.write(), LogicalOperatorType::LOGICAL_MATERIALIZED_CTE));
 	REQUIRE_NO_FAIL(connection.Query("SET disabled_optimizers='cte_inlining'"));
-	auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+	auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 	REQUIRE(exported.HasError());
 	REQUIRE(*exported.GetIssues()[0].construct ==
 	        LogicalPlanVerificationConstructIdentity::ExportFeature("recursive_cte_materialization"));
@@ -114,8 +114,8 @@ TEST_CASE("SQL export retains unpruned offsets through LIMIT and TopN copies",
 		CAPTURE(sql);
 		auto original = OptimizeLogicalPlanExportQuery(connection, sql);
 		for (bool binary : {false, true}) {
-			auto copy = binary ? original->Copy(*connection.context) : nullptr;
-			auto &plan = copy ? *copy : *original;
+			auto copy = binary ? original->DeepCopy(*connection.context) : nullptr;
+			auto &plan = copy ? copy.write() : original.write();
 			auto &get = FindLogicalPlanExportOperator(plan, LogicalOperatorType::LOGICAL_GET)->Cast<LogicalGet>();
 			REQUIRE(get.row_group_order_options);
 			REQUIRE(get.row_group_order_options->row_group_offset > 0);

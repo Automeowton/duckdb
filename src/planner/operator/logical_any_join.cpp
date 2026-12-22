@@ -11,11 +11,11 @@ namespace duckdb {
 LogicalAnyJoin::LogicalAnyJoin(JoinType type) : LogicalJoin(type, LogicalOperatorType::LOGICAL_ANY_JOIN) {
 }
 
-void LogicalAnyJoin::TrySpecialize(unique_ptr<LogicalOperator> &op) {
+void LogicalAnyJoin::TrySpecialize(LogicalOperatorPtr &op) {
 	if (op->type != LogicalOperatorType::LOGICAL_ANY_JOIN) {
 		return;
 	}
-	auto &any_join = op->Cast<LogicalAnyJoin>();
+	auto &any_join = op.write().Cast<LogicalAnyJoin>();
 	D_ASSERT(any_join.condition);
 	if (any_join.condition->IsVolatile()) {
 		return;
@@ -23,8 +23,8 @@ void LogicalAnyJoin::TrySpecialize(unique_ptr<LogicalOperator> &op) {
 
 	unordered_set<TableIndex> left_bindings;
 	unordered_set<TableIndex> right_bindings;
-	LogicalJoin::GetTableReferences(*any_join.children[0], left_bindings);
-	LogicalJoin::GetTableReferences(*any_join.children[1], right_bindings);
+	LogicalJoin::GetTableReferences(any_join.children[0].write(), left_bindings);
+	LogicalJoin::GetTableReferences(any_join.children[1].write(), right_bindings);
 
 	vector<ExpressionPtr> expressions;
 	expressions.push_back(std::move(any_join.condition));
@@ -64,7 +64,7 @@ void LogicalAnyJoin::TrySpecialize(unique_ptr<LogicalOperator> &op) {
 	    LogicalComparisonJoin::CreateJoin(any_join.join_type, JoinRefType::REGULAR, std::move(any_join.children[0]),
 	                                      std::move(any_join.children[1]), std::move(conditions));
 	D_ASSERT(specialized->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN);
-	LogicalJoin::MoveJoinState(any_join, specialized->Cast<LogicalJoin>());
+	LogicalJoin::MoveJoinState(any_join, specialized.write().Cast<LogicalJoin>());
 	op = std::move(specialized);
 }
 

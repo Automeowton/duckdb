@@ -27,10 +27,10 @@
 
 namespace duckdb {
 
-StatisticsPropagator::StatisticsPropagator(Optimizer &optimizer_p, unique_ptr<LogicalOperator> &root_p,
+StatisticsPropagator::StatisticsPropagator(Optimizer &optimizer_p, LogicalOperatorPtr &root_p,
                                            StatisticsPropagationMode mode_p)
     : optimizer(optimizer_p), context(optimizer.context), mode(mode_p), root(root_p) {
-	root->ResolveOperatorTypes();
+	root.write().ResolveOperatorTypes();
 }
 
 unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpressionStatistics(
@@ -39,17 +39,17 @@ unique_ptr<BaseStatistics> StatisticsPropagator::PropagateExpressionStatistics(
 	return PropagateExpression(expr);
 }
 
-void StatisticsPropagator::ReplaceWithEmptyResult(unique_ptr<LogicalOperator> &node) {
+void StatisticsPropagator::ReplaceWithEmptyResult(LogicalOperatorPtr &node) {
 	if (!ChangesPlan()) {
 		return;
 	}
 	node = make_uniq<LogicalEmptyResult>(std::move(node));
 	// A parent may retain this replacement as an already propagated child.
-	node->ResolveOperatorTypesFromChildren();
+	node.write().ResolveOperatorTypesFromChildren();
 }
 
 unique_ptr<NodeStatistics> StatisticsPropagator::PropagateChildren(LogicalOperator &node,
-                                                                   unique_ptr<LogicalOperator> &node_ptr) {
+                                                                   LogicalOperatorPtr &node_ptr) {
 	for (idx_t child_idx = 0; child_idx < node.children.size(); child_idx++) {
 		PropagateStatistics(node.children[child_idx]);
 	}
@@ -82,7 +82,7 @@ void StatisticsPropagator::RelaxJoinConditionVerificationStats(ExpressionPtr &ex
 }
 
 unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalOperator &node,
-                                                                     unique_ptr<LogicalOperator> &node_ptr) {
+                                                                     LogicalOperatorPtr &node_ptr) {
 	propagation_path.emplace_back(node_ptr);
 	optional_ptr<LogicalOperator> original_node(node);
 	unique_ptr<NodeStatistics> result;
@@ -147,12 +147,12 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalOper
 	}
 
 	// Children have been propagated; only this operator's output types need refreshing.
-	node_ptr->ResolveOperatorTypesFromChildren();
+	node_ptr.write().ResolveOperatorTypesFromChildren();
 	// A child that replaced this operator (e.g., below a removed LIMIT) went through Compress in its own call
-	if (original_node == node_ptr && mode == StatisticsPropagationMode::FULL &&
+	if (original_node.get() == node_ptr.get() && mode == StatisticsPropagationMode::FULL &&
 	    !optimizer.OptimizerDisabled(OptimizerType::COMPRESSED_MATERIALIZATION)) {
 		// compress data based on statistics for materializing operators
-		CompressedMaterialization compressed_materialization(optimizer, *root, propagation_path, statistics_map);
+		CompressedMaterialization compressed_materialization(optimizer, root.write(), propagation_path, statistics_map);
 		compressed_materialization.Compress(node_ptr, input_max_cardinality);
 	}
 
@@ -160,17 +160,17 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalOper
 	return result;
 }
 
-unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(unique_ptr<LogicalOperator> &node_ptr) {
-	auto result = PropagateStatistics(*node_ptr, node_ptr);
+unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalOperatorPtr &node_ptr) {
+	auto result = PropagateStatistics(node_ptr.write(), node_ptr);
 	if (propagation_path.empty() && Settings::Get<DebugVerifyColumnBindingsSetting>(context)) {
 		// Check our bottom-up invariant before the ordinary plan verifier can repair stale types.
-		node_ptr->VerifyOperatorTypes();
+		node_ptr.write().VerifyOperatorTypes();
 	}
 	return result;
 }
 
 unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalCopyToFile &op,
-                                                                     unique_ptr<LogicalOperator> &node_ptr) {
+                                                                     LogicalOperatorPtr &node_ptr) {
 	auto stats = PropagateChildren(op, node_ptr);
 	if (op.children.empty()) {
 		return stats;

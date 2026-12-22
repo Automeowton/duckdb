@@ -19,7 +19,7 @@
 
 namespace duckdb {
 
-void Binder::BindUpdateSet(TableIndex proj_index, unique_ptr<LogicalOperator> &root, UpdateSetInfo &set_info,
+void Binder::BindUpdateSet(TableIndex proj_index, LogicalOperatorPtr &root, UpdateSetInfo &set_info,
                            TableCatalogEntry &table, vector<PhysicalIndex> &columns,
                            const vector<ExpressionPtr> &bound_defaults, vector<ExpressionPtr> &update_expressions,
                            vector<ExpressionPtr> &projection_expressions, bool prioritize_table_when_binding) {
@@ -84,10 +84,9 @@ void Binder::BindUpdateSet(TableIndex proj_index, unique_ptr<LogicalOperator> &r
 
 // This creates a LogicalProjection and moves 'root' into it as a child
 // unless there are no expressions to project, in which case it just returns 'root'
-unique_ptr<LogicalOperator> Binder::BindUpdateSet(LogicalOperator &op, unique_ptr<LogicalOperator> root,
-                                                  UpdateSetInfo &set_info, TableCatalogEntry &table,
-                                                  const vector<ExpressionPtr> &bound_defaults,
-                                                  vector<PhysicalIndex> &columns, bool prioritize_table_when_binding) {
+LogicalOperatorPtr Binder::BindUpdateSet(LogicalOperator &op, LogicalOperatorPtr root, UpdateSetInfo &set_info,
+                                         TableCatalogEntry &table, const vector<ExpressionPtr> &bound_defaults,
+                                         vector<PhysicalIndex> &columns, bool prioritize_table_when_binding) {
 	auto proj_index = GenerateTableIndex();
 
 	vector<ExpressionPtr> projection_expressions;
@@ -161,7 +160,7 @@ BoundStatement Binder::Bind(UpdateStatement &stmt) {
 }
 
 BoundStatement Binder::BindNode(UpdateQueryNode &node) {
-	unique_ptr<LogicalOperator> root;
+	LogicalOperatorPtr root;
 
 	// visit the table reference
 	auto bound_table = Bind(*node.table);
@@ -186,11 +185,11 @@ BoundStatement Binder::BindNode(UpdateQueryNode &node) {
 		bound_crossproduct.left = std::move(bound_table);
 		bound_crossproduct.right = from_binder->Bind(*node.from_table);
 		root = CreatePlan(bound_crossproduct);
-		get = &root->children[0]->Cast<LogicalGet>();
+		get = &root.write().children[0].write().Cast<LogicalGet>();
 		bind_context.AddContext(std::move(from_binder->bind_context));
 	} else {
 		root = std::move(bound_table.plan);
-		get = &root->Cast<LogicalGet>();
+		get = &root.write().Cast<LogicalGet>();
 	}
 
 	GetStatementProperties().RegisterDBModify(table.catalog, context, DatabaseModificationType::UPDATE_DATA);
@@ -228,27 +227,27 @@ BoundStatement Binder::BindNode(UpdateQueryNode &node) {
 	auto proj_tmp = BindUpdateSet(*update, std::move(root), *node.set_info, table, update->bound_defaults,
 	                              update->columns, node.prioritize_table_when_binding);
 	D_ASSERT(proj_tmp->type == LogicalOperatorType::LOGICAL_PROJECTION);
-	auto proj = unique_ptr_cast<LogicalOperator, LogicalProjection>(std::move(proj_tmp));
+	auto &proj = proj_tmp.write().Cast<LogicalProjection>();
 
 	// bind any extra columns necessary for CHECK constraints or indexes
-	table.BindUpdateConstraints(*this, *get, *proj, *update, context);
+	table.BindUpdateConstraints(*this, *get, proj, *update, context);
 
 	// capture the pre-update (OLD) row image before rowid so rowid stays the final input column
 	if (update->capture_old_rows) {
-		BindOldRowCapture(table, *get, *proj, *update);
+		BindOldRowCapture(table, *get, proj, *update);
 	}
 
 	// finally bind the row id column and add them to the projection list
-	BindRowIdColumns(table, *get, proj->expressions);
+	BindRowIdColumns(table, *get, proj.expressions);
 
 	// set the projection as child of the update node and finalize the result
-	update->AddChild(std::move(proj));
+	update->AddChild(std::move(proj_tmp));
 
 	auto update_table_index = GenerateTableIndex();
 	update->table_index = update_table_index;
 	if (!node.returning_list.empty()) {
 		bool capture_old = update->capture_old_rows;
-		unique_ptr<LogicalOperator> update_as_logicaloperator = std::move(update);
+		LogicalOperatorPtr update_as_logicaloperator = std::move(update);
 
 		auto returning_result = BindReturning(std::move(node.returning_list), table, node.table->alias,
 		                                      update_table_index, std::move(update_as_logicaloperator));
@@ -258,7 +257,7 @@ BoundStatement Binder::BindNode(UpdateQueryNode &node) {
 			// alias can rename them. Public RETURNING (bound above) references only the NEW image, so its semantics
 			// are unchanged.
 			auto &old_capture_names = global_binder_state->trigger_old_capture_cte_names.at(node);
-			auto &proj = returning_result.plan->Cast<LogicalProjection>();
+			auto &proj = returning_result.plan.write().Cast<LogicalProjection>();
 			auto new_column_count = table.GetTypes().size();
 			idx_t physical_index = 0;
 			for (auto &column : table.GetColumns().Physical()) {

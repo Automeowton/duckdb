@@ -26,6 +26,8 @@ class LogicalGet;
 class TableFilterSet {
 public:
 	TableFilterSet() = default;
+	//! Copies the filters as they are: the copies share the filter expressions
+	TableFilterSet(const TableFilterSet &other);
 	TableFilterSet(TableFilterSet &&other) noexcept;
 	TableFilterSet &operator=(TableFilterSet &&other) noexcept;
 

@@ -9,7 +9,7 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> FilterPullup::Rewrite(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPullup::Rewrite(LogicalOperatorPtr op) {
 	if (op->HasProjectionMap()) {
 		return FinishPullup(std::move(op));
 	}
@@ -37,7 +37,7 @@ unique_ptr<LogicalOperator> FilterPullup::Rewrite(unique_ptr<LogicalOperator> op
 		return PullupWindow(std::move(op));
 	case LogicalOperatorType::LOGICAL_ORDER_BY: {
 		// we can just pull directly through these operations without any rewriting
-		op->children[0] = Rewrite(std::move(op->children[0]));
+		op.write().children[0] = Rewrite(std::move(op.write().children[0]));
 		return op;
 	}
 	default:
@@ -45,7 +45,7 @@ unique_ptr<LogicalOperator> FilterPullup::Rewrite(unique_ptr<LogicalOperator> op
 	}
 }
 
-unique_ptr<LogicalOperator> FilterPullup::PullupJoin(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPullup::PullupJoin(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN ||
 	         op->type == LogicalOperatorType::LOGICAL_ASOF_JOIN || op->type == LogicalOperatorType::LOGICAL_ANY_JOIN ||
 	         op->type == LogicalOperatorType::LOGICAL_DELIM_JOIN);
@@ -87,13 +87,13 @@ unique_ptr<LogicalOperator> FilterPullup::PullupJoin(unique_ptr<LogicalOperator>
 	}
 }
 
-unique_ptr<LogicalOperator> FilterPullup::PullupSemiJoin(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPullup::PullupSemiJoin(LogicalOperatorPtr op) {
 	auto &join = op->Cast<LogicalComparisonJoin>();
 	D_ASSERT(join.join_type == JoinType::SEMI);
 	FilterPullup left_pullup(context, true);
 	FilterPullup right_pullup(context, true);
-	op->children[0] = left_pullup.Rewrite(std::move(op->children[0]));
-	op->children[1] = right_pullup.Rewrite(std::move(op->children[1]));
+	op.write().children[0] = left_pullup.Rewrite(std::move(op.write().children[0]));
+	op.write().children[1] = right_pullup.Rewrite(std::move(op.write().children[1]));
 
 	auto &left_filters = left_pullup.filters_expr_pullup;
 	if (!right_pullup.filters_expr_pullup.empty()) {
@@ -105,7 +105,8 @@ unique_ptr<LogicalOperator> FilterPullup::PullupSemiJoin(unique_ptr<LogicalOpera
 		FilterCombiner::GenerateJoinFilters(
 		    join.conditions, right_filters, JoinSide::LEFT,
 		    [&](ExpressionPtr left_filter) { left_filters.push_back(std::move(left_filter)); });
-		op->children[1] = GeneratePullupFilter(std::move(op->children[1]), right_pullup.filters_expr_pullup);
+		op.write().children[1] =
+		    GeneratePullupFilter(std::move(op.write().children[1]), right_pullup.filters_expr_pullup);
 	}
 	vector<ExpressionPtr> constraints;
 	for (auto &filter : left_filters) {
@@ -113,11 +114,11 @@ unique_ptr<LogicalOperator> FilterPullup::PullupSemiJoin(unique_ptr<LogicalOpera
 			constraints.push_back(filter);
 		}
 	}
-	op->children[0] = GeneratePullupFilter(std::move(op->children[0]), left_filters);
+	op.write().children[0] = GeneratePullupFilter(std::move(op.write().children[0]), left_filters);
 	return ReturnConstraints(std::move(op), std::move(constraints));
 }
 
-unique_ptr<LogicalOperator> FilterPullup::PullupInnerJoin(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPullup::PullupInnerJoin(LogicalOperatorPtr op) {
 	D_ASSERT(op->Cast<LogicalJoin>().join_type == JoinType::INNER);
 	if (op->type == LogicalOperatorType::LOGICAL_DELIM_JOIN) {
 		return op;
@@ -129,8 +130,8 @@ unique_ptr<LogicalOperator> FilterPullup::PullupInnerJoin(unique_ptr<LogicalOper
 	op = PullupBothSide(std::move(op));
 	vector<ExpressionPtr> expressions;
 	if (op->type == LogicalOperatorType::LOGICAL_FILTER) {
-		expressions = std::move(op->expressions);
-		op = std::move(op->children[0]);
+		expressions = std::move(op.write().expressions);
+		op = std::move(op.write().children[0]);
 	} else if (!can_pullup) {
 		return op; // No filters from below, and we can't pullup, stop.
 	}
@@ -138,14 +139,14 @@ unique_ptr<LogicalOperator> FilterPullup::PullupInnerJoin(unique_ptr<LogicalOper
 	// Also extract the filters of the joins
 	switch (op->type) {
 	case LogicalOperatorType::LOGICAL_COMPARISON_JOIN: {
-		auto &comp_join = op->Cast<LogicalComparisonJoin>();
+		auto &comp_join = op.write().Cast<LogicalComparisonJoin>();
 		for (auto &cond : comp_join.conditions) {
 			expressions.push_back(JoinCondition::CreateExpression(std::move(cond)));
 		}
 		break;
 	}
 	case LogicalOperatorType::LOGICAL_ANY_JOIN: {
-		auto &any_join = op->Cast<LogicalAnyJoin>();
+		auto &any_join = op.write().Cast<LogicalAnyJoin>();
 		expressions.push_back(std::move(any_join.condition));
 		break;
 	}
@@ -154,7 +155,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupInnerJoin(unique_ptr<LogicalOper
 	}
 
 	// Convert to cross product
-	op = make_uniq<LogicalCrossProduct>(std::move(op->children[0]), std::move(op->children[1]));
+	op = make_uniq<LogicalCrossProduct>(std::move(op.write().children[0]), std::move(op.write().children[1]));
 	if (can_pullup) {
 		for (auto &expr : expressions) {
 			filters_expr_pullup.push_back(std::move(expr));
@@ -165,13 +166,12 @@ unique_ptr<LogicalOperator> FilterPullup::PullupInnerJoin(unique_ptr<LogicalOper
 	return op;
 }
 
-unique_ptr<LogicalOperator> FilterPullup::PullupCrossProduct(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPullup::PullupCrossProduct(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_CROSS_PRODUCT);
 	return PullupBothSide(std::move(op));
 }
 
-unique_ptr<LogicalOperator> FilterPullup::GeneratePullupFilter(unique_ptr<LogicalOperator> child,
-                                                               vector<ExpressionPtr> &expressions) {
+LogicalOperatorPtr FilterPullup::GeneratePullupFilter(LogicalOperatorPtr child, vector<ExpressionPtr> &expressions) {
 	if (expressions.empty()) {
 		return child;
 	}
@@ -185,11 +185,11 @@ unique_ptr<LogicalOperator> FilterPullup::GeneratePullupFilter(unique_ptr<Logica
 	return std::move(filter);
 }
 
-unique_ptr<LogicalOperator> FilterPullup::FinishPullup(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPullup::FinishPullup(LogicalOperatorPtr op) {
 	// unhandled type, first perform filter pushdown in its children
 	for (idx_t i = 0; i < op->children.size(); i++) {
 		FilterPullup pullup(context);
-		op->children[i] = pullup.Rewrite(std::move(op->children[i]));
+		op.write().children[i] = pullup.Rewrite(std::move(op.write().children[i]));
 	}
 	// now pull up any existing filters
 	if (filters_expr_pullup.empty()) {

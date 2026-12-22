@@ -24,6 +24,7 @@
 #include "duckdb/parser/qualified_name.hpp"
 #include "duckdb/catalog/entry_lookup_info.hpp"
 #include "duckdb/common/types/string.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 #include <functional>
 
@@ -388,12 +389,11 @@ public:
 	virtual PhysicalOperator &PlanUpdate(ClientContext &context, PhysicalPlanGenerator &planner, LogicalUpdate &op);
 	virtual PhysicalOperator &PlanMergeInto(ClientContext &context, PhysicalPlanGenerator &planner,
 	                                        LogicalMergeInto &op, PhysicalOperator &plan);
-	virtual unique_ptr<LogicalOperator> BindCreateIndex(Binder &binder, CreateStatement &stmt, TableCatalogEntry &table,
-	                                                    unique_ptr<LogicalOperator> plan);
-	virtual unique_ptr<LogicalOperator> BindAlterAddIndex(Binder &binder, TableCatalogEntry &table_entry,
-	                                                      unique_ptr<LogicalOperator> plan,
-	                                                      unique_ptr<CreateIndexInfo> create_info,
-	                                                      unique_ptr<AlterTableInfo> alter_info);
+	virtual LogicalOperatorPtr BindCreateIndex(Binder &binder, CreateStatement &stmt, TableCatalogEntry &table,
+	                                           LogicalOperatorPtr plan);
+	virtual LogicalOperatorPtr BindAlterAddIndex(Binder &binder, TableCatalogEntry &table_entry,
+	                                             LogicalOperatorPtr plan, unique_ptr<CreateIndexInfo> create_info,
+	                                             unique_ptr<AlterTableInfo> alter_info);
 
 	virtual DatabaseSize GetDatabaseSize(ClientContext &context) = 0;
 	virtual vector<MetadataBlockInfo> GetMetadataInfo(ClientContext &context);

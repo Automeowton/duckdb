@@ -71,7 +71,7 @@ static vector<LogicalType> GetComparisonTypes(ClientContext &context, const Logi
 PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalSetOperation &op) {
 	ArenaLinkedList<reference<PhysicalOperator>> children(physical_plan->ArenaRef());
 	for (auto &child : op.children) {
-		children.push_back(CreatePlanRecursive(*child));
+		children.push_back(CreatePlanRecursive(child.write()));
 	}
 	for (auto &child : children) {
 		if (child.get().GetTypes() != children[0].get().GetTypes()) {

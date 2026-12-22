@@ -240,10 +240,10 @@ TEST_CASE("GET statistics do not use optional pruning evidence as row truth",
 		planner.CreatePlan(std::move(parser.statements[0]));
 		while (planner.plan->type != LogicalOperatorType::LOGICAL_GET) {
 			REQUIRE(planner.plan->children.size() == 1);
-			auto child = std::move(planner.plan->children[0]);
+			auto child = std::move(planner.plan.write().children[0]);
 			planner.plan = std::move(child);
 		}
-		auto &get = planner.plan->Cast<LogicalGet>();
+		auto &get = planner.plan.write().Cast<LogicalGet>();
 		REQUIRE(get.GetColumnIds().size() == 1);
 		auto stats =
 		    StatisticsPropagator::GetColumnStatistics(*con.context, get, get.GetColumnIndex(ProjectionIndex(0)));

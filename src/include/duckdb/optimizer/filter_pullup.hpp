@@ -24,7 +24,7 @@ public:
 	}
 
 	//! Perform filter pullup
-	unique_ptr<LogicalOperator> Rewrite(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Rewrite(LogicalOperatorPtr op);
 
 private:
 	optional_ptr<ClientContext> context;
@@ -35,36 +35,35 @@ private:
 
 private:
 	// Generate logical filters pulled up
-	unique_ptr<LogicalOperator> GeneratePullupFilter(unique_ptr<LogicalOperator> child,
-	                                                 vector<ExpressionPtr> &expressions);
+	LogicalOperatorPtr GeneratePullupFilter(LogicalOperatorPtr child, vector<ExpressionPtr> &expressions);
 
 	//! Pull up a LogicalFilter op
-	unique_ptr<LogicalOperator> PullupFilter(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr PullupFilter(LogicalOperatorPtr op);
 	//! Pull up filter in a LogicalProjection op
-	unique_ptr<LogicalOperator> PullupProjection(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr PullupProjection(LogicalOperatorPtr op);
 	//! Pull up filter in a LogicalCrossProduct op
-	unique_ptr<LogicalOperator> PullupCrossProduct(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr PullupCrossProduct(LogicalOperatorPtr op);
 	//! Pullup a filter in a LogicalJoin
-	unique_ptr<LogicalOperator> PullupJoin(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr PullupJoin(LogicalOperatorPtr op);
 	//! Pullup filter in a left join
-	unique_ptr<LogicalOperator> PullupFromLeft(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr PullupFromLeft(LogicalOperatorPtr op);
 	//! Pullup filter in a semi join, with the filters on the left that the filters on the right imply
-	unique_ptr<LogicalOperator> PullupSemiJoin(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr PullupSemiJoin(LogicalOperatorPtr op);
 	//! Pullup filter in an inner join
-	unique_ptr<LogicalOperator> PullupInnerJoin(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr PullupInnerJoin(LogicalOperatorPtr op);
 	//! Pullup the filters on the partitions of a window
-	unique_ptr<LogicalOperator> PullupWindow(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr PullupWindow(LogicalOperatorPtr op);
 	//! Derive key constraints, retaining the original filters below the operator.
-	unique_ptr<LogicalOperator> PullupAggregate(unique_ptr<LogicalOperator> op);
-	unique_ptr<LogicalOperator> PullupUnion(unique_ptr<LogicalOperator> op);
-	unique_ptr<LogicalOperator> ReturnConstraints(unique_ptr<LogicalOperator> op, vector<ExpressionPtr> constraints);
+	LogicalOperatorPtr PullupAggregate(LogicalOperatorPtr op);
+	LogicalOperatorPtr PullupUnion(LogicalOperatorPtr op);
+	LogicalOperatorPtr ReturnConstraints(LogicalOperatorPtr op, vector<ExpressionPtr> constraints);
 	//! Pullup filter in LogicalIntersect or LogicalExcept op
-	unique_ptr<LogicalOperator> PullupSetOperation(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr PullupSetOperation(LogicalOperatorPtr op);
 	//! Pullup filter in both sides of a join
-	unique_ptr<LogicalOperator> PullupBothSide(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr PullupBothSide(LogicalOperatorPtr op);
 
 	//! Finish pull up at this operator
-	unique_ptr<LogicalOperator> FinishPullup(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr FinishPullup(LogicalOperatorPtr op);
 }; // end FilterPullup
 
 } // namespace duckdb

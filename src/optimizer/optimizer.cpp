@@ -113,7 +113,7 @@ void Optimizer::RunOptimizer(OptimizerType type, const std::function<void()> &ca
 		callback();
 	}
 	if (plan) {
-		Verify(*plan);
+		Verify(plan.write());
 	}
 }
 
@@ -130,7 +130,7 @@ static void ClearProjectionMaps(LogicalOperator &op) {
 		if (auto projection_map = LogicalOperatorVisitor::GetProjectionMap(op, child_index)) {
 			projection_map->clear();
 		}
-		ClearProjectionMaps(*op.children[child_index]);
+		ClearProjectionMaps(op.children[child_index].write());
 	}
 }
 
@@ -181,12 +181,12 @@ void Optimizer::RunBuiltInOptimizers() {
 	}
 	// determine which secure views may expose the statistics of their contents - this runs before any rewrites so
 	// that the filters the optimizer pushes into a view are not mistaken for the view restricting its own rows
-	LogicalSecureView::AnalyzeStatistics(*plan);
+	LogicalSecureView::AnalyzeStatistics(plan.write());
 
 	// first we perform expression rewrites using the ExpressionRewriter
 	// this does not change the logical plan structure, but only simplifies the expression trees
 	RunOptimizer(OptimizerType::EXPRESSION_REWRITER, [&]() {
-		rewriter.VisitOperator(*plan);
+		rewriter.VisitOperator(plan.write());
 		ConstantOrNullSimplification constant_or_null_simplification(context);
 		plan = constant_or_null_simplification.Optimize(std::move(plan));
 	});
@@ -233,7 +233,7 @@ void Optimizer::RunBuiltInOptimizers() {
 
 	RunOptimizer(OptimizerType::CONSTANT_PROPAGATION, [&]() {
 		ConstantPropagation constant_propagation(context);
-		constant_propagation.Optimize(*plan);
+		constant_propagation.Optimize(plan.write());
 	});
 
 	// perform filter pullup
@@ -279,9 +279,9 @@ void Optimizer::RunBuiltInOptimizers() {
 	// Add costed correlation-domain joins after scalar restrictions have reached the CTE producers.
 	RunOptimizer(OptimizerType::CTE_FILTER_PUSHER, [&]() {
 		CTEJoinFilterPusher cte_join_filter_pusher(*this);
-		cte_join_filter_pusher.Optimize(*plan);
+		cte_join_filter_pusher.Optimize(plan.write());
 	});
-	CTEFilterDependency::Clear(*plan);
+	CTEFilterDependency::Clear(plan.write());
 
 	RunOptimizer(OptimizerType::REGEX_RANGE, [&]() {
 		RegexRangeFilter regex_opt(context);
@@ -316,9 +316,9 @@ void Optimizer::RunBuiltInOptimizers() {
 		             [&]() { plan = FilterPushdown::RewriteAndRestrictCTEs(*this, std::move(plan)); });
 		RunOptimizer(OptimizerType::CTE_FILTER_PUSHER, [&]() {
 			CTEJoinFilterPusher cte_join_filter_pusher(*this);
-			cte_join_filter_pusher.Optimize(*plan);
+			cte_join_filter_pusher.Optimize(plan.write());
 		});
-		CTEFilterDependency::Clear(*plan);
+		CTEFilterDependency::Clear(plan.write());
 	}
 
 	RunOptimizer(OptimizerType::DISJUNCTIVE_JOIN_REWRITER, [&]() {
@@ -402,9 +402,9 @@ void Optimizer::RunBuiltInOptimizers() {
 
 	// Reuse exact aggregate payloads exposed by filtering SEMI joins.
 	RunOptimizer(OptimizerType::AGGREGATE_REUSE, [&]() {
-		plan->ResolveOperatorTypes();
+		plan.write().ResolveOperatorTypes();
 		AggregateReuseOptimizer aggregate_reuse(*this);
-		aggregate_reuse.CollectCTEs(*plan);
+		aggregate_reuse.CollectCTEs(plan.write());
 		aggregate_reuse.VisitOperator(plan);
 	});
 
@@ -425,7 +425,7 @@ void Optimizer::RunBuiltInOptimizers() {
 
 	RunOptimizer(OptimizerType::REDUNDANT_ORDER_KEYS, [&]() {
 		RemoveRedundantOrderKeys remove_redundant_order_keys;
-		remove_redundant_order_keys.Optimize(*plan);
+		remove_redundant_order_keys.Optimize(plan.write());
 	});
 
 	// rewrites UNNESTs in DelimJoins by moving them to the projection
@@ -458,26 +458,26 @@ void Optimizer::RunBuiltInOptimizers() {
 	// Remove duplicate groups from aggregates
 	RunOptimizer(OptimizerType::DUPLICATE_GROUPS, [&]() {
 		RemoveDuplicateGroups remove(*this);
-		remove.VisitOperator(*plan);
+		remove.VisitOperator(plan.write());
 	});
 
 	// then we extract common subexpressions inside the different operators
 	RunOptimizer(OptimizerType::COMMON_SUBEXPRESSIONS, [&]() {
 		CommonSubExpressionOptimizer cse_optimizer(binder);
-		cse_optimizer.VisitOperator(*plan);
+		cse_optimizer.VisitOperator(plan.write());
 	});
 
 	// creates projection maps so unused columns are projected out early
 	RunOptimizer(OptimizerType::COLUMN_LIFETIME, [&]() {
-		ColumnLifetimeAnalyzer column_lifetime(*this, *plan, true);
-		column_lifetime.VisitOperator(*plan);
+		ColumnLifetimeAnalyzer column_lifetime(*this, plan.write(), true);
+		column_lifetime.VisitOperator(plan.write());
 	});
 
 	// Once we know the column lifetime, we have more information regarding
 	// what relations should be the build side/probe side.
 	RunOptimizer(OptimizerType::BUILD_SIDE_PROBE_SIDE, [&]() {
-		BuildProbeSideOptimizer build_probe_side_optimizer(context, *plan);
-		build_probe_side_optimizer.VisitOperator(*plan);
+		BuildProbeSideOptimizer build_probe_side_optimizer(context, plan.write());
+		build_probe_side_optimizer.VisitOperator(plan.write());
 	});
 
 	// convert common subplans into materialized CTEs
@@ -570,7 +570,7 @@ void Optimizer::RunBuiltInOptimizers() {
 	// remove duplicate aggregates
 	RunOptimizer(OptimizerType::COMMON_AGGREGATE, [&]() {
 		CommonAggregateOptimizer common_aggregate;
-		common_aggregate.VisitOperator(*plan);
+		common_aggregate.VisitOperator(plan.write());
 	});
 
 	// statistics propagation removes filters, join conditions and aggregate children that it proves redundant.
@@ -578,7 +578,7 @@ void Optimizer::RunBuiltInOptimizers() {
 	// with late materialization, which reads the payload in a second scan
 	if (removed_expressions || topn_used_late_materialization) {
 		RunOptimizer(OptimizerType::UNUSED_COLUMNS, [&]() {
-			ClearProjectionMaps(*plan);
+			ClearProjectionMaps(plan.write());
 			RemoveUnusedColumns unused(*this);
 			unused.VisitOperator(plan);
 		});
@@ -586,8 +586,8 @@ void Optimizer::RunBuiltInOptimizers() {
 
 	// creates projection maps so unused columns are projected out early
 	RunOptimizer(OptimizerType::COLUMN_LIFETIME, [&]() {
-		ColumnLifetimeAnalyzer column_lifetime(*this, *plan, true);
-		column_lifetime.VisitOperator(*plan);
+		ColumnLifetimeAnalyzer column_lifetime(*this, plan.write(), true);
+		column_lifetime.VisitOperator(plan.write());
 	});
 
 	// apply simple expression heuristics to get an initial reordering
@@ -608,7 +608,7 @@ void Optimizer::RunBuiltInOptimizers() {
 	// Generate join filters before row-number and scan-expression rewrites.
 	RunOptimizer(OptimizerType::JOIN_FILTER_PUSHDOWN, [&]() {
 		JoinFilterPushdownOptimizer join_filter_pushdown(*this);
-		join_filter_pushdown.Optimize(*plan);
+		join_filter_pushdown.Optimize(plan.write());
 	});
 
 	// Rewrite ROW_NUMBER() OVER() window functions to use the row_number virtual column
@@ -637,23 +637,23 @@ void Optimizer::RunBuiltInOptimizers() {
 	});
 }
 
-unique_ptr<LogicalOperator> Optimizer::LowerMandatoryAggregateRewrites(unique_ptr<LogicalOperator> plan_p) {
-	Verify(*plan_p);
+LogicalOperatorPtr Optimizer::LowerMandatoryAggregateRewrites(LogicalOperatorPtr plan_p) {
+	Verify(plan_p.write());
 	GroupingSetsOptimizer grouping_sets_optimizer(*this, true);
 	grouping_sets_optimizer.VisitOperator(plan_p);
 	MultiStageAggregateRewriter aggregate_rewriter(*this, AggregateRewritePolicy::MANDATORY);
 	aggregate_rewriter.VisitOperator(plan_p);
-	Verify(*plan_p);
+	Verify(plan_p.write());
 	return plan_p;
 }
 
-unique_ptr<LogicalOperator> Optimizer::Optimize(unique_ptr<LogicalOperator> plan_p) {
+LogicalOperatorPtr Optimizer::Optimize(LogicalOperatorPtr plan_p) {
 	plan_p = LowerMandatoryAggregateRewrites(std::move(plan_p));
 	if (!enable_optimizer) {
-		CTEFilterDependency::Clear(*plan_p);
+		CTEFilterDependency::Clear(plan_p.write());
 		return plan_p;
 	}
-	Verify(*plan_p);
+	Verify(plan_p.write());
 
 	this->plan = std::move(plan_p);
 
@@ -661,7 +661,7 @@ unique_ptr<LogicalOperator> Optimizer::Optimize(unique_ptr<LogicalOperator> plan
 		RunOptimizer(OptimizerType::EXTENSION, [&]() {
 			OptimizerExtensionInput input {GetContext(), *this, pre_optimizer_extension.optimizer_info.get()};
 			if (pre_optimizer_extension.pre_optimize_function) {
-				CTEFilterDependency::Clear(*plan);
+				CTEFilterDependency::Clear(plan.write());
 				pre_optimizer_extension.pre_optimize_function(input, plan);
 			}
 		});
@@ -683,7 +683,7 @@ unique_ptr<LogicalOperator> Optimizer::Optimize(unique_ptr<LogicalOperator> plan
 		// attach the statistics of the final plan to its expressions, where execution verifies them
 		StatisticsPropagator propagator(*this, plan, StatisticsPropagationMode::VERIFY);
 		propagator.PropagateStatistics(plan);
-		Verify(*plan);
+		Verify(plan.write());
 	}
 
 	Planner::VerifyPlan(context, plan);

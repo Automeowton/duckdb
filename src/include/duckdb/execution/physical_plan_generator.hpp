@@ -104,7 +104,7 @@ public:
 public:
 	//! Creates and returns the physical plan from the logical operator.
 	//! Performs a verification pass.
-	unique_ptr<PhysicalPlan> Plan(unique_ptr<LogicalOperator> logical);
+	unique_ptr<PhysicalPlan> Plan(LogicalOperatorPtr logical);
 	PhysicalOperator &CreatePlan(LogicalOperator &op);
 
 	//! Whether or not we can (or should) use a batch-index based operator for executing the given sink

@@ -40,7 +40,7 @@ static optional_ptr<LogicalGet> FindQualifiedTableFunction(LogicalOperator &op) 
 		return op.Cast<LogicalGet>();
 	}
 	for (auto &child : op.children) {
-		auto get = FindQualifiedTableFunction(*child);
+		auto get = FindQualifiedTableFunction(child.write());
 		if (get) {
 			return get;
 		}
@@ -54,11 +54,11 @@ static void CheckTableFunctionQualification(Connection &connection, const string
 	parser.ParseQuery(sql);
 	Planner planner(*connection.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	planner.plan->ResolveOperatorTypes();
+	planner.plan.write().ResolveOperatorTypes();
 	Optimizer optimizer(*planner.binder, *connection.context);
 	planner.plan = optimizer.Optimize(std::move(planner.plan));
-	planner.plan->ResolveOperatorTypes();
-	auto get = FindQualifiedTableFunction(*planner.plan);
+	planner.plan.write().ResolveOperatorTypes();
+	auto get = FindQualifiedTableFunction(planner.plan.write());
 	REQUIRE(get);
 	REQUIRE(get->function.GetQualifiedName() == name);
 	REQUIRE(get->function.GetCatalogName() == name.Catalog());
@@ -67,9 +67,9 @@ static void CheckTableFunctionQualification(Connection &connection, const string
 	REQUIRE(definition.GetQualifiedName() == name);
 	definition.SetName(Identifier("renamed_function"));
 	REQUIRE(definition.GetQualifiedName() == name.WithName("renamed_function"));
-	auto copy = planner.plan->Copy(*connection.context);
-	copy->ResolveOperatorTypes();
-	auto copied_get = FindQualifiedTableFunction(*copy);
+	auto copy = planner.plan->DeepCopy(*connection.context);
+	copy.write().ResolveOperatorTypes();
+	auto copied_get = FindQualifiedTableFunction(copy.write());
 	REQUIRE(copied_get);
 	REQUIRE(copied_get->function.GetQualifiedName() == name);
 	auto direct = connection.Query(make_uniq<LogicalPlanStatement>(std::move(planner.plan)));

@@ -7,6 +7,7 @@
 #include "duckdb/planner/operator/logical_filter.hpp"
 #include "duckdb/planner/operator/logical_secure_view.hpp"
 #include "duckdb/planner/column_binding_map.hpp"
+#include "duckdb/planner/expression_iterator.hpp"
 
 namespace duckdb {
 
@@ -246,7 +247,7 @@ void ColumnBindingReplacer::VisitOperator(LogicalOperator &op) {
 	}
 	// Binding replacement keeps child layouts intact, so projection maps are left untouched
 	for (auto &child : op.children) {
-		VisitOperator(*child);
+		VisitOperator(child.write());
 	}
 	VisitOperatorBindings(op);
 }
@@ -327,10 +328,27 @@ void CorrelatedColumnBindingReplacer::VisitOperatorBindings(LogicalOperator &op)
 	ColumnBindingReplacer::VisitOperatorBindings(op);
 }
 
-void CorrelatedColumnBindingReplacer::VisitExpression(const BoundSubqueryExpression &expr) {
-	ReplaceCorrelatedColumns(expr.GetBinder()->correlated_columns, *this);
-	if (expr.Subquery().plan) {
-		VisitOperator(*expr.Subquery().plan);
+void CorrelatedColumnBindingReplacer::VisitExpression(ExpressionPtr *expression) {
+	VisitSubqueries(*expression);
+	ColumnBindingReplacer::VisitExpression(expression);
+}
+
+void CorrelatedColumnBindingReplacer::VisitSubqueries(ExpressionPtr &expression) {
+	vector<reference<ExpressionPtr>> pending {expression};
+	while (!pending.empty()) {
+		auto &current = pending.back().get();
+		pending.pop_back();
+		if (!current->HasSubquery()) {
+			continue;
+		}
+		if (current->GetExpressionClass() == ExpressionClass::BOUND_SUBQUERY) {
+			auto &subquery = current.write().Cast<BoundSubqueryExpression>();
+			ReplaceCorrelatedColumns(subquery.GetBinder()->correlated_columns, *this);
+			if (subquery.Subquery().plan) {
+				VisitOperator(subquery.SubqueryMutable().plan.write());
+			}
+		}
+		ExpressionIterator::EnumerateChildren(current.write(), [&](ExpressionPtr &child) { pending.push_back(child); });
 	}
 }
 
@@ -376,8 +394,7 @@ void ColumnBindingRewrite::ApplyToOperatorBindings(LogicalOperator &op, const Bi
 	replacer.VisitOperatorBindings(op);
 }
 
-void ColumnBindingRewrite::ReplaceOutputBindings(unique_ptr<LogicalOperator> &op,
-                                                 const vector<ColumnBinding> &old_bindings,
+void ColumnBindingRewrite::ReplaceOutputBindings(LogicalOperatorPtr &op, const vector<ColumnBinding> &old_bindings,
                                                  BindingReplacementGraph &replacements) {
 	auto new_bindings = op->GetColumnBindings();
 	if (old_bindings.size() != new_bindings.size()) {
@@ -404,15 +421,15 @@ void ColumnBindingRewrite::ReplaceOutputBindings(unique_ptr<LogicalOperator> &op
 	}
 }
 
-void LayoutPreservingRewriter::RewritePlan(unique_ptr<LogicalOperator> &op) {
+void LayoutPreservingRewriter::RewritePlan(LogicalOperatorPtr &op) {
 	struct Frame {
-		explicit Frame(unique_ptr<LogicalOperator> &op_p) : op(op_p) {
+		explicit Frame(LogicalOperatorPtr &op_p) : op(op_p) {
 		}
 
-		reference<unique_ptr<LogicalOperator>> op;
+		reference<LogicalOperatorPtr> op;
 		idx_t child_index = 0;
 	};
-	if (!EnterOperator(*op)) {
+	if (!EnterOperator(op.write())) {
 		return;
 	}
 	vector<Frame> pending;
@@ -423,15 +440,15 @@ void LayoutPreservingRewriter::RewritePlan(unique_ptr<LogicalOperator> &op) {
 		auto &current = frame.op.get();
 		if (frame.child_index < current->children.size()) {
 			auto child_index = frame.child_index++;
-			EnterChild(*current, child_index);
-			auto &child = current->children[child_index];
-			if (EnterOperator(*child)) {
+			EnterChild(current.write(), child_index);
+			auto &child = current.write().children[child_index];
+			if (EnterOperator(child.write())) {
 				pending.emplace_back(child);
 			}
 			continue;
 		}
-		ColumnBindingRewrite::ApplyToOperatorBindings(*current, replacements);
-		current->ResolveOperatorTypesFromChildren();
+		ColumnBindingRewrite::ApplyToOperatorBindings(current.write(), replacements);
+		current.write().ResolveOperatorTypesFromChildren();
 		RewriteOperator(current, replacements);
 		pending.pop_back();
 	}
@@ -512,13 +529,13 @@ void ColumnBindingRewrite::ValidateOutput(const vector<ColumnBinding> &old_outpu
 }
 
 void ColumnBindingRewrite::RewriteChild(
-    unique_ptr<LogicalOperator> &op, idx_t child_index,
-    const std::function<void(unique_ptr<LogicalOperator> &, BindingReplacementGraph &)> &rewrite) {
+    LogicalOperatorPtr &op, idx_t child_index,
+    const std::function<void(LogicalOperatorPtr &, BindingReplacementGraph &)> &rewrite) {
 	if (child_index >= op->children.size()) {
 		throw InternalException("Binding rewrite child index %llu out of range", child_index);
 	}
 	auto old_child_bindings = op->children[child_index]->GetColumnBindings();
-	auto projection_map = LogicalOperatorVisitor::GetProjectionMap(*op, child_index);
+	auto projection_map = LogicalOperatorVisitor::GetProjectionMap(op.write(), child_index);
 	if (projection_map && projection_map->empty()) {
 		// Freeze the implicit selection before the callback can change the child's output layout.
 		for (idx_t i = 0; i < old_child_bindings.size(); i++) {
@@ -526,7 +543,7 @@ void ColumnBindingRewrite::RewriteChild(
 		}
 	}
 	BindingReplacementGraph replacements;
-	rewrite(op->children[child_index], replacements);
+	rewrite(op.write().children[child_index], replacements);
 	if (!op->children[child_index]) {
 		throw InternalException("Child rewrite requires a non-null child");
 	}
@@ -536,7 +553,7 @@ void ColumnBindingRewrite::RewriteChild(
 	ApplyToChild(op, child_index, std::move(old_child_bindings), replacements);
 }
 
-void ColumnBindingRewrite::ApplyToChild(unique_ptr<LogicalOperator> &op, idx_t child_index,
+void ColumnBindingRewrite::ApplyToChild(LogicalOperatorPtr &op, idx_t child_index,
                                         vector<ColumnBinding> old_child_bindings,
                                         const BindingReplacementGraph &replacements) {
 	if (child_index >= op->children.size()) {
@@ -544,7 +561,7 @@ void ColumnBindingRewrite::ApplyToChild(unique_ptr<LogicalOperator> &op, idx_t c
 	}
 	if (replacements.Empty()) {
 		if (op->HasProjectionMap()) {
-			auto projection_map = LogicalOperatorVisitor::GetProjectionMap(*op, child_index);
+			auto projection_map = LogicalOperatorVisitor::GetProjectionMap(op.write(), child_index);
 			D_ASSERT(projection_map);
 			RemapProjectionMapStrict(*projection_map, old_child_bindings,
 			                         op->children[child_index]->GetColumnBindings());
@@ -569,7 +586,7 @@ void ColumnBindingRewrite::ApplyToChild(unique_ptr<LogicalOperator> &op, idx_t c
 		replacer.Replace(binding);
 	}
 	if (op->HasProjectionMap()) {
-		auto projection_map = LogicalOperatorVisitor::GetProjectionMap(*op, child_index);
+		auto projection_map = LogicalOperatorVisitor::GetProjectionMap(op.write(), child_index);
 		D_ASSERT(projection_map);
 		RemapProjectionMapStrict(*projection_map, old_child_bindings, new_child_bindings);
 	}
@@ -577,10 +594,10 @@ void ColumnBindingRewrite::ApplyToChild(unique_ptr<LogicalOperator> &op, idx_t c
 		return;
 	}
 	if (op->type == LogicalOperatorType::LOGICAL_DEPENDENT_JOIN && child_index == 0) {
-		replacer.stop_operator = *op->children[child_index];
-		replacer.VisitOperator(*op);
+		replacer.stop_operator = op.write().children[child_index].write();
+		replacer.VisitOperator(op.write());
 	} else {
-		replacer.VisitOperatorBindings(*op);
+		replacer.VisitOperatorBindings(op.write());
 	}
 }
 

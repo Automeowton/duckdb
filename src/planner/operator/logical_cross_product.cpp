@@ -2,12 +2,11 @@
 
 namespace duckdb {
 
-LogicalCrossProduct::LogicalCrossProduct(unique_ptr<LogicalOperator> left, unique_ptr<LogicalOperator> right)
+LogicalCrossProduct::LogicalCrossProduct(LogicalOperatorPtr left, LogicalOperatorPtr right)
     : LogicalUnconditionalJoin(LogicalOperatorType::LOGICAL_CROSS_PRODUCT, std::move(left), std::move(right)) {
 }
 
-unique_ptr<LogicalOperator> LogicalCrossProduct::Create(unique_ptr<LogicalOperator> left,
-                                                        unique_ptr<LogicalOperator> right) {
+LogicalOperatorPtr LogicalCrossProduct::Create(LogicalOperatorPtr left, LogicalOperatorPtr right) {
 	if (left->type == LogicalOperatorType::LOGICAL_DUMMY_SCAN) {
 		return right;
 	}

@@ -23,7 +23,7 @@ static optional_ptr<LogicalOperator> FindCommonSubplanOperator(LogicalOperator &
 		return op;
 	}
 	for (auto &child : op.children) {
-		auto result = FindCommonSubplanOperator(*child, type);
+		auto result = FindCommonSubplanOperator(child.write(), type);
 		if (result) {
 			return result;
 		}
@@ -37,7 +37,7 @@ static void ClearCommonSubplanProjectionMaps(LogicalOperator &op) {
 		if (projection_map) {
 			projection_map->clear();
 		}
-		ClearCommonSubplanProjectionMaps(*op.children[i]);
+		ClearCommonSubplanProjectionMaps(op.children[i].write());
 	}
 }
 
@@ -61,16 +61,16 @@ TEST_CASE("Common subplan consumers retain column pruning", "[optimizer][common_
 	planner.CreatePlan(std::move(parser.statements[0]));
 	Optimizer optimizer(*planner.binder, *con.context);
 	auto plan = optimizer.Optimize(std::move(planner.plan));
-	auto cte = FindCommonSubplanOperator(*plan, LogicalOperatorType::LOGICAL_MATERIALIZED_CTE);
+	auto cte = FindCommonSubplanOperator(plan.write(), LogicalOperatorType::LOGICAL_MATERIALIZED_CTE);
 	REQUIRE(cte);
-	auto join = FindCommonSubplanOperator(*cte->children[1], LogicalOperatorType::LOGICAL_COMPARISON_JOIN);
+	auto join = FindCommonSubplanOperator(cte->children[1].write(), LogicalOperatorType::LOGICAL_COMPARISON_JOIN);
 	REQUIRE(join);
 	REQUIRE(join->GetColumnBindings().size() == 2);
 
 	// Statistics can remove expressions and require the final column-lifetime pass to rebuild the maps.
-	ClearCommonSubplanProjectionMaps(*plan);
-	ColumnLifetimeAnalyzer column_lifetime(optimizer, *plan, true);
-	column_lifetime.VisitOperator(*plan);
+	ClearCommonSubplanProjectionMaps(plan.write());
+	ColumnLifetimeAnalyzer column_lifetime(optimizer, plan.write(), true);
+	column_lifetime.VisitOperator(plan.write());
 	REQUIRE(join->GetColumnBindings().size() == 2);
 	con.Rollback();
 }
@@ -80,7 +80,7 @@ static void CollectCommonSubplanScans(LogicalOperator &op, vector<reference<Logi
 		scans.emplace_back(op.Cast<LogicalGet>());
 	}
 	for (auto &child : op.children) {
-		CollectCommonSubplanScans(*child, scans);
+		CollectCommonSubplanScans(child.write(), scans);
 	}
 }
 
@@ -98,7 +98,7 @@ TEST_CASE("Common subplan signatures ignore private optional predicate metadata"
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
 	vector<reference<LogicalGet>> scans;
-	CollectCommonSubplanScans(*planner.plan, scans);
+	CollectCommonSubplanScans(planner.plan.write(), scans);
 	REQUIRE(scans.size() == 2);
 	struct Metadata {
 		reference<const Expression> expression;
@@ -154,11 +154,12 @@ TEST_CASE("Common subplan signatures ignore private optional predicate metadata"
 		original_bindings.push_back(function.BindInfo());
 		get.table_filters.PushFilter(std::move(filter));
 	}
-	planner.plan->ResolveOperatorTypes();
+	planner.plan.write().ResolveOperatorTypes();
 	Optimizer optimizer(*planner.binder, *con.context);
 	CommonSubplanOptimizer common_subplan(optimizer);
 	auto plan = common_subplan.Optimize(std::move(planner.plan));
-	REQUIRE(bool(FindCommonSubplanOperator(*plan, LogicalOperatorType::LOGICAL_MATERIALIZED_CTE)) == equal_predicates);
+	REQUIRE(bool(FindCommonSubplanOperator(plan.write(), LogicalOperatorType::LOGICAL_MATERIALIZED_CTE)) ==
+	        equal_predicates);
 	for (auto &entry : metadata) {
 		REQUIRE(entry.expression.get().GetAlias() == entry.alias);
 		REQUIRE(entry.expression.get().GetQueryLocation() == entry.location);
@@ -167,7 +168,7 @@ TEST_CASE("Common subplan signatures ignore private optional predicate metadata"
 		}
 	}
 	scans.clear();
-	CollectCommonSubplanScans(*plan, scans);
+	CollectCommonSubplanScans(plan.write(), scans);
 	REQUIRE(scans.size() == (equal_predicates ? 1 : 2));
 	for (auto &scan : scans) {
 		auto entries = scan.get().table_filters.GetFilters();

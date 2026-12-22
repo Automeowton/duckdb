@@ -21,7 +21,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalMaterializedCTE &op) 
 	materialized_ctes[op.table_index] = vector<const_reference<PhysicalOperator>>();
 
 	// Create the plan for the left side. This is the materialization.
-	auto &left = CreatePlanRecursive(*op.children[0]);
+	auto &left = CreatePlanRecursive(op.children[0].write());
 	const auto cte_body_order = OrderPreservationRecursive(left);
 	const auto preserve_cte_order = PreserveInsertionOrder(left);
 	const auto use_batch_index = preserve_cte_order && UseBatchIndex(left);
@@ -39,7 +39,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalMaterializedCTE &op) 
 	}
 
 	// Initialize an empty vector to collect the scan operators.
-	auto &right = CreatePlanRecursive(*op.children[1]);
+	auto &right = CreatePlanRecursive(op.children[1].write());
 
 	auto &cte = Make<PhysicalCTE>(op.ctename, op.table_index, right.types, left, right, op.estimated_cardinality);
 	auto &cast_cte = cte.Cast<PhysicalCTE>();

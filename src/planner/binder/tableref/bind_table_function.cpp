@@ -274,7 +274,7 @@ BoundStatement Binder::BindTableFunctionInternal(BoundTableFunction &table_funct
                                                  vector<Value> parameters, named_argument_map_t named_parameters,
                                                  vector<LogicalType> input_table_types,
                                                  vector<Identifier> input_table_names,
-                                                 optional_ptr<unique_ptr<LogicalOperator>> input_plan) {
+                                                 optional_ptr<LogicalOperatorPtr> input_plan) {
 	auto function_name = GetAlias(ref);
 	auto &column_name_alias = ref.column_name_alias;
 	auto bind_index = GenerateTableIndex();
@@ -297,7 +297,7 @@ BoundStatement Binder::BindTableFunctionInternal(BoundTableFunction &table_funct
 				if (!PlanSupportsStatementCache(*new_plan)) {
 					SetAlwaysRequireRebind();
 				}
-				new_plan->ResolveOperatorTypes();
+				new_plan.write().ResolveOperatorTypes();
 				if (new_plan->types.size() != return_names.size()) {
 					throw InternalException("Failed to bind %s: return_types/names must have same size",
 					                        table_function.GetName());
@@ -579,7 +579,7 @@ BoundStatement Binder::Bind(TableFunctionRef &ref) {
 	if (subquery.plan) {
 		auto child_node = std::move(subquery.plan);
 
-		reference<LogicalOperator> node = *get.plan;
+		reference<LogicalOperator> node = get.plan.write();
 
 		while (!node.get().children.empty()) {
 			D_ASSERT(node.get().children.size() == 1);
@@ -588,7 +588,7 @@ BoundStatement Binder::Bind(TableFunctionRef &ref) {
 				    "Binder::CreatePlan<BoundTableFunction>: linear path expected, but found node with %d children",
 				    node.get().children.size());
 			}
-			node = *node.get().children[0];
+			node = node.get().children[0].write();
 		}
 
 		D_ASSERT(node.get().type == LogicalOperatorType::LOGICAL_GET);

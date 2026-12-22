@@ -55,7 +55,7 @@ static bool HasTransitiveJoinBounds(const vector<unique_ptr<Filter>> &filters) {
 	return false;
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownCrossProduct(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushdownCrossProduct(LogicalOperatorPtr op) {
 	D_ASSERT(op->children.size() > 1);
 	auto left_pushdown = CreateChildPushdown();
 	auto right_pushdown = CreateChildPushdown();
@@ -79,8 +79,8 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownCrossProduct(unique_ptr<Logi
 		}
 		// check to see into which side we should push the filters
 		// first get the LHS and RHS bindings
-		LogicalJoin::GetTableReferences(*op->children[0], left_bindings);
-		LogicalJoin::GetTableReferences(*op->children[1], right_bindings);
+		LogicalJoin::GetTableReferences(op.write().children[0].write(), left_bindings);
+		LogicalJoin::GetTableReferences(op.write().children[1].write(), right_bindings);
 		// now check the set of filters
 		for (auto &f : filters) {
 			auto side = JoinSide::GetJoinSide(f->bindings, left_bindings, right_bindings);
@@ -106,30 +106,30 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownCrossProduct(unique_ptr<Logi
 		}
 	}
 
-	op->children[0] = left_pushdown.Rewrite(std::move(op->children[0]));
-	op->children[1] = right_pushdown.Rewrite(std::move(op->children[1]));
+	op.write().children[0] = left_pushdown.Rewrite(std::move(op.write().children[0]));
+	op.write().children[1] = right_pushdown.Rewrite(std::move(op.write().children[1]));
 
-	unique_ptr<LogicalOperator> result;
+	LogicalOperatorPtr result;
 	if (!join_expressions.empty()) {
 		// join conditions found: turn into inner join
 		// extract join conditions
 		vector<JoinCondition> conditions;
 		const auto join_type = JoinType::INNER;
-		LogicalComparisonJoin::ExtractJoinConditions(GetContext(), join_type, join_ref_type, op->children[0],
-		                                             op->children[1], left_bindings, right_bindings, join_expressions,
-		                                             conditions);
+		LogicalComparisonJoin::ExtractJoinConditions(GetContext(), join_type, join_ref_type, op.write().children[0],
+		                                             op.write().children[1], left_bindings, right_bindings,
+		                                             join_expressions, conditions);
 		// create the join from the join conditions
-		result = LogicalComparisonJoin::CreateJoin(join_type, join_ref_type, std::move(op->children[0]),
-		                                           std::move(op->children[1]), std::move(conditions));
+		result = LogicalComparisonJoin::CreateJoin(join_type, join_ref_type, std::move(op.write().children[0]),
+		                                           std::move(op.write().children[1]), std::move(conditions));
 
 		// possible cases are: AnyJoin, ComparisonJoin, or Filter + ComparisonJoin
 		if (op->has_estimated_cardinality) {
 			// set the estimated cardinality of the new operator
-			result->SetEstimatedCardinality(op->estimated_cardinality);
+			result.write().SetEstimatedCardinality(op->estimated_cardinality);
 			if (result->type == LogicalOperatorType::LOGICAL_FILTER) {
 				// if the new operators are Filter + ComparisonJoin, also set the estimated cardinality for the join
 				D_ASSERT(result->children[0]->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN);
-				result->children[0]->SetEstimatedCardinality(op->estimated_cardinality);
+				result.write().children[0].write().SetEstimatedCardinality(op->estimated_cardinality);
 			}
 		}
 	} else {

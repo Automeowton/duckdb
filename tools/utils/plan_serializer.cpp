@@ -116,7 +116,7 @@ int main(int argc, char **argv) {
 		auto deserialized_plan = duckdb::LogicalOperator::Deserialize(deserializer);
 		deserializer.End();
 
-		deserialized_plan->ResolveOperatorTypes();
+		deserialized_plan.write().ResolveOperatorTypes();
 
 		auto deserialized_results = con.context->Query(
 		    duckdb::make_uniq<duckdb::LogicalPlanStatement>(std::move(deserialized_plan)), duckdb::QueryParameters());
@@ -134,7 +134,7 @@ int main(int argc, char **argv) {
 		duckdb::Planner planner(*con.context);
 		planner.CreatePlan(std::move(p.statements[0]));
 		auto expected_plan = std::move(planner.plan);
-		expected_plan->ResolveOperatorTypes();
+		expected_plan.write().ResolveOperatorTypes();
 		auto expected_results = con.Query(target_stmt);
 		if (expected_results->HasError()) {
 			fprintf(stderr, "Error executing expected plan: %s\n", expected_results->GetError().c_str());

@@ -107,7 +107,7 @@ static optional_ptr<LogicalAggregate> FindAggregateOperator(LogicalOperator &op,
 		}
 	}
 	for (auto &child : op.children) {
-		auto result = FindAggregateOperator(*child, aggregate_index);
+		auto result = FindAggregateOperator(child.write(), aggregate_index);
 		if (result) {
 			return result;
 		}
@@ -211,17 +211,17 @@ optional<LogicalType> ExpressionBinder::LowerTrySubquery(const ParsedExpression 
 				}
 				return optional<LogicalType>();
 			}
-			current = *current_op.children[0];
+			current = current_op.children[0].write();
 			continue;
 		case LogicalOperatorType::LOGICAL_LIMIT:
 			// constant LIMIT and OFFSET forward the child columns without referencing them; a LIMIT
 			// computed by a scalar subquery adds a hidden select list entry and is handled by the
 			// prune rejection below. USING SAMPLE attaches below the select list projection and never
 			// appears on this path
-			current = *current_op.children[0];
+			current = current_op.children[0].write();
 			continue;
 		case LogicalOperatorType::LOGICAL_MATERIALIZED_CTE:
-			current = *current_op.children[1];
+			current = current_op.children[1].write();
 			continue;
 		case LogicalOperatorType::LOGICAL_PROJECTION: {
 			auto &projection = current_op.Cast<LogicalProjection>();
@@ -237,7 +237,7 @@ optional<LogicalType> ExpressionBinder::LowerTrySubquery(const ParsedExpression 
 				}
 				// the prune projection forwards the select list columns
 				binding = projection.expressions[binding.column_index]->Cast<BoundColumnRefExpression>().Binding();
-				current = *projection.children[0];
+				current = projection.children[0].write();
 				continue;
 			}
 			if (indexes.distinct_index.IsValid() && projection.table_index == indexes.distinct_index) {
@@ -252,7 +252,7 @@ optional<LogicalType> ExpressionBinder::LowerTrySubquery(const ParsedExpression 
 					return optional<LogicalType>();
 				}
 				// look through the DISTINCT to the select list column it forwards
-				auto &distinct_aggregate = projection.children[0]->Cast<LogicalAggregate>();
+				auto &distinct_aggregate = projection.children[0].write().Cast<LogicalAggregate>();
 				auto distinct_binding =
 				    projection.expressions[binding.column_index]->Cast<BoundColumnRefExpression>().Binding();
 				reference<const Expression> source(
@@ -263,7 +263,7 @@ optional<LogicalType> ExpressionBinder::LowerTrySubquery(const ParsedExpression 
 					source = *source.get().Cast<BoundAggregateExpression>().GetChildren()[0];
 				}
 				binding = source.get().Cast<BoundColumnRefExpression>().Binding();
-				current = *distinct_aggregate.children[0];
+				current = distinct_aggregate.children[0].write();
 				continue;
 			}
 			if (projection.table_index != indexes.projection_index) {
@@ -312,7 +312,7 @@ optional<LogicalType> ExpressionBinder::LowerTrySubquery(const ParsedExpression 
 	ExpressionPtr error_flag;
 	if (!aggregate_positions.empty()) {
 		// the select item aggregates in this node: gate it on HAS_ERROR probes of the aggregate inputs
-		auto aggregate = FindAggregateOperator(*select_projection->children[0], indexes.aggregate_index);
+		auto aggregate = FindAggregateOperator(select_projection->children[0].write(), indexes.aggregate_index);
 		if (!aggregate) {
 			throw InternalException("TRY subquery: the aggregate node was not found below the select list");
 		}
@@ -458,13 +458,13 @@ BindResult ExpressionBinder::BindTrySubquery(const OperatorExpression &op, idx_t
 	if (result.HasError()) {
 		return result;
 	}
-	auto &bound_subquery = result.expression->Cast<BoundSubqueryExpression>();
+	auto &bound_subquery = result.expression.write().Cast<BoundSubqueryExpression>();
 	if (bound_subquery.Subquery().plan) {
 		auto &indexes = bound_subquery.GetBinder()->GetTrySubqueryPlanIndexes();
 		if (!indexes.recorded) {
 			throw InternalException("TRY subquery: no plan indexes were recorded for the top select node");
 		}
-		LowerTrySubquery(op, indexes, *bound_subquery.Subquery().plan, false, false);
+		LowerTrySubquery(op, indexes, bound_subquery.SubqueryMutable().plan.write(), false, false);
 	}
 	return result;
 }

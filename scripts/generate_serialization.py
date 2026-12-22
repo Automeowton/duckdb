@@ -196,7 +196,7 @@ def is_container(type):
 
 
 def is_pointer(type):
-    return type.endswith("*") or type.startswith("shared_ptr<") or type == "ExpressionPtr"
+    return type.endswith("*") or type.startswith("shared_ptr<") or type in ["ExpressionPtr", "LogicalOperatorPtr"]
 
 
 def is_zeroable(type):
@@ -224,8 +224,9 @@ def requires_move(type):
 
 def replace_pointer(type):
     type = re.sub("([a-zA-Z0-9]+)[*]", "unique_ptr<\\1>", type)
-    # bound expressions are owned by a copy-on-write pointer
-    return type.replace("unique_ptr<Expression>", "ExpressionPtr")
+    # bound expressions and logical operators are owned by a copy-on-write pointer
+    type = type.replace("unique_ptr<Expression>", "ExpressionPtr")
+    return type.replace("unique_ptr<LogicalOperator>", "LogicalOperatorPtr")
 
 
 def get_default_argument(default_value):
@@ -317,8 +318,8 @@ def get_return_value(pointer_type, class_name):
 
 
 def is_cow_pointer(pointer_type, class_name):
-    # bound expressions are owned by a copy-on-write pointer: writes go through write()
-    return get_return_value(pointer_type, class_name) == "ExpressionPtr"
+    # bound expressions and logical operators are owned by a copy-on-write pointer: writes go through write()
+    return get_return_value(pointer_type, class_name) in ["ExpressionPtr", "LogicalOperatorPtr"]
 
 
 def generate_return(class_entry):

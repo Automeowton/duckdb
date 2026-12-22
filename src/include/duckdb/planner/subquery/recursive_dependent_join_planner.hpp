@@ -25,29 +25,28 @@ class LogicalJoin;
  */
 class RecursiveDependentJoinPlanner : public LogicalOperatorVisitor {
 public:
-	static void Plan(Binder &binder, unique_ptr<LogicalOperator> &op);
+	static void Plan(Binder &binder, LogicalOperatorPtr &op);
 
 private:
 	explicit RecursiveDependentJoinPlanner(Binder &binder) : binder(binder) {
 	}
-	static bool TryRewritePairDependentJoinCondition(Binder &binder, unique_ptr<LogicalOperator> &op,
+	static bool TryRewritePairDependentJoinCondition(Binder &binder, LogicalOperatorPtr &op,
 	                                                 BindingReplacementGraph &replacements);
 	static bool CanRewritePairDependentJoinCondition(LogicalOperator &op);
-	static unique_ptr<LogicalOperator> PlanPairDependentLateralJoin(Binder &binder, unique_ptr<LogicalOperator> left,
-	                                                                unique_ptr<LogicalOperator> right,
-	                                                                ExpressionPtr condition,
-	                                                                const unordered_set<TableIndex> &left_bindings,
-	                                                                JoinType join_type);
-	BindingReplacementGraph PlanOperator(unique_ptr<LogicalOperator> &op);
-	BindingReplacementGraph PlanAnyJoinCondition(unique_ptr<LogicalOperator> &op);
-	BindingReplacementGraph NormalizeJoinConditionOperands(unique_ptr<LogicalOperator> &op);
+	static LogicalOperatorPtr PlanPairDependentLateralJoin(Binder &binder, LogicalOperatorPtr left,
+	                                                       LogicalOperatorPtr right, ExpressionPtr condition,
+	                                                       const unordered_set<TableIndex> &left_bindings,
+	                                                       JoinType join_type);
+	BindingReplacementGraph PlanOperator(LogicalOperatorPtr &op);
+	BindingReplacementGraph PlanAnyJoinCondition(LogicalOperatorPtr &op);
+	BindingReplacementGraph NormalizeJoinConditionOperands(LogicalOperatorPtr &op);
 	void PlanJoinChildFilters(LogicalOperator &op);
 	void PlanJoinExpressions(LogicalOperator &op);
 	void PlanJoinSubqueries(LogicalJoin &join, ExpressionPtr &expr, JoinSide uncorrelated_side);
 	//! Plans the subqueries it visits
 	void VisitExpression(ExpressionPtr *expression) override;
 
-	unique_ptr<LogicalOperator> root;
+	LogicalOperatorPtr root;
 	Binder &binder;
 };
 } // namespace duckdb

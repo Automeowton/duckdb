@@ -32,9 +32,9 @@ JoinSimplification::JoinSimplification(JoinSimplification &parent_context, colum
 JoinSimplification::~JoinSimplification() {
 }
 
-void JoinSimplification::Optimize(unique_ptr<LogicalOperator> &plan) {
+void JoinSimplification::Optimize(LogicalOperatorPtr &plan) {
 	if (join_to_semi_join) {
-		join_to_semi_join->Initialize(*plan);
+		join_to_semi_join->Initialize(plan.write());
 	}
 	VisitOperator(plan);
 }
@@ -78,7 +78,7 @@ static void VisitChildWithProjectionMap(LogicalOperator &op, idx_t child_index, 
 void JoinSimplification::VisitChild(LogicalOperator &op, idx_t child_index, ParentInfo info) {
 	auto saved = std::move(parent);
 	parent = std::move(info);
-	VisitChildWithProjectionMap(op, child_index, [&](unique_ptr<LogicalOperator> &child) { VisitOperator(child); });
+	VisitChildWithProjectionMap(op, child_index, [&](LogicalOperatorPtr &child) { VisitOperator(child); });
 	parent = std::move(saved);
 }
 
@@ -87,7 +87,7 @@ void JoinSimplification::VisitChildInNewContext(LogicalOperator &op, idx_t child
 	JoinSimplification child_simplification(*this, std::move(child_required_columns));
 	child_simplification.parent = std::move(info);
 	VisitChildWithProjectionMap(op, child_index,
-	                            [&](unique_ptr<LogicalOperator> &child) { child_simplification.VisitOperator(child); });
+	                            [&](LogicalOperatorPtr &child) { child_simplification.VisitOperator(child); });
 }
 
 //===--------------------------------------------------------------------===//
@@ -396,11 +396,11 @@ void JoinSimplification::VisitJoinChildren(LogicalOperator &op, bool left_ignore
 	visit_child(1, std::move(right_info));
 }
 
-void JoinSimplification::VisitComparisonJoin(LogicalComparisonJoin &join, unique_ptr<LogicalOperator> &op_ptr) {
+void JoinSimplification::VisitComparisonJoin(LogicalComparisonJoin &join, LogicalOperatorPtr &op_ptr) {
 	switch (join.join_type) {
 	case JoinType::INNER:
 	case JoinType::SEMI:
-		VisitInnerOrSemiJoin(join, *op_ptr);
+		VisitInnerOrSemiJoin(join, op_ptr.write());
 		return;
 	case JoinType::LEFT:
 	case JoinType::RIGHT:
@@ -413,7 +413,7 @@ void JoinSimplification::VisitComparisonJoin(LogicalComparisonJoin &join, unique
 	bool left;
 	bool right;
 	JoinSidesIgnoreDuplicates(join.join_type, parent.ignores_duplicates, left, right);
-	VisitJoinChildren(*op_ptr, left, right, false);
+	VisitJoinChildren(op_ptr.write(), left, right, false);
 }
 
 void JoinSimplification::VisitInnerOrSemiJoin(LogicalComparisonJoin &join, LogicalOperator &op) {
@@ -434,14 +434,14 @@ void JoinSimplification::VisitInnerOrSemiJoin(LogicalComparisonJoin &join, Logic
 	VisitJoinChildren(op, left, right, true);
 }
 
-void JoinSimplification::VisitOuterJoin(LogicalComparisonJoin &join, unique_ptr<LogicalOperator> &op_ptr) {
-	auto &op = *op_ptr;
+void JoinSimplification::VisitOuterJoin(LogicalComparisonJoin &join, LogicalOperatorPtr &op_ptr) {
+	auto &op = op_ptr.write();
 	bool left;
 	bool right;
 	if (SimplifiesOuterJoins() && TryConvertLeftToAntiJoin(join)) {
 		auto right_bindings = GetRightBindings(join);
 		AddRequiredColumns(join.conditions);
-		EraseNullRequiredColumns(*join.children[1]);
+		EraseNullRequiredColumns(join.children[1].write());
 		JoinSidesIgnoreDuplicates(join.join_type, parent.ignores_duplicates, left, right);
 		VisitJoinChildren(op, left, right, true);
 		// only operators above the join see the right side as NULL, not the right child itself
@@ -461,10 +461,10 @@ void JoinSimplification::VisitOuterJoin(LogicalComparisonJoin &join, unique_ptr<
 	// NULL values in the NULL-extended side can be introduced by this join itself,
 	// so columns of that side are not guaranteed to be NULL below the join
 	if (join.join_type == JoinType::LEFT || join.join_type == JoinType::OUTER) {
-		EraseNullRequiredColumns(*join.children[1]);
+		EraseNullRequiredColumns(join.children[1].write());
 	}
 	if (join.join_type == JoinType::RIGHT || join.join_type == JoinType::OUTER) {
-		EraseNullRequiredColumns(*join.children[0]);
+		EraseNullRequiredColumns(join.children[0].write());
 	}
 	JoinSidesIgnoreDuplicates(join.join_type, parent.ignores_duplicates, left, right);
 	VisitJoinChildren(op, left, right, true);
@@ -576,14 +576,14 @@ void JoinSimplification::VisitUnsupportedOperator(LogicalOperator &op) {
 	}
 }
 
-void JoinSimplification::VisitOperator(unique_ptr<LogicalOperator> &op_ptr) {
+void JoinSimplification::VisitOperator(LogicalOperatorPtr &op_ptr) {
 	if (join_to_semi_join && !parent.in_region && parent.reads_known) {
 		// the root of a region of filters, cross products and INNER joins
 		while (JoinToSemiJoin::IsRegionNode(*op_ptr) &&
 		       join_to_semi_join->RewriteRegion(op_ptr, parent.ignores_duplicates, parent.read_tables)) {
 		}
 	}
-	auto &op = *op_ptr;
+	auto &op = op_ptr.write();
 	InitializeRequiredColumns(op);
 
 	switch (op.type) {

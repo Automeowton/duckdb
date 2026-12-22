@@ -35,7 +35,7 @@ void JoinOrderSourceStats::AddPlan(ClientContext &context, LogicalOperator &root
 			pending_projections.push_back(op.Cast<LogicalProjection>());
 		}
 		for (auto &child : op.children) {
-			pending.push_back(*child);
+			pending.push_back(child.write());
 		}
 	}
 	// Capture children first, reusing their summaries when resolving each parent.
@@ -168,7 +168,7 @@ join_column_sources_t JoinOrderSourceStats::Resolve(LogicalOperator &root) const
 		                  ? projections.find(op.Cast<LogicalProjection>().table_index)
 		                  : projections.end();
 		if (cached == projections.end() && frame.next_child < SourceChildCount(op)) {
-			auto &child = *op.children[frame.next_child++];
+			auto &child = op.children[frame.next_child++].write();
 			stack.emplace_back(child);
 			continue;
 		}

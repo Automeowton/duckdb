@@ -38,7 +38,7 @@ static TableIndex RenameResultIndex(LogicalOperator &root, TableIndex new_index)
 		}
 		case LogicalOperatorType::LOGICAL_ORDER_BY:
 		case LogicalOperatorType::LOGICAL_LIMIT:
-			current = *op.children[0];
+			current = op.children[0].write();
 			break;
 		default:
 			throw InternalException("DISTINCT is applied to an unexpected operator");
@@ -64,16 +64,16 @@ static void ReplaceTableIndex(BoundOrderModifier &modifier, TableIndex old_index
 	}
 }
 
-unique_ptr<LogicalOperator> Binder::PlanDistinct(BoundDistinctModifier &distinct,
-                                                 optional_ptr<BoundOrderModifier> order,
-                                                 unique_ptr<LogicalOperator> root) {
+LogicalOperatorPtr Binder::PlanDistinct(BoundDistinctModifier &distinct, optional_ptr<BoundOrderModifier> order,
+                                        LogicalOperatorPtr root) {
 	// the result of the DISTINCT has the table index of the input so that the remainder of the plan remains valid
 	auto child_index = GenerateTableIndex();
-	auto result_index = RenameResultIndex(*root, child_index);
+	auto result_index = RenameResultIndex(root.write(), child_index);
 	// sorts and limits between the DISTINCT and the renamed operator reference the old index
-	for (reference<LogicalOperator> current(*root); current.get().type == LogicalOperatorType::LOGICAL_ORDER_BY ||
-	                                                current.get().type == LogicalOperatorType::LOGICAL_LIMIT;
-	     current = *current.get().children[0]) {
+	for (reference<LogicalOperator> current(root.write());
+	     current.get().type == LogicalOperatorType::LOGICAL_ORDER_BY ||
+	     current.get().type == LogicalOperatorType::LOGICAL_LIMIT;
+	     current = current.get().children[0].write()) {
 		LogicalOperatorVisitor::EnumerateExpressions(
 		    current.get(), [&](ExpressionPtr *expr) { ReplaceTableIndex(*expr, result_index, child_index); });
 	}
@@ -84,7 +84,7 @@ unique_ptr<LogicalOperator> Binder::PlanDistinct(BoundDistinctModifier &distinct
 			try_indexes.projection_index = child_index;
 		}
 	}
-	root->ResolveOperatorTypes();
+	root.write().ResolveOperatorTypes();
 	auto child_bindings = root->GetColumnBindings();
 	auto child_types = root->types;
 	D_ASSERT(child_bindings.size() == child_types.size());
@@ -155,8 +155,8 @@ unique_ptr<LogicalOperator> Binder::PlanDistinct(BoundDistinctModifier &distinct
 	return std::move(projection);
 }
 
-unique_ptr<LogicalOperator> Binder::PlanLimitBy(BoundLimitByModifier &limit_by, const BoundOrderModifier &order,
-                                                unique_ptr<LogicalOperator> root) {
+LogicalOperatorPtr Binder::PlanLimitBy(BoundLimitByModifier &limit_by, const BoundOrderModifier &order,
+                                       LogicalOperatorPtr root) {
 	vector<BoundOrderByNode> orders;
 	for (auto &order_node : order.orders) {
 		orders.push_back(order_node.Copy());
@@ -167,7 +167,7 @@ unique_ptr<LogicalOperator> Binder::PlanLimitBy(BoundLimitByModifier &limit_by, 
 	                                            std::move(limit_by.targets), std::move(orders), std::move(root));
 }
 
-unique_ptr<LogicalOperator> Binder::VisitQueryNode(BoundQueryNode &node, unique_ptr<LogicalOperator> root) {
+LogicalOperatorPtr Binder::VisitQueryNode(BoundQueryNode &node, LogicalOperatorPtr root) {
 	D_ASSERT(root);
 	for (idx_t mod_idx = 0; mod_idx < node.modifiers.size(); mod_idx++) {
 		auto &mod = node.modifiers[mod_idx];

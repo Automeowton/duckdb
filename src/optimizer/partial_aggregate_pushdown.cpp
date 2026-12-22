@@ -134,7 +134,7 @@ static unique_ptr<BaseStatistics> GetBaseColumnStatistics(ClientContext &context
                                                           ColumnBinding binding) {
 	if (!OwnsTableIndex(op, binding.table_index)) {
 		for (auto &child : op.children) {
-			auto stats = GetBaseColumnStatistics(context, *child, binding);
+			auto stats = GetBaseColumnStatistics(context, child.write(), binding);
 			if (stats) {
 				return stats;
 			}
@@ -147,7 +147,7 @@ static unique_ptr<BaseStatistics> GetBaseColumnStatistics(ClientContext &context
 		if (!GetColumnBinding(*op.Cast<LogicalProjection>().expressions[column_index], child_binding)) {
 			return nullptr;
 		}
-		return GetBaseColumnStatistics(context, *op.children[0], child_binding);
+		return GetBaseColumnStatistics(context, op.children[0].write(), child_binding);
 	}
 	if (op.type != LogicalOperatorType::LOGICAL_GET) {
 		return nullptr;
@@ -172,7 +172,7 @@ static unique_ptr<BaseStatistics> GetBaseColumnStatistics(ClientContext &context
 }
 
 // An argument that can throw is safe when the bounds of the base table columns it references prove it cannot fail
-static bool ArgumentCanThrow(Optimizer &optimizer, unique_ptr<LogicalOperator> &aggr, const Expression &argument) {
+static bool ArgumentCanThrow(Optimizer &optimizer, LogicalOperatorPtr &aggr, const Expression &argument) {
 	if (!argument.CanThrow()) {
 		return false;
 	}
@@ -181,7 +181,7 @@ static bool ArgumentCanThrow(Optimizer &optimizer, unique_ptr<LogicalOperator> &
 		if (column_statistics.find(ref.Binding()) != column_statistics.end()) {
 			return;
 		}
-		auto stats = GetBaseColumnStatistics(optimizer.context, *aggr->children[0], ref.Binding());
+		auto stats = GetBaseColumnStatistics(optimizer.context, aggr.write().children[0].write(), ref.Binding());
 		if (stats) {
 			column_statistics[ref.Binding()] = std::move(stats);
 		}
@@ -196,7 +196,7 @@ static bool ArgumentCanThrow(Optimizer &optimizer, unique_ptr<LogicalOperator> &
 }
 
 // Below an inner join a throwing argument would also run on the rows the join removes
-static bool AggregateArgumentsCanThrow(Optimizer &optimizer, unique_ptr<LogicalOperator> &op) {
+static bool AggregateArgumentsCanThrow(Optimizer &optimizer, LogicalOperatorPtr &op) {
 	auto &aggr = op->Cast<LogicalAggregate>();
 	for (auto &expr : aggr.expressions) {
 		for (auto &child : expr->Cast<BoundAggregateExpression>().GetChildren()) {
@@ -257,7 +257,7 @@ static bool GetPushdownOperators(LogicalOperator &op, LogicalAggregate *&aggr, L
 	if (!aggr->grouping_functions.empty() || aggr->groups.empty() || aggr->expressions.empty()) {
 		return false;
 	}
-	auto &child = *op.children[0];
+	auto &child = op.children[0].write();
 	if (child.type != LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		return false;
 	}
@@ -440,8 +440,8 @@ static bool JoinPreservesAggregateSide(const LogicalComparisonJoin &join, const 
 }
 
 static bool AnalyzePushdown(LogicalAggregate &aggr, LogicalComparisonJoin &join, PartialAggregatePushdownInfo &info) {
-	LogicalJoin::GetTableReferences(*join.children[0], info.side_bindings[0]);
-	LogicalJoin::GetTableReferences(*join.children[1], info.side_bindings[1]);
+	LogicalJoin::GetTableReferences(join.children[0].write(), info.side_bindings[0]);
+	LogicalJoin::GetTableReferences(join.children[1].write(), info.side_bindings[1]);
 	if (!FindAggregateSide(aggr, info)) {
 		return false;
 	}
@@ -518,7 +518,7 @@ static bool BindPushdownAggregates(ClientContext &context, LogicalAggregate &agg
 
 //! The lower aggregate has at most one row per input row and per combination of its group values
 static void CapLowerAggregateCardinality(ClientContext &context, LogicalAggregate &lower_aggr) {
-	auto &input = *lower_aggr.children[0];
+	auto &input = lower_aggr.children[0].write();
 	if (!input.has_estimated_cardinality) {
 		return;
 	}
@@ -736,7 +736,7 @@ static bool DEEstimateCollapse(RelationStatsExtractor &extractor, LogicalCompari
 	idx_t work_margin = DoubleEagerHeuristics::MIN_LARGE_COLLAPSE;
 	bool both_inputs_collapse = true;
 	for (idx_t side = 0; side < 2; side++) {
-		auto stats = extractor.Extract(*join.children[side]);
+		auto stats = extractor.Extract(join.children[side].write());
 		if (!stats) {
 			return false;
 		}
@@ -754,8 +754,8 @@ static bool DEEstimateCollapse(RelationStatsExtractor &extractor, LogicalCompari
 			}
 			groups.push_back(column.GetIndex());
 		}
-		const auto lower_cardinality = RelationStatisticsHelper::EstimateGroupCardinality(*join.children[side], *stats,
-		                                                                                  std::move(groups), extractor);
+		const auto lower_cardinality = RelationStatisticsHelper::EstimateGroupCardinality(
+		    join.children[side].write(), *stats, std::move(groups), extractor);
 		lower_cardinalities[side] = lower_cardinality.GetIndex();
 		const auto min_collapse = DERequiredCollapse(lower_cardinalities[side]);
 		const auto input_collapses = cardinality / min_collapse >= lower_cardinalities[side];
@@ -991,10 +991,10 @@ static unique_ptr<LogicalAggregate> DECreateUpperAggregate(Optimizer &optimizer,
 	return upper_aggr;
 }
 
-bool PartialAggregatePushdown::TryDoubleEagerPushdown(unique_ptr<LogicalOperator> &op) {
+bool PartialAggregatePushdown::TryDoubleEagerPushdown(LogicalOperatorPtr &op) {
 	LogicalAggregate *aggr_ptr;
 	LogicalComparisonJoin *join_ptr;
-	if (!GetPushdownOperators(*op, aggr_ptr, join_ptr)) {
+	if (!GetPushdownOperators(op.write(), aggr_ptr, join_ptr)) {
 		return false;
 	}
 	auto &aggr = *aggr_ptr;
@@ -1007,8 +1007,8 @@ bool PartialAggregatePushdown::TryDoubleEagerPushdown(unique_ptr<LogicalOperator
 	}
 
 	unordered_set<TableIndex> side_bindings[2];
-	LogicalJoin::GetTableReferences(*join.children[0], side_bindings[0]);
-	LogicalJoin::GetTableReferences(*join.children[1], side_bindings[1]);
+	LogicalJoin::GetTableReferences(join.children[0].write(), side_bindings[0]);
+	LogicalJoin::GetTableReferences(join.children[1].write(), side_bindings[1]);
 
 	vector<DoubleEagerAggregate> aggregates;
 	if (!DEClassifyAggregates(aggr, side_bindings, aggregates)) {
@@ -1030,7 +1030,7 @@ bool PartialAggregatePushdown::TryDoubleEagerPushdown(unique_ptr<LogicalOperator
 		if (entry == cte_definitions.end()) {
 			return nullptr;
 		}
-		return entry->second.get().children[0].get();
+		return entry->second.get().children[0].get_mut();
 	});
 	if (!DEEstimateCollapse(extractor, join, sides, lower_cardinalities, join_cardinality)) {
 		return false;
@@ -1078,10 +1078,10 @@ bool PartialAggregatePushdown::TryDoubleEagerPushdown(unique_ptr<LogicalOperator
 // Key-Preserving Owner-Outer Count Pushdown
 //===--------------------------------------------------------------------===//
 
-bool PartialAggregatePushdown::TryOwnerOuterCountPushdown(unique_ptr<LogicalOperator> &op) {
+bool PartialAggregatePushdown::TryOwnerOuterCountPushdown(LogicalOperatorPtr &op) {
 	LogicalAggregate *aggr_ptr;
 	LogicalComparisonJoin *join_ptr;
-	if (!GetPushdownOperators(*op, aggr_ptr, join_ptr)) {
+	if (!GetPushdownOperators(op.write(), aggr_ptr, join_ptr)) {
 		return false;
 	}
 	auto &aggr = *aggr_ptr;
@@ -1098,8 +1098,8 @@ bool PartialAggregatePushdown::TryOwnerOuterCountPushdown(unique_ptr<LogicalOper
 		return false;
 	}
 	PartialAggregatePushdownInfo info;
-	LogicalJoin::GetTableReferences(*join.children[0], info.side_bindings[0]);
-	LogicalJoin::GetTableReferences(*join.children[1], info.side_bindings[1]);
+	LogicalJoin::GetTableReferences(join.children[0].write(), info.side_bindings[0]);
+	LogicalJoin::GetTableReferences(join.children[1].write(), info.side_bindings[1]);
 	info.dimension_side = join.join_type == JoinType::LEFT ? 0 : 1;
 	info.aggregate_side = 1 - info.dimension_side;
 	ExpressionPtr *aggregate_key_expr;
@@ -1134,7 +1134,7 @@ bool PartialAggregatePushdown::TryOwnerOuterCountPushdown(unique_ptr<LogicalOper
 		return false;
 	}
 	RelationStatsExtractor stats_extractor(optimizer.context);
-	auto aggregate_stats = stats_extractor.Extract(*join.children[info.aggregate_side]);
+	auto aggregate_stats = stats_extractor.Extract(join.children[info.aggregate_side].write());
 	auto key_stats = aggregate_stats ? aggregate_stats->GetColumnStats(aggregate_key) : nullptr;
 	if (!aggregate_stats || !key_stats || !key_stats->total_domain.IsObserved()) {
 		return false;
@@ -1242,10 +1242,10 @@ bool PartialAggregatePushdown::FuseInterveningProjections(LogicalOperator &op) {
 	}
 	// Only absorb projection chains that expose a comparison join underneath.
 	vector<reference<LogicalProjection>> projections;
-	reference<LogicalOperator> cur = *op.children[0];
+	reference<LogicalOperator> cur = op.children[0].write();
 	while (cur.get().type == LogicalOperatorType::LOGICAL_PROJECTION && cur.get().children.size() == 1) {
 		projections.push_back(cur.get().Cast<LogicalProjection>());
-		cur = *cur.get().children[0];
+		cur = cur.get().children[0].write();
 	}
 	if (cur.get().type != LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		return false;
@@ -1274,13 +1274,13 @@ bool PartialAggregatePushdown::FuseInterveningProjections(LogicalOperator &op) {
 	return true;
 }
 
-void PartialAggregatePushdown::VisitOperator(unique_ptr<LogicalOperator> &op) {
+void PartialAggregatePushdown::VisitOperator(LogicalOperatorPtr &op) {
 	if (op->type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE) {
-		auto &cte = op->Cast<LogicalMaterializedCTE>();
+		auto &cte = op.write().Cast<LogicalMaterializedCTE>();
 		cte_definitions.emplace(cte.table_index.index, cte);
 	}
 	LogicalOperatorVisitor::VisitOperator(op);
-	FuseInterveningProjections(*op);
+	FuseInterveningProjections(op.write());
 	if (TryDoubleEagerPushdown(op) || TryOwnerOuterCountPushdown(op) || TryPushdownAggregate(op)) {
 		// Revisit rewritten subtrees so nested aggregate-over-join shapes can be pushed too.
 		LogicalOperatorVisitor::VisitOperator(op);
@@ -1295,10 +1295,10 @@ ExpressionPtr PartialAggregatePushdown::VisitReplace(const BoundColumnRefExpress
 	return nullptr;
 }
 
-bool PartialAggregatePushdown::TryPushdownAggregate(unique_ptr<LogicalOperator> &op) {
+bool PartialAggregatePushdown::TryPushdownAggregate(LogicalOperatorPtr &op) {
 	LogicalAggregate *aggr;
 	LogicalComparisonJoin *join;
-	if (!GetPushdownOperators(*op, aggr, join)) {
+	if (!GetPushdownOperators(op.write(), aggr, join)) {
 		return false;
 	}
 

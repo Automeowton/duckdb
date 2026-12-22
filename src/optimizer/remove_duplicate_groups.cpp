@@ -196,7 +196,7 @@ void RemoveDuplicateGroups::VisitOperator(LogicalOperator &op) {
 		if (child_slot->type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
 			continue;
 		}
-		auto pp = pending_projections.find(child_slot->Cast<LogicalAggregate>());
+		auto pp = pending_projections.find(child_slot.write().Cast<LogicalAggregate>());
 		if (pp == pending_projections.end()) {
 			continue;
 		}

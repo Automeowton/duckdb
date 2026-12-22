@@ -39,7 +39,7 @@ void ColumnBindingResolver::VisitOperator(LogicalOperator &op) {
 	case LogicalOperatorType::LOGICAL_COMPARISON_JOIN: {
 		auto &comp_join = op.Cast<LogicalComparisonJoin>();
 
-		VisitOperator(*comp_join.children[0]);
+		VisitOperator(comp_join.children[0].write());
 		auto left_bindings = bindings;
 		auto left_types = types;
 		for (auto &cond : comp_join.conditions) {
@@ -52,7 +52,7 @@ void ColumnBindingResolver::VisitOperator(LogicalOperator &op) {
 			VisitExpression(&expr);
 		}
 
-		VisitOperator(*comp_join.children[1]);
+		VisitOperator(comp_join.children[1].write());
 		auto right_bindings = bindings;
 		auto right_types = types;
 		for (auto &cond : comp_join.conditions) {
@@ -83,7 +83,7 @@ void ColumnBindingResolver::VisitOperator(LogicalOperator &op) {
 	case LogicalOperatorType::LOGICAL_DELIM_JOIN: {
 		auto &comp_join = op.Cast<LogicalComparisonJoin>();
 		// get bindings from the duplicate-eliminated side
-		auto &delim_side = comp_join.delim_flipped ? *comp_join.children[1] : *comp_join.children[0];
+		auto &delim_side = comp_join.delim_flipped ? comp_join.children[1].write() : comp_join.children[0].write();
 		VisitOperator(delim_side);
 		auto delim_bindings = bindings;
 		auto delim_types = types;
@@ -98,7 +98,7 @@ void ColumnBindingResolver::VisitOperator(LogicalOperator &op) {
 			VisitExpression(&expr);
 		}
 		// now the other side
-		auto &other_side = comp_join.delim_flipped ? *comp_join.children[0] : *comp_join.children[1];
+		auto &other_side = comp_join.delim_flipped ? comp_join.children[0].write() : comp_join.children[1].write();
 		VisitOperator(other_side);
 		auto other_bindings = bindings;
 		auto other_types = types;
@@ -137,10 +137,10 @@ void ColumnBindingResolver::VisitOperator(LogicalOperator &op) {
 		if (any_join.join_type == JoinType::RIGHT_SEMI || any_join.join_type == JoinType::RIGHT_ANTI) {
 			throw InternalException("RIGHT SEMI/ANTI any join not supported yet");
 		}
-		VisitOperator(*op.children[0]);
+		VisitOperator(op.children[0].write());
 		auto left_bindings = bindings;
 		auto left_types = types;
-		VisitOperator(*op.children[1]);
+		VisitOperator(op.children[1].write());
 		auto combined_bindings = left_bindings;
 		combined_bindings.insert(combined_bindings.end(), bindings.begin(), bindings.end());
 		types = CombineJoinTypes(left_bindings, left_types, bindings, types);

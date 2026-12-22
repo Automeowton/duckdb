@@ -21,7 +21,7 @@ public:
 	static constexpr const LogicalOperatorType TYPE = LogicalOperatorType::LOGICAL_EXPLAIN;
 
 public:
-	LogicalExplain(unique_ptr<LogicalOperator> plan, ExplainType explain_type, const ProfilerPrintFormat &format);
+	LogicalExplain(LogicalOperatorPtr plan, ExplainType explain_type, const ProfilerPrintFormat &format);
 
 	ExplainType explain_type;
 	ProfilerPrintFormat format;
@@ -32,16 +32,19 @@ public:
 	bool allow_unsupported_sql = false;
 
 public:
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalExplain>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
-	unique_ptr<LogicalOperator> CreateSQLResult(ClientContext &context, TableIndex table_index);
+	LogicalOperatorPtr CreateSQLResult(ClientContext &context, TableIndex table_index);
 
 	idx_t EstimateCardinality(ClientContext &context) override;
 	bool SupportSerialization() const override;
 
 protected:
 	void ResolveTypes() override;
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 };
 } // namespace duckdb

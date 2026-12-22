@@ -50,7 +50,7 @@ public:
 	~JoinSimplification();
 
 public:
-	void Optimize(unique_ptr<LogicalOperator> &plan);
+	void Optimize(LogicalOperatorPtr &plan);
 
 private:
 	//! What is known about the operators above the operator being visited, apart from the column sets below.
@@ -69,7 +69,7 @@ private:
 	//! A context below an operator that does not pass the column sets on
 	JoinSimplification(JoinSimplification &parent, column_binding_set_t required_columns);
 
-	void VisitOperator(unique_ptr<LogicalOperator> &op_ptr);
+	void VisitOperator(LogicalOperatorPtr &op_ptr);
 	//! Visit child `child_index` of `op` with the column sets of this context / of a new context that requires
 	//! `required_columns`. A projection map `op` holds for the child follows the child's bindings, which a rewrite
 	//! below may change
@@ -111,9 +111,9 @@ private:
 	void SimplifyOuterJoinType(LogicalComparisonJoin &join);
 
 	//! Visit operators while preserving only the constraints that can safely pass through each operator type
-	void VisitComparisonJoin(LogicalComparisonJoin &join, unique_ptr<LogicalOperator> &op_ptr);
+	void VisitComparisonJoin(LogicalComparisonJoin &join, LogicalOperatorPtr &op_ptr);
 	void VisitInnerOrSemiJoin(LogicalComparisonJoin &join, LogicalOperator &op);
-	void VisitOuterJoin(LogicalComparisonJoin &join, unique_ptr<LogicalOperator> &op_ptr);
+	void VisitOuterJoin(LogicalComparisonJoin &join, LogicalOperatorPtr &op_ptr);
 	void VisitProjection(LogicalProjection &projection, LogicalOperator &op);
 	void VisitFilter(LogicalFilter &filter, LogicalOperator &op);
 	void VisitOrder(LogicalOrder &order, LogicalOperator &op);

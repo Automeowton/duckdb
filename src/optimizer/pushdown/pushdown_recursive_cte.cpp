@@ -10,8 +10,8 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownRecursiveCTE(unique_ptr<LogicalOperator> op) {
-	auto &cte = op->Cast<LogicalRecursiveCTE>();
+LogicalOperatorPtr FilterPushdown::PushdownRecursiveCTE(LogicalOperatorPtr op) {
+	auto &cte = op.write().Cast<LogicalRecursiveCTE>();
 	if (filters.empty()) {
 		return FinishPushdown(std::move(op));
 	}

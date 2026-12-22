@@ -37,13 +37,13 @@ Planner::Planner(ClientContext &context, PlanningMode mode)
     : binder(Binder::CreateBinder(context)), context(context), mode(mode) {
 }
 
-static void RenderSQLExplain(unique_ptr<LogicalOperator> &op, ClientContext &context, Binder &binder) {
+static void RenderSQLExplain(LogicalOperatorPtr &op, ClientContext &context, Binder &binder) {
 	if (op->type == LogicalOperatorType::LOGICAL_PREPARE) {
-		for (auto &child : op->children) {
+		for (auto &child : op.write().children) {
 			RenderSQLExplain(child, context, binder);
 		}
 	} else if (op->type == LogicalOperatorType::LOGICAL_EXPLAIN) {
-		auto &explain = op->Cast<LogicalExplain>();
+		auto &explain = op.write().Cast<LogicalExplain>();
 		if (explain.explain_type == ExplainType::EXPLAIN_SQL) {
 			op = explain.CreateSQLResult(context, binder.GenerateTableIndex());
 		}
@@ -74,7 +74,7 @@ static void RequireRebindOfDataDependentPrepares(LogicalOperator &op) {
 		}
 	}
 	for (auto &child : op.children) {
-		RequireRebindOfDataDependentPrepares(*child);
+		RequireRebindOfDataDependentPrepares(child.write());
 	}
 }
 
@@ -90,7 +90,7 @@ void Planner::Optimize() {
 			optimize = false;
 		}
 	}
-	RequireRebindOfDataDependentPrepares(*plan);
+	RequireRebindOfDataDependentPrepares(plan.write());
 	if (plan->RequireOptimizer()) {
 		{
 			auto optimizer_timer = profiler.StartTimer<MetricOptimizerTotalTime>();
@@ -114,14 +114,14 @@ void Planner::Optimize() {
 static void RewriteTriggersToDependent(Binder &binder, LogicalOperator &op) {
 	for (auto &child : op.children) {
 		if (child) {
-			RewriteTriggersToDependent(binder, *child);
+			RewriteTriggersToDependent(binder, child.write());
 		}
 	}
 	for (idx_t i = 0; i < op.children.size(); i++) {
 		if (!op.children[i] || op.children[i]->type != LogicalOperatorType::LOGICAL_TRIGGER) {
 			continue;
 		}
-		auto &trig = op.children[i]->Cast<LogicalTrigger>();
+		auto &trig = op.children[i].write().Cast<LogicalTrigger>();
 		auto dep_join = make_uniq<LogicalDependentJoin>(JoinType::INNER);
 		dep_join->correlated_columns = std::move(trig.correlated_columns);
 		// Trigger bodies have side effects and must fire once per row. Dedup on a synthetic per-row
@@ -322,7 +322,7 @@ void Planner::CreatePlan(SQLStatement &statement) {
 
 		// A LogicalPlanStatement carries an already planned (and possibly optimized) plan
 		if (statement.type != StatementType::LOGICAL_PLAN_STATEMENT) {
-			RewriteTriggersToDependent(*this->binder, *this->plan);
+			RewriteTriggersToDependent(*this->binder, this->plan.write());
 			RecursiveDependentJoinPlanner::Plan(*this->binder, this->plan);
 			this->plan = FlattenDependentJoins::DecorrelateIndependent(*this->binder, std::move(this->plan));
 		}
@@ -441,25 +441,24 @@ void Planner::CreatePlan(unique_ptr<SQLStatement> statement) {
 
 static bool OperatorSupportsSerialization(LogicalOperator &op) {
 	for (auto &child : op.children) {
-		if (!OperatorSupportsSerialization(*child)) {
+		if (!OperatorSupportsSerialization(child.write())) {
 			return false;
 		}
 	}
 	return op.SupportSerialization();
 }
 
-void Planner::VerifyPlan(ClientContext &context, unique_ptr<LogicalOperator> &op,
-                         optional_ptr<bound_parameter_map_t> map) {
+void Planner::VerifyPlan(ClientContext &context, LogicalOperatorPtr &op, optional_ptr<bound_parameter_map_t> map) {
 	if (!op) {
 		return;
 	}
 	// verify the column bindings of the plan
-	LogicalPlanVerifier::Verify(context, *op);
+	LogicalPlanVerifier::Verify(context, op.write());
 	if (!Settings::Get<DebugVerifySerializerSetting>(context)) {
 		return;
 	}
 	//! SELECT only for now
-	if (!OperatorSupportsSerialization(*op)) {
+	if (!OperatorSupportsSerialization(op.write())) {
 		return;
 	}
 

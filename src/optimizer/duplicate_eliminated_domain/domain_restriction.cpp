@@ -21,7 +21,7 @@ DomainRestriction::DomainRestriction(DomainAnalysis &scopes, LogicalAggregate &a
 		keys.push_back(*group);
 	}
 	D_ASSERT(keys.size() == comparisons.size());
-	join = Find(*aggregate.children[0], keys);
+	join = Find(aggregate.children[0].write(), keys);
 }
 
 optional_ptr<LogicalComparisonJoin> DomainRestriction::Find(LogicalOperator &input,
@@ -37,7 +37,7 @@ optional_ptr<LogicalComparisonJoin> DomainRestriction::Find(LogicalOperator &inp
 			key = *current->expressions[index.GetIndex()];
 		}
 		projections.push_back(current->Cast<LogicalProjection>());
-		current = *current->children[0];
+		current = current->children[0].write();
 	}
 	if (current->type != LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		return nullptr;
@@ -53,8 +53,8 @@ optional_ptr<LogicalComparisonJoin> DomainRestriction::Find(LogicalOperator &inp
 		if (!condition.IsComparison() ||
 		    (condition.GetComparisonType() != ExpressionType::COMPARE_EQUAL &&
 		     condition.GetComparisonType() != ExpressionType::COMPARE_NOT_DISTINCT_FROM) ||
-		    !analysis.ReferenceIndex(condition.GetLHS(), *join.children[0]).IsValid() ||
-		    !analysis.ReferenceIndex(condition.GetRHS(), *join.children[1]).IsValid() ||
+		    !analysis.ReferenceIndex(condition.GetLHS(), join.children[0].write()).IsValid() ||
+		    !analysis.ReferenceIndex(condition.GetRHS(), join.children[1].write()).IsValid() ||
 		    !matched.emplace(condition.GetLHS(), index).second) {
 			return nullptr;
 		}
@@ -113,7 +113,7 @@ void DomainRestriction::Replace(unique_ptr<LogicalAggregate> &domain) {
 	D_ASSERT(conditions.size() == 1 && domain);
 	auto &restriction = *join;
 	restriction.conditions[0].RightReference() = DomainAggregate::GroupKey(*domain);
-	analysis.RemoveSubtree(*restriction.children[1]);
+	analysis.RemoveSubtree(restriction.children[1].write());
 	analysis.Invalidate(restriction);
 	for (auto &projection : projections) {
 		analysis.Invalidate(projection.get());

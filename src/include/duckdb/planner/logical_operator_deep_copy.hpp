@@ -15,23 +15,26 @@
 #include "duckdb/planner/logical_operator_visitor.hpp"
 #include "duckdb/planner/binder.hpp"
 #include "duckdb/planner/bound_parameter_map.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
-//! While it is possible to copy a logical plan using `Copy()`, both, the original and the copy
-//! are—by design—identical. This includes any table_idx values etc. This is bad, when we try
-//! to use part of a logical plan multiple times in the same plan.
-//! The LogicalOperatorDeepCopy first copies a LogicalOperator, but then traverses the entire plan
-//! and replaces all table indexes. We store a map from the original table index to the new index,
-//! which we use in the TableBindingReplacer to correct all column accesses.
-class LogicalOperatorDeepCopy : public LogicalOperatorVisitor {
+//! Copies a part of a logical plan so that the copy can be used in the same plan as the original: the copy
+//! gets new table indexes. The map from the original table indexes to the new ones is used by the
+//! TableBindingReplacer to correct all column accesses.
+//! The copy shares with the original what the new table indexes do not change, such as the expressions that
+//! do not refer to a column. Scans are bound again.
+class LogicalOperatorDeepCopy {
 public:
 	LogicalOperatorDeepCopy(Binder &binder, optional_ptr<bound_parameter_map_t> parameter_data);
 
-	unique_ptr<LogicalOperator> DeepCopy(const unique_ptr<LogicalOperator> &op);
+	LogicalOperatorPtr DeepCopy(const LogicalOperatorPtr &op);
 
 private:
-	void VisitOperator(LogicalOperator &op) override;
+	//! Makes the operator in the slot, and everything below it, a copy that has new table indexes
+	void CopyOperator(LogicalOperatorPtr &op, bool is_copy);
+	//! Gives the operator new table indexes
+	void ReplaceTableIndexes(LogicalOperator &op);
 
 private:
 	// Single-field version

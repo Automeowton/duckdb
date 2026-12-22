@@ -41,18 +41,18 @@ struct PairDependentJoinSide {
 	vector<Identifier> names;
 	vector<idx_t> domain_positions;
 	idx_t payload_count;
-	unique_ptr<LogicalOperator> source;
+	LogicalOperatorPtr source;
 };
 
 struct PairDependentDomain {
-	unique_ptr<LogicalOperator> plan;
+	LogicalOperatorPtr plan;
 	vector<ColumnBinding> original_bindings;
 	vector<ColumnBinding> bindings;
 	vector<LogicalType> types;
 };
 
 struct PairDependentSideRef {
-	unique_ptr<LogicalOperator> plan;
+	LogicalOperatorPtr plan;
 	vector<ColumnBinding> payload_bindings;
 	vector<ColumnBinding> domain_bindings;
 };
@@ -91,7 +91,7 @@ static void CollectPairDependentBindings(const Expression &expression, const uno
 	});
 }
 
-static unique_ptr<LogicalOperator> AddRowIdentity(Binder &binder, unique_ptr<LogicalOperator> source) {
+static LogicalOperatorPtr AddRowIdentity(Binder &binder, LogicalOperatorPtr source) {
 	auto window = make_uniq<LogicalWindow>(binder.GenerateTableIndex(), optional_idx());
 	auto row_number = GetBuiltinWindowFunction(binder.context, RowNumberFun::Name, {})->Bind(binder.context);
 	row_number->WindowStartMutable() = WindowBoundary::UNBOUNDED_PRECEDING;
@@ -102,15 +102,15 @@ static unique_ptr<LogicalOperator> AddRowIdentity(Binder &binder, unique_ptr<Log
 	return std::move(window);
 }
 
-static PairDependentJoinSide PreparePairDependentJoinSide(Binder &binder, unique_ptr<LogicalOperator> source,
+static PairDependentJoinSide PreparePairDependentJoinSide(Binder &binder, LogicalOperatorPtr source,
                                                           const column_binding_set_t &domain_bindings,
                                                           const string &name_prefix, bool preserve_row_identity) {
-	source->ResolveOperatorTypes();
+	source.write().ResolveOperatorTypes();
 	PairDependentJoinSide result;
 	result.payload_count = source->GetColumnBindings().size();
 	if (preserve_row_identity) {
 		source = AddRowIdentity(binder, std::move(source));
-		source->ResolveOperatorTypes();
+		source.write().ResolveOperatorTypes();
 	}
 	result.bindings = source->GetColumnBindings();
 	result.types = source->types;
@@ -188,8 +188,8 @@ static void AddMarkerCondition(vector<JoinCondition> &conditions, ColumnBinding 
 
 class PairDependentFullOuterJoinBuilder {
 public:
-	PairDependentFullOuterJoinBuilder(Binder &binder, ExpressionPtr condition, unique_ptr<LogicalOperator> left,
-	                                  unique_ptr<LogicalOperator> right, const unordered_set<TableIndex> &left_bindings,
+	PairDependentFullOuterJoinBuilder(Binder &binder, ExpressionPtr condition, LogicalOperatorPtr left,
+	                                  LogicalOperatorPtr right, const unordered_set<TableIndex> &left_bindings,
 	                                  const unordered_set<TableIndex> &right_bindings)
 	    : binder(binder), condition(std::move(condition)), left(std::move(left)), right(std::move(right)),
 	      left_table_bindings(left_bindings), right_table_bindings(right_bindings) {
@@ -200,8 +200,8 @@ public:
 private:
 	Binder &binder;
 	ExpressionPtr condition;
-	unique_ptr<LogicalOperator> left;
-	unique_ptr<LogicalOperator> right;
+	LogicalOperatorPtr left;
+	LogicalOperatorPtr right;
 	const unordered_set<TableIndex> &left_table_bindings;
 	const unordered_set<TableIndex> &right_table_bindings;
 };
@@ -226,11 +226,11 @@ PairDependentJoinPlan PairDependentFullOuterJoinBuilder::Build() {
 	condition_replacer.VisitExpression(&condition);
 
 	auto match_root = LogicalCrossProduct::Create(std::move(left_domain.plan), std::move(right_domain.plan));
-	unique_ptr<LogicalOperator> match_projection =
+	LogicalOperatorPtr match_projection =
 	    LogicalProjection::CreateIdentity(binder.GenerateTableIndex(), std::move(match_root));
-	match_projection->expressions.push_back(std::move(condition));
+	match_projection.write().expressions.push_back(std::move(condition));
 	RecursiveDependentJoinPlanner::Plan(binder, match_projection);
-	match_projection->ResolveOperatorTypes();
+	match_projection.write().ResolveOperatorTypes();
 	auto match_bindings = match_projection->GetColumnBindings();
 	auto left_domain_count = NumericCast<vector<ColumnBinding>::difference_type>(left_domain.bindings.size());
 	auto left_match_bindings =
@@ -278,7 +278,7 @@ PairDependentJoinPlan PairDependentFullOuterJoinBuilder::Build() {
 		result.output_replacements.Add(right_side.bindings[i], output_bindings[left_side.payload_count + i]);
 	}
 
-	unique_ptr<LogicalOperator> plan = std::move(output);
+	LogicalOperatorPtr plan = std::move(output);
 	plan =
 	    make_uniq<LogicalMaterializedCTE>(Identifier("__duckdb_pair_right_" + to_string(right_side.cte_index.index)),
 	                                      right_side.cte_index, right_side.types.size(), std::move(right_side.source),
@@ -291,8 +291,7 @@ PairDependentJoinPlan PairDependentFullOuterJoinBuilder::Build() {
 }
 
 PairDependentJoinPlan PairDependentFullOuterJoinPlanner::Plan(Binder &binder, ExpressionPtr condition,
-                                                              unique_ptr<LogicalOperator> left,
-                                                              unique_ptr<LogicalOperator> right,
+                                                              LogicalOperatorPtr left, LogicalOperatorPtr right,
                                                               const unordered_set<TableIndex> &left_bindings,
                                                               const unordered_set<TableIndex> &right_bindings) {
 	PairDependentFullOuterJoinBuilder builder(binder, std::move(condition), std::move(left), std::move(right),

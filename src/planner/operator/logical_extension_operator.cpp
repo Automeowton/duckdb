@@ -10,7 +10,7 @@ void LogicalExtensionOperator::ResolveColumnBindings(ColumnBindingResolver &res,
 	// general case
 	// first visit the children of this operator
 	for (auto &child : children) {
-		res.VisitOperator(*child);
+		res.VisitOperator(child.write());
 	}
 	// now visit the expressions of this operator to resolve any bound column references
 	for (auto &expression : expressions) {
@@ -25,7 +25,7 @@ void LogicalExtensionOperator::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty(200, "extension_name", GetExtensionName());
 }
 
-unique_ptr<LogicalOperator> LogicalExtensionOperator::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalExtensionOperator::Deserialize(Deserializer &deserializer) {
 	auto &context = deserializer.Get<ClientContext &>();
 	auto extension_name = deserializer.ReadProperty<string>(200, "extension_name");
 	for (auto &extension : OperatorExtension::Iterate(context)) {

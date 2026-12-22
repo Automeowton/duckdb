@@ -31,7 +31,7 @@ struct BoundFunctionInfo {
 	bool is_aggregate;
 };
 
-unique_ptr<LogicalOperator> OptimizeIdentityQuery(Connection &con, const string &query) {
+LogicalOperatorPtr OptimizeIdentityQuery(Connection &con, const string &query) {
 	Parser parser(*con.context);
 	parser.ParseQuery(query);
 	REQUIRE(parser.statements.size() == 1);

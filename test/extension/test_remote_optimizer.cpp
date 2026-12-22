@@ -95,7 +95,7 @@ TEST_CASE("Test using a remote optimizer pass in case thats important to someone
 			auto plan = LogicalOperator::Deserialize(deserializer);
 			deserializer.End();
 
-			plan->ResolveOperatorTypes();
+			plan.write().ResolveOperatorTypes();
 			con2.Commit();
 
 			auto statement = make_uniq<LogicalPlanStatement>(std::move(plan));

@@ -20,7 +20,7 @@ public:
 	explicit SamplingPushdown(ClientContext &context) : context(context) {
 	}
 	//! Optimize SYSTEM SAMPLING + SCAN to SAMPLE SCAN
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr op);
 
 private:
 	ClientContext &context;

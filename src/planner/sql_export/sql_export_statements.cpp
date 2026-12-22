@@ -79,7 +79,7 @@ LogicalPlanSQLExportResult SQLExportStatementHelpers::ExportCopyToNode(LogicalCo
 	if (fields.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(fields);
 	}
-	auto child = context.Export(*op.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto child = context.Export(op.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return child;
 	}
@@ -221,7 +221,7 @@ LogicalPlanSQLExportResult SQLExportStatementHelpers::ExportCreateTableAsNode(Lo
 	if (fields.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(fields);
 	}
-	auto child = context.Export(*op.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto child = context.Export(op.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return child;
 	}

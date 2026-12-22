@@ -73,13 +73,13 @@ public:
 
 public:
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
 	LogicalPlanSQLExportResult ToSQL(LogicalPlanSQLExportContext &context,
 	                                 const LogicalPlanVerificationPath &path) override;
 
 protected:
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 	void ResolveTypes() override;
 
 	idx_t EstimateCardinality(ClientContext &context) override;

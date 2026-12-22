@@ -12,6 +12,7 @@
 #include "duckdb/planner/column_binding_map.hpp"
 #include "duckdb/common/reference_map.hpp"
 #include "duckdb/execution/operator/join/join_filter_pushdown.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 class Optimizer;
@@ -75,8 +76,7 @@ public:
 	                                     EqualityPropagation equality_propagation = EqualityPropagation::DISABLED,
 	                                     bool cross_secure_views = false);
 
-	static bool IsFiltering(const unique_ptr<LogicalOperator> &op,
-	                        GroupingTraversal grouping = GroupingTraversal::DESCEND);
+	static bool IsFiltering(const LogicalOperatorPtr &op, GroupingTraversal grouping = GroupingTraversal::DESCEND);
 
 private:
 	class CTEFilterCollector;

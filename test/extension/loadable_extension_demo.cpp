@@ -845,14 +845,14 @@ public:
 		optimize_function = RowIdOptimizeFunction;
 	}
 
-	static void RowIdOptimizeFunction(OptimizerExtensionInput &input, duckdb::unique_ptr<LogicalOperator> &plan) {
-		for (auto &child : plan->children) {
+	static void RowIdOptimizeFunction(OptimizerExtensionInput &input, duckdb::LogicalOperatorPtr &plan) {
+		for (auto &child : plan.write().children) {
 			RowIdOptimizeFunction(input, child);
 		}
 		if (plan->type != LogicalOperatorType::LOGICAL_GET) {
 			return;
 		}
-		auto &get = plan->Cast<LogicalGet>();
+		auto &get = plan.write().Cast<LogicalGet>();
 		auto table = get.GetTable();
 		if (!table || table->name != "rowid_test_table") {
 			return;

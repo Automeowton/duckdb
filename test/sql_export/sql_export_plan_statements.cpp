@@ -15,7 +15,7 @@ using namespace duckdb;
 
 namespace logical_plan_sql_export_test {
 
-static unique_ptr<LogicalOperator> OptimizeStatementPlan(Connection &connection, const string &query) {
+static LogicalOperatorPtr OptimizeStatementPlan(Connection &connection, const string &query) {
 	Parser parser(*connection.context);
 	parser.ParseQuery(query);
 	REQUIRE(parser.statements.size() == 1);
@@ -23,7 +23,7 @@ static unique_ptr<LogicalOperator> OptimizeStatementPlan(Connection &connection,
 	planner.CreatePlan(std::move(parser.statements[0]));
 	Optimizer optimizer(*planner.binder, *connection.context);
 	auto plan = optimizer.Optimize(std::move(planner.plan));
-	plan->ResolveOperatorTypes();
+	plan.write().ResolveOperatorTypes();
 	return plan;
 }
 
@@ -33,7 +33,7 @@ static optional_ptr<LogicalGet> FindRangeGet(LogicalOperator &op) {
 		return &op.Cast<LogicalGet>();
 	}
 	for (auto &child : op.children) {
-		if (auto found = FindRangeGet(*child)) {
+		if (auto found = FindRangeGet(child.write())) {
 			return found;
 		}
 	}
@@ -57,11 +57,11 @@ static LogicalPlanSQLExportRelation StatementReplacement(Connection &connection,
 static string ExportStatementFragment(Connection &connection, const string &statement, const string &source_sql,
                                       const LogicalPlanSQLExportOptions &options = {}) {
 	auto plan = OptimizeStatementPlan(connection, statement);
-	auto range_get = FindRangeGet(*plan);
+	auto range_get = FindRangeGet(plan.write());
 	REQUIRE(range_get);
 	vector<LogicalPlanSQLExportReplacement> replacements;
 	replacements.push_back({*range_get, StatementReplacement(connection, *range_get, source_sql)});
-	auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements, options);
+	auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements, options);
 	REQUIRE(exported.IsSuccess());
 	return exported.GetValue().query->ToString();
 }
@@ -225,7 +225,7 @@ TEST_CASE("Statement fragment roots keep the replacement invariants",
 
 	SECTION("overlapping statement boundaries") {
 		auto plan = OptimizeStatementPlan(connection, "INSERT INTO frag_guard SELECT i, 'x' FROM range(3) t(i)");
-		auto range_get = FindRangeGet(*plan);
+		auto range_get = FindRangeGet(plan.write());
 		REQUIRE(range_get);
 		auto root_bindings = plan->GetColumnBindings();
 		Parser parser(*connection.context);
@@ -236,17 +236,19 @@ TEST_CASE("Statement fragment roots keep the replacement invariants",
 		}
 		vector<LogicalPlanSQLExportReplacement> replacements;
 		replacements.push_back(
-		    {*plan, {std::move(parser.statements[0]->Cast<SelectStatement>().node), std::move(root_fields)}});
+		    {plan.write(), {std::move(parser.statements[0]->Cast<SelectStatement>().node), std::move(root_fields)}});
 		replacements.push_back({*range_get, StatementReplacement(connection, *range_get, "SELECT 7::BIGINT AS i")});
-		RequirePlanExportIssue(LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements),
-		                       LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT);
+		RequirePlanExportIssue(
+		    LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements),
+		    LogicalPlanVerificationIssueCode::INTERNAL_INVARIANT);
 	}
 	SECTION("a replaced RETURNING root reads the replacement") {
 		REQUIRE_NO_FAIL(connection.Query("INSERT INTO frag_guard VALUES (2, 'kept')"));
 		auto plan = OptimizeStatementPlan(connection, "INSERT INTO frag_guard SELECT 1::BIGINT, 'orig' RETURNING a");
 		vector<LogicalPlanSQLExportReplacement> replacements;
-		replacements.push_back({*plan, StatementReplacement(connection, *plan, "SELECT 99::BIGINT AS a")});
-		auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements);
+		replacements.push_back(
+		    {plan.write(), StatementReplacement(connection, plan.write(), "SELECT 99::BIGINT AS a")});
+		auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements);
 		REQUIRE(exported.IsSuccess());
 		auto result = connection.Query(exported.GetValue().query->ToString());
 		REQUIRE_NO_FAIL(*result);
@@ -260,11 +262,11 @@ TEST_CASE("Statement fragment roots keep the replacement invariants",
 		REQUIRE_NO_FAIL(connection.Query("INSERT INTO frag_guard VALUES (2, 'kept')"));
 		auto plan = OptimizeStatementPlan(connection, "INSERT INTO frag_guard SELECT 1::BIGINT, 'orig' RETURNING a");
 		REQUIRE(plan->children.size() == 1);
-		auto &boundary = *plan->children[0];
+		auto &boundary = plan.write().children[0].write();
 		vector<LogicalPlanSQLExportReplacement> replacements;
 		replacements.push_back(
 		    {boundary, StatementReplacement(connection, boundary, "SELECT 99::BIGINT AS a, 'repl' AS b")});
-		auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements);
+		auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements);
 		REQUIRE(exported.IsSuccess());
 		auto result = connection.Query(exported.GetValue().query->ToString());
 		REQUIRE_NO_FAIL(*result);
@@ -275,11 +277,11 @@ TEST_CASE("Statement fragment roots keep the replacement invariants",
 	}
 	SECTION("select roots behave as before") {
 		auto plan = OptimizeStatementPlan(connection, "SELECT i + 1 FROM range(3) t(i)");
-		auto range_get = FindRangeGet(*plan);
+		auto range_get = FindRangeGet(plan.write());
 		REQUIRE(range_get);
 		vector<LogicalPlanSQLExportReplacement> replacements;
 		replacements.push_back({*range_get, StatementReplacement(connection, *range_get, "SELECT 41::BIGINT AS i")});
-		auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, *plan, replacements);
+		auto exported = LogicalPlanSQLExporter::ExportWithSources(*connection.context, plan.write(), replacements);
 		REQUIRE(exported.IsSuccess());
 		auto result = connection.Query(exported.GetValue().query->ToString());
 		REQUIRE_NO_FAIL(*result);

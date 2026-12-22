@@ -40,12 +40,16 @@ public:
 	static constexpr const LogicalOperatorType TYPE = LogicalOperatorType::LOGICAL_MATERIALIZED_CTE;
 
 public:
-	LogicalMaterializedCTE(Identifier ctename_p, TableIndex table_index, idx_t column_count,
-	                       unique_ptr<LogicalOperator> cte, unique_ptr<LogicalOperator> child,
-	                       CTEMaterialize materialize)
+	LogicalMaterializedCTE(Identifier ctename_p, TableIndex table_index, idx_t column_count, LogicalOperatorPtr cte,
+	                       LogicalOperatorPtr child, CTEMaterialize materialize)
 	    : LogicalCTE(std::move(ctename_p), table_index, column_count, std::move(cte), std::move(child),
 	                 LogicalOperatorType::LOGICAL_MATERIALIZED_CTE),
 	      materialize(materialize) {
+	}
+	LogicalMaterializedCTE(const LogicalMaterializedCTE &other)
+	    : LogicalCTE(other), materialize(other.materialize),
+	      filter_dependency(other.filter_dependency ? make_uniq<CTEFilterDependency>(*other.filter_dependency)
+	                                                : nullptr) {
 	}
 
 	CTEMaterialize materialize = CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
@@ -54,12 +58,15 @@ public:
 
 public:
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return children[1]->GetColumnBindings();
 	}
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalMaterializedCTE>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
 	vector<TableIndex> GetTableIndex() const override;
 

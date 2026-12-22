@@ -122,20 +122,20 @@ static bool FindCascade(const vector<GroupingSet> &grouping_sets, vector<Groupin
 	return true;
 }
 
-bool GroupingSetsOptimizer::TryExpandGroupingSets(unique_ptr<LogicalOperator> &op) {
-	auto &aggr = op->Cast<LogicalAggregate>();
+bool GroupingSetsOptimizer::TryExpandGroupingSets(LogicalOperatorPtr &op) {
+	auto &aggr = op.write().Cast<LogicalAggregate>();
 	const idx_t group_count = aggr.groups.size();
 	const idx_t aggregate_count = aggr.expressions.size();
 
-	AggregateRewriteHelper::StageVolatileAggregateInputs(optimizer, aggr, op->children[0]);
+	AggregateRewriteHelper::StageVolatileAggregateInputs(optimizer, aggr, op.write().children[0]);
 
-	op->children[0]->ResolveOperatorTypes();
+	op.write().children[0].write().ResolveOperatorTypes();
 	auto input_types = op->children[0]->types;
 	auto input_names = AggregateRewriteHelper::GenerateColumnNames("__grouping_sets_input", input_types.size());
 	auto input_bindings = op->children[0]->GetColumnBindings();
 	const auto cte_index = optimizer.binder.GenerateTableIndex();
 
-	vector<unique_ptr<LogicalOperator>> branches(aggr.grouping_sets.size());
+	vector<LogicalOperatorPtr> branches(aggr.grouping_sets.size());
 	for (idx_t grouping_set_idx = 0; grouping_set_idx < aggr.grouping_sets.size(); grouping_set_idx++) {
 		auto &grouping_set = aggr.grouping_sets[grouping_set_idx];
 
@@ -197,18 +197,19 @@ bool GroupingSetsOptimizer::TryExpandGroupingSets(unique_ptr<LogicalOperator> &o
 
 	const idx_t column_count = group_count + aggregate_count + aggr.grouping_functions.size();
 	const auto union_index = optimizer.binder.GenerateTableIndex();
-	unique_ptr<LogicalOperator> result = make_uniq<LogicalSetOperation>(union_index, column_count, std::move(branches),
-	                                                                    LogicalOperatorType::LOGICAL_UNION, true);
+	LogicalOperatorPtr result = make_uniq<LogicalSetOperation>(union_index, column_count, std::move(branches),
+	                                                           LogicalOperatorType::LOGICAL_UNION, true);
 	if (aggr.has_estimated_cardinality) {
-		result->SetEstimatedCardinality(aggr.estimated_cardinality);
+		result.write().SetEstimatedCardinality(aggr.estimated_cardinality);
 	}
 
 	auto cte_name = Identifier(StringUtil::Format("__grouping_sets_input_cte_%llu", cte_index.index));
-	auto input = LogicalProjection::CreateIdentity(optimizer.binder.GenerateTableIndex(), std::move(op->children[0]));
+	auto input =
+	    LogicalProjection::CreateIdentity(optimizer.binder.GenerateTableIndex(), std::move(op.write().children[0]));
 	result = make_uniq<LogicalMaterializedCTE>(std::move(cte_name), cte_index, input_types.size(), std::move(input),
 	                                           std::move(result), CTEMaterialize::CTE_MATERIALIZE_DEFAULT);
 	if (aggr.has_estimated_cardinality) {
-		result->SetEstimatedCardinality(aggr.estimated_cardinality);
+		result.write().SetEstimatedCardinality(aggr.estimated_cardinality);
 	}
 
 	for (idx_t group_idx = 0; group_idx < group_count; group_idx++) {
@@ -224,16 +225,16 @@ bool GroupingSetsOptimizer::TryExpandGroupingSets(unique_ptr<LogicalOperator> &o
 		    ColumnBinding(union_index, ProjectionIndex(group_count + aggregate_count + grouping_idx));
 	}
 
-	result->ResolveOperatorTypes();
+	result.write().ResolveOperatorTypes();
 	op = std::move(result);
 	return true;
 }
 
-bool GroupingSetsOptimizer::TryRewriteGroupingSets(unique_ptr<LogicalOperator> &op) {
+bool GroupingSetsOptimizer::TryRewriteGroupingSets(LogicalOperatorPtr &op) {
 	if (op->type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY || op->children.size() != 1) {
 		return false;
 	}
-	auto &aggr = op->Cast<LogicalAggregate>();
+	auto &aggr = op.write().Cast<LogicalAggregate>();
 	if (aggr.grouping_sets.size() < 2 || aggr.expressions.empty()) {
 		// the rewrite is only beneficial when multiple grouping sets are computed
 		return false;
@@ -283,7 +284,7 @@ bool GroupingSetsOptimizer::TryRewriteGroupingSets(unique_ptr<LogicalOperator> &
 
 		vector<ExpressionPtr> level_groups;
 		vector<ExpressionPtr> level_aggregates;
-		unique_ptr<LogicalOperator> level_child;
+		LogicalOperatorPtr level_child;
 		if (level_idx == 0) {
 			// the finest level aggregates the base data and exports the aggregate states
 			for (auto &group_idx : grouping_set) {
@@ -353,13 +354,13 @@ bool GroupingSetsOptimizer::TryRewriteGroupingSets(unique_ptr<LogicalOperator> &
 	}
 
 	// build the union branches - one branch per grouping set, in their original order
-	vector<unique_ptr<LogicalOperator>> branches(levels.size());
+	vector<LogicalOperatorPtr> branches(levels.size());
 	for (auto &level : levels) {
 		auto &grouping_set = aggr.grouping_sets[level.grouping_set_idx];
 
 		// the branch reads from a reference to the CTE if the level is materialized,
 		// otherwise the level aggregate is inlined into the branch directly
-		unique_ptr<LogicalOperator> branch_child;
+		LogicalOperatorPtr branch_child;
 		TableIndex cte_ref_index;
 		if (level.materialized) {
 			cte_ref_index = optimizer.binder.GenerateTableIndex();
@@ -423,10 +424,10 @@ bool GroupingSetsOptimizer::TryRewriteGroupingSets(unique_ptr<LogicalOperator> &
 	// union the branches together
 	const idx_t column_count = group_count + aggregate_count + aggr.grouping_functions.size();
 	const auto union_index = optimizer.binder.GenerateTableIndex();
-	unique_ptr<LogicalOperator> result = make_uniq<LogicalSetOperation>(union_index, column_count, std::move(branches),
-	                                                                    LogicalOperatorType::LOGICAL_UNION, true);
+	LogicalOperatorPtr result = make_uniq<LogicalSetOperation>(union_index, column_count, std::move(branches),
+	                                                           LogicalOperatorType::LOGICAL_UNION, true);
 	if (aggr.has_estimated_cardinality) {
-		result->SetEstimatedCardinality(aggr.estimated_cardinality);
+		result.write().SetEstimatedCardinality(aggr.estimated_cardinality);
 	}
 
 	// wrap the result in the materialized CTEs, finest level outermost so that coarser levels can reference it
@@ -462,12 +463,12 @@ bool GroupingSetsOptimizer::TryRewriteGroupingSets(unique_ptr<LogicalOperator> &
 		    ColumnBinding(union_index, ProjectionIndex(group_count + aggregate_count + grouping_idx));
 	}
 
-	result->ResolveOperatorTypes();
+	result.write().ResolveOperatorTypes();
 	op = std::move(result);
 	return true;
 }
 
-void GroupingSetsOptimizer::VisitOperator(unique_ptr<LogicalOperator> &op) {
+void GroupingSetsOptimizer::VisitOperator(LogicalOperatorPtr &op) {
 	LogicalOperatorVisitor::VisitOperator(op);
 	TryRewriteGroupingSets(op);
 }

@@ -214,7 +214,7 @@ optional_idx WindowFusion::CanOptimize(LogicalOperator &op) const {
 	}
 	auto column_references = ColumnReferenceExtractor::GetReferences(&left);
 
-	reference<LogicalOperator> child = *filter.children[0];
+	reference<LogicalOperator> child = filter.children[0].write();
 	while (child.get().type == LogicalOperatorType::LOGICAL_PROJECTION) {
 		auto &projection = child.get().Cast<LogicalProjection>();
 		if (column_references.size() != 1) {
@@ -231,7 +231,7 @@ optional_idx WindowFusion::CanOptimize(LogicalOperator &op) const {
 		}
 		column_references = ColumnReferenceExtractor::GetReferences(&proj_expr);
 
-		child = *child.get().children[0];
+		child = child.get().children[0].write();
 	}
 
 	if (column_references.size() != 1) {
@@ -242,12 +242,12 @@ optional_idx WindowFusion::CanOptimize(LogicalOperator &op) const {
 	if (child.get().type != LogicalOperatorType::LOGICAL_WINDOW) {
 		return cant_optimize;
 	}
-	const auto &window = child.get().Cast<LogicalWindow>();
+	auto &window = child.get().Cast<LogicalWindow>();
 	if (window.window_index != filter_ref.table_index) {
 		return cant_optimize;
 	}
 	auto &window_expr = window.expressions[filter_ref.column_index]->Cast<BoundWindowExpression>();
-	if (!CanRank(window_expr, *window.children[0])) {
+	if (!CanRank(window_expr, window.children[0].write())) {
 		return cant_optimize;
 	}
 
@@ -275,14 +275,14 @@ optional_idx WindowFusion::CanOptimize(LogicalOperator &op) const {
 	return can_optimize;
 }
 
-unique_ptr<LogicalOperator> WindowFusion::OptimizeInternal(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr WindowFusion::OptimizeInternal(LogicalOperatorPtr op) {
 	//	We are not changing any bindings, just fusing a particular filter into an existing window.
 	//	So we can just visit children and return the current operator (or its child.)
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		child = OptimizeInternal(std::move(child));
 	}
 
-	const auto partition_limit = WindowFusion::CanOptimize(*op);
+	const auto partition_limit = WindowFusion::CanOptimize(op.write());
 	if (!partition_limit.IsValid()) {
 		return op;
 	}
@@ -293,12 +293,12 @@ unique_ptr<LogicalOperator> WindowFusion::OptimizeInternal(unique_ptr<LogicalOpe
 
 	//	Remove the Filter
 	D_ASSERT(op->children.size() == 1);
-	auto &filter = op->Cast<LogicalFilter>();
+	auto &filter = op.write().Cast<LogicalFilter>();
 
 	//	Find the child Window
-	reference<LogicalOperator> child = *filter.children[0];
+	reference<LogicalOperator> child = filter.children[0].write();
 	while (child.get().type == LogicalOperatorType::LOGICAL_PROJECTION) {
-		child = *child.get().children[0];
+		child = child.get().children[0].write();
 	}
 	D_ASSERT(child.get().type == LogicalOperatorType::LOGICAL_WINDOW);
 	auto &window = child.get().Cast<LogicalWindow>();
@@ -311,7 +311,7 @@ unique_ptr<LogicalOperator> WindowFusion::OptimizeInternal(unique_ptr<LogicalOpe
 	return op;
 }
 
-unique_ptr<LogicalOperator> WindowFusion::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr WindowFusion::Optimize(LogicalOperatorPtr op) {
 	auto &extension_manager = client.db->GetExtensionManager();
 	if (!extension_manager.ExtensionIsLoaded("core_functions")) {
 		return op;

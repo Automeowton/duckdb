@@ -15,7 +15,7 @@ namespace duckdb {
 
 static void VerifyPlan(ClientContext &context, LogicalOperator &op) {
 	for (auto &child : op.children) {
-		VerifyPlan(context, *child);
+		VerifyPlan(context, child.write());
 	}
 	if (op.type == LogicalOperatorType::LOGICAL_GET) {
 		auto &get = op.Cast<LogicalGet>();
@@ -29,7 +29,7 @@ static void VerifyPlan(ClientContext &context, LogicalOperator &op) {
 static TableIndex GetMaxTableIndex(LogicalOperator &op) {
 	TableIndex result(0);
 	for (auto &child : op.children) {
-		result = MaxValue<TableIndex>(result, GetMaxTableIndex(*child));
+		result = MaxValue<TableIndex>(result, GetMaxTableIndex(child.write()));
 	}
 	auto indexes = op.GetTableIndex();
 	for (auto &index : indexes) {
@@ -43,8 +43,8 @@ static TableIndex GetMaxTableIndex(LogicalOperator &op) {
 //! deserializer will insert a cast, wrapping the result of the function expression to the expected type. However this
 //! breaks aggregate and window operators, which only expect aggregates and window expression, so such casts are
 //! hoisted into a projection above the operator
-static void HoistResultCasts(Binder &binder, unique_ptr<LogicalOperator> &root, unique_ptr<LogicalOperator> &op) {
-	for (auto &child : op->children) {
+static void HoistResultCasts(Binder &binder, LogicalOperatorPtr &root, LogicalOperatorPtr &op) {
+	for (auto &child : op.write().children) {
 		HoistResultCasts(binder, root, child);
 	}
 	ExpressionClass result_class;
@@ -66,7 +66,7 @@ static void HoistResultCasts(Binder &binder, unique_ptr<LogicalOperator> &root, 
 	vector<LogicalType> cast_types(op->expressions.size(), LogicalType::INVALID);
 	bool has_cast = false;
 	for (idx_t expr_idx = 0; expr_idx < op->expressions.size(); expr_idx++) {
-		auto &expr = op->expressions[expr_idx];
+		auto &expr = op.write().expressions[expr_idx];
 		if (!BoundCastExpression::IsCast(*expr)) {
 			continue;
 		}
@@ -84,7 +84,7 @@ static void HoistResultCasts(Binder &binder, unique_ptr<LogicalOperator> &root, 
 	}
 
 	// project every column of the operator, casting the unwrapped results
-	op->ResolveOperatorTypes();
+	op.write().ResolveOperatorTypes();
 	const auto bindings = op->GetColumnBindings();
 	const auto projection_index = binder.GenerateTableIndex();
 	ColumnBindingReplacer replacer;
@@ -110,8 +110,8 @@ static void HoistResultCasts(Binder &binder, unique_ptr<LogicalOperator> &root, 
 	op = std::move(projection);
 
 	// the operators above read the projection instead
-	replacer.stop_operator = op.get();
-	replacer.VisitOperator(*root);
+	replacer.stop_operator = op.get_mut();
+	replacer.VisitOperator(root.write());
 }
 
 BoundStatement Binder::Bind(LogicalPlanStatement &stmt) {
@@ -128,8 +128,8 @@ BoundStatement Binder::Bind(LogicalPlanStatement &stmt) {
 	if (parent) {
 		throw InternalException("LogicalPlanStatement should be bound in root binder");
 	}
-	VerifyPlan(context, *result.plan);
-	global_binder_state->bound_tables = GetMaxTableIndex(*result.plan).index + 1;
+	VerifyPlan(context, result.plan.write());
+	global_binder_state->bound_tables = GetMaxTableIndex(result.plan.write()).index + 1;
 	HoistResultCasts(*this, result.plan, result.plan);
 	return result;
 }

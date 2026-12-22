@@ -64,7 +64,7 @@ BaseTableColumnInfo FindBaseTableColumn(LogicalOperator &op, ColumnBinding bindi
 		if (expr.GetExpressionType() == ExpressionType::BOUND_COLUMN_REF) {
 			// if the projection at this index only has a column reference we can directly trace it to the base table
 			auto &bound_colref = expr.Cast<BoundColumnRefExpression>();
-			return FindBaseTableColumn(*projection.children[0], bound_colref.Binding());
+			return FindBaseTableColumn(projection.children[0].write(), bound_colref.Binding());
 		}
 		break;
 	}
@@ -90,7 +90,8 @@ BaseTableColumnInfo FindBaseTableColumn(LogicalOperator &op, ColumnBinding bindi
 			}
 		}
 		if (source && source->GetExpressionType() == ExpressionType::BOUND_COLUMN_REF) {
-			return FindBaseTableColumn(*aggregate.children[0], source->Cast<BoundColumnRefExpression>().Binding());
+			return FindBaseTableColumn(aggregate.children[0].write(),
+			                           source->Cast<BoundColumnRefExpression>().Binding());
 		}
 		break;
 	}
@@ -107,7 +108,7 @@ BaseTableColumnInfo FindBaseTableColumn(LogicalOperator &op, ColumnBinding bindi
 	case LogicalOperatorType::LOGICAL_CROSS_PRODUCT:
 		// for any "pass-through" operators - search in children directly
 		for (auto &child : op.children) {
-			result = FindBaseTableColumn(*child, binding);
+			result = FindBaseTableColumn(child.write(), binding);
 			if (result.table) {
 				return result;
 			}
@@ -138,7 +139,7 @@ BoundStatement Binder::BindDescribeQuery(ShowRef &ref) {
 	auto bindings = plan.plan->GetColumnBindings();
 	for (idx_t column_idx = 0; column_idx < plan.types.size(); column_idx++) {
 		// check if we can trace the column to a base table so that we can figure out constraint information
-		auto result = FindBaseTableColumn(*plan.plan, bindings[column_idx]);
+		auto result = FindBaseTableColumn(plan.plan.write(), bindings[column_idx]);
 		idx_t row_index = output.size();
 		auto &alias = plan.names[column_idx];
 		if (result.table) {

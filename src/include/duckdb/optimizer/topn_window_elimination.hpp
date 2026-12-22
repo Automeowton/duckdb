@@ -11,6 +11,7 @@
 #include "duckdb/optimizer/column_binding_replacer.hpp"
 #include "duckdb/optimizer/optimizer.hpp"
 #include "duckdb/common/enums/order_type.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 class ClientContext;
@@ -39,7 +40,7 @@ public:
 	explicit TopNWindowElimination(ClientContext &context, Optimizer &optimizer,
 	                               optional_ptr<column_binding_map_t<unique_ptr<BaseStatistics>>> stats_p);
 
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr op);
 
 	//! Whether a rewrite used late materialization, which leaves the input of its aggregate to be pruned afterwards
 	bool UsedLateMaterialization() const {
@@ -51,15 +52,14 @@ public:
 	static optional_idx CanOptimize(LogicalOperator &op, ClientContext &client);
 
 private:
-	unique_ptr<LogicalOperator> OptimizeInternal(unique_ptr<LogicalOperator> op, ColumnBindingReplacer &replacer);
+	LogicalOperatorPtr OptimizeInternal(LogicalOperatorPtr op, ColumnBindingReplacer &replacer);
 
-	unique_ptr<LogicalOperator> CreateAggregateOperator(LogicalWindow &window, vector<ExpressionPtr> args,
-	                                                    const TopNWindowEliminationParameters &params) const;
-	unique_ptr<LogicalOperator> TryCreateUnnestOperator(unique_ptr<LogicalOperator> op,
-	                                                    const TopNWindowEliminationParameters &params) const;
-	unique_ptr<LogicalOperator> CreateProjectionOperator(unique_ptr<LogicalOperator> op,
-	                                                     const TopNWindowEliminationParameters &params,
-	                                                     const map<idx_t, idx_t> &group_idxs) const;
+	LogicalOperatorPtr CreateAggregateOperator(LogicalWindow &window, vector<ExpressionPtr> args,
+	                                           const TopNWindowEliminationParameters &params) const;
+	LogicalOperatorPtr TryCreateUnnestOperator(LogicalOperatorPtr op,
+	                                           const TopNWindowEliminationParameters &params) const;
+	LogicalOperatorPtr CreateProjectionOperator(LogicalOperatorPtr op, const TopNWindowEliminationParameters &params,
+	                                            const map<idx_t, idx_t> &group_idxs) const;
 
 	vector<ExpressionPtr> GenerateAggregatePayload(const vector<ColumnBinding> &bindings, LogicalWindow &window,
 	                                               map<idx_t, idx_t> &group_idxs);
@@ -72,21 +72,21 @@ private:
 	ExpressionPtr CreateRowNumberGenerator(ExpressionPtr aggregate_column_ref) const;
 	void AddStructExtractExprs(vector<ExpressionPtr> &exprs, const LogicalType &struct_type,
 	                           const unique_ptr<BoundColumnRefExpression> &aggregate_column_ref) const;
-	unique_ptr<LogicalOperator>
-	UpdateTopmostBindings(TableIndex window_idx, unique_ptr<LogicalOperator> op, const vector<LogicalType> &types,
-	                      const map<idx_t, idx_t> &group_idxs, const vector<ColumnBinding> &topmost_bindings,
-	                      vector<ColumnBinding> &new_bindings, ColumnBindingReplacer &replacer,
-	                      const TopNWindowEliminationParameters &params);
+	LogicalOperatorPtr UpdateTopmostBindings(TableIndex window_idx, LogicalOperatorPtr op,
+	                                         const vector<LogicalType> &types, const map<idx_t, idx_t> &group_idxs,
+	                                         const vector<ColumnBinding> &topmost_bindings,
+	                                         vector<ColumnBinding> &new_bindings, ColumnBindingReplacer &replacer,
+	                                         const TopNWindowEliminationParameters &params);
 	TopNWindowEliminationParameters ExtractOptimizerParameters(const LogicalWindow &window, const LogicalFilter &filter,
 	                                                           const vector<ColumnBinding> &bindings,
 	                                                           vector<ExpressionPtr> &aggregate_payload);
 
 	// Semi-join reduction methods
-	unique_ptr<LogicalOperator> TryPrepareLateMaterialization(LogicalWindow &window, vector<ExpressionPtr> &args,
-	                                                          TopNWindowEliminationParameters &params);
-	unique_ptr<LogicalOperator> ConstructLHS(LogicalGet &rhs, vector<ProjectionIndex> &projections) const;
-	unique_ptr<LogicalOperator> ConstructJoin(unique_ptr<LogicalOperator> lhs, unique_ptr<LogicalOperator> rhs,
-	                                          idx_t aggregate_offset, const TopNWindowEliminationParameters &params);
+	LogicalOperatorPtr TryPrepareLateMaterialization(LogicalWindow &window, vector<ExpressionPtr> &args,
+	                                                 TopNWindowEliminationParameters &params);
+	LogicalOperatorPtr ConstructLHS(LogicalGet &rhs, vector<ProjectionIndex> &projections) const;
+	LogicalOperatorPtr ConstructJoin(LogicalOperatorPtr lhs, LogicalOperatorPtr rhs, idx_t aggregate_offset,
+	                                 const TopNWindowEliminationParameters &params);
 	bool CanUseLateMaterialization(LogicalWindow &window, vector<ExpressionPtr> &args,
 	                               vector<ProjectionIndex> &projections, vector<reference<LogicalOperator>> &stack,
 	                               TopNWindowEliminationParameters &params);

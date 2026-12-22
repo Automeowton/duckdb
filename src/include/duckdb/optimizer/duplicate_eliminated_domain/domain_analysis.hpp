@@ -99,7 +99,7 @@ public:
 	idx_t ReferenceCount(TableIndex index) const;
 	bool ReadsEarlierSources(LogicalOperator &op, TableIndex source) const;
 	optional_ptr<LogicalCTE> FindOwner(TableIndex index) const;
-	optional_ptr<const LogicalMaterializedCTE> FindMaterializedOwner(TableIndex index) const;
+	optional_ptr<LogicalMaterializedCTE> FindMaterializedOwner(TableIndex index) const;
 	bool InRecursiveScope() const;
 
 	//! Publish changed nodes bottom-up while reusing unchanged child facts.
@@ -112,13 +112,13 @@ public:
 
 	//! Key identity and containment use published layouts and producer ancestry.
 	ColumnBinding ResolveBinding(ColumnBinding binding) const;
-	optional<ColumnBinding> KeySource(LogicalOperator &op, idx_t key) const;
-	bool ContainsKeys(LogicalOperator &original, const vector<idx_t> &original_keys, LogicalOperator &demand,
-	                  const vector<idx_t> &demand_keys) const;
-	const vector<ColumnBinding> &Bindings(LogicalOperator &op) const;
-	optional_idx BindingIndex(LogicalOperator &op, ColumnBinding binding) const;
-	optional_idx ReferenceIndex(const Expression &expression, LogicalOperator &op) const;
-	optional_idx ReferenceIndex(const Expression &expression, LogicalOperator &op, const LogicalType &type) const;
+	optional<ColumnBinding> KeySource(const LogicalOperator &op, idx_t key) const;
+	bool ContainsKeys(const LogicalOperator &original, const vector<idx_t> &original_keys,
+	                  const LogicalOperator &demand, const vector<idx_t> &demand_keys) const;
+	const vector<ColumnBinding> &Bindings(const LogicalOperator &op) const;
+	optional_idx BindingIndex(const LogicalOperator &op, ColumnBinding binding) const;
+	optional_idx ReferenceIndex(const Expression &expression, const LogicalOperator &op) const;
+	optional_idx ReferenceIndex(const Expression &expression, const LogicalOperator &op, const LogicalType &type) const;
 	bool IsDistinctOn(LogicalOperator &op, const column_binding_set_t &keys);
 
 	//! Candidate discovery shares memoized answers within this plan.

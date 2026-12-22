@@ -12,7 +12,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalPrepare &op) {
 	if (op.prepared->properties.bound_all_parameters && !op.prepared->properties.always_require_rebind &&
 	    !op.children.empty()) {
 		PhysicalPlanGenerator inner_planner(context);
-		op.prepared->physical_plan = inner_planner.PlanInternal(*op.children[0]);
+		op.prepared->physical_plan = inner_planner.PlanInternal(op.children[0].write());
 		op.prepared->types = op.prepared->physical_plan->Root().types;
 	}
 	return Make<PhysicalPrepare>(op.name, std::move(op.prepared), op.estimated_cardinality);

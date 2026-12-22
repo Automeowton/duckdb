@@ -50,7 +50,7 @@ static void GetRowidBindings(LogicalOperator &op, vector<ColumnBinding> &binding
 		}
 	}
 	for (auto &child : op.children) {
-		GetRowidBindings(*child, bindings);
+		GetRowidBindings(child.write(), bindings);
 	}
 }
 
@@ -171,7 +171,7 @@ static double DynamicFilterBuildBonus(LogicalComparisonJoin &join, const idx_t p
 		}
 		auto &probe_expr = probe_idx == 0 ? cond.GetLHS() : cond.GetRHS();
 		auto &build_expr = build_idx == 0 ? cond.GetLHS() : cond.GetRHS();
-		auto target_rows = MaxDynamicFilterTargetCardinality(*join.children[probe_idx], probe_expr);
+		auto target_rows = MaxDynamicFilterTargetCardinality(join.children[probe_idx].write(), probe_expr);
 		if (target_rows < JoinFilterBuildSideHeuristics::MIN_FILTER_TARGET_CARDINALITY ||
 		    build_cardinality > target_rows / JoinFilterBuildSideHeuristics::MAX_BUILD_TO_TARGET_RATIO) {
 			continue;
@@ -186,8 +186,8 @@ static double DynamicFilterBuildBonus(LogicalComparisonJoin &join, const idx_t p
 			continue;
 		}
 		if (!probe) {
-			probe = statistics.Extract(*join.children[probe_idx]);
-			build = statistics.Extract(*join.children[build_idx]);
+			probe = statistics.Extract(join.children[probe_idx].write());
+			build = statistics.Extract(join.children[build_idx].write());
 			if (!probe || !build) {
 				return 1;
 			}
@@ -221,8 +221,8 @@ static idx_t MaxDynamicFilterTargetCardinality(LogicalComparisonJoin &join, cons
 			continue;
 		}
 		auto &probe_expr = probe_idx == 0 ? cond.GetLHS() : cond.GetRHS();
-		max_target_cardinality =
-		    MaxValue(max_target_cardinality, MaxDynamicFilterTargetCardinality(*join.children[probe_idx], probe_expr));
+		max_target_cardinality = MaxValue(
+		    max_target_cardinality, MaxDynamicFilterTargetCardinality(join.children[probe_idx].write(), probe_expr));
 	}
 	return max_target_cardinality;
 }
@@ -287,9 +287,9 @@ idx_t BuildProbeSideOptimizer::ChildHasJoins(LogicalOperator &op) {
 	} else if (op.type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN ||
 	           op.type == LogicalOperatorType::LOGICAL_ASOF_JOIN ||
 	           op.type == LogicalOperatorType::LOGICAL_CROSS_PRODUCT) {
-		return 1 + ChildHasJoins(*op.children[0]) + ChildHasJoins(*op.children[1]);
+		return 1 + ChildHasJoins(op.children[0].write()) + ChildHasJoins(op.children[1].write());
 	}
-	return ChildHasJoins(*op.children[0]);
+	return ChildHasJoins(op.children[0].write());
 }
 
 bool BuildProbeSideOptimizer::TryFlipJoinChildren(LogicalOperator &op) {
@@ -302,8 +302,8 @@ bool BuildProbeSideOptimizer::TryFlipJoinChildren(LogicalOperator &op) {
 		return false;
 	}
 
-	auto &left_child = *op.children[0];
-	auto &right_child = *op.children[1];
+	auto &left_child = op.children[0].write();
+	auto &right_child = op.children[1].write();
 	const auto lhs_cardinality = left_child.has_estimated_cardinality ? left_child.estimated_cardinality
 	                                                                  : left_child.EstimateCardinality(context);
 	const auto rhs_cardinality = right_child.has_estimated_cardinality ? right_child.estimated_cardinality
@@ -336,8 +336,8 @@ bool BuildProbeSideOptimizer::TryFlipJoinChildren(LogicalOperator &op) {
 		}
 	}
 
-	idx_t left_child_joins = ChildHasJoins(*op.children[0]);
-	idx_t right_child_joins = ChildHasJoins(*op.children[1]);
+	idx_t left_child_joins = ChildHasJoins(op.children[0].write());
+	idx_t right_child_joins = ChildHasJoins(op.children[1].write());
 	// if the right child is a table scan, and the left child has joins, we should prefer the left child
 	// to be the build side. Since the tuples of the left side will already have been built on/be in flight,
 	// it will be faster to build on them again.
@@ -377,7 +377,7 @@ bool BuildProbeSideOptimizer::TryFlipJoinChildren(LogicalOperator &op) {
 	return swap;
 }
 
-RecursiveProbeSidePreference BuildProbeSideOptimizer::GetRecursiveProbeSidePreference(const LogicalOperator &op) const {
+RecursiveProbeSidePreference BuildProbeSideOptimizer::GetRecursiveProbeSidePreference(LogicalOperator &op) const {
 	if (active_recursive_cte_indexes.empty() || op.type != LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		return RecursiveProbeSidePreference::NONE;
 	}
@@ -389,8 +389,8 @@ RecursiveProbeSidePreference BuildProbeSideOptimizer::GetRecursiveProbeSidePrefe
 		return RecursiveProbeSidePreference::NONE;
 	}
 
-	auto left = RecursiveJoinProperties::Extract(*op.children[0], active_recursive_cte_indexes);
-	auto right = RecursiveJoinProperties::Extract(*op.children[1], active_recursive_cte_indexes);
+	auto left = RecursiveJoinProperties::Extract(op.children[0].write(), active_recursive_cte_indexes);
+	auto right = RecursiveJoinProperties::Extract(op.children[1].write(), active_recursive_cte_indexes);
 	if (CanPlaceRecursiveProbe(join.join_type, left, right)) {
 		return RecursiveProbeSidePreference::KEEP;
 	}
@@ -420,7 +420,7 @@ static optional_ptr<LogicalOperator> FindCorrelatedDomainAttachment(LogicalCTE &
 	vector<ColumnBinding> correlated_bindings(
 	    anchor_bindings.end() - NumericCast<vector<ColumnBinding>::difference_type>(correlated_column_count),
 	    anchor_bindings.end());
-	auto current = cte.children[0].get();
+	auto current = cte.children[0].get_mut();
 	while (current->type == LogicalOperatorType::LOGICAL_PROJECTION) {
 		auto &projection = current->Cast<LogicalProjection>();
 		for (auto &binding : correlated_bindings) {
@@ -441,7 +441,7 @@ static optional_ptr<LogicalOperator> FindCorrelatedDomainAttachment(LogicalCTE &
 		if (projection.children.size() != 1) {
 			return nullptr;
 		}
-		current = projection.children[0].get();
+		current = projection.children[0].get_mut();
 	}
 
 	if (current->type != LogicalOperatorType::LOGICAL_CROSS_PRODUCT) {
@@ -457,12 +457,12 @@ static optional_ptr<LogicalOperator> FindCorrelatedDomainAttachment(LogicalCTE &
 void BuildProbeSideOptimizer::VisitOperator(LogicalOperator &op) {
 	if (op.type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE) {
 		auto &cte = op.Cast<LogicalMaterializedCTE>();
-		VisitOperator(*cte.children[0]);
+		VisitOperator(cte.children[0].write());
 		CTEDefinitionScope outer_scope(cte_scope);
-		CTEDefinitionScope scope(outer_scope, cte.table_index, *cte.children[0]);
+		CTEDefinitionScope scope(outer_scope, cte.table_index, cte.children[0].write());
 		auto outer = cte_scope;
 		cte_scope = scope;
-		VisitOperator(*cte.children[1]);
+		VisitOperator(cte.children[1].write());
 		cte_scope = outer;
 		statistics.Invalidate(op);
 		return;
@@ -475,10 +475,10 @@ void BuildProbeSideOptimizer::VisitOperator(LogicalOperator &op) {
 			// preserving the orientation of this generated attachment.
 			VisitOperatorChildren(*domain_attachment);
 		} else {
-			VisitOperator(*op.children[0]);
+			VisitOperator(op.children[0].write());
 		}
 		active_recursive_cte_indexes.insert(cte.table_index);
-		VisitOperator(*op.children[1]);
+		VisitOperator(op.children[1].write());
 		active_recursive_cte_indexes.erase(cte.table_index);
 		return;
 	}

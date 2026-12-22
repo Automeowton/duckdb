@@ -23,7 +23,7 @@ BoundStatement Binder::BindNode(DeleteQueryNode &node) {
 	if (root->type != LogicalOperatorType::LOGICAL_GET) {
 		throw BinderException("Can only delete from base table");
 	}
-	auto &get = root->Cast<LogicalGet>();
+	auto &get = root.write().Cast<LogicalGet>();
 	auto table_ptr = get.GetTable();
 	if (!table_ptr) {
 		throw BinderException("Can only delete from base table");
@@ -41,7 +41,7 @@ BoundStatement Binder::BindNode(DeleteQueryNode &node) {
 
 	// plan any tables from the various using clauses
 	if (!node.using_clauses.empty()) {
-		unique_ptr<LogicalOperator> child_operator;
+		LogicalOperatorPtr child_operator;
 		for (auto &using_clause : node.using_clauses) {
 			// bind the using clause
 			auto using_binder = Binder::CreateBinder(context, this);
@@ -111,7 +111,7 @@ BoundStatement Binder::BindNode(DeleteQueryNode &node) {
 		auto update_table_index = GenerateTableIndex();
 		del->table_index = update_table_index;
 
-		unique_ptr<LogicalOperator> del_as_logicaloperator = std::move(del);
+		LogicalOperatorPtr del_as_logicaloperator = std::move(del);
 		// Include virtual columns (like rowid) so they can be referenced in RETURNING
 		auto virtual_columns = table.GetVirtualColumns();
 		return BindReturning(std::move(node.returning_list), table, node.table->alias, update_table_index,

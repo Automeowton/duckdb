@@ -160,7 +160,7 @@ BindResult ExpressionBinder::BindExpression(const SubqueryExpression &expr, idx_
 		if (!indexes.recorded) {
 			throw InternalException("TRY subquery: no plan indexes were recorded for the top select node");
 		}
-		auto struct_type = LowerTrySubquery(expr, indexes, *bound_node.plan, true, tolerant_lowering);
+		auto struct_type = LowerTrySubquery(expr, indexes, bound_node.plan.write(), true, tolerant_lowering);
 		if (struct_type) {
 			bound_node.types[0] = *struct_type;
 		} else {

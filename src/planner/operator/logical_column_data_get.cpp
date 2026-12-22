@@ -43,6 +43,20 @@ LogicalColumnDataGet::LogicalColumnDataGet(TableIndex table_index, vector<Logica
 	SetColumnIds(GenerateColumnDataColumnIds(chunk_types.size()));
 }
 
+static optionally_owned_ptr<ColumnDataCollection>
+CopyCollectionReference(const optionally_owned_ptr<ColumnDataCollection> &collection) {
+	if (collection.get_owned_unique()) {
+		throw NotImplementedException("A LogicalColumnDataGet that is the only owner of its collection cannot be "
+		                              "copied");
+	}
+	return collection.share();
+}
+
+LogicalColumnDataGet::LogicalColumnDataGet(const LogicalColumnDataGet &other)
+    : LogicalOperator(other), table_index(other.table_index), chunk_types(other.chunk_types),
+      column_ids(other.column_ids), collection(CopyCollectionReference(other.collection)) {
+}
+
 void LogicalColumnDataGet::SetColumnIds(vector<column_t> column_ids_p) {
 	for (auto column_id : column_ids_p) {
 		if (column_id >= chunk_types.size()) {
@@ -58,7 +72,7 @@ const vector<column_t> &LogicalColumnDataGet::GetColumnIds() const {
 	return column_ids;
 }
 
-vector<ColumnBinding> LogicalColumnDataGet::GetColumnBindings() {
+vector<ColumnBinding> LogicalColumnDataGet::GetColumnBindings() const {
 	return GenerateColumnBindings(table_index, column_ids.size());
 }
 
@@ -84,7 +98,7 @@ void LogicalColumnDataGet::Serialize(Serializer &serializer) const {
 	                                                      GenerateColumnDataColumnIds(chunk_types.size()));
 }
 
-unique_ptr<LogicalOperator> LogicalColumnDataGet::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalColumnDataGet::Deserialize(Deserializer &deserializer) {
 	auto table_index = deserializer.ReadPropertyWithDefault<TableIndex>(200, "table_index");
 	auto chunk_types = deserializer.ReadPropertyWithDefault<vector<LogicalType>>(201, "chunk_types");
 	auto collection =

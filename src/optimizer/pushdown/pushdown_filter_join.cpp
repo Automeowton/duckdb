@@ -10,8 +10,8 @@ namespace duckdb {
 
 using Filter = FilterPushdown::Filter;
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownFilterJoin(unique_ptr<LogicalOperator> op) {
-	auto &join = op->Cast<LogicalJoin>();
+LogicalOperatorPtr FilterPushdown::PushdownFilterJoin(LogicalOperatorPtr op) {
+	auto &join = op.write().Cast<LogicalJoin>();
 
 	auto right_pushdown = CreateChildPushdown();
 	bool has_volatile_filter = false;
@@ -29,10 +29,10 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownFilterJoin(unique_ptr<Logica
 		// The filtering MARK path must not prune the input to volatile right-side expressions.
 		if (!right_filters.empty() &&
 		    (join.join_type != JoinType::MARK || !HasVolatileExpressionsIgnoringError(*op->children[1]))) {
-			op->children[1] = AddLogicalFilter(std::move(op->children[1]), std::move(right_filters));
+			op.write().children[1] = AddLogicalFilter(std::move(op.write().children[1]), std::move(right_filters));
 		}
 	}
-	right_pushdown.RewriteChild(*op, 1);
+	right_pushdown.RewriteChild(op.write(), 1);
 	// Keep the proof local to this left input and all of its pending filters.
 	bool left_is_nonvolatile =
 	    op->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN && input_is_nonvolatile && !has_volatile_filter;
@@ -40,16 +40,16 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownFilterJoin(unique_ptr<Logica
 	// Pending left filters are not yet part of the child inspected by GenerateJoinFilters.
 	if (op->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN && join.join_type != JoinType::ANTI &&
 	    !has_volatile_filter) {
-		auto left_filters = GenerateJoinFilters(op->Cast<LogicalComparisonJoin>());
+		auto left_filters = GenerateJoinFilters(op.write().Cast<LogicalComparisonJoin>());
 		// Only a nonempty result certifies that inference checked the entire left input.
 		left_is_nonvolatile = left_is_nonvolatile || !left_filters.empty();
-		op->children[0] = AddLogicalFilter(std::move(op->children[0]), std::move(left_filters));
+		op.write().children[0] = AddLogicalFilter(std::move(op.write().children[0]), std::move(left_filters));
 	}
 	D_ASSERT(!combiner.HasFilters());
 	auto left_pushdown = CreateChildPushdown();
 	left_pushdown.filters = std::move(filters);
 	left_pushdown.input_is_nonvolatile = left_is_nonvolatile;
-	left_pushdown.RewriteChild(*op, 0);
+	left_pushdown.RewriteChild(op.write(), 0);
 
 	bool left_empty = op->children[0]->type == LogicalOperatorType::LOGICAL_EMPTY_RESULT;
 	bool right_empty = op->children[1]->type == LogicalOperatorType::LOGICAL_EMPTY_RESULT;
@@ -72,7 +72,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownFilterJoin(unique_ptr<Logica
 		switch (join.join_type) {
 		case JoinType::ANTI:
 			// nothing to match against: every left row passes, keep the join's output layout
-			return LogicalJoin::PromoteJoinSide(std::move(op->children[0]), std::move(join.left_projection_map));
+			return LogicalJoin::PromoteJoinSide(std::move(op.write().children[0]), std::move(join.left_projection_map));
 		case JoinType::SEMI:
 			return make_uniq<LogicalEmptyResult>(std::move(op));
 		default:

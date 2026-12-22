@@ -79,7 +79,7 @@ optional_ptr<unordered_map<TableIndex, MaterializedCTEInfo>> RemoveUnusedColumns
 	return root.root_cte_map.get();
 }
 
-void RemoveUnusedColumns::GatherRecursiveDependencies(unique_ptr<LogicalOperator> &bottom, TableIndex cte_index,
+void RemoveUnusedColumns::GatherRecursiveDependencies(LogicalOperatorPtr &bottom, TableIndex cte_index,
                                                       const unordered_set<ProjectionIndex> &required_columns,
                                                       unordered_set<ProjectionIndex> &recursive_dependencies) {
 	auto bindings = bottom->GetColumnBindings();
@@ -144,7 +144,7 @@ void RemoveUnusedColumns::ApplyRecursiveProjections(LogicalRecursiveCTE &rec,
 	ApplySecureViewReplacements();
 
 	for (auto &child : rec.children) {
-		child->ResolveOperatorTypes();
+		child.write().ResolveOperatorTypes();
 		auto bindings = child->GetColumnBindings();
 		vector<ExpressionPtr> expressions;
 		expressions.reserve(entries.size());
@@ -172,11 +172,11 @@ RemoveUnusedColumns::RewriteRecursiveCTEReferences(LogicalRecursiveCTE &rec,
                                                    const unordered_set<ProjectionIndex> &required_columns) {
 	D_ASSERT(mode == RemoveUnusedColumnsMode::APPLY);
 	CTERefPruner cte_ref_pruner(rec.table_index, required_columns);
-	cte_ref_pruner.VisitOperator(*rec.children[1]);
+	cte_ref_pruner.VisitOperator(rec.children[1].write());
 	auto binding_replacements = std::move(cte_ref_pruner.binding_replacements);
 	ColumnBindingReplacer column_binding_replacer;
 	column_binding_replacer.replacement_bindings = binding_replacements;
-	column_binding_replacer.VisitOperator(*rec.children[1]);
+	column_binding_replacer.VisitOperator(rec.children[1].write());
 	return binding_replacements;
 }
 
@@ -184,7 +184,7 @@ bool RemoveUnusedColumns::TryPruneRecursiveCTE(LogicalRecursiveCTE &rec) {
 	D_ASSERT(mode == RemoveUnusedColumnsMode::APPLY);
 	GetCTEMap().insert({rec.table_index, MaterializedCTEInfo()});
 	if (!rec.union_all || !rec.key_targets.empty() || everything_referenced ||
-	    !LogicalSubtreeIsRepeatable(*rec.children[0]) || !LogicalSubtreeIsRepeatable(*rec.children[1])) {
+	    !LogicalSubtreeIsRepeatable(rec.children[0].write()) || !LogicalSubtreeIsRepeatable(rec.children[1].write())) {
 		return false;
 	}
 	unordered_set<ProjectionIndex> required_columns;
@@ -593,9 +593,9 @@ static bool IsDuplicateCondition(const vector<JoinCondition> &conditions, const 
 	return false;
 }
 
-void RemoveUnusedColumns::VisitOperator(unique_ptr<LogicalOperator> &op_ref) {
+void RemoveUnusedColumns::VisitOperator(LogicalOperatorPtr &op_ref) {
 	const bool analyze = mode == RemoveUnusedColumnsMode::ANALYZE;
-	auto &op = *op_ref;
+	auto &op = op_ref.write();
 	vector<pair<ColumnBinding, idx_t>> join_key_replacements;
 	switch (op.type) {
 	case LogicalOperatorType::LOGICAL_WINDOW: {
@@ -835,7 +835,7 @@ void RemoveUnusedColumns::VisitOperator(unique_ptr<LogicalOperator> &op_ref) {
 				if (entries.size() < setop.column_count) {
 					// columns were cleared
 					// push a projection under this child that references the required columns of the union
-					child->ResolveOperatorTypes();
+					child.write().ResolveOperatorTypes();
 					auto bindings = child->GetColumnBindings();
 					vector<ExpressionPtr> expressions;
 					expressions.reserve(entries.size());
@@ -1043,7 +1043,7 @@ void RemoveUnusedColumns::VisitOperator(unique_ptr<LogicalOperator> &op_ref) {
 			RemoveUnusedColumns lhs_child_optimizer(*this, true);
 			// Construct a projection on top of the left-hand side of the CTE
 			// that only projects the columns that are referenced in the right-hand side of the CTE
-			cte.children[0]->ResolveOperatorTypes();
+			cte.children[0].write().ResolveOperatorTypes();
 			auto bindings = cte.children[0]->GetColumnBindings();
 			vector<ExpressionPtr> expressions;
 			for (idx_t i = 0; i < bindings.size(); i++) {
@@ -1062,7 +1062,7 @@ void RemoveUnusedColumns::VisitOperator(unique_ptr<LogicalOperator> &op_ref) {
 			// After pruning the left-hand side of the CTE, we need to rewrite the CTE references to account for the
 			// removed columns.
 			CTERefPruner cte_ref_pruner(cte.table_index, referenced_columns_in_rhs);
-			cte_ref_pruner.VisitOperator(*cte.children[1]);
+			cte_ref_pruner.VisitOperator(cte.children[1].write());
 			for (auto &replacement : cte_ref_pruner.binding_replacements) {
 				root.projection_map_replacements[replacement.old_binding] = {replacement.new_binding};
 				RecordSecureViewReplacement(replacement.old_binding, replacement.new_binding);
@@ -1075,7 +1075,7 @@ void RemoveUnusedColumns::VisitOperator(unique_ptr<LogicalOperator> &op_ref) {
 			// columns were removed, so we can reuse it for the column binding replacement.
 			ColumnBindingReplacer column_binding_replacer;
 			column_binding_replacer.replacement_bindings = cte_ref_pruner.binding_replacements;
-			column_binding_replacer.VisitOperator(*cte.children[1]);
+			column_binding_replacer.VisitOperator(cte.children[1].write());
 			return;
 		}
 	}
@@ -1472,7 +1472,7 @@ void RemoveUnusedColumns::RegisterScanFilterColumns(LogicalGet &get, vector<Scan
 	}
 }
 
-void RemoveUnusedColumns::RemoveColumnsFromLogicalGet(LogicalGet &get, unique_ptr<LogicalOperator> &op_ref) {
+void RemoveUnusedColumns::RemoveColumnsFromLogicalGet(LogicalGet &get, LogicalOperatorPtr &op_ref) {
 	D_ASSERT(mode == RemoveUnusedColumnsMode::APPLY);
 	if (everything_referenced) {
 		return;
@@ -1694,7 +1694,7 @@ void CTERefPruner::VisitOperator(LogicalOperator &op) {
 	}
 	for (idx_t child_index = 0; child_index < op.children.size(); child_index++) {
 		auto old_child_bindings = op.children[child_index]->GetColumnBindings();
-		VisitOperator(*op.children[child_index]);
+		VisitOperator(op.children[child_index].write());
 		if (op.HasProjectionMap()) {
 			RemapPrunedProjectionMap(op, child_index, old_child_bindings, projection_map_replacements);
 		}

@@ -6,7 +6,7 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownUnnest(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushdownUnnest(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_UNNEST);
 	auto &unnest = op->Cast<LogicalUnnest>();
 	// push filter through logical projection
@@ -41,7 +41,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownUnnest(unique_ptr<LogicalOpe
 	}
 	child_pushdown.GenerateFilters();
 	// now push into children
-	op->children[0] = child_pushdown.Rewrite(std::move(op->children[0]));
+	op.write().children[0] = child_pushdown.Rewrite(std::move(op.write().children[0]));
 	if (op->children[0]->type == LogicalOperatorType::LOGICAL_EMPTY_RESULT) {
 		// child returns an empty result: generate an empty result here too
 		return make_uniq<LogicalEmptyResult>(std::move(op));

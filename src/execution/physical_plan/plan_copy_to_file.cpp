@@ -6,7 +6,7 @@
 namespace duckdb {
 
 PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalCopyToFile &op) {
-	auto &plan = CreatePlanRecursive(*op.children[0]);
+	auto &plan = CreatePlanRecursive(op.children[0].write());
 	auto &fs = FileSystem::GetFileSystem(context);
 	op.file_path = fs.ExpandPath(op.file_path);
 	return CreatePlan(op, plan);

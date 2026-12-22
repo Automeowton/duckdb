@@ -51,7 +51,7 @@ TEST_CASE("SQL export inlines plain join sources without alias capture", "[sql_e
 				return input.ExportQuery(std::move(parser.statements[0]->Cast<SelectStatement>().node), path);
 			};
 			for (auto &child : plan->children) {
-				child->Cast<SQLExportExtensionOperator>().export_sql = export_source;
+				child.write().Cast<SQLExportExtensionOperator>().export_sql = export_source;
 			}
 			auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
 			INFO((exported.HasError() ? exported.GetIssues()[0].message : string()));
@@ -128,8 +128,8 @@ TEST_CASE("Logical plan SQL export preserves join output maps and empty sides",
 	                  JoinType::RIGHT_SEMI, JoinType::RIGHT_ANTI, JoinType::MARK, JoinType::SINGLE}) {
 		for (idx_t empty_mask : {0, 1, 2, 3}) {
 			CAPTURE(type, empty_mask);
-			unique_ptr<LogicalOperator> left = IntegerValues(TableIndex(1010), {{1, 10}, {2, 20}, {2, 21}});
-			unique_ptr<LogicalOperator> right = IntegerValues(TableIndex(1011), {{2, 100}, {3, 200}});
+			LogicalOperatorPtr left = IntegerValues(TableIndex(1010), {{1, 10}, {2, 20}, {2, 21}});
+			LogicalOperatorPtr right = IntegerValues(TableIndex(1011), {{2, 100}, {3, 200}});
 			if (empty_mask & 1) {
 				left = make_uniq<LogicalEmptyResult>(std::move(left));
 			}

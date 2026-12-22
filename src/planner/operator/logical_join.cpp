@@ -30,14 +30,14 @@ idx_t LogicalJoin::GetOutputColumnCount(idx_t left_count, idx_t right_count) con
 	return result;
 }
 
-vector<ColumnBinding> LogicalJoin::GetColumnBindings() {
+vector<ColumnBinding> LogicalJoin::GetColumnBindings() const {
 	auto left = ProjectsInput(0) ? children[0]->GetColumnBindings() : vector<ColumnBinding>();
 	auto right = ProjectsInput(1) ? children[1]->GetColumnBindings() : vector<ColumnBinding>();
 	return GetColumnBindings(left, right);
 }
 
 vector<ColumnBinding> LogicalJoin::GetColumnBindings(const vector<ColumnBinding> &left,
-                                                     const vector<ColumnBinding> &right) {
+                                                     const vector<ColumnBinding> &right) const {
 	if (!ProjectsInput(0)) {
 		return MapBindings(right, right_projection_map);
 	}
@@ -84,7 +84,7 @@ void LogicalJoin::ResolveTypes() {
 	}
 }
 
-void LogicalJoin::GetTableReferences(LogicalOperator &op, unordered_set<TableIndex> &bindings) {
+void LogicalJoin::GetTableReferences(const LogicalOperator &op, unordered_set<TableIndex> &bindings) {
 	auto column_bindings = op.GetColumnBindings();
 	for (auto binding : column_bindings) {
 		bindings.insert(binding.table_index);
@@ -99,8 +99,7 @@ void LogicalJoin::GetExpressionBindings(const Expression &root_expr, unordered_s
 	                                                              });
 }
 
-unique_ptr<LogicalOperator> LogicalJoin::PromoteJoinSide(unique_ptr<LogicalOperator> child,
-                                                         vector<ProjectionIndex> projection_map) {
+LogicalOperatorPtr LogicalJoin::PromoteJoinSide(LogicalOperatorPtr child, vector<ProjectionIndex> projection_map) {
 	if (projection_map.empty()) {
 		return child;
 	}

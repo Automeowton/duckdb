@@ -14,6 +14,7 @@
 #include "duckdb/planner/column_binding.hpp"
 #include "duckdb/planner/logical_tokens.hpp"
 #include "duckdb/common/projection_index.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 #include <functional>
 
@@ -25,7 +26,7 @@ public:
 	virtual ~LogicalOperatorVisitor() {
 	}
 
-	virtual void VisitOperator(unique_ptr<LogicalOperator> &op);
+	virtual void VisitOperator(LogicalOperatorPtr &op);
 	virtual void VisitOperator(LogicalOperator &op);
 	//! Visit an expression through a pointer that can be written to or replaced. Below a shared expression the
 	//! pointer is only valid during the call: the shared expression is copied if the visit changes it
@@ -57,8 +58,7 @@ protected:
 	void VisitOperatorExpressions(LogicalOperator &op);
 	//! Alternatives for VisitOperatorChildren for operators that have a projection map
 	void VisitOperatorWithProjectionMapChildren(LogicalOperator &op);
-	void VisitChildOfOperatorWithProjectionMap(unique_ptr<LogicalOperator> &child,
-	                                           vector<ProjectionIndex> &projection_map);
+	void VisitChildOfOperatorWithProjectionMap(LogicalOperatorPtr &child, vector<ProjectionIndex> &projection_map);
 
 	// The VisitExpressionChildren method is called at the end of every call to VisitExpression to recursively visit all
 	// expressions in an expression tree. It can be overloaded to prevent automatically visiting the entire tree.

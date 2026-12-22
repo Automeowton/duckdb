@@ -164,11 +164,11 @@ TEST_CASE("Expression rewrites preserve compatible result annotations", "[expres
 		parser.ParseQuery(string("SELECT ") + expression + " AS result FROM rewrite_values");
 		Planner planner(*connection.context);
 		planner.CreatePlan(std::move(parser.statements[0]));
-		planner.plan->ResolveOperatorTypes();
+		planner.plan.write().ResolveOperatorTypes();
 		auto type = planner.plan->types[0];
 		Optimizer optimizer(*planner.binder, *connection.context);
 		auto plan = optimizer.Optimize(std::move(planner.plan));
-		plan->ResolveOperatorTypes();
+		plan.write().ResolveOperatorTypes();
 		REQUIRE(plan->types[0] == type);
 		REQUIRE(GetCollations(plan->types[0]) == GetCollations(type));
 		std::function<void(LogicalOperator &)> check_rewrites = [&](LogicalOperator &op) {
@@ -180,10 +180,10 @@ TEST_CASE("Expression rewrites preserve compatible result annotations", "[expres
 				    });
 			});
 			for (auto &child : op.children) {
-				check_rewrites(*child);
+				check_rewrites(child.write());
 			}
 		};
-		check_rewrites(*plan);
+		check_rewrites(plan.write());
 	}
 	connection.Rollback();
 }

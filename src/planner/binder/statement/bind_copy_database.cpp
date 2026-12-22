@@ -28,8 +28,7 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> Binder::BindCopyDatabaseSchema(Catalog &from_database,
-                                                           const Identifier &target_database_name) {
+LogicalOperatorPtr Binder::BindCopyDatabaseSchema(Catalog &from_database, const Identifier &target_database_name) {
 	catalog_entry_vector_t catalog_entries;
 	catalog_entries = PhysicalExport::GetNaiveExportOrder(context, from_database);
 	VerifyExportedTables(context, catalog_entries);
@@ -93,11 +92,10 @@ unique_ptr<LogicalOperator> Binder::BindCopyDatabaseSchema(Catalog &from_databas
 	return make_uniq<LogicalCopyDatabase>(std::move(info));
 }
 
-unique_ptr<LogicalOperator> Binder::BindCopyDatabaseData(Catalog &source_catalog,
-                                                         const Identifier &target_database_name) {
+LogicalOperatorPtr Binder::BindCopyDatabaseData(Catalog &source_catalog, const Identifier &target_database_name) {
 	auto entries = PhysicalExport::GetNaiveExportOrder(context, source_catalog);
 
-	vector<unique_ptr<LogicalOperator>> insert_nodes;
+	vector<LogicalOperatorPtr> insert_nodes;
 	for (auto &table_ref : entries) {
 		if (table_ref.get().type != CatalogType::TABLE_ENTRY) {
 			continue;
@@ -130,7 +128,7 @@ unique_ptr<LogicalOperator> Binder::BindCopyDatabaseData(Catalog &source_catalog
 		auto insert_plan = std::move(bound_insert.plan);
 		insert_nodes.push_back(std::move(insert_plan));
 	}
-	unique_ptr<LogicalOperator> result;
+	LogicalOperatorPtr result;
 	if (insert_nodes.empty()) {
 		vector<LogicalType> result_types;
 		result_types.push_back(LogicalType::BIGINT);
@@ -139,7 +137,7 @@ unique_ptr<LogicalOperator> Binder::BindCopyDatabaseData(Catalog &source_catalog
 		vector<vector<ExpressionPtr>> expressions;
 		expressions.push_back(std::move(expression_list));
 		result = make_uniq<LogicalExpressionGet>(GenerateTableIndex(), std::move(result_types), std::move(expressions));
-		result->children.push_back(make_uniq<LogicalDummyScan>(GenerateTableIndex()));
+		result.write().children.push_back(make_uniq<LogicalDummyScan>(GenerateTableIndex()));
 	} else {
 		// use UNION ALL to combine the individual copy statements into a single node
 		result = UnionOperators(std::move(insert_nodes));
@@ -150,7 +148,7 @@ unique_ptr<LogicalOperator> Binder::BindCopyDatabaseData(Catalog &source_catalog
 BoundStatement Binder::Bind(CopyDatabaseStatement &stmt) {
 	BoundStatement result;
 
-	unique_ptr<LogicalOperator> plan;
+	LogicalOperatorPtr plan;
 	auto &source_catalog = Catalog::GetCatalog(context, stmt.from_database);
 	auto &target_catalog = Catalog::GetCatalog(context, stmt.to_database);
 	if (&source_catalog == &target_catalog) {

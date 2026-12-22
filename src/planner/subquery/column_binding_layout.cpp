@@ -30,7 +30,7 @@ static bool HasLocalColumnLayout(LogicalOperator &op) {
 
 static optional_ptr<LogicalOperator> GetLayoutInput(LogicalOperator &op) {
 	if (op.type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE && op.children.size() == 2) {
-		return *op.children[1];
+		return op.children[1].write();
 	}
 	if (op.children.size() != 1) {
 		return nullptr;
@@ -38,7 +38,7 @@ static optional_ptr<LogicalOperator> GetLayoutInput(LogicalOperator &op) {
 	if (op.type == LogicalOperatorType::LOGICAL_LIMIT ||
 	    (op.type == LogicalOperatorType::LOGICAL_FILTER && op.Cast<LogicalFilter>().projection_map.empty()) ||
 	    (op.type == LogicalOperatorType::LOGICAL_ORDER_BY && op.Cast<LogicalOrder>().projection_map.empty())) {
-		return *op.children[0];
+		return op.children[0].write();
 	}
 	return nullptr;
 }
@@ -113,7 +113,7 @@ idx_t ColumnBindingLayoutCache::GetColumnCount(LogicalOperator &op) {
 		bool missing_input = false;
 		for (idx_t child_index = 0; child_index < node.children.size(); child_index++) {
 			auto &child = node.children[child_index];
-			if (input && input != child.get()) {
+			if (input && input.get() != child.get()) {
 				continue;
 			}
 			if (join) {
@@ -123,9 +123,9 @@ idx_t ColumnBindingLayoutCache::GetColumnCount(LogicalOperator &op) {
 					continue;
 				}
 			}
-			auto entry = entries.find(*child);
+			auto entry = entries.find(child.write());
 			if (entry == entries.end()) {
-				pending.push_back(*child);
+				pending.push_back(child.write());
 				missing_input = true;
 			} else {
 				child_counts[child_index] = entry->second.GetColumnCount();

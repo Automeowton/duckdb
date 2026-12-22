@@ -26,6 +26,11 @@ public:
 
 	ExtraOperatorInfo() : file_filters(""), sample_options(nullptr) {
 	}
+	ExtraOperatorInfo(const ExtraOperatorInfo &other)
+	    : file_filters(other.file_filters), file_filter_expressions(other.file_filter_expressions),
+	      total_files(other.total_files), filtered_files(other.filtered_files),
+	      sample_options(other.sample_options ? other.sample_options->Copy() : nullptr) {
+	}
 	ExtraOperatorInfo(ExtraOperatorInfo &&extra_info) noexcept = default;
 	ExtraOperatorInfo &operator=(ExtraOperatorInfo &&extra_info) noexcept = default;
 

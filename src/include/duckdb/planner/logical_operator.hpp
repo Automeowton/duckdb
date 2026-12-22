@@ -13,6 +13,7 @@
 #include "duckdb/main/profiler/profiler_print_format.hpp"
 #include "duckdb/planner/column_binding.hpp"
 #include "duckdb/planner/expression.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 #include "duckdb/planner/logical_operator_visitor.hpp"
 #include "duckdb/common/case_insensitive_map.hpp"
 #include "duckdb/common/insertion_order_preserving_map.hpp"
@@ -40,10 +41,15 @@ public:
 	LogicalOperator(LogicalOperatorType type, vector<ExpressionPtr> expressions);
 	virtual ~LogicalOperator();
 
+protected:
+	//! Copies an operator: the copy shares the children and the expressions
+	LogicalOperator(const LogicalOperator &other);
+
+public:
 	//! The type of the logical operator
 	LogicalOperatorType type;
 	//! The set of children of the operator
-	vector<unique_ptr<LogicalOperator>> children;
+	vector<LogicalOperatorPtr> children;
 	//! The set of expressions contained within the operator, if any
 	vector<ExpressionPtr> expressions;
 	//! The types returned by this logical operator. Set by calling LogicalOperator::ResolveTypes.
@@ -55,10 +61,10 @@ public:
 public:
 	virtual LogicalPlanSQLExportResult ToSQL(LogicalPlanSQLExportContext &context,
 	                                         const LogicalPlanVerificationPath &path);
-	virtual vector<ColumnBinding> GetColumnBindings();
-	virtual TableIndex GetRootIndex();
+	virtual vector<ColumnBinding> GetColumnBindings() const;
+	virtual TableIndex GetRootIndex() const;
 	static string ColumnBindingsToString(const vector<ColumnBinding> &bindings);
-	void PrintColumnBindings();
+	void PrintColumnBindings() const;
 	static vector<ColumnBinding> GenerateColumnBindings(TableIndex table_idx, idx_t column_count);
 	static vector<LogicalType> MapTypes(const vector<LogicalType> &types,
 	                                    const vector<ProjectionIndex> &projection_map);
@@ -87,19 +93,23 @@ public:
 	virtual InsertionOrderPreservingMap<string> ParamsToString() const;
 	virtual string ToString(optional_ptr<ClientContext> context = nullptr,
 	                        const ProfilerPrintFormat &format = ProfilerPrintFormat::Default()) const;
-	DUCKDB_API void Print();
+	DUCKDB_API void Print() const;
 	//! Debug method: verify that the integrity of expressions & child nodes are maintained
-	virtual void Verify(ClientContext &context);
+	virtual void Verify(ClientContext &context) const;
 
-	void AddChild(unique_ptr<LogicalOperator> child);
+	void AddChild(LogicalOperatorPtr child);
 	virtual idx_t EstimateCardinality(ClientContext &context);
 	void SetEstimatedCardinality(idx_t _estimated_cardinality);
 	void SetParamsEstimatedCardinality(InsertionOrderPreservingMap<string> &result) const;
 
 	virtual void Serialize(Serializer &serializer) const;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
-	virtual unique_ptr<LogicalOperator> Copy(ClientContext &context) const;
+	//! Copies this operator: the copy shares the children and the expressions.
+	//! Throws for the operators that do not support it.
+	virtual unique_ptr<LogicalOperator> Copy() const;
+	//! Copies this operator and everything below it by serializing and deserializing it
+	virtual LogicalOperatorPtr DeepCopy(ClientContext &context) const;
 
 	virtual bool RequireOptimizer() const {
 		return true;

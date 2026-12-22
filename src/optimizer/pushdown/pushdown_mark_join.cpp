@@ -3,9 +3,8 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownMarkJoin(unique_ptr<LogicalOperator> op,
-                                                             unordered_set<TableIndex> &left_bindings,
-                                                             unordered_set<TableIndex> &right_bindings) {
+LogicalOperatorPtr FilterPushdown::PushdownMarkJoin(LogicalOperatorPtr op, unordered_set<TableIndex> &left_bindings,
+                                                    unordered_set<TableIndex> &right_bindings) {
 	auto &join = op->Cast<LogicalComparisonJoin>();
 	D_ASSERT(join.join_type == JoinType::MARK);
 	right_bindings.insert(join.mark_index);
@@ -26,8 +25,8 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownMarkJoin(unique_ptr<LogicalO
 			return PushFinalFilters(left_pushdown.PushdownFilterJoin(std::move(op)));
 		}
 	}
-	left_pushdown.RewriteChild(*op, 0);
-	right_pushdown.RewriteChild(*op, 1);
+	left_pushdown.RewriteChild(op.write(), 0);
+	right_pushdown.RewriteChild(op.write(), 1);
 	return PushFinalFilters(std::move(op));
 }
 

@@ -20,7 +20,7 @@ PhysicalOperator &DuckCatalog::PlanUpdate(ClientContext &context, PhysicalPlanGe
 }
 
 PhysicalOperator &Catalog::PlanUpdate(ClientContext &context, PhysicalPlanGenerator &planner, LogicalUpdate &op) {
-	auto &plan = planner.CreatePlan(*op.children[0]);
+	auto &plan = planner.CreatePlan(op.children[0].write());
 	return PlanUpdate(context, planner, op, plan);
 }
 

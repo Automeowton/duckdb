@@ -35,5 +35,10 @@ public:
 	bool perform_delim = true;
 	bool any_join = false;
 	bool propagate_null_values = true;
+
+public:
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalDependentJoin>(*this);
+	}
 };
 } // namespace duckdb

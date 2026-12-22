@@ -26,10 +26,13 @@ public:
 	TableIndex table_index;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 	idx_t EstimateCardinality(ClientContext &context) override;
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalDummyScan>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 	vector<TableIndex> GetTableIndex() const override;
 	string GetName() const override;
 

@@ -8,24 +8,25 @@
 
 namespace duckdb {
 
-JoinCondition JoinCondition::Copy() const {
-	if (IsComparison()) {
-		JoinCondition copy(left, right, comparison);
-		if (left_stats) {
-			copy.SetLeftStats(left_stats->ToUnique());
-		}
-		if (right_stats) {
-			copy.SetRightStats(right_stats->ToUnique());
-		}
-		return copy;
-	}
+JoinCondition::JoinCondition(const JoinCondition &other)
+    : left(other.left), right(other.right), comparison(other.comparison),
+      left_stats(other.left_stats ? other.left_stats->ToUnique() : nullptr),
+      right_stats(other.right_stats ? other.right_stats->ToUnique() : nullptr) {
+}
 
-	JoinCondition copy(left);
-	const auto &expr_stats = GetExpressionStats();
-	if (expr_stats) {
-		copy.SetExpressionStats(expr_stats->ToUnique());
+JoinCondition &JoinCondition::operator=(const JoinCondition &other) {
+	if (this != &other) {
+		left = other.left;
+		right = other.right;
+		comparison = other.comparison;
+		left_stats = other.left_stats ? other.left_stats->ToUnique() : nullptr;
+		right_stats = other.right_stats ? other.right_stats->ToUnique() : nullptr;
 	}
-	return copy;
+	return *this;
+}
+
+JoinCondition JoinCondition::Copy() const {
+	return JoinCondition(*this);
 }
 
 ExpressionPtr JoinCondition::CreateExpression(JoinCondition cond) {

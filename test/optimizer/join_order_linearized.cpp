@@ -73,7 +73,7 @@ public:
 
 using namespace duckdb;
 
-static unique_ptr<LogicalOperator> PlanLinearizedQuery(Connection &connection, const string &query) {
+static LogicalOperatorPtr PlanLinearizedQuery(Connection &connection, const string &query) {
 	Parser parser(*connection.context);
 	parser.ParseQuery(query);
 	Planner planner(*connection.context);
@@ -86,7 +86,7 @@ static unique_ptr<LogicalOperator> PlanLinearizedQuery(Connection &connection, c
 static LogicalOperator &LinearizedJoinRoot(LogicalOperator &plan) {
 	optional_ptr<LogicalOperator> root = plan;
 	while (root->children.size() == 1) {
-		root = *root->children[0];
+		root = root->children[0].write();
 	}
 	return *root;
 }
@@ -100,7 +100,7 @@ static LogicalRecursiveCTE &LinearizedRecursiveCTE(LogicalOperator &plan) {
 			return op.Cast<LogicalRecursiveCTE>();
 		}
 		for (auto &child : op.children) {
-			pending.push_back(*child);
+			pending.push_back(child.write());
 		}
 	}
 	throw InternalException("Expected a recursive CTE");
@@ -216,7 +216,7 @@ TEST_CASE("Linearized interval DP matches exhaustive additive costs", "[optimize
 	                                            "JOIN t3 USING(k) JOIN t4 USING(k)");
 	JoinOrderOptimizer optimizer(*connection.context);
 	QueryGraphManager graph(*connection.context);
-	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(*plan)));
+	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(plan.write())));
 	CardinalityEstimator estimator(graph.set_manager, graph.GetPredicateModel());
 	CostModel costs(estimator);
 	LinearizedTestContext enumerator(graph, costs, graph.GetQueryGraphEdges());
@@ -332,7 +332,7 @@ TEST_CASE("Rooted IKKBZ orders minimize the tree proxy on small trees", "[optimi
 		auto plan = PlanLinearizedQuery(connection, query);
 		JoinOrderOptimizer optimizer(*connection.context);
 		QueryGraphManager graph(*connection.context);
-		REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(*plan)));
+		REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(plan.write())));
 		CardinalityEstimator estimator(graph.set_manager, graph.GetPredicateModel());
 		CostModel costs(estimator);
 		LinearizedTestContext enumerator(graph, costs, graph.GetQueryGraphEdges());
@@ -443,7 +443,7 @@ TEST_CASE("Linearized selectivity ties survive fractional input populations", "[
 	auto plan = PlanLinearizedQuery(connection, "SELECT * FROM a JOIN b USING(k) JOIN c USING(k)");
 	JoinOrderOptimizer optimizer(*connection.context);
 	QueryGraphManager graph(*connection.context);
-	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(*plan)));
+	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(plan.write())));
 	auto stats = graph.relation_manager.GetRelationStats();
 	vector<CardinalityValue> rows {135086, 7248868.8, 2967144};
 	REQUIRE(stats.size() == rows.size());
@@ -480,7 +480,7 @@ TEST_CASE("IKKBZ chooses the cheapest rooted order rather than the smallest inpu
 	                                            "JOIN c ON b.bc=c.bc JOIN d ON c.cd=d.cd");
 	JoinOrderOptimizer optimizer(*connection.context);
 	QueryGraphManager graph(*connection.context);
-	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(*plan)));
+	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(plan.write())));
 	auto stats = graph.relation_manager.GetRelationStats();
 	vector<idx_t> cardinalities {1, 100, 10000, 100};
 	REQUIRE(stats.size() == cardinalities.size());
@@ -529,7 +529,7 @@ TEST_CASE("Linearized eligibility preserves complete plans and greedy fallbacks"
 		auto plan = PlanLinearizedQuery(connection, query);
 		JoinOrderOptimizer optimizer(*connection.context);
 		QueryGraphManager graph(*connection.context);
-		REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(*plan)));
+		REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(plan.write())));
 		CardinalityEstimator estimator(graph.set_manager, graph.GetPredicateModel());
 		CostModel costs(estimator);
 		LinearizedTestContext enumerator(graph, costs, graph.GetQueryGraphEdges());
@@ -562,11 +562,11 @@ TEST_CASE("Recursive memory preference can invert above an interval", "[optimize
 	    WITH RECURSIVE r(k) AS (
 	        SELECT 1 UNION ALL SELECT r.k+1 FROM r JOIN a ON r.k=a.k JOIN b ON r.k=b.k
 	    ) SELECT * FROM r)");
-	auto &cte = LinearizedRecursiveCTE(*plan);
+	auto &cte = LinearizedRecursiveCTE(plan.write());
 	JoinOrderOptimizer optimizer(*connection.context);
 	InitializeLinearizedRecursiveMember(optimizer, cte);
 	QueryGraphManager graph(*connection.context);
-	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(*cte.children[1])));
+	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(cte.children[1].write())));
 	REQUIRE(graph.relation_manager.HasRecursiveRelations());
 	CardinalityEstimator estimator(graph.set_manager, graph.GetPredicateModel());
 	CostModel costs(estimator);
@@ -635,7 +635,7 @@ TEST_CASE("Linearized dispatch completes the chosen order and retains the best c
 		auto plan = PlanLinearizedQuery(connection, query);
 		JoinOrderOptimizer optimizer(*connection.context);
 		QueryGraphManager graph(*connection.context);
-		REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(*plan)));
+		REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(plan.write())));
 		CardinalityEstimator estimator(graph.set_manager, graph.GetPredicateModel());
 		CostModel costs(estimator);
 		PlanEnumerator coordinator(graph, costs, graph.GetQueryGraphEdges());
@@ -680,7 +680,7 @@ TEST_CASE("Completed linearized search handles empty inputs", "[optimizer][join_
 	auto plan = PlanLinearizedQuery(connection, query);
 	JoinOrderOptimizer optimizer(*connection.context);
 	QueryGraphManager graph(*connection.context);
-	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(*plan)));
+	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(plan.write())));
 	CardinalityEstimator estimator(graph.set_manager, graph.GetPredicateModel());
 	CostModel costs(estimator);
 	LinearizedTestContext enumerator(graph, costs, graph.GetQueryGraphEdges());
@@ -707,11 +707,11 @@ TEST_CASE("Zero work with recursive memory excess still needs interval search", 
 	        UNION ALL SELECT r.ra+1, r.rb+1 FROM r JOIN a ON r.ra=a.ra
 	            JOIN b ON a.ab=b.ab AND r.rb=b.rb
 	    ) SELECT * FROM r)");
-	auto &cte = LinearizedRecursiveCTE(*plan);
+	auto &cte = LinearizedRecursiveCTE(plan.write());
 	JoinOrderOptimizer optimizer(*connection.context);
 	InitializeLinearizedRecursiveMember(optimizer, cte);
 	QueryGraphManager graph(*connection.context);
-	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(*cte.children[1])));
+	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(cte.children[1].write())));
 	REQUIRE(graph.relation_manager.HasRecursiveRelations());
 	auto stats = graph.relation_manager.GetRelationStats();
 	auto large_rows = BufferManager::GetBufferManager(*connection.context).GetOperatorMemoryLimit() * 4;
@@ -779,11 +779,11 @@ TEST_CASE("Complete contenders preserve the input plan across recursive memory i
 	        SELECT 1 UNION ALL SELECT r.ra+1 FROM r JOIN
 	            (a JOIN (b JOIN c ON b.bc=c.bc) ON a.ab=b.ab) ON r.ra=a.ra
 	    ) SELECT * FROM r)");
-	auto &cte = LinearizedRecursiveCTE(*plan);
+	auto &cte = LinearizedRecursiveCTE(plan.write());
 	JoinOrderOptimizer optimizer(*connection.context);
 	InitializeLinearizedRecursiveMember(optimizer, cte);
 	QueryGraphManager graph(*connection.context);
-	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(*cte.children[1])));
+	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(cte.children[1].write())));
 	REQUIRE(graph.relation_manager.NumRelations() == 4);
 	auto &root = LinearizedTotalSet(graph);
 	auto memory = static_cast<double>(BufferManager::GetBufferManager(*connection.context).GetOperatorMemoryLimit());
@@ -860,7 +860,7 @@ TEST_CASE("Interval DP can use a cyclic edge omitted from the ranking tree", "[o
 	    PlanLinearizedQuery(connection, "SELECT * FROM a JOIN b ON a.ab=b.ab JOIN c ON b.bc=c.bc AND a.ac=c.ac");
 	JoinOrderOptimizer optimizer(*connection.context);
 	QueryGraphManager graph(*connection.context);
-	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(*plan)));
+	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(plan.write())));
 	auto stats = graph.relation_manager.GetRelationStats();
 	REQUIRE(stats.size() == 3);
 	for (idx_t i = 0; i < stats.size(); i++) {
@@ -905,7 +905,7 @@ TEST_CASE("Interval trials skip infeasible splits without mutating their inputs"
 	auto plan = PlanLinearizedQuery(connection, "SELECT * FROM t a JOIN t b ON a.a=b.a JOIN t c ON b.b=c.b");
 	JoinOrderOptimizer optimizer(*connection.context);
 	QueryGraphManager graph(*connection.context);
-	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(*plan)));
+	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(plan.write())));
 	CardinalityEstimator estimator(graph.set_manager, graph.GetPredicateModel());
 	CostModel costs(estimator);
 	LinearizedTestContext inputs(graph, costs, graph.GetQueryGraphEdges());
@@ -947,7 +947,7 @@ TEST_CASE("Generalized schedules retain a legal interval parenthesization", "[op
 		auto plan = PlanLinearizedQuery(connection, query);
 		JoinOrderOptimizer optimizer(*connection.context);
 		QueryGraphManager graph(*connection.context);
-		REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(*plan)));
+		REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(plan.write())));
 		CardinalityEstimator estimator(graph.set_manager, graph.GetPredicateModel());
 		CostModel costs(estimator);
 		LinearizedTestContext enumerator(graph, costs, graph.GetQueryGraphEdges());
@@ -990,7 +990,7 @@ TEST_CASE("Nonseparable hyperedges retain a complete witness through approximate
 	                                "SELECT * FROM a JOIN b ON a.k=b.k JOIN c ON a.k+b.k=c.k JOIN d ON a.k+c.k=d.k");
 	JoinOrderOptimizer optimizer(*connection.context);
 	QueryGraphManager graph(*connection.context);
-	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(*plan)));
+	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(plan.write())));
 	CardinalityEstimator estimator(graph.set_manager, graph.GetPredicateModel());
 	CostModel costs(estimator);
 	LinearizedTestContext enumerator(graph, costs, graph.GetQueryGraphEdges());
@@ -1019,7 +1019,7 @@ TEST_CASE("Generalized search obtains a witness after required cross-product act
 	auto plan = PlanLinearizedQuery(connection, "SELECT * FROM a,b,c WHERE a.k+b.k=c.k");
 	JoinOrderOptimizer optimizer(*connection.context);
 	QueryGraphManager graph(*connection.context);
-	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(*plan)));
+	REQUIRE(graph.Build(optimizer, LinearizedJoinRoot(plan.write())));
 	CardinalityEstimator estimator(graph.set_manager, graph.GetPredicateModel());
 	CostModel costs(estimator);
 	LinearizedTestContext enumerator(graph, costs, graph.GetQueryGraphEdges());

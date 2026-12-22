@@ -19,6 +19,7 @@
 #include "duckdb/optimizer/join_order/relation_manager.hpp"
 #include "duckdb/optimizer/join_order/join_order_operator.hpp"
 #include "duckdb/planner/expression.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -28,11 +29,11 @@ struct CardinalityStage;
 
 struct GenerateJoinRelation {
 public:
-	GenerateJoinRelation(optional_ptr<JoinRelationSet> set, unique_ptr<LogicalOperator> op_p, RelationStats stats_p);
+	GenerateJoinRelation(optional_ptr<JoinRelationSet> set, LogicalOperatorPtr op_p, RelationStats stats_p);
 
 public:
 	optional_ptr<JoinRelationSet> set;
-	unique_ptr<LogicalOperator> op;
+	LogicalOperatorPtr op;
 	RelationStats stats;
 };
 
@@ -59,7 +60,7 @@ public:
 	                                             PlanEstimateUpdate update_estimates = PlanEstimateUpdate::KEEP);
 
 	//! Reconstruct the logical plan using the plan found by the plan enumerator
-	GenerateJoinRelation Reconstruct(unique_ptr<LogicalOperator> plan, CardinalityEstimator &estimator);
+	GenerateJoinRelation Reconstruct(LogicalOperatorPtr plan, CardinalityEstimator &estimator);
 
 	//! Connectivity and candidate legality.
 	//! Plan enumerator may not find a full plan and therefore will need to create cross  products to create edges.
@@ -131,15 +132,15 @@ private:
 
 	//! Consume the selected plan and expressions exactly once.
 	void ClearExtractedExpressions();
-	GenerateJoinRelation GenerateJoins(vector<unique_ptr<LogicalOperator>> &extracted_relations,
+	GenerateJoinRelation GenerateJoins(vector<LogicalOperatorPtr> &extracted_relations,
 	                                   vector<JoinReconstructionStep> &steps, CardinalityEstimator &estimator);
 	GenerateJoinRelation ReconstructJoinNode(JoinReconstructionStep &step,
-	                                         vector<unique_ptr<LogicalOperator>> &extracted_relations,
+	                                         vector<LogicalOperatorPtr> &extracted_relations,
 	                                         vector<GenerateJoinRelation> &children, CardinalityEstimator &estimator);
-	unique_ptr<LogicalOperator> ReconstructOperatorOccurrence(JoinOrderOperator &descriptor, GenerateJoinRelation &left,
-	                                                          GenerateJoinRelation &right);
-	unique_ptr<LogicalOperator> ReconstructPredicateJoin(DPJoinNode &node, GenerateJoinRelation &left,
-	                                                     GenerateJoinRelation &right);
+	LogicalOperatorPtr ReconstructOperatorOccurrence(JoinOrderOperator &descriptor, GenerateJoinRelation &left,
+	                                                 GenerateJoinRelation &right);
+	LogicalOperatorPtr ReconstructPredicateJoin(DPJoinNode &node, GenerateJoinRelation &left,
+	                                            GenerateJoinRelation &right);
 
 public:
 	//! Region inputs and canonical relation-set identities.

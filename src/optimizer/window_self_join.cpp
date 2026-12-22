@@ -136,11 +136,11 @@ static ExpressionPtr TranslateAggregate(ClientContext &client, const BoundWindow
 WindowSelfJoinOptimizer::WindowSelfJoinOptimizer(Optimizer &optimizer) : optimizer(optimizer) {
 }
 
-unique_ptr<LogicalOperator> WindowSelfJoinOptimizer::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr WindowSelfJoinOptimizer::Optimize(LogicalOperatorPtr op) {
 	ColumnBindingReplacer replacer;
 	op = OptimizeInternal(std::move(op), replacer);
 	if (!replacer.replacement_bindings.empty()) {
-		replacer.VisitOperator(*op);
+		replacer.VisitOperator(op.write());
 	}
 	return op;
 }
@@ -217,13 +217,12 @@ bool WindowSelfJoinOptimizer::CanOptimize(const LogicalOperator &op) {
 	return false;
 }
 
-unique_ptr<LogicalOperator> WindowSelfJoinOptimizer::OptimizeInternal(unique_ptr<LogicalOperator> op,
-                                                                      ColumnBindingReplacer &replacer) {
+LogicalOperatorPtr WindowSelfJoinOptimizer::OptimizeInternal(LogicalOperatorPtr op, ColumnBindingReplacer &replacer) {
 	if (op->type == LogicalOperatorType::LOGICAL_PREPARE) {
 		parameter_data = op->Cast<LogicalPrepare>().prepared->value_map;
 	}
 	if (op->type == LogicalOperatorType::LOGICAL_WINDOW) {
-		auto &window = op->Cast<LogicalWindow>();
+		auto &window = op.write().Cast<LogicalWindow>();
 
 		// Check recursively
 		window.children[0] = OptimizeInternal(std::move(window.children[0]), replacer);
@@ -248,7 +247,7 @@ unique_ptr<LogicalOperator> WindowSelfJoinOptimizer::OptimizeInternal(unique_ptr
 
 		// --- Transformation ---
 		// try to copy the LHS
-		unique_ptr<LogicalOperator> copy_child;
+		LogicalOperatorPtr copy_child;
 		// Reuse the LogicalOperatorDeepCopy from CTE inlining, as the copying requirements are similar (copying an
 		// operator subtree and replacing table indices)
 		LogicalOperatorDeepCopy deep_copy(optimizer.binder, parameter_data);
@@ -303,7 +302,7 @@ unique_ptr<LogicalOperator> WindowSelfJoinOptimizer::OptimizeInternal(unique_ptr
 		}
 
 		// Inner Join on the partition keys, or cross join against the aggregate
-		unique_ptr<LogicalOperator> join;
+		LogicalOperatorPtr join;
 		if (partitions.empty()) {
 			join = LogicalCrossProduct::Create(std::move(original_child), std::move(agg_op));
 		} else {
@@ -316,10 +315,10 @@ unique_ptr<LogicalOperator> WindowSelfJoinOptimizer::OptimizeInternal(unique_ptr
 				                                          ExpressionType::COMPARE_NOT_DISTINCT_FROM));
 			}
 			join = std::move(cjoin);
-			join->children.push_back(std::move(original_child));
-			join->children.push_back(std::move(agg_op));
+			join.write().children.push_back(std::move(original_child));
+			join.write().children.push_back(std::move(agg_op));
 		}
-		join->ResolveOperatorTypes();
+		join.write().ResolveOperatorTypes();
 
 		// Replace aggregate bindings
 		// Old window column: (window.window_index, x)
@@ -332,7 +331,7 @@ unique_ptr<LogicalOperator> WindowSelfJoinOptimizer::OptimizeInternal(unique_ptr
 
 		return join;
 	} else if (!op->children.empty()) {
-		for (auto &child : op->children) {
+		for (auto &child : op.write().children) {
 			child = OptimizeInternal(std::move(child), replacer);
 		}
 	}

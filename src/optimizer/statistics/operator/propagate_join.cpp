@@ -17,7 +17,7 @@
 
 namespace duckdb {
 
-bool StatisticsPropagator::HandleJoinNeverMatches(LogicalJoin &join, unique_ptr<LogicalOperator> &node_ptr) {
+bool StatisticsPropagator::HandleJoinNeverMatches(LogicalJoin &join, LogicalOperatorPtr &node_ptr) {
 	if (!ChangesPlan()) {
 		return false;
 	}
@@ -70,7 +70,7 @@ static void AddProjectedColumns(vector<ProjectionIndex> &result, const vector<Pr
 	}
 }
 
-bool StatisticsPropagator::HandleJoinAlwaysMatches(LogicalJoin &join, unique_ptr<LogicalOperator> &node_ptr) {
+bool StatisticsPropagator::HandleJoinAlwaysMatches(LogicalJoin &join, LogicalOperatorPtr &node_ptr) {
 	if (!ChangesPlan()) {
 		return false;
 	}
@@ -94,7 +94,7 @@ bool StatisticsPropagator::HandleJoinAlwaysMatches(LogicalJoin &join, unique_ptr
 		limit->SetEstimatedCardinality(1);
 		limit->AddChild(std::move(join.children[1]));
 		auto cross_product = LogicalCrossProduct::Create(std::move(join.children[0]), std::move(limit));
-		cross_product->SetEstimatedCardinality(join.estimated_cardinality);
+		cross_product.write().SetEstimatedCardinality(join.estimated_cardinality);
 		node_ptr = LogicalJoin::PromoteJoinSide(std::move(cross_product), std::move(projection_map));
 		return true;
 	}
@@ -108,7 +108,7 @@ bool StatisticsPropagator::HandleJoinAlwaysMatches(LogicalJoin &join, unique_ptr
 			                    left_count);
 		}
 		auto cross_product = LogicalCrossProduct::Create(std::move(join.children[0]), std::move(join.children[1]));
-		cross_product->SetEstimatedCardinality(join.estimated_cardinality);
+		cross_product.write().SetEstimatedCardinality(join.estimated_cardinality);
 		node_ptr = LogicalJoin::PromoteJoinSide(std::move(cross_product), std::move(projection_map));
 		return true;
 	}
@@ -142,7 +142,7 @@ static optional_ptr<const Expression> GetFilterColumn(ClientContext &context, co
 	return column;
 }
 
-void StatisticsPropagator::PropagateStatistics(LogicalComparisonJoin &join, unique_ptr<LogicalOperator> &node_ptr) {
+void StatisticsPropagator::PropagateStatistics(LogicalComparisonJoin &join, LogicalOperatorPtr &node_ptr) {
 	// every condition is evaluated over the candidate pairs of the join inputs, so the verification statistics of
 	// the condition expressions are derived from the input statistics before any condition narrows them
 	for (auto &condition : join.conditions) {
@@ -319,7 +319,7 @@ void StatisticsPropagator::PropagateStatistics(LogicalComparisonJoin &join, uniq
 	}
 }
 
-void StatisticsPropagator::PropagateStatistics(LogicalAnyJoin &join, unique_ptr<LogicalOperator> &node_ptr) {
+void StatisticsPropagator::PropagateStatistics(LogicalAnyJoin &join, LogicalOperatorPtr &node_ptr) {
 	// propagate the expression into the join condition
 	// note that a condition that is TRUE_OR_NULL does not always match: a NULL condition rejects the pair
 	PropagateExpression(join.condition);
@@ -364,8 +364,7 @@ void StatisticsPropagator::MultiplyCardinalities(unique_ptr<NodeStatistics> &sta
 	}
 }
 
-unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalJoin &join,
-                                                                     unique_ptr<LogicalOperator> &node_ptr) {
+unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalJoin &join, LogicalOperatorPtr &node_ptr) {
 	// first propagate through the children of the join
 	auto left_stats = PropagateStatistics(join.children[0]);
 	auto right_stats = PropagateStatistics(join.children[1]);
@@ -478,7 +477,7 @@ static void MaxCardinalities(unique_ptr<NodeStatistics> &stats, NodeStatistics &
 }
 
 unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalPositionalJoin &join,
-                                                                     unique_ptr<LogicalOperator> &node_ptr) {
+                                                                     LogicalOperatorPtr &node_ptr) {
 	D_ASSERT(join.type == LogicalOperatorType::LOGICAL_POSITIONAL_JOIN);
 
 	// first propagate through the children of the join
@@ -523,7 +522,7 @@ unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalPosi
 	return std::move(node_stats);
 }
 
-void StatisticsPropagator::CreateFilterFromJoinStats(unique_ptr<LogicalOperator> &child, ExpressionPtr &expr,
+void StatisticsPropagator::CreateFilterFromJoinStats(LogicalOperatorPtr &child, ExpressionPtr &expr,
                                                      const BaseStatistics &stats_before,
                                                      const BaseStatistics &stats_after) {
 	// Defer join-derived filters until after join ordering.
@@ -568,13 +567,13 @@ void StatisticsPropagator::CreateFilterFromJoinStats(unique_ptr<LogicalOperator>
 	child = std::move(filter);
 
 	for (auto &filter_expr : filter_exprs) {
-		child->expressions.emplace_back(std::move(filter_expr));
+		child.write().expressions.emplace_back(std::move(filter_expr));
 	}
 
 	FilterPushdown filter_pushdown(optimizer);
 	child = filter_pushdown.Rewrite(std::move(child));
 	// Filter pushdown can introduce operators below an already propagated child.
-	child->ResolveOperatorTypes();
+	child.write().ResolveOperatorTypes();
 	PropagateExpression(expr);
 }
 

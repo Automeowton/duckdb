@@ -48,7 +48,7 @@ class GroupByTopKey {
 public:
 	explicit GroupByTopKey(Optimizer &optimizer);
 
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr op);
 
 private:
 	//! A matched TOP_N -> PROJECTION* -> AGGREGATE chain
@@ -63,12 +63,12 @@ private:
 
 private:
 	//! LIMIT over a grouped aggregate -> Top-N over the aggregate
-	unique_ptr<LogicalOperator> LimitToTopN(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr LimitToTopN(LogicalOperatorPtr op);
 	bool TryMatch(LogicalOperator &op, TopKeyMatch &match);
 	void Rewrite(LogicalAggregate &aggregate, TopKeyMatch &match);
 	//! Computes the keys that are not columns of the input in a projection below the aggregate
-	unique_ptr<LogicalOperator> MaterializeKeys(LogicalAggregate &aggregate, unique_ptr<LogicalOperator> input,
-	                                            vector<BoundOrderByNode> &keys);
+	LogicalOperatorPtr MaterializeKeys(LogicalAggregate &aggregate, LogicalOperatorPtr input,
+	                                   vector<BoundOrderByNode> &keys);
 
 private:
 	Optimizer &optimizer;

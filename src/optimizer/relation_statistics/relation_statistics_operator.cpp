@@ -116,11 +116,11 @@ static CardinalityValue EstimateFullJoinCardinality(LogicalComparisonJoin &join,
 	    !rhs->current_domain.IsObserved()) {
 		return fallback;
 	}
-	auto left_origin = ColumnOriginHelper::GetTableColumnOrigin(*join.children[0], condition.GetLHS());
+	auto left_origin = ColumnOriginHelper::GetTableColumnOrigin(join.children[0].write(), condition.GetLHS());
 	if (!left_origin) {
 		return fallback;
 	}
-	auto right_origin = ColumnOriginHelper::GetTableColumnOrigin(*join.children[1], condition.GetRHS());
+	auto right_origin = ColumnOriginHelper::GetTableColumnOrigin(join.children[1].write(), condition.GetRHS());
 	if (!right_origin) {
 		return fallback;
 	}
@@ -618,7 +618,7 @@ static optional<RelationStats> ExtractSetOperationStats(LogicalSetOperation &set
 	if (setop.type == LogicalOperatorType::LOGICAL_UNION && child_stats.size() > 1) {
 		child_origins.reserve(child_stats.size());
 		for (idx_t child_index = 0; child_index < child_stats.size(); child_index++) {
-			child_origins.push_back(ColumnOriginHelper::GetTableColumnOrigins(*setop.children[child_index]));
+			child_origins.push_back(ColumnOriginHelper::GetTableColumnOrigins(setop.children[child_index].write()));
 		}
 	}
 

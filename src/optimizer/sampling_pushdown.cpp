@@ -6,11 +6,11 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> SamplingPushdown::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr SamplingPushdown::Optimize(LogicalOperatorPtr op) {
 	if (op->type == LogicalOperatorType::LOGICAL_SAMPLE && !op->children.empty() &&
 	    op->children[0]->type == LogicalOperatorType::LOGICAL_GET && op->children[0]->children.empty()) {
-		auto &sample_op = op->Cast<LogicalSample>();
-		auto &get = op->children[0]->Cast<LogicalGet>();
+		auto &sample_op = op.write().Cast<LogicalSample>();
+		auto &get = op.write().children[0].write().Cast<LogicalGet>();
 		const auto &sample_options = *sample_op.sample_options;
 		const bool has_filters = get.table_filters.HasFilters() || get.dynamic_filters;
 		const bool can_push_system_sample =
@@ -37,7 +37,7 @@ unique_ptr<LogicalOperator> SamplingPushdown::Optimize(unique_ptr<LogicalOperato
 			}
 
 			get.extra_info.sample_options = std::move(sample_op.sample_options);
-			op = std::move(op->children[0]);
+			op = std::move(op.write().children[0]);
 
 			if (is_row_count_sampling) {
 				// Wrap with LIMIT to ensure exact row count and enable early stopping.
@@ -49,7 +49,7 @@ unique_ptr<LogicalOperator> SamplingPushdown::Optimize(unique_ptr<LogicalOperato
 			}
 		}
 	}
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		child = Optimize(std::move(child));
 	}
 	return op;

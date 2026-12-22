@@ -8,6 +8,7 @@
 
 #pragma once
 #include "duckdb/optimizer/type_pushdown.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -46,7 +47,7 @@ class ScalarFnPushdown {
 public:
 	explicit inline ScalarFnPushdown(ClientContext &context) : context(context) {
 	}
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op) {
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr op) {
 		return PushdownOptimize<ScalarFnCollect, ScalarFnReplace>(context, std::move(op));
 	}
 

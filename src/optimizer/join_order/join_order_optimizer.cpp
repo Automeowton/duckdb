@@ -29,15 +29,14 @@ const shared_ptr<const JoinOrderSourceStats> &JoinOrderOptimizer::GetSourceStats
 	return source_stats;
 }
 
-unique_ptr<LogicalOperator> JoinOrderOptimizer::Optimize(unique_ptr<LogicalOperator> plan,
-                                                         optional_ptr<RelationStats> stats) {
+LogicalOperatorPtr JoinOrderOptimizer::Optimize(LogicalOperatorPtr plan, optional_ptr<RelationStats> stats) {
 	if (depth > MAX_RECURSION_DEPTH) {
 		// Very deep plans will eventually consume quite some stack space
 		// Returning the current plan is always a valid choice
 		return plan;
 	}
 
-	auto &op = *plan;
+	auto &op = plan.write();
 	if (!source_stats) {
 		source_stats = make_shared_ptr<JoinOrderSourceStats>(context, op);
 	}
@@ -46,7 +45,7 @@ unique_ptr<LogicalOperator> JoinOrderOptimizer::Optimize(unique_ptr<LogicalOpera
 	auto graph = make_uniq<QueryGraphManager>(context);
 	bool reorderable = graph->Build(*this, op);
 
-	unique_ptr<LogicalOperator> new_logical_plan = nullptr;
+	LogicalOperatorPtr new_logical_plan = nullptr;
 	RelationStats output_stats;
 
 	auto &relation_manager = graph->relation_manager;
@@ -97,7 +96,7 @@ unique_ptr<LogicalOperator> JoinOrderOptimizer::Optimize(unique_ptr<LogicalOpera
 		new_logical_plan = std::move(plan); // NOLINT: plan is only moved when reconstruction succeeded
 		if (!reorderable && relation_manager.NumRelations() == 1) {
 			auto &relation_stats = relation_manager.GetRelation(RelationIndex(0)).stats;
-			new_logical_plan->SetEstimatedCardinality(relation_stats.GetCardinalityForPlan());
+			new_logical_plan.write().SetEstimatedCardinality(relation_stats.GetCardinalityForPlan());
 			if (relation_manager.HasCompleteStats()) {
 				auto relations = relation_manager.GetRelations();
 				D_ASSERT(&relations[0]->op == new_logical_plan.get());
@@ -105,7 +104,7 @@ unique_ptr<LogicalOperator> JoinOrderOptimizer::Optimize(unique_ptr<LogicalOpera
 			}
 		}
 		if (output_stats.stats_initialized) {
-			new_logical_plan->SetEstimatedCardinality(output_stats.GetCardinalityForPlan());
+			new_logical_plan.write().SetEstimatedCardinality(output_stats.GetCardinalityForPlan());
 		}
 	}
 
@@ -115,7 +114,7 @@ unique_ptr<LogicalOperator> JoinOrderOptimizer::Optimize(unique_ptr<LogicalOpera
 	}
 
 	if (new_logical_plan->type == LogicalOperatorType::LOGICAL_EXPLAIN) {
-		new_logical_plan->SetEstimatedCardinality(3);
+		new_logical_plan.write().SetEstimatedCardinality(3);
 	}
 
 	return new_logical_plan;

@@ -98,18 +98,19 @@ LimitSQLExporter::LimitExpressionResult LimitSQLExporter::ResolveLimitColumn(con
 	}
 	auto column = NumericCast<idx_t>(found - bindings.begin());
 	if (input.type == LogicalOperatorType::LOGICAL_PROJECTION) {
-		return ExportLimitExpression(*input.expressions[column], *input.children[0],
+		return ExportLimitExpression(*input.expressions[column], input.children[0].write(),
 		                             LogicalPlanSQLExportHelpers::PlanChildPath(path, 0),
 		                             LogicalPlanSQLExportHelpers::PlanExpressionPath(path, column));
 	}
 	if (input.type == LogicalOperatorType::LOGICAL_ORDER_BY) {
-		return ResolveLimitColumn(binding, *input.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+		return ResolveLimitColumn(binding, input.children[0].write(),
+		                          LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	}
 	if (input.type != LogicalOperatorType::LOGICAL_CROSS_PRODUCT) {
 		return LimitBindingFailure(path);
 	}
 	for (idx_t child_index = 0; child_index < input.children.size(); child_index++) {
-		auto &child = *input.children[child_index];
+		auto &child = input.children[child_index].write();
 		auto child_bindings = child.GetColumnBindings();
 		auto child_column = std::find(child_bindings.begin(), child_bindings.end(), binding);
 		if (child_column == child_bindings.end()) {
@@ -219,9 +220,10 @@ LogicalPlanVerificationResult<LimitSQLExport> LimitSQLExporter::Export(LogicalLi
 		case LimitNodeType::EXPRESSION_VALUE:
 		case LimitNodeType::EXPRESSION_PERCENTAGE: {
 			if (!value.GetExpression()->IsScalar()) {
-				auto expression = ExportLimitExpression(
-				    *value.GetExpression(), *limit.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0),
-				    LogicalPlanSQLExportHelpers::PlanExpressionPath(path, expression_ordinal++));
+				auto expression =
+				    ExportLimitExpression(*value.GetExpression(), limit.children[0].write(),
+				                          LogicalPlanSQLExportHelpers::PlanChildPath(path, 0),
+				                          LogicalPlanSQLExportHelpers::PlanExpressionPath(path, expression_ordinal++));
 				if (expression.HasError()) {
 					return LogicalPlanVerificationResult<LimitSQLExport>::Failure(expression);
 				}
@@ -277,8 +279,8 @@ LogicalPlanSQLExportResult LogicalLimit::ToSQL(LogicalPlanSQLExportContext &expo
 	}
 	auto &modifier = exported.GetValue().modifier;
 	auto &sources = exported.GetValue().sources;
-	auto child =
-	    export_context.ExportChild(*limit.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0), sources);
+	auto child = export_context.ExportChild(limit.children[0].write(),
+	                                        LogicalPlanSQLExportHelpers::PlanChildPath(path, 0), sources);
 	if (child.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(child);
 	}

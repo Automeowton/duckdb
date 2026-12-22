@@ -10,7 +10,7 @@
 namespace duckdb {
 
 void ApplyFunctionalDependencies::VisitLogicalOrder(LogicalOrder &order) {
-	result = properties.GetUniqueSets(*order.children[0]);
+	result = properties.GetUniqueSets(order.children[0].write());
 	VisitOrderBys(order.orders);
 }
 
@@ -179,7 +179,7 @@ void ApplyFunctionalDependencies::VisitOperator(LogicalOperator &op) {
 		VisitLogicalOrder(op.Cast<LogicalOrder>());
 		break;
 	case LogicalOperatorType::LOGICAL_WINDOW:
-		result = properties.GetUniqueSets(*op.children[0]);
+		result = properties.GetUniqueSets(op.children[0].write());
 		VisitOperatorExpressions(op);
 		break;
 	default:

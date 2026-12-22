@@ -5,17 +5,21 @@ namespace duckdb {
 LogicalSample::LogicalSample() : LogicalOperator(LogicalOperatorType::LOGICAL_SAMPLE) {
 }
 
-LogicalSample::LogicalSample(unique_ptr<SampleOptions> sample_options_p, unique_ptr<LogicalOperator> child)
+LogicalSample::LogicalSample(unique_ptr<SampleOptions> sample_options_p, LogicalOperatorPtr child)
     : LogicalOperator(LogicalOperatorType::LOGICAL_SAMPLE), sample_options(std::move(sample_options_p)) {
 	children.push_back(std::move(child));
 }
 
-vector<ColumnBinding> LogicalSample::GetColumnBindings() {
+LogicalSample::LogicalSample(const LogicalSample &other)
+    : LogicalOperator(other), sample_options(other.sample_options ? other.sample_options->Copy() : nullptr) {
+}
+
+vector<ColumnBinding> LogicalSample::GetColumnBindings() const {
 	return children[0]->GetColumnBindings();
 }
 
 idx_t LogicalSample::EstimateCardinality(ClientContext &context) {
-	auto child_cardinality = children[0]->EstimateCardinality(context);
+	auto child_cardinality = children[0].write().EstimateCardinality(context);
 	if (sample_options->is_percentage) {
 		double sample_cardinality =
 		    double(child_cardinality) * (sample_options->sample_size.GetValue<double>() / 100.0);

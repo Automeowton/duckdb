@@ -180,7 +180,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalCreateIndex &op) {
 	}
 
 	D_ASSERT(op.children.size() == 1);
-	auto &get = op.children[0]->Cast<LogicalGet>();
+	auto &get = op.children[0].write().Cast<LogicalGet>();
 	if (!index_type->create_plan) {
 		auto &scan_bind_data = get.bind_data.write().Cast<TableScanBindData>();
 		scan_bind_data.index_template = CreateIndexTemplate(context, op, *index_type);
@@ -188,7 +188,7 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalCreateIndex &op) {
 			scan_bind_data.index_build_info = CreateIndexBuildInfo(op);
 		}
 	}
-	auto &scan = CreatePlanRecursive(*op.children[0]);
+	auto &scan = CreatePlanRecursive(op.children[0].write());
 
 	// Index has a plan replacement function
 	if (index_type->create_plan) {

@@ -6,8 +6,8 @@
 
 namespace duckdb {
 
-void LogicalOperatorVisitor::VisitOperator(unique_ptr<LogicalOperator> &op) {
-	VisitOperator(*op);
+void LogicalOperatorVisitor::VisitOperator(LogicalOperatorPtr &op) {
+	VisitOperator(op.write());
 }
 
 void LogicalOperatorVisitor::VisitOperator(LogicalOperator &op) {
@@ -76,7 +76,7 @@ void LogicalOperatorVisitor::RemapProjectionMap(vector<ProjectionIndex> &project
 	projection_map = std::move(new_projection_map);
 }
 
-void LogicalOperatorVisitor::VisitChildOfOperatorWithProjectionMap(unique_ptr<LogicalOperator> &child,
+void LogicalOperatorVisitor::VisitChildOfOperatorWithProjectionMap(LogicalOperatorPtr &child,
                                                                    vector<ProjectionIndex> &projection_map) {
 	const auto child_bindings_before = child->GetColumnBindings();
 	VisitOperator(child);

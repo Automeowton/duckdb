@@ -56,7 +56,8 @@ public:
 			for (auto &consumer : info.consumers) {
 				eligible &= !consumer.ref.is_recurring && consumer.ref.correlated_columns == 0;
 			}
-			if (eligible && info.ValidateProducerBindings() && LogicalSubtreeIsRepeatable(*info.cte.children[0])) {
+			if (eligible && info.ValidateProducerBindings() &&
+			    LogicalSubtreeIsRepeatable(info.cte.children[0].write())) {
 				producers.emplace(entry.first, make_uniq<Producer>(std::move(entry.second)));
 			}
 		}
@@ -77,7 +78,7 @@ private:
 		}
 		bool has_reader = false;
 		for (idx_t i = 0; i < op.children.size(); i++) {
-			auto child_has_reader = CollectJoins(*op.children[i]);
+			auto child_has_reader = CollectJoins(op.children[i].write());
 			if (i == 0 && child_has_reader && op.type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 				CollectJoin(op.Cast<LogicalComparisonJoin>());
 			}
@@ -106,7 +107,7 @@ private:
 			return;
 		}
 		reference_map_t<LogicalCTERef, vector<JoinFilterPushdownColumn>> targets;
-		GetCTEFilterTargets(*join.children[0], columns, targets);
+		GetCTEFilterTargets(join.children[0].write(), columns, targets);
 		for (auto &target : targets) {
 			auto &ref = target.first.get();
 			auto entry = producers.find(ref.cte_index);
@@ -129,7 +130,7 @@ private:
 			vector<JoinFilterPushdownBinding> producer_columns;
 			producer_columns.emplace_back(std::move(column));
 			vector<PushdownFilterTarget> scans;
-			GetPushdownFilterTargets(*producer.info->cte.children[0], producer_columns, scans);
+			GetPushdownFilterTargets(producer.info->cte.children[0].write(), producer_columns, scans);
 			for (auto &scan : scans) {
 				for (auto &scan_column : scan.columns) {
 					auto index = scan_column.probe_column_index.column_index;
@@ -142,16 +143,16 @@ private:
 	void Finalize(LogicalOperator &op) {
 		if (op.type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE) {
 			auto &cte = op.Cast<LogicalMaterializedCTE>();
-			Finalize(*cte.children[1]);
+			Finalize(cte.children[1].write());
 			auto entry = producers.find(cte.table_index);
 			if (entry != producers.end()) {
 				FinalizeProducer(*entry->second);
 			}
-			Finalize(*cte.children[0]);
+			Finalize(cte.children[0].write());
 			return;
 		}
 		for (auto &child : op.children) {
-			Finalize(*child);
+			Finalize(child.write());
 		}
 	}
 

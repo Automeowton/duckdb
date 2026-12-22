@@ -9,6 +9,7 @@
 #pragma once
 
 #include "duckdb/planner/operator/logical_unconditional_join.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -20,12 +21,15 @@ public:
 	static constexpr const LogicalOperatorType TYPE = LogicalOperatorType::LOGICAL_CROSS_PRODUCT;
 
 public:
-	LogicalCrossProduct(unique_ptr<LogicalOperator> left, unique_ptr<LogicalOperator> right);
+	LogicalCrossProduct(LogicalOperatorPtr left, LogicalOperatorPtr right);
 
 public:
-	static unique_ptr<LogicalOperator> Create(unique_ptr<LogicalOperator> left, unique_ptr<LogicalOperator> right);
+	static LogicalOperatorPtr Create(LogicalOperatorPtr left, LogicalOperatorPtr right);
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalCrossProduct>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 };
 } // namespace duckdb

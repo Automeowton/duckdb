@@ -20,7 +20,7 @@ class LogicalComparisonJoin;
 struct DomainScanSource {
 public:
 	//! Borrowed candidate and key position in an immutable CTE definition.
-	optional_ptr<const unique_ptr<LogicalOperator>> input;
+	optional_ptr<const LogicalOperatorPtr> input;
 	idx_t key = 0;
 
 	//! Output rows rank candidates; scan rows price rereading the chosen source.
@@ -32,7 +32,7 @@ public:
 class DomainScanSourceFinder {
 public:
 	DomainScanSourceFinder(ClientContext &context, const DomainAnalysis &analysis,
-	                       const unique_ptr<LogicalOperator> &definition);
+	                       const LogicalOperatorPtr &definition);
 
 public:
 	DomainScanSource Find(idx_t key);
@@ -40,12 +40,12 @@ public:
 private:
 	struct InputKey {
 	public:
-		InputKey(const unique_ptr<LogicalOperator> &input_p, idx_t key_p) : input(input_p), key(key_p) {
+		InputKey(const LogicalOperatorPtr &input_p, idx_t key_p) : input(input_p), key(key_p) {
 		}
 
 	public:
 		//! One output position to trace through the immutable input.
-		reference<const unique_ptr<LogicalOperator>> input;
+		reference<const LogicalOperatorPtr> input;
 		idx_t key;
 	};
 	struct EqualitySource {
@@ -62,14 +62,14 @@ private:
 	};
 
 	vector<InputKey> GetChildren(const InputKey &input);
-	const JoinSources &GetJoinSources(LogicalComparisonJoin &join);
+	const JoinSources &GetJoinSources(const LogicalComparisonJoin &join);
 	DomainScanSource GetCandidate(const InputKey &input);
 
 private:
 	//! The definition's slots and expressions remain valid until its owner leaves scope.
 	ClientContext &context;
 	const DomainAnalysis &analysis;
-	const unique_ptr<LogicalOperator> &definition;
+	const LogicalOperatorPtr &definition;
 
 	//! Positive and negative results are shared by converging key paths.
 	reference_map_t<const LogicalOperator, unordered_map<idx_t, DomainScanSource>> results;

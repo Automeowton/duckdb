@@ -9,6 +9,7 @@
 #pragma once
 
 #include "duckdb/catalog/catalog.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 class DuckSchemaEntry;
@@ -61,13 +62,11 @@ public:
 	                                        PhysicalOperator &plan) override;
 	DUCKDB_API PhysicalOperator &PlanMergeInto(ClientContext &context, PhysicalPlanGenerator &planner,
 	                                           LogicalMergeInto &op, PhysicalOperator &plan) override;
-	DUCKDB_API unique_ptr<LogicalOperator> BindCreateIndex(Binder &binder, CreateStatement &stmt,
-	                                                       TableCatalogEntry &table,
-	                                                       unique_ptr<LogicalOperator> plan) override;
-	DUCKDB_API unique_ptr<LogicalOperator> BindAlterAddIndex(Binder &binder, TableCatalogEntry &table_entry,
-	                                                         unique_ptr<LogicalOperator> plan,
-	                                                         unique_ptr<CreateIndexInfo> create_info,
-	                                                         unique_ptr<AlterTableInfo> alter_info) override;
+	DUCKDB_API LogicalOperatorPtr BindCreateIndex(Binder &binder, CreateStatement &stmt, TableCatalogEntry &table,
+	                                              LogicalOperatorPtr plan) override;
+	DUCKDB_API LogicalOperatorPtr BindAlterAddIndex(Binder &binder, TableCatalogEntry &table_entry,
+	                                                LogicalOperatorPtr plan, unique_ptr<CreateIndexInfo> create_info,
+	                                                unique_ptr<AlterTableInfo> alter_info) override;
 
 	CatalogSet &GetSchemaCatalogSet();
 

@@ -44,8 +44,11 @@ public:
 public:
 	idx_t EstimateCardinality(ClientContext &context) override;
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalExternalResource>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
 protected:
 	void ResolveTypes() override;

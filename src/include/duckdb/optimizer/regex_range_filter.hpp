@@ -9,6 +9,7 @@
 #pragma once
 
 #include "duckdb/optimizer/rule.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -19,7 +20,7 @@ public:
 	explicit RegexRangeFilter(ClientContext &context) : context(context) {
 	}
 	//! Perform filter pushdown
-	unique_ptr<LogicalOperator> Rewrite(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Rewrite(LogicalOperatorPtr op);
 
 private:
 	ClientContext &context;

@@ -8,8 +8,8 @@ LogicalRecursiveCTE::LogicalRecursiveCTE() : LogicalCTE(LogicalOperatorType::LOG
 }
 
 LogicalRecursiveCTE::LogicalRecursiveCTE(Identifier ctename_p, TableIndex table_index, idx_t column_count,
-                                         bool union_all, vector<ExpressionPtr> key_targets,
-                                         unique_ptr<LogicalOperator> top, unique_ptr<LogicalOperator> bottom)
+                                         bool union_all, vector<ExpressionPtr> key_targets, LogicalOperatorPtr top,
+                                         LogicalOperatorPtr bottom)
     : LogicalCTE(std::move(ctename_p), table_index, column_count, std::move(top), std::move(bottom),
                  LogicalOperatorType::LOGICAL_RECURSIVE_CTE),
       union_all(union_all), key_targets(std::move(key_targets)) {

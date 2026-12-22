@@ -76,7 +76,7 @@ bool RelationProperties::IsDistinctOnProjectedKeys(LogicalOperator &op, column_b
 			return true;
 		}
 		if (ForwardsChildUniqueSets(current->type, propagation)) {
-			current = *current->children[0];
+			current = current->children[0].write();
 			continue;
 		}
 		column_binding_set_t child_keys;
@@ -91,7 +91,7 @@ bool RelationProperties::IsDistinctOnProjectedKeys(LogicalOperator &op, column_b
 					child_keys.insert(*binding);
 				}
 			}
-			current = *projection.children[0];
+			current = projection.children[0].write();
 		} else if (current->type == LogicalOperatorType::LOGICAL_CTE_REF) {
 			auto &ref = current->Cast<LogicalCTERef>();
 			if (!cte_scope || ref.is_recurring || !visited_ctes.insert(*current).second) {
@@ -185,14 +185,14 @@ vector<column_binding_set_t> RelationProperties::ComputeJoinUniqueSets(LogicalCo
 	case JoinType::MARK:
 	case JoinType::SINGLE:
 		// these emit every row of the left side at most once
-		return GetUniqueSets(*join.children[0]);
+		return GetUniqueSets(join.children[0].write());
 	case JoinType::INNER:
 		// a row that is joined to a side that is distinct on its join keys finds at most one match
-		if (HasAtMostOneMatch(*join.children[1], join.conditions, 1)) {
-			result = GetUniqueSets(*join.children[0]);
+		if (HasAtMostOneMatch(join.children[1].write(), join.conditions, 1)) {
+			result = GetUniqueSets(join.children[0].write());
 		}
-		if (HasAtMostOneMatch(*join.children[0], join.conditions, 0)) {
-			auto &right_sets = GetUniqueSets(*join.children[1]);
+		if (HasAtMostOneMatch(join.children[0].write(), join.conditions, 0)) {
+			auto &right_sets = GetUniqueSets(join.children[1].write());
 			result.insert(result.end(), right_sets.begin(), right_sets.end());
 		}
 		if (result.size() > MAX_UNIQUE_SETS) {
@@ -202,8 +202,8 @@ vector<column_binding_set_t> RelationProperties::ComputeJoinUniqueSets(LogicalCo
 		}
 		return result;
 	case JoinType::LEFT:
-		if (HasAtMostOneMatch(*join.children[1], join.conditions, 1)) {
-			result = GetUniqueSets(*join.children[0]);
+		if (HasAtMostOneMatch(join.children[1].write(), join.conditions, 1)) {
+			result = GetUniqueSets(join.children[0].write());
 		}
 		return result;
 	default:
@@ -337,7 +337,7 @@ vector<column_binding_set_t> RelationProperties::ComputeAggregateUniqueSets(Logi
 vector<column_binding_set_t> RelationProperties::ComputeProjectionUniqueSets(LogicalProjection &projection) {
 	// cache one representative output binding per input binding
 	vector<column_binding_set_t> result;
-	auto &child_sets = GetUniqueSets(*projection.children[0]);
+	auto &child_sets = GetUniqueSets(projection.children[0].write());
 	if (child_sets.empty()) {
 		return result;
 	}
@@ -398,7 +398,7 @@ vector<column_binding_set_t> RelationProperties::ComputeCTEUniqueSets(LogicalCTE
 
 vector<column_binding_set_t> RelationProperties::ComputeUniqueSets(LogicalOperator &op) {
 	if (ForwardsChildUniqueSets(op.type, propagation)) {
-		return GetUniqueSets(*op.children[0]);
+		return GetUniqueSets(op.children[0].write());
 	}
 	switch (op.type) {
 	case LogicalOperatorType::LOGICAL_GET:
@@ -422,13 +422,13 @@ vector<column_binding_set_t> RelationProperties::ComputeUniqueSets(LogicalOperat
 		if (cte_scope) {
 			auto &cte = op.Cast<LogicalMaterializedCTE>();
 			auto outer = cte_scope;
-			CTEDefinitionScope local(*outer, cte.table_index, *cte.children[0]);
+			CTEDefinitionScope local(*outer, cte.table_index, cte.children[0].write());
 			cte_scope = local;
-			auto result = GetUniqueSets(*cte.children[1]);
+			auto result = GetUniqueSets(cte.children[1].write());
 			cte_scope = outer;
 			return result;
 		}
-		return GetUniqueSets(*op.children[1]);
+		return GetUniqueSets(op.children[1].write());
 	default:
 		break;
 	}

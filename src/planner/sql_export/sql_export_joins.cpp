@@ -132,11 +132,11 @@ static LogicalPlanSQLExportResult ExportJoin(LogicalOperator &op, LogicalPlanSQL
 	if (fields.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(fields);
 	}
-	auto left = context.ExportChild(*op.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto left = context.ExportChild(op.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (left.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(left);
 	}
-	auto right = context.ExportChild(*op.children[1], LogicalPlanSQLExportHelpers::PlanChildPath(path, 1));
+	auto right = context.ExportChild(op.children[1].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 1));
 	if (right.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(right);
 	}

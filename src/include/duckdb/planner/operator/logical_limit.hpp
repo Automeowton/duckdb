@@ -31,22 +31,23 @@ public:
 	optional_idx unpruned_offset;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 	idx_t EstimateCardinality(ClientContext &context) override;
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalLimit>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
 	//! Warns that an OFFSET skips rows of an input whose row order is not guaranteed
 	static void WarnUnorderedOffset(ClientContext &context);
 
 	//! Applies a constant LIMIT and OFFSET to the rows of every partition instead of to all rows of the child: a
 	//! filter on a row number that follows the given order
-	static unique_ptr<LogicalOperator> CreatePartitionedLimit(Binder &binder, const BoundLimitNode &limit_val,
-	                                                          const BoundLimitNode &offset_val,
-	                                                          vector<ExpressionPtr> partitions,
-	                                                          vector<BoundOrderByNode> orders,
-	                                                          unique_ptr<LogicalOperator> child);
+	static LogicalOperatorPtr CreatePartitionedLimit(Binder &binder, const BoundLimitNode &limit_val,
+	                                                 const BoundLimitNode &offset_val, vector<ExpressionPtr> partitions,
+	                                                 vector<BoundOrderByNode> orders, LogicalOperatorPtr child);
 
 protected:
 	void ResolveTypes() override;

@@ -46,14 +46,14 @@ static bool EmitsAllRows(const LogicalOperator &op) {
 LogicalSecureView::LogicalSecureView() : LogicalOperator(LogicalOperatorType::LOGICAL_SECURE_VIEW) {
 }
 
-LogicalSecureView::LogicalSecureView(string view_name_p, unique_ptr<LogicalOperator> child)
+LogicalSecureView::LogicalSecureView(string view_name_p, LogicalOperatorPtr child)
     : LogicalOperator(LogicalOperatorType::LOGICAL_SECURE_VIEW), view_name(std::move(view_name_p)) {
 	children.push_back(std::move(child));
 }
 
 LogicalSecureView::LogicalSecureView(string view_name_p, QualifiedName source_name_p,
                                      vector<LogicalType> source_types_p, optional_ptr<BoundAtClause> at_clause,
-                                     unique_ptr<LogicalOperator> child)
+                                     LogicalOperatorPtr child)
     : LogicalOperator(LogicalOperatorType::LOGICAL_SECURE_VIEW), view_name(std::move(view_name_p)), has_source(true),
       source_name(std::move(source_name_p)), source_types(std::move(source_types_p)),
       has_at_clause(at_clause != nullptr) {
@@ -77,11 +77,11 @@ void LogicalSecureView::AnalyzeStatistics(LogicalOperator &plan) {
 		plan.Cast<LogicalSecureView>().propagate_statistics = EmitsAllRows(*plan.children[0]);
 	}
 	for (auto &child : plan.children) {
-		AnalyzeStatistics(*child);
+		AnalyzeStatistics(child.write());
 	}
 }
 
-vector<ColumnBinding> LogicalSecureView::GetColumnBindings() {
+vector<ColumnBinding> LogicalSecureView::GetColumnBindings() const {
 	return children[0]->GetColumnBindings();
 }
 
@@ -93,7 +93,7 @@ idx_t LogicalSecureView::EstimateCardinality(ClientContext &context) {
 	}
 	if (!propagate_statistics) {
 		// the estimate of the child changes as filters are pushed into the view - never remember it here
-		return children[0]->EstimateCardinality(context);
+		return children[0].write().EstimateCardinality(context);
 	}
 	return LogicalOperator::EstimateCardinality(context);
 }

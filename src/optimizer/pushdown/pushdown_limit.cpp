@@ -6,7 +6,7 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownLimit(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushdownLimit(LogicalOperatorPtr op) {
 	auto &limit = op->Cast<LogicalLimit>();
 
 	if (limit.limit_val.Type() == LimitNodeType::CONSTANT_VALUE && limit.limit_val.GetConstantValue() == 0) {

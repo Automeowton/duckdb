@@ -8,12 +8,12 @@
 
 namespace duckdb {
 
-GenerateJoinRelation::GenerateJoinRelation(optional_ptr<JoinRelationSet> set, unique_ptr<LogicalOperator> op_p,
+GenerateJoinRelation::GenerateJoinRelation(optional_ptr<JoinRelationSet> set, LogicalOperatorPtr op_p,
                                            RelationStats stats_p)
     : set(set), op(std::move(op_p)), stats(std::move(stats_p)) {
 }
 
-static unique_ptr<LogicalOperator> PushFilter(unique_ptr<LogicalOperator> node, ExpressionPtr expr) {
+static LogicalOperatorPtr PushFilter(LogicalOperatorPtr node, ExpressionPtr expr) {
 	// push an expression into a filter
 	// first check if we have any filter to push it into
 	if (node->type != LogicalOperatorType::LOGICAL_FILTER) {
@@ -24,7 +24,7 @@ static unique_ptr<LogicalOperator> PushFilter(unique_ptr<LogicalOperator> node, 
 	}
 	// push the filter into the LogicalFilter
 	D_ASSERT(node->type == LogicalOperatorType::LOGICAL_FILTER);
-	auto &filter = node->Cast<LogicalFilter>();
+	auto &filter = node.write().Cast<LogicalFilter>();
 	filter.expressions.push_back(std::move(expr));
 	return node;
 }
@@ -43,7 +43,7 @@ public:
 	}
 
 public:
-	unique_ptr<LogicalOperator> ApplyFilters(unique_ptr<LogicalOperator> result_operator);
+	LogicalOperatorPtr ApplyFilters(LogicalOperatorPtr result_operator);
 
 public:
 	//! Selected node and its ordered, already-decided predicate placements.
@@ -54,7 +54,7 @@ public:
 	optional_idx before_filters;
 };
 
-static unique_ptr<LogicalOperator> ExtractJoinRelation(unique_ptr<SingleJoinRelation> &rel) {
+static LogicalOperatorPtr ExtractJoinRelation(unique_ptr<SingleJoinRelation> &rel) {
 	auto &children = rel->parent->children;
 	for (idx_t i = 0; i < children.size(); i++) {
 		if (children[i].get() == &rel->op) {
@@ -113,7 +113,7 @@ static LogicalOperator &FindJoinRoot(LogicalOperator &plan, vector<reference<Log
 	optional_ptr<LogicalOperator> root = plan;
 	while (root->children.size() == 1) {
 		ancestors.push_back(*root);
-		root = *root->children[0];
+		root = root->children[0].write();
 	}
 	D_ASSERT(root->children.size() == 2);
 	return *root;
@@ -195,7 +195,7 @@ QueryGraphManager::RetainedPlan QueryGraphManager::CollectRetainedPlan(LogicalOp
 			frame.subtree_begin = optional_idx(steps.size());
 			if (input == inputs.end()) {
 				for (auto child = op.children.rbegin(); child != op.children.rend(); ++child) {
-					pending.push_back({**child, {}});
+					pending.push_back({child->write(), {}});
 				}
 				continue;
 			}
@@ -384,7 +384,7 @@ void QueryGraphManager::AddImpliedJoinKeys(LogicalOperator &op) {
 	if (exact_equality_keys.empty()) {
 		return;
 	}
-	auto &root = op.type == LogicalOperatorType::LOGICAL_FILTER ? *op.children[0] : op;
+	auto &root = op.type == LogicalOperatorType::LOGICAL_FILTER ? op.children[0].write() : op;
 	if (root.type != LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		return;
 	}
@@ -452,7 +452,7 @@ void QueryGraphManager::AddImpliedJoinKeys(LogicalOperator &op) {
 	}
 }
 
-GenerateJoinRelation QueryGraphManager::Reconstruct(unique_ptr<LogicalOperator> plan, CardinalityEstimator &estimator) {
+GenerateJoinRelation QueryGraphManager::Reconstruct(LogicalOperatorPtr plan, CardinalityEstimator &estimator) {
 	exact_equality_keys.clear();
 	const auto only_inner_joins =
 	    std::all_of(join_operators.begin(), join_operators.end(), [](const unique_ptr<JoinOrderOperator> &op) {
@@ -462,12 +462,12 @@ GenerateJoinRelation QueryGraphManager::Reconstruct(unique_ptr<LogicalOperator> 
 		PrepareExactEqualityClasses();
 	}
 	vector<reference<LogicalOperator>> ancestors;
-	FindJoinRoot(*plan, ancestors);
-	optional_ptr<unique_ptr<LogicalOperator>> parent;
+	FindJoinRoot(plan.write(), ancestors);
+	optional_ptr<LogicalOperatorPtr> parent;
 	if (!ancestors.empty()) {
 		parent = &plan;
 		for (idx_t i = 1; i < ancestors.size(); i++) {
-			parent = &(*parent)->children[0];
+			parent = &parent->write().children[0];
 		}
 	}
 	vector<ColumnBinding> old_child_bindings;
@@ -483,7 +483,7 @@ GenerateJoinRelation QueryGraphManager::Reconstruct(unique_ptr<LogicalOperator> 
 	ClearExtractedExpressions();
 
 	// first we will extract all relations from the main plan
-	vector<unique_ptr<LogicalOperator>> extracted_relations;
+	vector<LogicalOperatorPtr> extracted_relations;
 	extracted_relations.reserve(relation_manager.NumRelations());
 	for (auto &relation : relation_manager.GetRelations()) {
 		extracted_relations.push_back(ExtractJoinRelation(relation));
@@ -512,7 +512,7 @@ GenerateJoinRelation QueryGraphManager::Reconstruct(unique_ptr<LogicalOperator> 
 		return join_tree;
 	}
 	// have to replace at this node
-	(*parent)->children[0] = std::move(join_tree.op);
+	parent->write().children[0] = std::move(join_tree.op);
 	// the new join tree can emit its columns in a different order: preserve the parent's output layout
 	ColumnBindingRewrite::ApplyToChild(*parent, 0, std::move(old_child_bindings), BindingReplacementGraph());
 	join_tree.stats = ApplyAncestorStats(ancestors, std::move(join_tree.stats), PlanEstimateUpdate::UPDATE);
@@ -718,7 +718,7 @@ void QueryGraphManager::EstimateReconstructionStages(vector<JoinReconstructionSt
 	}
 }
 
-GenerateJoinRelation QueryGraphManager::GenerateJoins(vector<unique_ptr<LogicalOperator>> &extracted_relations,
+GenerateJoinRelation QueryGraphManager::GenerateJoins(vector<LogicalOperatorPtr> &extracted_relations,
                                                       vector<JoinReconstructionStep> &steps,
                                                       CardinalityEstimator &estimator) {
 	vector<GenerateJoinRelation> children;
@@ -730,9 +730,9 @@ GenerateJoinRelation QueryGraphManager::GenerateJoins(vector<unique_ptr<LogicalO
 	return std::move(children.back());
 }
 
-unique_ptr<LogicalOperator> QueryGraphManager::ReconstructOperatorOccurrence(JoinOrderOperator &descriptor,
-                                                                             GenerateJoinRelation &left,
-                                                                             GenerateJoinRelation &right) {
+LogicalOperatorPtr QueryGraphManager::ReconstructOperatorOccurrence(JoinOrderOperator &descriptor,
+                                                                    GenerateJoinRelation &left,
+                                                                    GenerateJoinRelation &right) {
 	D_ASSERT(descriptor.type == JoinOrderOperatorType::CROSS_PRODUCT ||
 	         JoinOrderConflictDetector::MustApplyAsOperator(descriptor));
 	bool direct;
@@ -784,8 +784,8 @@ unique_ptr<LogicalOperator> QueryGraphManager::ReconstructOperatorOccurrence(Joi
 	}
 }
 
-unique_ptr<LogicalOperator> QueryGraphManager::ReconstructPredicateJoin(DPJoinNode &node, GenerateJoinRelation &left,
-                                                                        GenerateJoinRelation &right) {
+LogicalOperatorPtr QueryGraphManager::ReconstructPredicateJoin(DPJoinNode &node, GenerateJoinRelation &left,
+                                                               GenerateJoinRelation &right) {
 	// we have filters, create a join node
 	auto join = make_uniq<LogicalComparisonJoin>(JoinType::INNER);
 	// Here we optimize build side probe side. Our build side is the right side
@@ -833,10 +833,9 @@ unique_ptr<LogicalOperator> QueryGraphManager::ReconstructPredicateJoin(DPJoinNo
 	return std::move(join);
 }
 
-unique_ptr<LogicalOperator>
-QueryGraphManager::JoinReconstructionStep::ApplyFilters(unique_ptr<LogicalOperator> result_operator) {
+LogicalOperatorPtr QueryGraphManager::JoinReconstructionStep::ApplyFilters(LogicalOperatorPtr result_operator) {
 	if (before_filters.IsValid()) {
-		result_operator->SetEstimatedCardinality(before_filters.GetIndex());
+		result_operator.write().SetEstimatedCardinality(before_filters.GetIndex());
 	}
 	vector<ExpressionPtr> residuals;
 	optional<JoinFilterTarget> residual_target;
@@ -860,7 +859,7 @@ QueryGraphManager::JoinReconstructionStep::ApplyFilters(unique_ptr<LogicalOperat
 			                                                 std::move(residuals[i]));
 		}
 		if (*residual_target == JoinFilterTarget::RESIDUAL_ON) {
-			result_operator->Cast<LogicalComparisonJoin>().conditions.emplace_back(std::move(combined));
+			result_operator.write().Cast<LogicalComparisonJoin>().conditions.emplace_back(std::move(combined));
 		} else {
 			result_operator = PushFilter(std::move(result_operator), std::move(combined));
 		}
@@ -877,9 +876,9 @@ QueryGraphManager::JoinReconstructionStep::ApplyFilters(unique_ptr<LogicalOperat
 		         placement.target == JoinFilterTarget::INVERTED_CONDITION);
 		auto condition =
 		    MaybeInvertConditions(std::move(expression), placement.target == JoinFilterTarget::INVERTED_CONDITION);
-		auto join_node = result_operator.get();
+		auto join_node = result_operator.get_mut();
 		if (join_node->type == LogicalOperatorType::LOGICAL_FILTER) {
-			join_node = join_node->children[0].get();
+			join_node = join_node->children[0].get_mut();
 		}
 		if (join_node->type == LogicalOperatorType::LOGICAL_CROSS_PRODUCT) {
 			auto join = make_uniq<LogicalComparisonJoin>(JoinType::INNER);
@@ -892,7 +891,7 @@ QueryGraphManager::JoinReconstructionStep::ApplyFilters(unique_ptr<LogicalOperat
 			if (join_node == result_operator.get()) {
 				result_operator = std::move(join);
 			} else {
-				result_operator->children[0] = std::move(join);
+				result_operator.write().children[0] = std::move(join);
 			}
 		} else {
 			D_ASSERT(join_node->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN);
@@ -903,12 +902,12 @@ QueryGraphManager::JoinReconstructionStep::ApplyFilters(unique_ptr<LogicalOperat
 }
 
 GenerateJoinRelation QueryGraphManager::ReconstructJoinNode(JoinReconstructionStep &step,
-                                                            vector<unique_ptr<LogicalOperator>> &extracted_relations,
+                                                            vector<LogicalOperatorPtr> &extracted_relations,
                                                             vector<GenerateJoinRelation> &children,
                                                             CardinalityEstimator &estimator) {
 	auto &node = step.node.get();
 	optional_ptr<JoinRelationSet> result_relation;
-	unique_ptr<LogicalOperator> result_operator;
+	LogicalOperatorPtr result_operator;
 	optional<RelationStats> result_stats;
 
 	if (!node.is_leaf) {
@@ -937,7 +936,7 @@ GenerateJoinRelation QueryGraphManager::ReconstructJoinNode(JoinReconstructionSt
 
 	result_operator = step.ApplyFilters(std::move(result_operator));
 	if (!node.is_leaf) {
-		AddImpliedJoinKeys(*result_operator);
+		AddImpliedJoinKeys(result_operator.write());
 	}
 	result_stats = ProjectStats(estimator, node.set, result_operator->GetColumnBindings());
 	RelationStats output_stats;
@@ -948,7 +947,7 @@ GenerateJoinRelation QueryGraphManager::ReconstructJoinNode(JoinReconstructionSt
 		output_stats.cardinality = node.cardinality;
 	}
 	D_ASSERT(output_stats.GetCardinality() == node.cardinality);
-	result_operator->SetEstimatedCardinality(output_stats.GetCardinalityForPlan());
+	result_operator.write().SetEstimatedCardinality(output_stats.GetCardinalityForPlan());
 	return GenerateJoinRelation(result_relation, std::move(result_operator), std::move(output_stats));
 }
 

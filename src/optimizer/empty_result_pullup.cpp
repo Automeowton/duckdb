@@ -6,7 +6,7 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> EmptyResultPullup::PullUpEmptyJoinChildren(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr EmptyResultPullup::PullUpEmptyJoinChildren(LogicalOperatorPtr op) {
 	JoinType join_type = JoinType::INVALID;
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN ||
 	         op->type == LogicalOperatorType::LOGICAL_ANY_JOIN || op->type == LogicalOperatorType::LOGICAL_DELIM_JOIN ||
@@ -45,7 +45,7 @@ unique_ptr<LogicalOperator> EmptyResultPullup::PullUpEmptyJoinChildren(unique_pt
 	case JoinType::ANTI: {
 		if (op->children[1]->type == LogicalOperatorType::LOGICAL_EMPTY_RESULT &&
 		    op->type != LogicalOperatorType::LOGICAL_EXCEPT) {
-			op = std::move(op->children[0]);
+			op = std::move(op.write().children[0]);
 			break;
 		}
 		if (op->children[0]->type == LogicalOperatorType::LOGICAL_EMPTY_RESULT) {
@@ -67,9 +67,9 @@ unique_ptr<LogicalOperator> EmptyResultPullup::PullUpEmptyJoinChildren(unique_pt
 	return op;
 }
 
-unique_ptr<LogicalOperator> EmptyResultPullup::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr EmptyResultPullup::Optimize(LogicalOperatorPtr op) {
 	for (idx_t i = 0; i < op->children.size(); i++) {
-		op->children[i] = Optimize(std::move(op->children[i]));
+		op.write().children[i] = Optimize(std::move(op.write().children[i]));
 	}
 	switch (op->type) {
 	case LogicalOperatorType::LOGICAL_PROJECTION:

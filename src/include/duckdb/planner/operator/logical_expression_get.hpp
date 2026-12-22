@@ -36,12 +36,15 @@ public:
 	vector<vector<ExpressionPtr>> expressions;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return GenerateColumnBindings(table_index, expr_types.size());
 	}
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalExpressionGet>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 	idx_t EstimateCardinality(ClientContext &context) override {
 		return expressions.size();
 	}

@@ -4,7 +4,7 @@
 namespace duckdb {
 
 unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalSecureView &op,
-                                                                     unique_ptr<LogicalOperator> &node_ptr) {
+                                                                     LogicalOperatorPtr &node_ptr) {
 	// remember which statistics we knew about before descending into the view
 	column_binding_set_t bindings_before;
 	for (auto &entry : statistics_map) {

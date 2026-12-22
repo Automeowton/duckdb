@@ -35,8 +35,8 @@ TEST_CASE("Mapped adaptive predicates preserve errors across sibling proofs", "[
 	parser.ParseQuery("SELECT * FROM adaptive_errors");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	auto root = std::move(planner.plan->children[0]);
-	auto &get = root->Cast<LogicalGet>();
+	auto root = std::move(planner.plan.write().children[0]);
+	auto &get = root.write().Cast<LogicalGet>();
 	auto child = BoundComparisonExpression::Create(
 	    ExpressionType::COMPARE_GREATERTHAN,
 	    BoundCastExpression::AddCastToType(
@@ -57,9 +57,9 @@ TEST_CASE("Mapped adaptive predicates preserve errors across sibling proofs", "[
 	    make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 1ULL));
 	get.table_filters.PushFilter(make_uniq<ExpressionFilter>(
 	    std::move(impossible), vector<ProjectionIndex> {ProjectionIndex(0), ProjectionIndex(2)}));
-	root->ResolveOperatorTypes();
+	root.write().ResolveOperatorTypes();
 	if (copied) {
-		root = root->Copy(*con.context);
+		root = root->DeepCopy(*con.context);
 	}
 	Optimizer optimizer(*planner.binder, *con.context);
 	StatisticsPropagator statistics(optimizer, root);
@@ -93,10 +93,10 @@ TEST_CASE("Metadata aggregates preserve active mapped adaptive filters", "[optim
 			parser.ParseQuery(aggregate ? "SELECT count(*) FROM adaptive_inputs" : "SELECT i FROM adaptive_inputs");
 			Planner planner(*con.context);
 			planner.CreatePlan(std::move(parser.statements[0]));
-			optional_ptr<LogicalOperator> node = *planner.plan;
+			optional_ptr<LogicalOperator> node = planner.plan.write();
 			while (node->type != LogicalOperatorType::LOGICAL_GET) {
 				REQUIRE(node->children.size() == 1);
-				node = *node->children[0];
+				node = node->children[0].write();
 			}
 			auto &get = node->Cast<LogicalGet>();
 			auto input = get.AddColumnId(0);
@@ -113,9 +113,9 @@ TEST_CASE("Metadata aggregates preserve active mapped adaptive filters", "[optim
 			get.table_filters.PushFilter(
 			    make_uniq<ExpressionFilter>(std::move(adaptive), vector<ProjectionIndex> {input, unused}));
 			if (copied) {
-				planner.plan = planner.plan->Copy(*con.context);
+				planner.plan = planner.plan->DeepCopy(*con.context);
 			}
-			planner.plan->ResolveOperatorTypes();
+			planner.plan.write().ResolveOperatorTypes();
 			auto result = con.Query(make_uniq<LogicalPlanStatement>(std::move(planner.plan)));
 			REQUIRE_NO_FAIL(*result);
 			if (aggregate) {
@@ -142,10 +142,10 @@ TEST_CASE("Aggregate overflow proofs use guaranteed bounds and can be withdrawn"
 			parser.ParseQuery("SELECT " + string(function_name) + "(v) FROM bounds_input");
 			Planner planner(*con.context);
 			planner.CreatePlan(std::move(parser.statements[0]));
-			optional_ptr<LogicalOperator> node = *planner.plan;
+			optional_ptr<LogicalOperator> node = planner.plan.write();
 			while (node->type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
 				REQUIRE(node->children.size() == 1);
-				node = *node->children[0];
+				node = node->children[0].write();
 			}
 			auto &aggregate = node->Cast<LogicalAggregate>().expressions[0];
 			REQUIRE(aggregate->Cast<BoundAggregateExpression>().Function().HasStatsOptimizeCallback());

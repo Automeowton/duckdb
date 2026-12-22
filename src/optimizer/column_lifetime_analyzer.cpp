@@ -59,9 +59,9 @@ void ColumnLifetimeAnalyzer::VisitOperator(LogicalOperator &op) {
 	if (TopN::CanOptimize(op) && op.children[0]->type == LogicalOperatorType::LOGICAL_ORDER_BY) {
 		// Let's not mess with this, TopN is more important than projection maps
 		// TopN does not support a projection map like Order does
-		VisitOperatorExpressions(op);                        // Visit LIMIT
-		VisitOperatorExpressions(*op.children[0]);           // Visit ORDER
-		StandardVisitOperator(*op.children[0]->children[0]); // Recurse into child of ORDER
+		VisitOperatorExpressions(op);                                      // Visit LIMIT
+		VisitOperatorExpressions(op.children[0].write());                  // Visit ORDER
+		StandardVisitOperator(op.children[0].write().children[0].write()); // Recurse into child of ORDER
 		return;
 	}
 	switch (op.type) {
@@ -77,8 +77,8 @@ void ColumnLifetimeAnalyzer::VisitOperator(LogicalOperator &op) {
 		for (auto &binding : op.children[0]->GetColumnBindings()) {
 			producer.column_references.insert(binding);
 		}
-		producer.VisitOperator(*op.children[0]);
-		VisitOperator(*op.children[1]);
+		producer.VisitOperator(op.children[0].write());
+		VisitOperator(op.children[1].write());
 		return;
 	}
 	case LogicalOperatorType::LOGICAL_ASOF_JOIN:
@@ -202,9 +202,9 @@ void ColumnLifetimeAnalyzer::Verify(LogicalOperator &op) {
 	}
 }
 
-void ColumnLifetimeAnalyzer::AddVerificationProjection(unique_ptr<LogicalOperator> &child,
+void ColumnLifetimeAnalyzer::AddVerificationProjection(LogicalOperatorPtr &child,
                                                        vector<ProjectionIndex> &projection_map) {
-	child->ResolveOperatorTypes();
+	child.write().ResolveOperatorTypes();
 	const auto child_types = child->types;
 	const auto child_bindings = child->GetColumnBindings();
 	const auto column_count = child_bindings.size();
@@ -243,7 +243,7 @@ void ColumnLifetimeAnalyzer::AddVerificationProjection(unique_ptr<LogicalOperato
 	child = std::move(projection);
 
 	// Replace references to the old binding (higher up in the plan) with references to the new binding
-	replacer.stop_operator = child.get();
+	replacer.stop_operator = child.get_mut();
 	replacer.VisitOperator(root);
 
 	// Add new bindings to column_references, else they are considered "unused"

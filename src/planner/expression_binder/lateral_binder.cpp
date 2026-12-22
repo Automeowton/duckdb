@@ -93,7 +93,7 @@ public:
 				*expression = std::move(reduced);
 			}
 		} else if (expr.GetExpressionType() == ExpressionType::SUBQUERY) {
-			ReduceExpressionSubquery(expr.Cast<BoundSubqueryExpression>(), correlated_columns);
+			ReduceExpressionSubquery(expression->write().Cast<BoundSubqueryExpression>(), correlated_columns);
 		}
 		LogicalOperatorVisitor::VisitExpression(expression);
 	}
@@ -108,12 +108,11 @@ public:
 		LogicalOperatorVisitor::VisitOperator(op);
 	}
 
-	static void ReduceExpressionSubquery(const BoundSubqueryExpression &expr,
-	                                     const CorrelatedColumns &correlated_columns) {
+	static void ReduceExpressionSubquery(BoundSubqueryExpression &expr, const CorrelatedColumns &correlated_columns) {
 		ReduceColumnDepth(expr.GetBinder()->correlated_columns, correlated_columns);
 		if (expr.Subquery().plan) {
 			ExpressionDepthReducerRecursive recursive(correlated_columns);
-			recursive.VisitOperator(*expr.Subquery().plan);
+			recursive.VisitOperator(expr.SubqueryMutable().plan.write());
 		}
 	}
 
@@ -126,13 +125,17 @@ public:
 	explicit ExpressionDepthReducer(const CorrelatedColumns &correlated) : correlated_columns(correlated) {
 	}
 
+	void VisitExpression(ExpressionPtr *expression) override {
+		if ((*expression)->GetExpressionClass() == ExpressionClass::BOUND_SUBQUERY) {
+			ExpressionDepthReducerRecursive::ReduceExpressionSubquery(
+			    expression->write().Cast<BoundSubqueryExpression>(), correlated_columns);
+		}
+		LogicalOperatorVisitor::VisitExpression(expression);
+	}
+
 protected:
 	ExpressionPtr VisitReplace(const BoundColumnRefExpression &expr) override {
 		return ReduceColumnRefDepth(expr, correlated_columns);
-	}
-
-	void VisitExpression(const BoundSubqueryExpression &expr) override {
-		ExpressionDepthReducerRecursive::ReduceExpressionSubquery(expr, correlated_columns);
 	}
 
 	const CorrelatedColumns &correlated_columns;
@@ -186,18 +189,23 @@ protected:
 		return rebased;
 	}
 
-	void VisitExpression(const BoundSubqueryExpression &expr) override {
-		AdjustCorrelatedColumns(expr.GetBinder()->correlated_columns, scope_depth + 1);
-		if (expr.Subquery().plan) {
-			CollectLocalBindings(*expr.Subquery().plan);
-			scope_depth++;
-			VisitOperator(*expr.Subquery().plan);
-			scope_depth--;
+	void VisitExpression(ExpressionPtr *expression) override {
+		if ((*expression)->GetExpressionClass() == ExpressionClass::BOUND_SUBQUERY) {
+			auto &subquery = expression->write().Cast<BoundSubqueryExpression>();
+			AdjustCorrelatedColumns(subquery.GetBinder()->correlated_columns, scope_depth + 1);
+			if (subquery.Subquery().plan) {
+				auto &plan = subquery.SubqueryMutable().plan.write();
+				CollectLocalBindings(plan);
+				scope_depth++;
+				VisitOperator(plan);
+				scope_depth--;
+			}
 		}
+		LogicalOperatorVisitor::VisitExpression(expression);
 	}
 
 private:
-	void CollectLocalBindings(LogicalOperator &op) {
+	void CollectLocalBindings(const LogicalOperator &op) {
 		for (auto &binding : op.GetColumnBindings()) {
 			local_bindings.insert(binding.table_index);
 		}

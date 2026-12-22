@@ -14,6 +14,17 @@ LogicalAggregate::LogicalAggregate(TableIndex group_index, TableIndex aggregate_
       distinct_validity(TupleDataValidityType::CAN_HAVE_NULL_VALUES) {
 }
 
+LogicalAggregate::LogicalAggregate(const LogicalAggregate &other)
+    : LogicalOperator(other), group_index(other.group_index), aggregate_index(other.aggregate_index),
+      groupings_index(other.groupings_index), groups(other.groups), grouping_sets(other.grouping_sets),
+      grouping_functions(other.grouping_functions), distinct_validity(other.distinct_validity),
+      preserve_input_order(other.preserve_input_order) {
+	group_stats.reserve(other.group_stats.size());
+	for (auto &stats : other.group_stats) {
+		group_stats.push_back(stats ? stats->ToUnique() : nullptr);
+	}
+}
+
 bool LogicalAggregate::KeysAreUnique(LogicalOperator &op, vector<ColumnBinding> keys) {
 	reference<LogicalOperator> current = op;
 	while (current.get().type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
@@ -42,7 +53,7 @@ bool LogicalAggregate::KeysAreUnique(LogicalOperator &op, vector<ColumnBinding> 
 		default:
 			return false;
 		}
-		current = *node.children[0];
+		current = node.children[0].write();
 	}
 	auto &aggregate = current.get().Cast<LogicalAggregate>();
 	if (!aggregate.grouping_functions.empty() || aggregate.grouping_sets.size() > 1) {
@@ -93,7 +104,7 @@ void LogicalAggregate::ResolveTypes() {
 	}
 }
 
-vector<ColumnBinding> LogicalAggregate::GetColumnBindings() {
+vector<ColumnBinding> LogicalAggregate::GetColumnBindings() const {
 	D_ASSERT(groupings_index.IsValid() || grouping_functions.empty());
 	vector<ColumnBinding> result;
 	result.reserve(groups.size() + expressions.size() + grouping_functions.size());

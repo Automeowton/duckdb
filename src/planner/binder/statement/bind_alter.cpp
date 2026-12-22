@@ -20,10 +20,9 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> DuckCatalog::BindAlterAddIndex(Binder &binder, TableCatalogEntry &table_entry,
-                                                           unique_ptr<LogicalOperator> plan,
-                                                           unique_ptr<CreateIndexInfo> create_info,
-                                                           unique_ptr<AlterTableInfo> alter_info) {
+LogicalOperatorPtr DuckCatalog::BindAlterAddIndex(Binder &binder, TableCatalogEntry &table_entry,
+                                                  LogicalOperatorPtr plan, unique_ptr<CreateIndexInfo> create_info,
+                                                  unique_ptr<AlterTableInfo> alter_info) {
 	D_ASSERT(plan->type == LogicalOperatorType::LOGICAL_GET);
 	IndexBinder index_binder(binder, binder.context);
 	return index_binder.BindCreateIndex(binder.context, std::move(create_info), table_entry, std::move(plan),
@@ -72,7 +71,7 @@ BoundStatement Binder::BindAlterAddIndex(BoundStatement &result, CatalogEntry &e
 	if (bound_table.plan->type != LogicalOperatorType::LOGICAL_GET) {
 		throw BinderException("can only add an index to a base table");
 	}
-	auto &get = bound_table.plan->Cast<LogicalGet>();
+	auto &get = bound_table.plan.write().Cast<LogicalGet>();
 	get.names = StringsToIdentifiers(column_list.GetColumnNames());
 
 	auto alter_table_info = unique_ptr_cast<AlterInfo, AlterTableInfo>(std::move(alter_info));

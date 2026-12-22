@@ -67,6 +67,14 @@ public:
 	const shared_ptr<T> &get_owned_shared() const {
 		return owned_shared;
 	}
+	//! Returns a pointer to the same object that shares its ownership. The object must not be owned uniquely
+	optionally_owned_ptr<T> share() const { // NOLINT: mimic std casing
+		D_ASSERT(!owned);
+		optionally_owned_ptr<T> result;
+		result.owned_shared = owned_shared;
+		result.ptr = ptr;
+		return result;
+	}
 	// this looks dirty - but this is the default behavior of raw pointers
 	T *get_mutable() const { // NOLINT: mimic std casing
 		return ptr.get();

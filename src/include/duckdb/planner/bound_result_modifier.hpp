@@ -51,6 +51,10 @@ public:
 	BoundOrderByNode(OrderType type, OrderByNullType null_order, ExpressionPtr expression);
 	BoundOrderByNode(OrderType type, OrderByNullType null_order, ExpressionPtr expression,
 	                 unique_ptr<BaseStatistics> stats);
+	BoundOrderByNode(const BoundOrderByNode &other);
+	BoundOrderByNode &operator=(const BoundOrderByNode &other);
+	BoundOrderByNode(BoundOrderByNode &&other) = default;
+	BoundOrderByNode &operator=(BoundOrderByNode &&other) = default;
 
 	OrderType type;
 	OrderByNullType null_order;

@@ -108,7 +108,7 @@ static bool CanRemoveRepeatedFilter(const Expression &expr) {
 }
 
 static void RemoveEnforcedConjuncts(const LogicalFilter &restriction, const vector<ColumnBinding> &producer_bindings,
-                                    const vector<reference<unique_ptr<LogicalOperator>>> &reader_filters) {
+                                    const vector<reference<LogicalOperatorPtr>> &reader_filters) {
 	expression_set_t enforced;
 	for (auto &expr : restriction.expressions) {
 		if (CanRemoveRepeatedFilter(*expr)) {
@@ -120,9 +120,9 @@ static void RemoveEnforcedConjuncts(const LogicalFilter &restriction, const vect
 	}
 	for (auto &reader : reader_filters) {
 		auto &op = reader.get();
-		auto &filter = op->Cast<LogicalFilter>();
+		auto &filter = op.write().Cast<LogicalFilter>();
 		ColumnBindingReplacer replacer;
-		BindToProducer(replacer, filter.children[0]->Cast<LogicalCTERef>(), producer_bindings);
+		BindToProducer(replacer, filter.children[0].write().Cast<LogicalCTERef>(), producer_bindings);
 		for (idx_t i = filter.expressions.size(); i > 0; i--) {
 			if (!CanRemoveRepeatedFilter(*filter.expressions[i - 1])) {
 				continue;
@@ -163,15 +163,15 @@ class FilterPushdown::CTEFilterRewriter {
 		CTEFilterInfo info;
 		idx_t recursive_depth;
 		reference_set_t<LogicalCTERef> conditional_consumers;
-		vector<reference<unique_ptr<LogicalOperator>>> reader_filters;
+		vector<reference<LogicalOperatorPtr>> reader_filters;
 	};
 
 public:
 	explicit CTEFilterRewriter(FilterPushdown &pushdown) : pushdown(pushdown) {
 	}
 
-	void Rewrite(unique_ptr<LogicalOperator> &op) {
-		Initialize(*op);
+	void Rewrite(LogicalOperatorPtr &op) {
+		Initialize(op.write());
 		Visit(op, nullptr);
 #ifdef DEBUG
 		VerifyComplete(*op);
@@ -208,7 +208,7 @@ private:
 	Properties Initialize(LogicalOperator &op) {
 		auto properties = LocalProperties(op);
 		for (idx_t i = 0; i < op.children.size(); i++) {
-			auto child_properties = Initialize(*op.children[i]);
+			auto child_properties = Initialize(op.children[i].write());
 			if (i == 0 && op.type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE) {
 				// Producer deferral keeps this subtree untouched until its owner's turn.
 				auto inserted =
@@ -221,8 +221,8 @@ private:
 		return properties;
 	}
 
-	void Visit(unique_ptr<LogicalOperator> &node, optional_ptr<unique_ptr<LogicalOperator>> parent) {
-		auto &op = *node;
+	void Visit(LogicalOperatorPtr &node, optional_ptr<LogicalOperatorPtr> parent) {
+		auto &op = node.write();
 		if (op.type == LogicalOperatorType::LOGICAL_MATERIALIZED_CTE) {
 			VisitCTE(op.Cast<LogicalMaterializedCTE>());
 			return;
@@ -232,7 +232,7 @@ private:
 			auto owner = active_ctes.find(ref.cte_index);
 			if (owner != active_ctes.end()) {
 				auto &context = owner->second.get();
-				context.info.consumers.emplace_back(ref, parent ? parent->get() : nullptr);
+				context.info.consumers.emplace_back(ref, parent ? parent->get_mut() : nullptr);
 				if (context.info.consumers.back().filter) {
 					context.reader_filters.push_back(*parent);
 				}
@@ -290,8 +290,7 @@ private:
 	}
 };
 
-unique_ptr<LogicalOperator> FilterPushdown::RewriteAndRestrictCTEs(Optimizer &optimizer,
-                                                                   unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::RewriteAndRestrictCTEs(Optimizer &optimizer, LogicalOperatorPtr op) {
 	if (optimizer.OptimizerDisabled(OptimizerType::FILTER_PUSHDOWN)) {
 		return op;
 	}
@@ -307,15 +306,15 @@ unique_ptr<LogicalOperator> FilterPushdown::RewriteAndRestrictCTEs(Optimizer &op
 	return op;
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownMaterializedCTE(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushdownMaterializedCTE(LogicalOperatorPtr op) {
 	if (cte_state) {
 		// The later entrypoint settles consumers before rewriting their producers.
 		cte_state->deferred_producers[op->Cast<LogicalMaterializedCTE>().table_index] = projection_mode;
 	} else {
 		auto producer_pushdown = CreateChildPushdown();
-		op->children[0] = producer_pushdown.Rewrite(std::move(op->children[0]));
+		op.write().children[0] = producer_pushdown.Rewrite(std::move(op.write().children[0]));
 	}
-	op->children[1] = Rewrite(std::move(op->children[1]));
+	op.write().children[1] = Rewrite(std::move(op.write().children[1]));
 	return op;
 }
 

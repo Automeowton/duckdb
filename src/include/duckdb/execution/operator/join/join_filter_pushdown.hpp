@@ -40,8 +40,8 @@ enum class JoinFilterPushdownMode : uint8_t {
 
 struct JoinFilterPushdownColumn {
 	JoinFilterPushdownColumn() = default;
-	JoinFilterPushdownColumn(const JoinFilterPushdownColumn &other) = delete;
-	JoinFilterPushdownColumn &operator=(const JoinFilterPushdownColumn &other) = delete;
+	JoinFilterPushdownColumn(const JoinFilterPushdownColumn &other) = default;
+	JoinFilterPushdownColumn &operator=(const JoinFilterPushdownColumn &other) = default;
 	JoinFilterPushdownColumn(JoinFilterPushdownColumn &&other) = default;
 	JoinFilterPushdownColumn &operator=(JoinFilterPushdownColumn &&other) = default;
 
@@ -122,6 +122,16 @@ struct JoinFilterPushdownFilter {
 	//! The columns for which we should generate filters
 	vector<JoinFilterPushdownColumn> columns;
 	struct Composite {
+		Composite(unique_ptr<ExpressionFilter> predicate_p, vector<idx_t> projected_keys_p)
+		    : predicate(std::move(predicate_p)), projected_keys(std::move(projected_keys_p)) {
+		}
+		Composite(const Composite &other)
+		    : predicate(other.predicate ? other.predicate->CopyWithVerificationStats() : nullptr),
+		      projected_keys(other.projected_keys) {
+		}
+		Composite(Composite &&other) noexcept = default;
+		Composite &operator=(Composite &&other) noexcept = default;
+
 		unique_ptr<ExpressionFilter> predicate;
 		//! Equality-key ordinals in predicate order. Empty means the stored join hash covers the whole tuple.
 		vector<idx_t> projected_keys;

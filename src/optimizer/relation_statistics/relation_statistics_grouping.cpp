@@ -109,11 +109,12 @@ RelationStatisticsHelper::EstimateTupleDomainRestriction(LogicalComparisonJoin &
 	}
 	RelationProperties properties(DistinctnessPropagation::UNARY_OPERATORS_AND_JOINS, extractor.GetContext(),
 	                              &extractor.GetCTEScope());
-	auto input_aliases = properties.GetColumnAliases(*restriction.children[0], input_columns);
-	auto key_aliases = properties.GetColumnAliases(*restriction.children[1], key_columns);
+	auto input_aliases = properties.GetColumnAliases(restriction.children[0].write(), input_columns);
+	auto key_aliases = properties.GetColumnAliases(restriction.children[1].write(), key_columns);
 	auto input_groups =
-	    EstimateGroupsWithAliases(*restriction.children[0], input, input_columns, input_aliases, extractor);
-	auto key_groups = EstimateGroupsWithAliases(*restriction.children[1], keys, key_columns, key_aliases, extractor);
+	    EstimateGroupsWithAliases(restriction.children[0].write(), input, input_columns, input_aliases, extractor);
+	auto key_groups =
+	    EstimateGroupsWithAliases(restriction.children[1].write(), keys, key_columns, key_aliases, extractor);
 	// The total tuple domain predates filters; only current tuple counts are capped by current rows.
 	auto source_rows = MaxValue(input.cardinality / input.row_retention, keys.cardinality / keys.row_retention);
 	// Remove a total comparison dimension only when both inputs prove it redundant. A diagonal

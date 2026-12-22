@@ -46,14 +46,17 @@ public:
 	shared_ptr<DynamicFilterData> dynamic_filter;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return children[0]->GetColumnBindings();
 	}
 
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalTopKeyFilter>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
 protected:
 	void ResolveTypes() override {

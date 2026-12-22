@@ -78,7 +78,7 @@ TEST_CASE("Maintained operator types are verified before they can be repaired",
 		                       ExceptionMatches(ExceptionType::INTERNAL, Catch::Contains("Stale output types")));
 		REQUIRE(projection->children[0]->types.empty());
 #endif
-		projection->children[0]->ResolveOperatorTypesFromChildren();
+		projection->children[0].write().ResolveOperatorTypesFromChildren();
 		REQUIRE_NOTHROW(projection->VerifyOperatorTypes());
 	}
 }
@@ -93,7 +93,7 @@ public:
 	      table_indexes(std::move(table_indexes_p)) {
 	}
 
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return bindings;
 	}
 
@@ -137,7 +137,7 @@ public:
 	      resolved_types(std::move(resolved_types_p)) {
 	}
 
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return bindings;
 	}
 
@@ -167,7 +167,7 @@ public:
 	      type(std::move(type_p)) {
 	}
 
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return {ColumnBinding(table_index, ProjectionIndex(0))};
 	}
 
@@ -194,7 +194,7 @@ static unique_ptr<VerificationExtensionOperator> TypedLeaf(TableIndex table_inde
 }
 
 static unique_ptr<LogicalProjection> ReferenceProjection(TableIndex table_index, ColumnBinding binding,
-                                                         LogicalType type, unique_ptr<LogicalOperator> child,
+                                                         LogicalType type, LogicalOperatorPtr child,
                                                          const string &alias = string()) {
 	vector<ExpressionPtr> expressions;
 	if (alias.empty()) {
@@ -418,9 +418,9 @@ TEST_CASE("Logical plan verification reports exact binding and type paths", "[lo
 }
 
 TEST_CASE("Logical plan verification structures malformed expression bindings", "[logical_plan_verification]") {
-	auto VerifyInvalidBinding = [](unique_ptr<LogicalOperator> plan, const LogicalPlanVerificationPath &expected_path,
+	auto VerifyInvalidBinding = [](LogicalOperatorPtr plan, const LogicalPlanVerificationPath &expected_path,
 	                               const ColumnBinding &expected_binding) {
-		auto result = LogicalPlanVerifier::VerifyAlways(*plan);
+		auto result = LogicalPlanVerifier::VerifyAlways(plan.write());
 		REQUIRE(result.IsValid());
 		REQUIRE(result.GetIssues().size() == 1);
 		auto &issue = result.GetIssues()[0];
@@ -1066,7 +1066,7 @@ TEST_CASE("Logical plan verification structures incomplete expression types", "[
 	}
 }
 
-static unique_ptr<LogicalOperator> MultipleIssuePlan(const string &left_alias, const string &right_alias) {
+static LogicalOperatorPtr MultipleIssuePlan(const string &left_alias, const string &right_alias) {
 	return make_uniq<LogicalCrossProduct>(InvalidPassThrough(TableIndex(100), TableIndex(1000), left_alias),
 	                                      InvalidPassThrough(TableIndex(101), TableIndex(1001), right_alias));
 }
@@ -1074,8 +1074,8 @@ static unique_ptr<LogicalOperator> MultipleIssuePlan(const string &left_alias, c
 TEST_CASE("Logical plan verification results have deterministic structural identity", "[logical_plan_verification]") {
 	auto first_plan = MultipleIssuePlan("first_left", "first_right");
 	auto second_plan = MultipleIssuePlan("second_left", "second_right");
-	auto first = LogicalPlanVerifier::VerifyAlways(*first_plan);
-	auto second = LogicalPlanVerifier::VerifyAlways(*second_plan);
+	auto first = LogicalPlanVerifier::VerifyAlways(first_plan.write());
+	auto second = LogicalPlanVerifier::VerifyAlways(second_plan.write());
 
 	REQUIRE(first.IsValid());
 	REQUIRE(second.IsValid());

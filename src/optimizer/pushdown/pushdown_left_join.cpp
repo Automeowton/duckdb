@@ -73,10 +73,9 @@ bool FilterPushdown::FilterRemovesNull(Optimizer &optimizer, const Expression &e
 	return false;
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownLeftJoin(unique_ptr<LogicalOperator> op,
-                                                             unordered_set<TableIndex> &left_bindings,
-                                                             unordered_set<TableIndex> &right_bindings) {
-	auto &join = op->Cast<LogicalJoin>();
+LogicalOperatorPtr FilterPushdown::PushdownLeftJoin(LogicalOperatorPtr op, unordered_set<TableIndex> &left_bindings,
+                                                    unordered_set<TableIndex> &right_bindings) {
+	auto &join = op.write().Cast<LogicalJoin>();
 	auto left_pushdown = CreateChildPushdown();
 	auto right_pushdown = CreateChildPushdown();
 	// for a comparison join we create a FilterCombiner that checks if we can push conditions on LHS join conditions
@@ -151,7 +150,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownLeftJoin(unique_ptr<LogicalO
 		}
 	});
 	right_pushdown.GenerateFilters();
-	left_pushdown.RewriteChild(*op, 0);
+	left_pushdown.RewriteChild(op.write(), 0);
 
 	bool has_unsatisfiable_condition = false;
 
@@ -174,12 +173,12 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownLeftJoin(unique_ptr<LogicalO
 
 	if (has_unsatisfiable_condition && join.join_type == JoinType::LEFT) {
 		// Keep the join so its NULL-extended rows retain the original column bindings.
-		auto &right = op->children[1];
+		auto &right = op.write().children[1];
 		if (right->type != LogicalOperatorType::LOGICAL_EMPTY_RESULT) {
 			right = make_uniq<LogicalEmptyResult>(std::move(right));
 		}
 	} else {
-		right_pushdown.RewriteChild(*op, 1);
+		right_pushdown.RewriteChild(op.write(), 1);
 	}
 
 	for (auto &filter : remaining_filters) {

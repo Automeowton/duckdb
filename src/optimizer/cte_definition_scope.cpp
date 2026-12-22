@@ -36,7 +36,7 @@ optional_ptr<LogicalOperator> ScopedCTEDefinitions::Push(LogicalOperator &op) {
 	auto index = op.Cast<LogicalMaterializedCTE>().table_index;
 	auto entry = definitions.find(index);
 	optional_ptr<LogicalOperator> previous = entry == definitions.end() ? nullptr : &entry->second.get();
-	definitions.insert_or_assign(index, *op.children[0]);
+	definitions.insert_or_assign(index, op.children[0].write());
 	return previous;
 }
 

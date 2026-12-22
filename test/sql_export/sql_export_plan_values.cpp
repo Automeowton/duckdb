@@ -29,7 +29,7 @@ RequireValuesEvaluationRejection(const LogicalPlanVerificationResult<LogicalPlan
 static unique_ptr<LogicalExpressionGet> ValuesFromProjection(Connection &connection, const string &sql,
                                                              idx_t row_count = 1) {
 	auto plan = OptimizeLogicalPlanExportQuery(connection, sql);
-	auto &projection = plan->Cast<LogicalProjection>();
+	auto &projection = plan.write().Cast<LogicalProjection>();
 	vector<vector<ExpressionPtr>> rows;
 	for (idx_t i = 0; i < row_count; i++) {
 		vector<ExpressionPtr> row;
@@ -44,9 +44,9 @@ static unique_ptr<LogicalExpressionGet> ValuesFromProjection(Connection &connect
 	return native;
 }
 
-static void CheckValuesRoundTrip(Connection &connection, unique_ptr<LogicalOperator> native) {
-	native->ResolveOperatorTypes();
-	auto exported = LogicalPlanSQLExporter::Export(*connection.context, *native);
+static void CheckValuesRoundTrip(Connection &connection, LogicalOperatorPtr native) {
+	native.write().ResolveOperatorTypes();
+	auto exported = LogicalPlanSQLExporter::Export(*connection.context, native.write());
 	INFO((exported.HasError() ? exported.GetIssues()[0].message : string()));
 	REQUIRE(exported.IsSuccess());
 	auto sql = exported.GetValue().query->ToString();
@@ -66,16 +66,16 @@ static void CheckValuesRoundTrip(Connection &connection, unique_ptr<LogicalOpera
 	}
 }
 
-static bool AddValuesRows(unique_ptr<LogicalOperator> &op, idx_t row_count) {
+static bool AddValuesRows(LogicalOperatorPtr &op, idx_t row_count) {
 	if (op->type != LogicalOperatorType::LOGICAL_EXPRESSION_GET) {
-		for (auto &child : op->children) {
+		for (auto &child : op.write().children) {
 			if (AddValuesRows(child, row_count)) {
 				return true;
 			}
 		}
 		return false;
 	}
-	auto &input = op->Cast<LogicalExpressionGet>();
+	auto &input = op.write().Cast<LogicalExpressionGet>();
 	if (input.expr_types.size() != 2) {
 		return false;
 	}
@@ -143,7 +143,7 @@ TEST_CASE("Logical plan SQL export checks consumers of multirow VALUES", "[sql_e
 		connection.BeginTransaction();
 		auto native = OptimizeLogicalPlanExportQuery(connection, query);
 		REQUIRE(AddValuesRows(native, 3));
-		native->ResolveOperatorTypes();
+		native.write().ResolveOperatorTypes();
 		CheckValuesRoundTrip(connection, std::move(native));
 	}
 	REQUIRE_NO_FAIL(connection.Query("SET disabled_optimizers=''"));
@@ -166,10 +166,10 @@ TEST_CASE("Logical plan SQL export verifies unordered VALUES list canonicalizers
 				auto plan = OptimizeLogicalPlanExportQuery(
 				    connection, "SELECT " + string(name) + "(list(x)) FROM (VALUES ('b',0),('B',1))t(x,r)");
 				REQUIRE(AddValuesRows(plan, 3));
-				plan->ResolveOperatorTypes();
+				plan.write().ResolveOperatorTypes();
 				if (binary) {
-					plan = plan->Copy(*connection.context);
-					plan->ResolveOperatorTypes();
+					plan = plan->DeepCopy(*connection.context);
+					plan.write().ResolveOperatorTypes();
 				}
 				CheckValuesRoundTrip(connection, std::move(plan));
 			}
@@ -187,14 +187,14 @@ TEST_CASE("Logical plan SQL export verifies unordered VALUES list canonicalizers
 			auto plan = OptimizeLogicalPlanExportQuery(connection,
 			                                           "SELECT list_sort(list(x)) FROM (VALUES ('b',0),('B',1))t(x,r)");
 			REQUIRE(AddValuesRows(plan, 3));
-			plan->ResolveOperatorTypes();
+			plan.write().ResolveOperatorTypes();
 			if (binary) {
-				plan = plan->Copy(*connection.context);
-				plan->ResolveOperatorTypes();
+				plan = plan->DeepCopy(*connection.context);
+				plan.write().ResolveOperatorTypes();
 			}
-			auto native_plan = plan->Copy(*connection.context);
-			native_plan->ResolveOperatorTypes();
-			auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+			auto native_plan = plan->DeepCopy(*connection.context);
+			native_plan.write().ResolveOperatorTypes();
+			auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 			auto direct = connection.Query(make_uniq<LogicalPlanStatement>(std::move(native_plan)));
 			REQUIRE_NO_FAIL(*direct);
 			vector<Value> expected;
@@ -256,11 +256,11 @@ TEST_CASE("Logical plan SQL export verifies unordered VALUES list canonicalizers
 					if (multirow_values) {
 						REQUIRE(AddValuesRows(plan, 3));
 					}
-					plan->ResolveOperatorTypes();
+					plan.write().ResolveOperatorTypes();
 					REQUIRE_NO_FAIL(
 					    connection.Query(bind_nocase ? "SET default_collation=''" : "SET default_collation='nocase'"));
-					plan = plan->Copy(*connection.context);
-					plan->ResolveOperatorTypes();
+					plan = plan->DeepCopy(*connection.context);
+					plan.write().ResolveOperatorTypes();
 					REQUIRE_NO_FAIL(connection.Query("SET debug_disable_optimizer=true"));
 					auto direct = connection.Query(make_uniq<LogicalPlanStatement>(std::move(plan)));
 					REQUIRE_NO_FAIL(connection.Query("SET debug_disable_optimizer=false"));
@@ -283,14 +283,14 @@ TEST_CASE("Logical plan SQL export verifies unordered VALUES list canonicalizers
 					connection.BeginTransaction();
 					auto plan = OptimizeLogicalPlanExportQuery(connection, sql);
 					REQUIRE(AddValuesRows(plan, 3));
-					plan->ResolveOperatorTypes();
+					plan.write().ResolveOperatorTypes();
 					if (binary) {
-						plan = plan->Copy(*connection.context);
-						plan->ResolveOperatorTypes();
+						plan = plan->DeepCopy(*connection.context);
+						plan.write().ResolveOperatorTypes();
 					}
 					REQUIRE_NO_FAIL(
 					    connection.Query(bind_nocase ? "SET default_collation=''" : "SET default_collation='nocase'"));
-					auto exported = LogicalPlanSQLExporter::Export(*connection.context, *plan);
+					auto exported = LogicalPlanSQLExporter::Export(*connection.context, plan.write());
 					INFO((exported.HasError() ? exported.GetIssues()[0].message : string()));
 					REQUIRE(exported.IsSuccess());
 

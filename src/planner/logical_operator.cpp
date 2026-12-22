@@ -27,14 +27,19 @@ LogicalOperator::LogicalOperator(LogicalOperatorType type, vector<ExpressionPtr>
     : type(type), expressions(std::move(expressions)), estimated_cardinality(0), has_estimated_cardinality(false) {
 }
 
+LogicalOperator::LogicalOperator(const LogicalOperator &other)
+    : type(other.type), children(other.children), expressions(other.expressions), types(other.types),
+      estimated_cardinality(other.estimated_cardinality), has_estimated_cardinality(other.has_estimated_cardinality) {
+}
+
 LogicalOperator::~LogicalOperator() {
 }
 
-vector<ColumnBinding> LogicalOperator::GetColumnBindings() {
+vector<ColumnBinding> LogicalOperator::GetColumnBindings() const {
 	return {ColumnBinding(TableIndex(0), ProjectionIndex(0))};
 }
 
-TableIndex LogicalOperator::GetRootIndex() {
+TableIndex LogicalOperator::GetRootIndex() const {
 	auto bindings = GetColumnBindings();
 	if (bindings.empty()) {
 		throw InternalException("Empty bindings in GetRootIndex");
@@ -70,7 +75,7 @@ string LogicalOperator::ColumnBindingsToString(const vector<ColumnBinding> &bind
 	return result + "}";
 }
 
-void LogicalOperator::PrintColumnBindings() {
+void LogicalOperator::PrintColumnBindings() const {
 	Printer::Print(ColumnBindingsToString(GetColumnBindings()));
 }
 // LCOV_EXCL_STOP
@@ -173,7 +178,7 @@ void LogicalOperator::ResolveOperatorTypes() {
 	types.clear();
 	// first resolve child types
 	for (auto &child : children) {
-		child->ResolveOperatorTypes();
+		child.write().ResolveOperatorTypes();
 	}
 	ResolveOperatorTypesFromChildren();
 }
@@ -186,7 +191,7 @@ void LogicalOperator::ResolveOperatorTypesFromChildren() {
 
 void LogicalOperator::VerifyOperatorTypes() {
 	for (auto &child : children) {
-		child->VerifyOperatorTypes();
+		child.write().VerifyOperatorTypes();
 	}
 	auto original_types = std::move(types);
 	types.clear();
@@ -256,7 +261,7 @@ string LogicalOperator::ToString(optional_ptr<ClientContext> context, const Prof
 	return ss.str();
 }
 
-void LogicalOperator::Verify(ClientContext &context) {
+void LogicalOperator::Verify(ClientContext &context) const {
 #ifdef DEBUG
 	// verify expressions
 	for (idx_t expr_idx = 0; expr_idx < expressions.size(); expr_idx++) {
@@ -320,7 +325,7 @@ void LogicalOperator::Verify(ClientContext &context) {
 #endif
 }
 
-void LogicalOperator::AddChild(unique_ptr<LogicalOperator> child) {
+void LogicalOperator::AddChild(LogicalOperatorPtr child) {
 	D_ASSERT(child);
 	children.push_back(std::move(child));
 }
@@ -332,14 +337,14 @@ idx_t LogicalOperator::EstimateCardinality(ClientContext &context) {
 	}
 	idx_t max_cardinality = 0;
 	for (auto &child : children) {
-		max_cardinality = MaxValue(child->EstimateCardinality(context), max_cardinality);
+		max_cardinality = MaxValue(child.write().EstimateCardinality(context), max_cardinality);
 	}
 	has_estimated_cardinality = true;
 	estimated_cardinality = max_cardinality;
 	return estimated_cardinality;
 }
 
-void LogicalOperator::Print() {
+void LogicalOperator::Print() const {
 	Printer::Print(ToString());
 }
 
@@ -347,7 +352,11 @@ vector<TableIndex> LogicalOperator::GetTableIndex() const {
 	return vector<TableIndex> {};
 }
 
-unique_ptr<LogicalOperator> LogicalOperator::Copy(ClientContext &context) const {
+unique_ptr<LogicalOperator> LogicalOperator::Copy() const {
+	throw NotImplementedException("Logical operator %s cannot be copied", GetName());
+}
+
+LogicalOperatorPtr LogicalOperator::DeepCopy(ClientContext &context) const {
 	MemoryStream stream(Allocator::Get(context));
 	SerializationOptions options;
 	options.storage_compatibility = StorageCompatibility::Latest();

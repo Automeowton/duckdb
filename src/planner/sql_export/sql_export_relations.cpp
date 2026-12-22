@@ -84,7 +84,7 @@ static LogicalPlanSQLExportResult ExportContextExpressions(LogicalOperator &op, 
                                                            vector<LogicalPlanSQLExportField> fields,
                                                            EXPORTER exporter) {
 	D_ASSERT(op.children.size() == 1);
-	auto child = context.ExportChild(*op.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto child = context.ExportChild(op.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(child);
 	}
@@ -122,7 +122,8 @@ LogicalPlanSQLExportResult LogicalFilter::ToSQL(LogicalPlanSQLExportContext &exp
 	if (fields.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(fields);
 	}
-	auto child = export_context.ExportChild(*filter.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto child =
+	    export_context.ExportChild(filter.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(child);
 	}
@@ -184,7 +185,7 @@ LogicalPlanSQLExportResult LogicalProjection::ToSQL(LogicalPlanSQLExportContext 
 	bool fromless = projection.children[0]->type == LogicalOperatorType::LOGICAL_DUMMY_SCAN &&
 	                !export_context.FindSource(*projection.children[0]);
 	auto child =
-	    export_context.ExportChild(*projection.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	    export_context.ExportChild(projection.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(child);
 	}
@@ -255,7 +256,7 @@ static LogicalPlanSQLExportResult ExportOrderedRelation(LogicalOperator &op, Log
 	if (fields.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(fields);
 	}
-	auto child = context.ExportChild(*op.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto child = context.ExportChild(op.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(child);
 	}
@@ -297,7 +298,8 @@ LogicalPlanSQLExportResult LogicalSample::ToSQL(LogicalPlanSQLExportContext &exp
 	if (fields.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(fields);
 	}
-	auto child = export_context.ExportChild(*sample.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto child =
+	    export_context.ExportChild(sample.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(child);
 	}
@@ -322,7 +324,7 @@ LogicalPlanSQLExportResult LogicalSetOperation::ToSQL(LogicalPlanSQLExportContex
 	                    : op.type == LogicalOperatorType::LOGICAL_EXCEPT ? SetOperationType::EXCEPT
 	                                                                     : SetOperationType::INTERSECT;
 	for (idx_t i = 0; i < op.children.size(); i++) {
-		auto child = export_context.Export(*op.children[i], LogicalPlanSQLExportHelpers::PlanChildPath(path, i));
+		auto child = export_context.Export(op.children[i].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, i));
 		if (child.HasError()) {
 			return LogicalPlanSQLExportResult::Failure(child);
 		}
@@ -366,7 +368,8 @@ static LogicalPlanSQLExportResult ExportInputOrderedDistinct(LogicalAggregate &a
 	if (fields.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(fields);
 	}
-	auto child = context.ExportChild(*aggregate.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto child =
+	    context.ExportChild(aggregate.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(child);
 	}
@@ -418,7 +421,7 @@ LogicalPlanSQLExportResult LogicalAggregate::ToSQL(LogicalPlanSQLExportContext &
 	D_ASSERT(aggregate.groups.size() + aggregate.expressions.size() + aggregate.grouping_functions.size() ==
 	         fields.GetValue().size());
 	auto child =
-	    export_context.ExportChild(*aggregate.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	    export_context.ExportChild(aggregate.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(child);
 	}
@@ -525,7 +528,7 @@ LogicalPlanSQLExportResult LogicalDistinct::ToSQL(LogicalPlanSQLExportContext &c
 	if (fields.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(fields);
 	}
-	auto child = context.ExportChild(*op.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto child = context.ExportChild(op.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return LogicalPlanSQLExportResult::Failure(child);
 	}
@@ -587,7 +590,7 @@ LogicalPlanSQLExportResult LogicalWindow::ToSQL(LogicalPlanSQLExportContext &con
 	}
 	// A replaced input exports as a named source, so its ordinality fusion does not apply.
 	if (op.children[0]->type == LogicalOperatorType::LOGICAL_GET && !context.FindSource(*op.children[0])) {
-		auto &get = op.children[0]->Cast<LogicalGet>();
+		auto &get = op.children[0].write().Cast<LogicalGet>();
 		if (get.source_ordinality == OrdinalityType::WITH_ORDINALITY && !get.ordinality_idx.IsValid()) {
 			bool supported =
 			    op.expressions.size() == 1 && !get.table_filters.HasFilters() && !get.extra_info.sample_options;

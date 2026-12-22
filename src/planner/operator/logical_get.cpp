@@ -197,7 +197,7 @@ const ColumnIndex &LogicalGet::GetColumnIndex(ProjectionIndex proj_index) const 
 	return GetColumnIndex(ColumnBinding(table_index, proj_index));
 }
 
-vector<ColumnBinding> LogicalGet::GetColumnBindings() {
+vector<ColumnBinding> LogicalGet::GetColumnBindings() const {
 	if (column_ids.empty()) {
 		return {ColumnBinding(table_index, ProjectionIndex(0))};
 	}
@@ -451,7 +451,7 @@ NodeStatistics LogicalGet::EstimateSourceStatistics(ClientContext &context) {
 	}
 	if (!result.has_estimated_cardinality) {
 		result.has_estimated_cardinality = true;
-		result.estimated_cardinality = children.empty() ? 1 : children[0]->EstimateCardinality(context);
+		result.estimated_cardinality = children.empty() ? 1 : children[0].write().EstimateCardinality(context);
 	}
 	return result;
 }
@@ -494,8 +494,8 @@ void LogicalGet::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault(211, "column_indexes", column_ids);
 	serializer.WritePropertyWithDefault(212, "extra_info", extra_info, ExtraOperatorInfo {});
 	serializer.WritePropertyWithDefault<optional_idx>(213, "ordinality_idx", ordinality_idx);
-	serializer.WritePropertyWithDefault<unique_ptr<RowGroupOrderOptions>>(214, "row_group_order_options",
-	                                                                      row_group_order_options);
+	serializer.WritePropertyWithDefault<cow_ptr<RowGroupOrderOptions>>(214, "row_group_order_options",
+	                                                                   row_group_order_options);
 	serializer.WritePropertyWithDefault(215, "scan_partition_indices", scan_partition_indices, vector<idx_t>());
 	serializer.WritePropertyWithDefault(216, "source_ordinality", source_ordinality,
 	                                    OrdinalityType::WITHOUT_ORDINALITY);
@@ -504,7 +504,7 @@ void LogicalGet::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault(219, "at_clause", at_clause);
 }
 
-unique_ptr<LogicalOperator> LogicalGet::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalGet::Deserialize(Deserializer &deserializer) {
 	vector<column_t> legacy_column_ids;
 
 	auto result = unique_ptr<LogicalGet>(new LogicalGet());

@@ -941,8 +941,8 @@ SchemaCatalogEntry &Binder::BindCreateTriggerInfo(CreateTriggerInfo &create_trig
 	return schema;
 }
 
-unique_ptr<LogicalOperator> DuckCatalog::BindCreateIndex(Binder &binder, CreateStatement &stmt,
-                                                         TableCatalogEntry &table, unique_ptr<LogicalOperator> plan) {
+LogicalOperatorPtr DuckCatalog::BindCreateIndex(Binder &binder, CreateStatement &stmt, TableCatalogEntry &table,
+                                                LogicalOperatorPtr plan) {
 	D_ASSERT(plan->type == LogicalOperatorType::LOGICAL_GET);
 	auto create_index_info = unique_ptr_cast<CreateInfo, CreateIndexInfo>(std::move(stmt.info));
 	IndexBinder index_binder(binder, binder.context);
@@ -1136,7 +1136,7 @@ BoundStatement Binder::Bind(CreateStatement &stmt) {
 				query = std::move(proj);
 			}
 
-			result.plan->AddChild(std::move(query));
+			result.plan.write().AddChild(std::move(query));
 		} else {
 			SetCatalogLookupCallback(dependency_callback);
 			// Bind the underlying type

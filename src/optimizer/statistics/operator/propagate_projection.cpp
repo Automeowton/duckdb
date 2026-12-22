@@ -4,7 +4,7 @@
 namespace duckdb {
 
 unique_ptr<NodeStatistics> StatisticsPropagator::PropagateStatistics(LogicalProjection &proj,
-                                                                     unique_ptr<LogicalOperator> &node_ptr) {
+                                                                     LogicalOperatorPtr &node_ptr) {
 	// first propagate to the child
 	node_stats = PropagateStatistics(proj.children[0]);
 	if (proj.children[0]->type == LogicalOperatorType::LOGICAL_EMPTY_RESULT) {

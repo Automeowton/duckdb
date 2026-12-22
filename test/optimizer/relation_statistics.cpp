@@ -254,7 +254,7 @@ TEST_CASE("MARK boundaries preserve the left population and publish their marker
 	}
 }
 
-static unique_ptr<LogicalOperator> CreateProjectedDummy(TableIndex input_index, TableIndex projection_index) {
+static LogicalOperatorPtr CreateProjectedDummy(TableIndex input_index, TableIndex projection_index) {
 	auto dummy = make_uniq<LogicalDummyScan>(input_index);
 	vector<ExpressionPtr> expressions;
 	expressions.push_back(
@@ -271,7 +271,7 @@ public:
 	}
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return {ColumnBinding(output_index, ProjectionIndex(0))};
 	}
 
@@ -305,13 +305,13 @@ TEST_CASE("An internal single-input filter survives join reconstruction",
 	                                      make_uniq<BoundConstantExpression>(Value::INTEGER(1))));
 	filter->children.push_back(
 	    make_uniq<LogicalCrossProduct>(std::move(cte_reference), CreateProjectedDummy(TableIndex(30), TableIndex(31))));
-	unique_ptr<LogicalOperator> plan =
+	LogicalOperatorPtr plan =
 	    make_uniq<LogicalCrossProduct>(std::move(filter), CreateProjectedDummy(TableIndex(40), TableIndex(41)));
 	JoinOrderOptimizer optimizer(*connection.context);
 	optimizer.AddMaterializedCTEStats(cte, CreateStats({ColumnBinding(cte, ProjectionIndex(0))}, {2}, 2));
 	plan = optimizer.Optimize(std::move(plan));
 	idx_t expressions = 0;
-	vector<reference<LogicalOperator>> pending {*plan};
+	vector<reference<LogicalOperator>> pending {plan.write()};
 	while (!pending.empty()) {
 		auto &op = pending.back().get();
 		pending.pop_back();
@@ -319,7 +319,7 @@ TEST_CASE("An internal single-input filter survives join reconstruction",
 			expressions += op.expressions.size();
 		}
 		for (auto &child : op.children) {
-			pending.push_back(*child);
+			pending.push_back(child.write());
 		}
 	}
 	REQUIRE(expressions == 1);
@@ -338,7 +338,7 @@ TEST_CASE("Retained and reconstructed stages agree about duplicate filter occurr
 			    ExpressionType::COMPARE_EQUAL,
 			    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, ColumnBinding(input, ProjectionIndex(0))),
 			    make_uniq<BoundConstantExpression>(Value::INTEGER(42)));
-			unique_ptr<LogicalOperator> left = make_uniq<LogicalCTERef>(
+			LogicalOperatorPtr left = make_uniq<LogicalCTERef>(
 			    input, definition, vector<LogicalType> {LogicalType::INTEGER}, vector<Identifier> {"k"});
 			if (duplicate) {
 				auto filter = make_uniq<LogicalFilter>(predicate->Copy());
@@ -348,13 +348,13 @@ TEST_CASE("Retained and reconstructed stages agree about duplicate filter occurr
 			auto filter = make_uniq<LogicalFilter>(std::move(predicate));
 			filter->children.push_back(
 			    make_uniq<LogicalCrossProduct>(std::move(left), CreateProjectedDummy(TableIndex(30), TableIndex(31))));
-			unique_ptr<LogicalOperator> plan = std::move(filter);
-			plan->ResolveOperatorTypes();
+			LogicalOperatorPtr plan = std::move(filter);
+			plan.write().ResolveOperatorTypes();
 			JoinOrderOptimizer optimizer(*connection.context);
 			optimizer.AddMaterializedCTEStats(
 			    definition, CreateStats({ColumnBinding(definition, ProjectionIndex(0))}, {100}, 1000));
 			QueryGraphManager graph(*connection.context);
-			REQUIRE(graph.Build(optimizer, *plan));
+			REQUIRE(graph.Build(optimizer, plan.write()));
 			CardinalityEstimator estimator(graph);
 			auto &root =
 			    graph.set_manager.GetJoinRelation(unordered_set<RelationIndex> {RelationIndex(0), RelationIndex(1)});
@@ -370,11 +370,11 @@ TEST_CASE("Retained and reconstructed stages agree about duplicate filter occurr
 			} else {
 				estimator.Initialize(graph.relation_manager.GetRelationStats(), graph.GetJoinOperators(),
 				                     graph.relation_manager.GetColumnSources());
-				auto result = graph.ProjectRetainedStats(estimator, root, *plan, PlanEstimateUpdate::UPDATE);
+				auto result = graph.ProjectRetainedStats(estimator, root, plan.write(), PlanEstimateUpdate::UPDATE);
 				REQUIRE(result);
 				REQUIRE(result->cardinality == 10);
 			}
-			vector<reference<LogicalOperator>> pending {*plan};
+			vector<reference<LogicalOperator>> pending {plan.write()};
 			while (!pending.empty()) {
 				auto &op = pending.back().get();
 				pending.pop_back();
@@ -386,7 +386,7 @@ TEST_CASE("Retained and reconstructed stages agree about duplicate filter occurr
 					REQUIRE(op.estimated_cardinality == (reconstruct || duplicate ? 10 : 1000));
 				}
 				for (auto &child : op.children) {
-					pending.push_back(*child);
+					pending.push_back(child.write());
 				}
 			}
 		}
@@ -399,7 +399,7 @@ TEST_CASE("Retained stages follow internal predicate occurrences",
 	Connection connection(db);
 	JoinOrderOptimizer optimizer(*connection.context);
 	idx_t next_input = 0;
-	auto input = [&]() -> unique_ptr<LogicalOperator> {
+	auto input = [&]() -> LogicalOperatorPtr {
 		auto table = TableIndex(10 + next_input++);
 		auto definition = TableIndex(100 + table.index);
 		optimizer.AddMaterializedCTEStats(definition,
@@ -412,7 +412,7 @@ TEST_CASE("Retained stages follow internal predicate occurrences",
 		idx_t cardinality;
 	};
 	vector<ExpectedStage> expected;
-	unique_ptr<LogicalOperator> plan;
+	LogicalOperatorPtr plan;
 	SECTION("An upper INNER ON predicate does not filter its lower CROSS") {
 		auto a = input();
 		auto b = input();
@@ -446,7 +446,7 @@ TEST_CASE("Retained stages follow internal predicate occurrences",
 		plan = make_uniq<LogicalCrossProduct>(std::move(filter), input());
 	}
 	SECTION("Disjoint duplicate FILTERs each recognize their occurrence") {
-		vector<unique_ptr<LogicalOperator>> branches;
+		vector<LogicalOperatorPtr> branches;
 		for (idx_t side = 0; side < 2; side++) {
 			auto a = input();
 			auto b = input();
@@ -459,9 +459,9 @@ TEST_CASE("Retained stages follow internal predicate occurrences",
 		}
 		plan = make_uniq<LogicalCrossProduct>(std::move(branches[0]), std::move(branches[1]));
 	}
-	plan->ResolveOperatorTypes();
+	plan.write().ResolveOperatorTypes();
 	QueryGraphManager graph(*connection.context);
-	REQUIRE(graph.Build(optimizer, *plan));
+	REQUIRE(graph.Build(optimizer, plan.write()));
 	CardinalityEstimator estimator(graph);
 	estimator.Initialize(graph.relation_manager.GetRelationStats(), graph.GetJoinOperators(),
 	                     graph.relation_manager.GetColumnSources());
@@ -471,7 +471,7 @@ TEST_CASE("Retained stages follow internal predicate occurrences",
 	}
 	auto &root = graph.set_manager.GetJoinRelation(inputs);
 	auto canonical = estimator.EstimateCardinality(root);
-	auto result = graph.ProjectRetainedStats(estimator, root, *plan, PlanEstimateUpdate::UPDATE);
+	auto result = graph.ProjectRetainedStats(estimator, root, plan.write(), PlanEstimateUpdate::UPDATE);
 	REQUIRE(result);
 	REQUIRE(result->cardinality == canonical);
 	for (auto &entry : expected) {
@@ -484,7 +484,7 @@ TEST_CASE("A positional filter retains its column when a LEFT input is reordered
 	DuckDB db;
 	Connection connection(db);
 	JoinOrderOptimizer optimizer(*connection.context);
-	vector<unique_ptr<LogicalOperator>> inputs;
+	vector<LogicalOperatorPtr> inputs;
 	for (idx_t side = 0; side < 4; side++) {
 		auto definition = TableIndex(100 + side);
 		auto input = TableIndex(10 * (side + 1));
@@ -505,14 +505,14 @@ TEST_CASE("A positional filter retains its column when a LEFT input is reordered
 	    ExpressionType::COMPARE_EQUAL, make_uniq<BoundReferenceExpression>(LogicalType::INTEGER, 2),
 	    make_uniq<BoundConstantExpression>(Value::INTEGER(7))));
 	filter->children.push_back(std::move(join));
-	unique_ptr<LogicalOperator> plan = std::move(filter);
-	plan->ResolveOperatorTypes();
+	LogicalOperatorPtr plan = std::move(filter);
+	plan.write().ResolveOperatorTypes();
 	auto expected = ColumnBinding(TableIndex(30), ProjectionIndex(0));
 	REQUIRE(plan->GetColumnBindings()[2] == expected);
 	plan = optimizer.Optimize(std::move(plan));
 	REQUIRE(plan->GetColumnBindings()[2] != expected);
 	idx_t found = 0;
-	vector<reference<LogicalOperator>> pending {*plan};
+	vector<reference<LogicalOperator>> pending {plan.write()};
 	while (!pending.empty()) {
 		auto &op = pending.back().get();
 		pending.pop_back();
@@ -526,7 +526,7 @@ TEST_CASE("A positional filter retains its column when a LEFT input is reordered
 			}
 		}
 		for (auto &child : op.children) {
-			pending.push_back(*child);
+			pending.push_back(child.write());
 		}
 	}
 	REQUIRE(found == 1);
@@ -555,7 +555,7 @@ TEST_CASE("Join region filters have one statistics owner", "[optimizer][relation
 					                                        ColumnBinding(reference_index, ProjectionIndex(0))),
 					    make_uniq<BoundConstantExpression>(Value::INTEGER(10))));
 					filter->children.push_back(std::move(reference));
-					unique_ptr<LogicalOperator> plan = make_uniq<LogicalCrossProduct>(
+					LogicalOperatorPtr plan = make_uniq<LogicalCrossProduct>(
 					    std::move(filter), CreateProjectedDummy(TableIndex(30), TableIndex(31)));
 					auto join_before = plan.get();
 					double expected = 0.2;
@@ -604,17 +604,17 @@ TEST_CASE("Join region filters have one statistics owner", "[optimizer][relation
 						plan = make_uniq<LogicalCrossProduct>(std::move(plan),
 						                                      CreateProjectedDummy(TableIndex(40), TableIndex(41)));
 					}
-					plan->ResolveOperatorTypes();
+					plan.write().ResolveOperatorTypes();
 					auto bindings = plan->GetColumnBindings();
-					plan->SetEstimatedCardinality(9876);
+					plan.write().SetEstimatedCardinality(9876);
 					auto retained = plan.get();
 					if (!recursive && request_stats) {
 						auto definition = CreateProjectedDummy(TableIndex(9), cte_index);
 						RelationStatsExtractor extractor(*connection.context,
 						                                 [&](TableIndex index) -> optional_ptr<LogicalOperator> {
-							                                 return index == cte_index ? definition.get() : nullptr;
+							                                 return index == cte_index ? definition.get_mut() : nullptr;
 						                                 });
-						auto extracted = extractor.Extract(*plan);
+						auto extracted = extractor.Extract(plan.write());
 						INFO("read-only nested=" << nested << " wrapper=" << wrapper);
 						REQUIRE(extracted);
 						REQUIRE(extracted->MatchesBindings(bindings));
@@ -733,8 +733,8 @@ TEST_CASE("ON predicates do not own equal WHERE expressions", "[optimizer][relat
 		    make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, nullable_side ? rhs : lhs),
 		    make_uniq<BoundConstantExpression>(Value::INTEGER(5))));
 		filter->children.push_back(std::move(join));
-		unique_ptr<LogicalOperator> plan = std::move(filter);
-		plan->ResolveOperatorTypes();
+		LogicalOperatorPtr plan = std::move(filter);
+		plan.write().ResolveOperatorTypes();
 		JoinOrderOptimizer optimizer(*connection.context);
 		for (idx_t side = 0; side < 2; side++) {
 			auto index = TableIndex(10 + side);
@@ -762,13 +762,13 @@ TEST_CASE("Incomplete retained regions do not prepare a partial predicate model"
 	auto sample = make_uniq<LogicalSample>(std::move(options), CreateProjectedDummy(TableIndex(50), TableIndex(51)));
 	auto pair = make_uniq<LogicalCrossProduct>(CreateProjectedDummy(TableIndex(10), TableIndex(11)),
 	                                           CreateProjectedDummy(TableIndex(30), TableIndex(31)));
-	unique_ptr<LogicalOperator> plan = make_uniq<LogicalCrossProduct>(std::move(pair), std::move(sample));
-	plan->ResolveOperatorTypes();
+	LogicalOperatorPtr plan = make_uniq<LogicalCrossProduct>(std::move(pair), std::move(sample));
+	plan.write().ResolveOperatorTypes();
 	auto retained = plan.get();
 	JoinOrderOptimizer optimizer(*connection.context);
 	SECTION("Graph preparation") {
 		QueryGraphManager graph(*connection.context);
-		REQUIRE_FALSE(graph.Build(optimizer, *plan));
+		REQUIRE_FALSE(graph.Build(optimizer, plan.write()));
 		REQUIRE_FALSE(graph.relation_manager.HasCompleteStats());
 		REQUIRE(graph.relation_manager.NumRelations() == 2);
 		REQUIRE(graph.relation_manager.relation_mapping.empty());
@@ -788,7 +788,7 @@ TEST_CASE("Singleton regions forward statistics without graph preparation", "[op
 	DuckDB db;
 	Connection connection(db);
 	auto cte = TableIndex(10);
-	unique_ptr<LogicalOperator> plan = make_uniq<LogicalCTERef>(
+	LogicalOperatorPtr plan = make_uniq<LogicalCTERef>(
 	    TableIndex(20), cte, vector<LogicalType> {LogicalType::INTEGER, LogicalType::LIST(LogicalType::INTEGER)},
 	    vector<Identifier> {"k", "items"});
 	auto seed =
@@ -816,16 +816,16 @@ TEST_CASE("Singleton regions forward statistics without graph preparation", "[op
 	};
 	SECTION("Optimizing graph") {
 		QueryGraphManager graph(*connection.context);
-		REQUIRE_FALSE(graph.Build(optimizer, *plan));
+		REQUIRE_FALSE(graph.Build(optimizer, plan.write()));
 		verify_unprepared(graph);
 	}
 	SECTION("Read-only graph") {
-		auto input = RelationStatisticsHelper::RebindOutputStats(seed, *plan);
+		auto input = RelationStatisticsHelper::RebindOutputStats(seed, plan.write());
 		REQUIRE(input);
 		RelationStatsExtractor extractor(
 		    *connection.context, [&](LogicalOperator &) -> optional_ptr<const RelationStats> { return *input; }, {});
 		QueryGraphManager graph(*connection.context);
-		REQUIRE_FALSE(graph.BuildForEstimation(extractor, *plan));
+		REQUIRE_FALSE(graph.BuildForEstimation(extractor, plan.write()));
 		verify_unprepared(graph);
 	}
 	SECTION("Optimizer handoff") {
@@ -2192,7 +2192,7 @@ TEST_CASE("Projection and window preserve the statistics source", "[optimizer][r
 	child_stats.columns[0].total_domain = DistinctCount(100, DistinctCountSource::EXACT);
 	child_stats.columns[0].semi_anti_join_domain_evidence.TightenDomainBound(10);
 	auto projection = CreateProjectedDummy(TableIndex(10), TableIndex(20));
-	auto projected = RelationStatisticsHelper::ExtractProjectionStats(projection->Cast<LogicalProjection>(),
+	auto projected = RelationStatisticsHelper::ExtractProjectionStats(projection.write().Cast<LogicalProjection>(),
 	                                                                  child_stats, *connection.context);
 	REQUIRE(projected);
 	REQUIRE(projected->row_retention == child_stats.row_retention);
@@ -2386,11 +2386,11 @@ TEST_CASE("Relation statistics extraction is cached by operator", "[optimizer][r
 	auto plan = CreateProjectedDummy(TableIndex(10), TableIndex(20));
 	RelationStatsExtractor extractor(*connection.context);
 
-	auto first = extractor.Extract(*plan);
+	auto first = extractor.Extract(plan.write());
 	REQUIRE(first);
 	REQUIRE(first->MatchesBindings(plan->GetColumnBindings()));
 	REQUIRE(extractor.ExtractedOperatorCount() == 2);
-	auto second = extractor.Extract(*plan);
+	auto second = extractor.Extract(plan.write());
 	REQUIRE(second == first);
 	REQUIRE(extractor.ExtractedOperatorCount() == 2);
 }
@@ -2422,7 +2422,7 @@ TEST_CASE("Operator statistics reject incomplete child layouts", "[optimizer][re
 	auto projection = CreateProjectedDummy(TableIndex(10), TableIndex(20));
 	auto incomplete_stats = CreateStats({ColumnBinding(TableIndex(11), ProjectionIndex(0))}, {1}, 1);
 	vector<reference<const RelationStats>> child_stats {incomplete_stats};
-	REQUIRE_FALSE(RelationStatisticsHelper::ExtractOperatorStats(*projection, *connection.context, child_stats));
+	REQUIRE_FALSE(RelationStatisticsHelper::ExtractOperatorStats(projection.write(), *connection.context, child_stats));
 }
 
 TEST_CASE("Unsupported output operators do not receive guessed statistics", "[optimizer][relation_statistics]") {
@@ -2490,7 +2490,7 @@ TEST_CASE("Materialized CTE extraction restores nested lookup scopes", "[optimiz
 	RelationStatsExtractor extractor(*connection.context, [&](TableIndex index) -> optional_ptr<LogicalOperator> {
 		REQUIRE((index == outer_index || index == inner_index));
 		outside_lookups++;
-		return *outside;
+		return outside.write();
 	});
 	auto nested_stats = extractor.Extract(outer);
 	REQUIRE(nested_stats);
@@ -2761,12 +2761,12 @@ TEST_CASE("Scan filters acquire hidden input columns once and apply conjunction 
 	REQUIRE(*data.calls == 1);
 }
 
-static unique_ptr<LogicalOperator> PlanStatisticsQuery(Connection &connection, const string &query) {
+static LogicalOperatorPtr PlanStatisticsQuery(Connection &connection, const string &query) {
 	Parser parser(*connection.context);
 	parser.ParseQuery(query);
 	Planner planner(*connection.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	planner.plan->ResolveOperatorTypes();
+	planner.plan.write().ResolveOperatorTypes();
 	return std::move(planner.plan);
 }
 
@@ -2778,7 +2778,7 @@ TEST_CASE("LEFT multiplicity capture uses normalized conditions", "[optimizer][r
 	connection.BeginTransaction();
 	auto plan = PlanStatisticsQuery(connection, "SELECT p.k,r.k FROM multiplicity_probe p "
 	                                            "LEFT JOIN multiplicity_keys r ON p.k=r.k");
-	auto &join = plan->children[0]->Cast<LogicalComparisonJoin>();
+	auto &join = plan.write().children[0].write().Cast<LogicalComparisonJoin>();
 	REQUIRE(join.conditions.size() == 1);
 	join.conditions[0].Swap();
 	RelationStatsExtractor extractor(*connection.context);
@@ -2792,7 +2792,7 @@ TEST_CASE("LEFT multiplicity capture uses normalized conditions", "[optimizer][r
 static void SetStatisticsTestCardinalities(LogicalOperator &op) {
 	op.SetEstimatedCardinality(0);
 	for (auto &child : op.children) {
-		SetStatisticsTestCardinalities(*child);
+		SetStatisticsTestCardinalities(child.write());
 	}
 }
 
@@ -2940,11 +2940,11 @@ TEST_CASE("Grouped membership statistics reach enumeration and parent cost befor
 	    ExpressionType::COMPARE_EQUAL);
 	outer->children.push_back(std::move(semi));
 	outer->children.push_back(std::move(right));
-	unique_ptr<LogicalOperator> plan = std::move(outer);
-	plan->ResolveOperatorTypes();
+	LogicalOperatorPtr plan = std::move(outer);
+	plan.write().ResolveOperatorTypes();
 	JoinOrderOptimizer optimizer(*connection.context);
 	QueryGraphManager graph(*connection.context);
-	REQUIRE(graph.Build(optimizer, *plan));
+	REQUIRE(graph.Build(optimizer, plan.write()));
 	CardinalityEstimator estimator(graph);
 	CostModel cost(estimator);
 	PlanEnumerator enumeration(graph, cost, graph.GetQueryGraphEdges());
@@ -2998,7 +2998,7 @@ TEST_CASE("Fractional rows and domains survive materialized producer handoff",
 		    ExpressionType::COMPARE_EQUAL);
 		join->children.push_back(std::move(left));
 		join->children.push_back(std::move(right));
-		unique_ptr<LogicalOperator> plan = std::move(join);
+		LogicalOperatorPtr plan = std::move(join);
 		if (materialized) {
 			auto ref = make_uniq<LogicalCTERef>(TableIndex(40), TableIndex(30),
 			                                    vector<LogicalType> {LogicalType::INTEGER, LogicalType::INTEGER},
@@ -3006,9 +3006,9 @@ TEST_CASE("Fractional rows and domains survive materialized producer handoff",
 			plan = make_uniq<LogicalMaterializedCTE>(Identifier("fractional"), TableIndex(30), 2, std::move(plan),
 			                                         std::move(ref), CTEMaterialize::CTE_MATERIALIZE_ALWAYS);
 		}
-		plan->ResolveOperatorTypes();
+		plan.write().ResolveOperatorTypes();
 		RelationStatsExtractor extractor(*connection.context);
-		auto extracted = extractor.Extract(*plan);
+		auto extracted = extractor.Extract(plan.write());
 		REQUIRE(extracted);
 		REQUIRE(extracted->cardinality == 0.5);
 		REQUIRE(extracted->columns[0].current_domain.distinct_count == 0.5);
@@ -3077,7 +3077,7 @@ TEST_CASE("Underflowing positive statistics survive grouping materialization and
 	const idx_t domain = 1000000000000000000;
 	auto first = CreateDomainProvider(TableIndex(100), 2, DistinctCount(domain, DistinctCountSource::HLL));
 	auto key = first->GetColumnBindings()[0];
-	unique_ptr<LogicalOperator> input = std::move(first);
+	LogicalOperatorPtr input = std::move(first);
 	CardinalityValue expected = 2;
 	for (idx_t i = 1; i < 32; i++) {
 		auto next = CreateDomainProvider(TableIndex(100 + i), 2, DistinctCount(domain, DistinctCountSource::HLL));
@@ -3110,16 +3110,16 @@ TEST_CASE("Underflowing positive statistics survive grouping materialization and
 	    ExpressionType::COMPARE_EQUAL);
 	semi->children.push_back(std::move(ref));
 	semi->children.push_back(std::move(rhs_group));
-	unique_ptr<LogicalOperator> plan =
+	LogicalOperatorPtr plan =
 	    make_uniq<LogicalMaterializedCTE>(Identifier("tiny"), TableIndex(2000), 1, std::move(group), std::move(semi),
 	                                      CTEMaterialize::CTE_MATERIALIZE_ALWAYS);
-	plan->ResolveOperatorTypes();
+	plan.write().ResolveOperatorTypes();
 	RelationStatsExtractor extractor(*connection.context);
-	auto producer = extractor.Extract(*plan->children[0]);
+	auto producer = extractor.Extract(plan.write().children[0].write());
 	REQUIRE(producer);
 	REQUIRE((producer->cardinality / expected).GetDouble() == Approx(1));
 	REQUIRE((producer->columns[0].current_domain.distinct_count / expected).GetDouble() == Approx(1));
-	auto extracted = extractor.Extract(*plan);
+	auto extracted = extractor.Extract(plan.write());
 	REQUIRE(extracted);
 	REQUIRE_FALSE(extracted->cardinality.IsZero());
 	REQUIRE(extracted->cardinality.GetDouble() == 0);
@@ -3201,7 +3201,7 @@ TEST_CASE("Empty proofs propagate across projected materialized and aggregate bo
 		CAPTURE(entry.first);
 		auto plan = PlanStatisticsQuery(connection, entry.first);
 		RelationStatsExtractor extractor(*connection.context);
-		auto stats = extractor.Extract(*plan);
+		auto stats = extractor.Extract(plan.write());
 		REQUIRE(stats);
 		REQUIRE(stats->GetCardinalityForPlan() == entry.second);
 		REQUIRE(stats->IsEmpty() == (entry.second == 0));
@@ -3215,7 +3215,7 @@ TEST_CASE("Empty proofs propagate across projected materialized and aggregate bo
 	connection.Rollback();
 }
 
-static unique_ptr<LogicalOperator> CreateContributorJoin(bool projected, idx_t second_domain) {
+static LogicalOperatorPtr CreateContributorJoin(bool projected, idx_t second_domain) {
 	auto first = CreateDomainProvider(TableIndex(10), 10000, DistinctCount(50, DistinctCountSource::HLL));
 	auto second = CreateDomainProvider(TableIndex(20), 10000, DistinctCount(second_domain, DistinctCountSource::HLL));
 	auto first_binding = first->GetColumnBindings()[0];
@@ -3226,7 +3226,7 @@ static unique_ptr<LogicalOperator> CreateContributorJoin(bool projected, idx_t s
 	    ExpressionType::COMPARE_EQUAL);
 	inner->children.push_back(std::move(first));
 	inner->children.push_back(std::move(second));
-	unique_ptr<LogicalOperator> left = std::move(inner);
+	LogicalOperatorPtr left = std::move(inner);
 	if (projected) {
 		vector<ExpressionPtr> expressions;
 		expressions.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, first_binding));
@@ -3253,19 +3253,19 @@ TEST_CASE("Projected joins use visible domains and retain independent source gua
 	for (auto second_domain : {idx_t(50), idx_t(100)}) {
 		for (bool projected : {false, true}) {
 			auto plan = CreateContributorJoin(projected, second_domain);
-			JoinOrderSourceStats snapshot(*connection.context, *plan);
-			auto sources = snapshot.Resolve(*plan->children[0]);
+			JoinOrderSourceStats snapshot(*connection.context, plan.write());
+			auto sources = snapshot.Resolve(plan.write().children[0].write());
 			auto &lineage = sources.at(plan->children[0]->GetColumnBindings()[0]);
 			REQUIRE(lineage.equivalents.size() == 1);
 			REQUIRE(lineage.direct.binding.table_index == TableIndex(10));
 			REQUIRE(lineage.equivalents[0].binding.table_index == TableIndex(20));
-			snapshot.Resolve(*plan);
-			REQUIRE(
-			    snapshot.Resolve(*plan->children[0]).at(plan->children[0]->GetColumnBindings()[0]).equivalents.size() ==
-			    1);
+			snapshot.Resolve(plan.write());
+			REQUIRE(snapshot.Resolve(plan.write().children[0].write())
+			            .at(plan->children[0]->GetColumnBindings()[0])
+			            .equivalents.size() == 1);
 			auto expected = idx_t(100000000000) / (second_domain * (projected ? 50 : second_domain));
 			RelationStatsExtractor extractor(*connection.context);
-			auto stats = extractor.Extract(*plan);
+			auto stats = extractor.Extract(plan.write());
 			REQUIRE(stats);
 			REQUIRE(stats->cardinality == expected);
 
@@ -3282,8 +3282,8 @@ TEST_CASE("Aliases created before joins retain hidden contributors", "[optimizer
 	DuckDB db;
 	Connection connection(db);
 	auto plan = CreateContributorJoin(true, 100);
-	auto &outer_projection = plan->children[0]->Cast<LogicalProjection>();
-	auto &inner = outer_projection.children[0]->Cast<LogicalComparisonJoin>();
+	auto &outer_projection = plan.write().children[0].write().Cast<LogicalProjection>();
+	auto &inner = outer_projection.children[0].write().Cast<LogicalComparisonJoin>();
 	auto original_binding = inner.children[0]->GetColumnBindings()[0];
 	vector<ExpressionPtr> aliases;
 	aliases.push_back(make_uniq<BoundColumnRefExpression>(LogicalType::INTEGER, original_binding));
@@ -3295,12 +3295,12 @@ TEST_CASE("Aliases created before joins retain hidden contributors", "[optimizer
 	    ColumnBinding(TableIndex(15), ProjectionIndex(0)));
 	outer_projection.expressions[0] = outer_projection.expressions[0]->Cast<BoundColumnRefExpression>().WithBinding(
 	    ColumnBinding(TableIndex(15), ProjectionIndex(1)));
-	JoinOrderSourceStats snapshot(*connection.context, *plan);
+	JoinOrderSourceStats snapshot(*connection.context, plan.write());
 	auto sources = snapshot.Resolve(outer_projection);
 	REQUIRE(sources.at(outer_projection.GetColumnBindings()[0]).equivalents.size() == 1);
 	REQUIRE(sources.at(outer_projection.GetColumnBindings()[0]).direct.binding == original_binding);
 	RelationStatsExtractor extractor(*connection.context);
-	auto stats = extractor.Extract(*plan);
+	auto stats = extractor.Extract(plan.write());
 	REQUIRE(stats);
 	REQUIRE(stats->cardinality == 20000000);
 	JoinOrderOptimizer optimizer(*connection.context);
@@ -3315,8 +3315,8 @@ TEST_CASE("Projected source equalities exclude correlated operands", "[optimizer
 	Connection connection(db);
 	for (bool cast : {false, true}) {
 		auto plan = CreateContributorJoin(true, 100);
-		auto &projection = *plan->children[0];
-		auto &join = projection.children[0]->Cast<LogicalComparisonJoin>();
+		auto &projection = plan.write().children[0].write();
+		auto &join = projection.children[0].write().Cast<LogicalComparisonJoin>();
 		auto &condition = join.conditions[0];
 		auto binding = condition.GetLHS().Cast<BoundColumnRefExpression>().Binding();
 		condition.LeftReference() = condition.GetLHS().Cast<BoundColumnRefExpression>().WithDepth(1);
@@ -3356,8 +3356,8 @@ TEST_CASE("Join source snapshots retain scan populations and resolve relation bo
 	for (auto &entry : cases) {
 		CAPTURE(entry.first);
 		auto plan = PlanStatisticsQuery(connection, entry.first);
-		JoinOrderSourceStats snapshot(*connection.context, *plan);
-		auto sources = snapshot.Resolve(*plan);
+		JoinOrderSourceStats snapshot(*connection.context, plan.write());
+		auto sources = snapshot.Resolve(plan.write());
 		REQUIRE(sources.size() == entry.second);
 		for (auto &source : sources) {
 			REQUIRE(source.second.direct.source_cardinality == 1000);
@@ -3367,16 +3367,16 @@ TEST_CASE("Join source snapshots retain scan populations and resolve relation bo
 		}
 	}
 	auto plan = PlanStatisticsQuery(connection, "SELECT x AS a, x AS b FROM stats_a");
-	JoinOrderSourceStats snapshot(*connection.context, *plan);
-	auto sources = snapshot.Resolve(*plan);
+	JoinOrderSourceStats snapshot(*connection.context, plan.write());
+	auto sources = snapshot.Resolve(plan.write());
 	auto bindings = plan->GetColumnBindings();
 	REQUIRE(sources.at(bindings[0]).equivalents.empty());
 	REQUIRE(sources.at(bindings[1]).equivalents.empty());
 	REQUIRE(sources.at(bindings[0]).direct.binding == sources.at(bindings[1]).direct.binding);
 
 	auto self_join = PlanStatisticsQuery(connection, "SELECT a.x, b.x FROM stats_a a JOIN stats_a b USING(k)");
-	JoinOrderSourceStats self_snapshot(*connection.context, *self_join);
-	auto self_sources = self_snapshot.Resolve(*self_join);
+	JoinOrderSourceStats self_snapshot(*connection.context, self_join.write());
+	auto self_sources = self_snapshot.Resolve(self_join.write());
 	auto self_bindings = self_join->GetColumnBindings();
 	REQUIRE(self_sources.at(self_bindings[0]).equivalents.empty());
 	REQUIRE(self_sources.at(self_bindings[1]).equivalents.empty());
@@ -3395,8 +3395,8 @@ TEST_CASE("Join source snapshots retain scan populations and resolve relation bo
 	for (auto &entry : contributor_cases) {
 		CAPTURE(entry.first);
 		auto input = PlanStatisticsQuery(connection, entry.first);
-		JoinOrderSourceStats captured(*connection.context, *input);
-		auto output = captured.Resolve(*input);
+		JoinOrderSourceStats captured(*connection.context, input.write());
+		auto output = captured.Resolve(input.write());
 		for (auto &binding : input->GetColumnBindings()) {
 			REQUIRE(output.at(binding).equivalents.size() + 1 == entry.second);
 			column_binding_set_t origins {output.at(binding).direct.binding};
@@ -3408,8 +3408,8 @@ TEST_CASE("Join source snapshots retain scan populations and resolve relation bo
 	}
 	auto computed =
 	    PlanStatisticsQuery(connection, "SELECT p.k FROM (SELECT x%10 AS k FROM stats_a) p JOIN stats_b b USING(k)");
-	JoinOrderSourceStats computed_snapshot(*connection.context, *computed);
-	REQUIRE(computed_snapshot.Resolve(*computed).empty());
+	JoinOrderSourceStats computed_snapshot(*connection.context, computed.write());
+	REQUIRE(computed_snapshot.Resolve(computed.write()).empty());
 	connection.Rollback();
 }
 
@@ -3436,7 +3436,7 @@ TEST_CASE("Join source snapshots precede child optimization and reuse provider s
 	projection->children.push_back(std::move(scan));
 	JoinOrderOptimizer optimizer(*connection.context);
 	auto plan = optimizer.Optimize(std::move(projection));
-	auto sources = optimizer.GetSourceStats()->Resolve(*plan);
+	auto sources = optimizer.GetSourceStats()->Resolve(plan.write());
 	REQUIRE(sources.size() == 1);
 	REQUIRE(sources.begin()->second.equivalents.empty());
 	auto &source = sources.begin()->second.direct;
@@ -3444,8 +3444,8 @@ TEST_CASE("Join source snapshots precede child optimization and reuse provider s
 	REQUIRE(source.domain.distinct_count == 10);
 	REQUIRE(*column_calls == 1);
 	REQUIRE(*calls == 1);
-	plan->SetEstimatedCardinality(1);
-	REQUIRE(optimizer.GetSourceStats()->Resolve(*plan).begin()->second.direct.source_cardinality == 100);
+	plan.write().SetEstimatedCardinality(1);
+	REQUIRE(optimizer.GetSourceStats()->Resolve(plan.write()).begin()->second.direct.source_cardinality == 100);
 }
 
 TEST_CASE("Join source collection visits both subtrees before either is optimized",
@@ -3472,7 +3472,7 @@ TEST_CASE("Join source collection visits both subtrees before either is optimize
 	auto plan = optimizer.Optimize(std::move(join));
 	REQUIRE(*left_captured);
 	REQUIRE(*right_captured);
-	REQUIRE(optimizer.GetSourceStats()->Resolve(*plan).size() == 2);
+	REQUIRE(optimizer.GetSourceStats()->Resolve(plan.write()).size() == 2);
 }
 
 TEST_CASE("Join source provenance respects secure views and scan samples", "[optimizer][relation_statistics]") {
@@ -3485,8 +3485,8 @@ TEST_CASE("Join source provenance respects secure views and scan samples", "[opt
 		auto plan = LogicalProjection::CreateIdentity(TableIndex(30), std::move(view));
 		JoinOrderSourceStats snapshot(*connection.context, *plan);
 		REQUIRE(snapshot.Resolve(*plan).size() == (propagate ? 1 : 0));
-		REQUIRE(snapshot.Resolve(*plan->children[0]).size() == (propagate ? 1 : 0));
-		REQUIRE(snapshot.Resolve(*plan->children[0]->children[0]).size() == 1);
+		REQUIRE(snapshot.Resolve(plan->children[0].write()).size() == (propagate ? 1 : 0));
+		REQUIRE(snapshot.Resolve(plan->children[0].write().children[0].write()).size() == 1);
 	}
 	auto scan = CreateCardinalityProvider(100, 100);
 	scan->extra_info.sample_options = make_uniq<SampleOptions>();
@@ -3506,10 +3506,10 @@ public:
 	    : LogicalProjection(index, std::move(expressions)) {
 	}
 
-	idx_t binding_calls = 0;
+	mutable idx_t binding_calls = 0;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		binding_calls++;
 		return LogicalProjection::GetColumnBindings();
 	}
@@ -3521,7 +3521,7 @@ TEST_CASE("Join source collection resolves each nested projection once", "[optim
 	for (bool computed : {false, true}) {
 		auto scan = CreateCardinalityProvider(100, 100);
 		auto calls = scan->bind_data->Cast<CardinalityProviderData>().calls;
-		unique_ptr<LogicalOperator> plan = std::move(scan);
+		LogicalOperatorPtr plan = std::move(scan);
 		vector<reference<SourceCountingProjection>> projections;
 		for (idx_t i = 0; i < 8; i++) {
 			vector<ExpressionPtr> expressions;
@@ -3539,7 +3539,7 @@ TEST_CASE("Join source collection resolves each nested projection once", "[optim
 		for (auto &projection : projections) {
 			projection.get().binding_calls = 0;
 		}
-		JoinOrderSourceStats snapshot(*connection.context, *plan);
+		JoinOrderSourceStats snapshot(*connection.context, plan.write());
 		for (auto &projection : projections) {
 			auto sources = snapshot.Resolve(projection.get());
 			REQUIRE(sources.size() == (computed ? 0 : 1));
@@ -3547,7 +3547,7 @@ TEST_CASE("Join source collection resolves each nested projection once", "[optim
 			REQUIRE(snapshot.Resolve(projection.get()).size() == (computed ? 0 : 1));
 			REQUIRE(projection.get().binding_calls == 1);
 		}
-		snapshot.AddPlan(*connection.context, *plan);
+		snapshot.AddPlan(*connection.context, plan.write());
 		REQUIRE(*calls == 1);
 		for (auto &projection : projections) {
 			REQUIRE(projection.get().binding_calls == 1);
@@ -3589,7 +3589,7 @@ TEST_CASE("Join source summaries support new projections and appended roots with
 TEST_CASE("Nested read-only join regions share source provider calls", "[optimizer][relation_statistics]") {
 	DuckDB db;
 	Connection connection(db);
-	auto plan = unique_ptr<LogicalOperator>(CreateCardinalityProvider(100, 100));
+	auto plan = LogicalOperatorPtr(CreateCardinalityProvider(100, 100));
 	vector<shared_ptr<idx_t>> calls, column_calls;
 	for (idx_t i = 0; i < 8; i++) {
 		auto scan = CreateCardinalityProvider(100, 100);
@@ -3619,12 +3619,12 @@ TEST_CASE("Nested read-only join regions share source provider calls", "[optimiz
 		plan = std::move(projection);
 	}
 	RelationStatsExtractor extractor(*connection.context);
-	REQUIRE(extractor.Extract(*plan));
+	REQUIRE(extractor.Extract(plan.write()));
 	for (idx_t i = 0; i < calls.size(); i++) {
 		REQUIRE(*calls[i] == 1);
 		REQUIRE(*column_calls[i] == 1);
 	}
-	REQUIRE(extractor.Extract(*plan));
+	REQUIRE(extractor.Extract(plan.write()));
 	for (auto &count : column_calls) {
 		REQUIRE(*count == 1);
 	}
@@ -3682,8 +3682,8 @@ TEST_CASE("UNION grouping estimates ignore operator arm cardinalities", "[optimi
 
 	auto bindings = aggregate.GetColumnBindings();
 	for (auto operator_cardinality : {idx_t(0), idx_t(1000)}) {
-		for (auto &arm : aggregate.children[0]->children) {
-			arm->SetEstimatedCardinality(operator_cardinality);
+		for (auto &arm : aggregate.children[0].write().children) {
+			arm.write().SetEstimatedCardinality(operator_cardinality);
 		}
 		RelationStatsExtractor extractor(*connection.context);
 		auto stats = extractor.Extract(aggregate);
@@ -3760,12 +3760,12 @@ TEST_CASE("Grouping cardinality callers share join input bounds", "[optimizer][r
 	auto input = PlanStatisticsQuery(connection, "SELECT d.k,d.j FROM (VALUES (1,11),(2,12),(3,13),(4,14)) d(k,j) "
 	                                             "CROSS JOIN range(100) f(i)");
 	RelationStatsExtractor extractor(*connection.context);
-	auto stats = extractor.Extract(*input);
+	auto stats = extractor.Extract(input.write());
 	REQUIRE(stats);
 	REQUIRE(stats->cardinality == 400);
 	// Costing callers have no aggregate operator to apply additional grouping refinements.
-	REQUIRE(RelationStatisticsHelper::EstimateGroupCardinality(*input, *stats, {0, 1}, extractor) == 4);
-	REQUIRE(RelationStatisticsHelper::EstimateGroupCardinality(*input, *stats, {1, 0}, extractor) == 4);
+	REQUIRE(RelationStatisticsHelper::EstimateGroupCardinality(input.write(), *stats, {0, 1}, extractor) == 4);
+	REQUIRE(RelationStatisticsHelper::EstimateGroupCardinality(input.write(), *stats, {1, 0}, extractor) == 4);
 	connection.Rollback();
 }
 
@@ -3786,7 +3786,7 @@ TEST_CASE("UNION group refinement memoizes shared CTE expansion", "[optimizer][r
 		                                vector<LogicalType> {LogicalType::INTEGER, LogicalType::INTEGER},
 		                                vector<Identifier> {"a", "b"});
 	};
-	vector<unique_ptr<LogicalOperator>> definitions;
+	vector<LogicalOperatorPtr> definitions;
 	auto first = constant_arm();
 	auto second = constant_arm();
 	definitions.push_back(make_uniq<LogicalSetOperation>(TableIndex(table_index++), 2, std::move(first),
@@ -3806,7 +3806,7 @@ TEST_CASE("UNION group refinement memoizes shared CTE expansion", "[optimizer][r
 		RelationStatsExtractor extractor(*connection.context, [&](TableIndex index) -> optional_ptr<LogicalOperator> {
 			lookups++;
 			REQUIRE(index.index < definitions.size());
-			return *definitions[index.index];
+			return definitions[index.index].write();
 		});
 		auto estimate = RelationStatisticsHelper::EstimateGroupCardinality(*input, stats, {0, 1}, extractor);
 		REQUIRE(estimate == expected);
@@ -3834,7 +3834,7 @@ TEST_CASE("UNION group refinement bounds distinct key sets through shared CTEs",
 	idx_t table_index = 100;
 	vector<LogicalType> types(width, LogicalType::INTEGER);
 	vector<Identifier> names(width, "k");
-	vector<unique_ptr<LogicalOperator>> definitions;
+	vector<LogicalOperatorPtr> definitions;
 	definitions.push_back(
 	    make_uniq<LogicalExpressionGet>(TableIndex(table_index++), types, vector<vector<ExpressionPtr>> {}));
 	auto leaf_stats = CreateStats(definitions[0]->GetColumnBindings(), vector<idx_t>(width, 1), 1);
@@ -3873,16 +3873,16 @@ TEST_CASE("UNION group refinement bounds distinct key sets through shared CTEs",
 		    },
 		    [&](TableIndex index) -> optional_ptr<LogicalOperator> {
 			    lookups++;
-			    return *definitions[index.index];
+			    return definitions[index.index].write();
 		    });
-		auto estimate = extractor.EstimateUnionGroups(*definitions[level], groups);
+		auto estimate = extractor.EstimateUnionGroups(definitions[level].write(), groups);
 		if (level == 3) {
 			REQUIRE(estimate);
 			REQUIRE(*estimate == 8);
 		} else {
 			REQUIRE_FALSE(estimate);
 			auto first_lookups = lookups;
-			REQUIRE_FALSE(extractor.EstimateUnionGroups(*definitions[level], groups));
+			REQUIRE_FALSE(extractor.EstimateUnionGroups(definitions[level].write(), groups));
 			REQUIRE(lookups == first_lookups);
 		}
 	}
@@ -3891,7 +3891,7 @@ TEST_CASE("UNION group refinement bounds distinct key sets through shared CTEs",
 TEST_CASE("UNION group refinement memoizes projection and CTE reference chains", "[optimizer][relation_statistics]") {
 	DuckDB db;
 	Connection connection(db);
-	vector<unique_ptr<LogicalOperator>> definitions;
+	vector<LogicalOperatorPtr> definitions;
 	definitions.push_back(make_uniq<LogicalSetOperation>(TableIndex(10), 1, make_uniq<LogicalDummyScan>(TableIndex(11)),
 	                                                     make_uniq<LogicalDummyScan>(TableIndex(12)),
 	                                                     LogicalOperatorType::LOGICAL_UNION, true));
@@ -3908,12 +3908,12 @@ TEST_CASE("UNION group refinement memoizes projection and CTE reference chains",
 	}
 	for (auto depth : {idx_t(4), idx_t(600)}) {
 		CAPTURE(depth);
-		auto &input = *definitions[depth];
+		auto &input = definitions[depth].write();
 		auto stats = CreateStats(input.GetColumnBindings(), {100}, 100);
 		idx_t lookups = 0;
 		RelationStatsExtractor extractor(*connection.context, [&](TableIndex index) -> optional_ptr<LogicalOperator> {
 			lookups++;
-			return *definitions[index.index];
+			return definitions[index.index].write();
 		});
 		REQUIRE(RelationStatisticsHelper::EstimateGroupCardinality(input, stats, {0}, extractor) == 2);
 		REQUIRE(lookups <= 2 * depth);
@@ -3942,14 +3942,14 @@ TEST_CASE("UNION group refinement shares layouts across materialized output chai
 	auto projection = make_uniq<SourceCountingProjection>(TableIndex(30), std::move(expressions));
 	auto &counted_projection = *projection;
 	projection->children.push_back(std::move(input));
-	unique_ptr<LogicalOperator> plan = std::move(projection);
+	LogicalOperatorPtr plan = std::move(projection);
 	vector<reference<LogicalOperator>> definitions;
 	vector<unique_ptr<LogicalCTERef>> readers;
 	for (idx_t depth = 0; depth < 64; depth++) {
 		plan = make_uniq<LogicalMaterializedCTE>(Identifier("unused"), TableIndex(100 + depth), 1,
 		                                         make_uniq<LogicalDummyScan>(TableIndex(200 + depth)), std::move(plan),
 		                                         CTEMaterialize::CTE_MATERIALIZE_ALWAYS);
-		definitions.push_back(*plan);
+		definitions.push_back(plan.write());
 		readers.push_back(make_uniq<LogicalCTERef>(TableIndex(300 + depth), TableIndex(depth),
 		                                           vector<LogicalType> {LogicalType::INTEGER},
 		                                           vector<Identifier> {"k"}));
@@ -4019,13 +4019,13 @@ TEST_CASE("UNION grouping keeps local CTE definitions scoped to their consumers"
 	}
 	RelationStatsExtractor extractor(*connection.context,
 	                                 [&](TableIndex) -> optional_ptr<LogicalOperator> { return outer_definition; });
-	unique_ptr<LogicalOperator> input = std::move(local);
+	LogicalOperatorPtr input = std::move(local);
 	if (sibling) {
 		auto sibling_reader = reader();
 		input = make_uniq<LogicalSetOperation>(TableIndex(next_index++), 1, std::move(input), std::move(sibling_reader),
 		                                       LogicalOperatorType::LOGICAL_UNION, true);
 	}
-	auto estimate = extractor.EstimateUnionGroups(*input, {0});
+	auto estimate = extractor.EstimateUnionGroups(input.write(), {0});
 	REQUIRE(estimate);
 	REQUIRE(*estimate == CardinalityValue(sibling ? 3 : 2));
 	REQUIRE(extractor.GetCTEDefinition(*outside).get() == outer_definition.get());
@@ -4163,9 +4163,9 @@ TEST_CASE("Group estimates without a UNION do not extract their input again", "[
 	auto input = CreateProjectedDummy(TableIndex(10), TableIndex(20));
 	auto stats = CreateStats(input->GetColumnBindings(), {10}, 100);
 	RelationStatsExtractor extractor(*connection.context);
-	REQUIRE(RelationStatisticsHelper::EstimateGroupCardinality(*input, stats, {0}, extractor) == 10);
+	REQUIRE(RelationStatisticsHelper::EstimateGroupCardinality(input.write(), stats, {0}, extractor) == 10);
 	REQUIRE(extractor.ExtractedOperatorCount() == 0);
-	REQUIRE(RelationStatisticsHelper::EstimateGroupCardinality(*input, stats, {0}, extractor) == 10);
+	REQUIRE(RelationStatisticsHelper::EstimateGroupCardinality(input.write(), stats, {0}, extractor) == 10);
 	REQUIRE(extractor.ExtractedOperatorCount() == 0);
 }
 
@@ -4203,12 +4203,12 @@ TEST_CASE("Standalone join statistics share estimation without mutating the plan
 		reference_plan = reference_optimizer.Optimize(std::move(reference_plan), reference_stats);
 		REQUIRE(reference_stats.stats_initialized);
 
-		SetStatisticsTestCardinalities(*plan);
+		SetStatisticsTestCardinalities(plan.write());
 		auto bindings = plan->GetColumnBindings();
 		MemoryStream before;
 		BinarySerializer::Serialize(*plan, before);
 		RelationStatsExtractor extractor(*connection.context);
-		auto stats = extractor.Extract(*plan);
+		auto stats = extractor.Extract(plan.write());
 		REQUIRE(stats);
 		REQUIRE(stats->cardinality == reference_stats.cardinality);
 		REQUIRE(stats->max_cardinality == reference_stats.max_cardinality);
@@ -4241,7 +4241,7 @@ TEST_CASE("Standalone LEFT preparation retains one complete right input", "[opti
 		CAPTURE(rhs);
 		auto plan =
 		    PlanStatisticsQuery(connection, string("SELECT a.x,b.y FROM stats_a a LEFT JOIN (") + rhs + ") ON a.k=b.k");
-		auto &join = plan->children[0]->Cast<LogicalComparisonJoin>();
+		auto &join = plan.write().children[0].write().Cast<LogicalComparisonJoin>();
 		RelationStatsExtractor extractor(*connection.context);
 		QueryGraphManager graph(*connection.context);
 		REQUIRE(graph.BuildForEstimation(extractor, join));
@@ -4305,8 +4305,8 @@ TEST_CASE("Standalone LEFT preparation declines unsupported boundary predicates"
 	    PlanStatisticsQuery(connection, "SELECT * FROM stats_a a LEFT JOIN stats_b b ON a.k=b.k AND random()>0.1");
 	RelationStatsExtractor extractor(*connection.context);
 	QueryGraphManager graph(*connection.context);
-	REQUIRE_FALSE(graph.BuildForEstimation(extractor, *plan->children[0]));
-	REQUIRE(extractor.Extract(*plan));
+	REQUIRE_FALSE(graph.BuildForEstimation(extractor, plan.write().children[0].write()));
+	REQUIRE(extractor.Extract(plan.write()));
 	connection.Rollback();
 }
 
@@ -4331,11 +4331,11 @@ TEST_CASE("Standalone and optimizing join estimates use the same source provenan
 		JoinOrderOptimizer optimizer(*connection.context);
 		optimized = optimizer.Optimize(std::move(optimized), reference);
 		REQUIRE(reference.stats_initialized);
-		SetStatisticsTestCardinalities(*plan);
+		SetStatisticsTestCardinalities(plan.write());
 		MemoryStream before;
 		BinarySerializer::Serialize(*plan, before);
 		RelationStatsExtractor extractor(*connection.context);
-		auto stats = extractor.Extract(*plan);
+		auto stats = extractor.Extract(plan.write());
 		REQUIRE(stats);
 		REQUIRE(stats->cardinality == reference.cardinality);
 		MemoryStream after;
@@ -4370,7 +4370,7 @@ TEST_CASE("Standalone join estimates preserve positive fractional cardinalities"
 		REQUIRE(reference_stats.cardinality.GetDouble() == Approx(entry.second));
 		REQUIRE(reference_stats.GetCardinalityForPlan() == 1);
 		RelationStatsExtractor extractor(*connection.context);
-		auto stats = extractor.Extract(*plan);
+		auto stats = extractor.Extract(plan.write());
 		REQUIRE(stats);
 		REQUIRE(stats->cardinality == reference_stats.cardinality);
 	}
@@ -4415,11 +4415,11 @@ TEST_CASE("Standalone join estimates preserve empty inputs", "[optimizer][relati
 	for (auto &query : queries) {
 		CAPTURE(query.first);
 		auto plan = PlanStatisticsQuery(connection, query.first);
-		SetStatisticsTestCardinalities(*plan);
+		SetStatisticsTestCardinalities(plan.write());
 		MemoryStream before;
 		BinarySerializer::Serialize(*plan, before);
 		RelationStatsExtractor extractor(*connection.context);
-		auto stats = extractor.Extract(*plan);
+		auto stats = extractor.Extract(plan.write());
 		REQUIRE(stats);
 		REQUIRE(stats->cardinality == query.second);
 		MemoryStream after;
@@ -4549,7 +4549,7 @@ TEST_CASE("Read-only join estimation retains CTE unique keys", "[optimizer][rela
 	}
 	join->ResolveOperatorTypes();
 	RelationStatsExtractor extractor(*connection.context, [&](TableIndex index) -> optional_ptr<LogicalOperator> {
-		return index == cte_index ? definition.get() : nullptr;
+		return index == cte_index ? definition.get_mut() : nullptr;
 	});
 	MemoryStream before;
 	BinarySerializer::Serialize(*join, before);
@@ -4591,8 +4591,8 @@ TEST_CASE("Join preparation respects published distinctness policy",
 	RelationStatsExtractor walking(*connection.context);
 	RelationProperties unary(DistinctnessPropagation::UNARY_OPERATORS, *connection.context);
 	RelationProperties with_joins(DistinctnessPropagation::UNARY_OPERATORS_AND_JOINS, *connection.context);
-	REQUIRE(unary.GetUniqueSets(*product->children[0]).empty());
-	REQUIRE_FALSE(with_joins.GetUniqueSets(*product->children[0]).empty());
+	REQUIRE(unary.GetUniqueSets(product->children[0].write()).empty());
+	REQUIRE_FALSE(with_joins.GetUniqueSets(product->children[0].write()).empty());
 	RelationStatsExtractor published(
 	    *connection.context, [&](LogicalOperator &op) { return walking.Extract(op); }, {}, unary);
 	QueryGraphManager graph(*connection.context);
@@ -4610,10 +4610,10 @@ TEST_CASE("CTE uniqueness lookup is opt-in and scoped", "[optimizer][relation_st
 	auto plan = PlanStatisticsQuery(connection, "WITH a AS MATERIALIZED (SELECT k,x FROM stats_a GROUP BY k,x),"
 	                                            "b AS MATERIALIZED (SELECT x,k FROM a) SELECT * FROM b");
 	RelationProperties original(DistinctnessPropagation::UNARY_OPERATORS_AND_JOINS, *connection.context);
-	REQUIRE(original.GetUniqueSets(*plan).empty());
+	REQUIRE(original.GetUniqueSets(plan.write()).empty());
 	CTEDefinitionScope scope;
 	RelationProperties scoped(DistinctnessPropagation::UNARY_OPERATORS_AND_JOINS, *connection.context, scope);
-	auto &keys = scoped.GetUniqueSets(*plan);
+	auto &keys = scoped.GetUniqueSets(plan.write());
 	REQUIRE(keys.size() == 1);
 	REQUIRE(keys[0].size() == 2);
 	auto &cte = plan->Cast<LogicalMaterializedCTE>();
@@ -4630,7 +4630,7 @@ TEST_CASE("CTE uniqueness lookup is opt-in and scoped", "[optimizer][relation_st
 	LogicalCTERef mismatched(TableIndex(10002), cte.table_index,
 	                         vector<LogicalType> {LogicalType::INTEGER, LogicalType::INTEGER, LogicalType::INTEGER},
 	                         vector<Identifier> {"k", "x", "extra"});
-	CTEDefinitionScope definition(scope, cte.table_index, *plan);
+	CTEDefinitionScope definition(scope, cte.table_index, plan.write());
 	RelationProperties supplied(DistinctnessPropagation::UNARY_OPERATORS_AND_JOINS, *connection.context, definition);
 	REQUIRE(supplied.GetUniqueSets(recurring).empty());
 	REQUIRE(supplied.GetUniqueSets(mismatched).empty());
@@ -4645,20 +4645,20 @@ TEST_CASE("CTE uniqueness lookup is opt-in and scoped", "[optimizer][relation_st
 	REQUIRE_FALSE(cyclic.IsDistinctOn(outside, requested_keys(outside)));
 	REQUIRE_FALSE(supplied.IsDistinctOn(recurring, requested_keys(recurring)));
 	REQUIRE_FALSE(supplied.IsDistinctOn(mismatched, requested_keys(mismatched)));
-	CTEDefinitionScope captured([&](TableIndex) -> optional_ptr<LogicalOperator> { return *plan; },
+	CTEDefinitionScope captured([&](TableIndex) -> optional_ptr<LogicalOperator> { return plan.write(); },
 	                            [](const LogicalCTERef &) -> optional_ptr<LogicalOperator> { return nullptr; });
 	REQUIRE(captured.Find(cte.table_index));
 	REQUIRE_FALSE(captured.Find(outside));
 	RelationProperties absent(DistinctnessPropagation::UNARY_OPERATORS_AND_JOINS, *connection.context, captured);
 	REQUIRE(absent.GetUniqueSets(outside).empty());
 	REQUIRE_FALSE(absent.IsDistinctOn(outside, requested_keys(outside)));
-	CTEDefinitionScope local(captured, cte.table_index, *plan);
+	CTEDefinitionScope local(captured, cte.table_index, plan.write());
 	REQUIRE(local.Find(outside).get() == plan.get());
 	auto grouping_sets = PlanStatisticsQuery(
 	    connection,
 	    "WITH a AS MATERIALIZED (SELECT k,x FROM stats_a GROUP BY GROUPING SETS ((k,x),(k,x))) SELECT * FROM a");
 	RelationProperties unknown(DistinctnessPropagation::UNARY_OPERATORS_AND_JOINS, *connection.context, scope);
-	REQUIRE(unknown.GetUniqueSets(*grouping_sets).empty());
+	REQUIRE(unknown.GetUniqueSets(grouping_sets.write()).empty());
 	connection.Rollback();
 }
 
@@ -4670,7 +4670,7 @@ TEST_CASE("Grouping aliases preserve ordered domain reductions", "[optimizer][re
 	auto plan =
 	    PlanStatisticsQuery(connection, "SELECT a,b,c,count(*) FROM "
 	                                    "(SELECT x a,y b,y c FROM (SELECT k x,k y FROM alias_domains)) GROUP BY a,b,c");
-	auto &aggregate = plan->children[0]->Cast<LogicalAggregate>();
+	auto &aggregate = plan.write().children[0].write().Cast<LogicalAggregate>();
 	auto bindings = aggregate.children[0]->GetColumnBindings();
 	REQUIRE(bindings.size() == 3);
 	auto input = CreateStats(bindings, {10, 10, 10}, 10);
@@ -4687,15 +4687,15 @@ TEST_CASE("Grouping aliases preserve ordered domain reductions", "[optimizer][re
 	REQUIRE(stats);
 	REQUIRE(stats->cardinality > CardinalityValue(1));
 	RelationStatsExtractor extractor(*connection.context);
-	REQUIRE(RelationStatisticsHelper::EstimateGroupCardinality(*aggregate.children[0], input, {0, 1, 2}, extractor) ==
-	        stats->cardinality);
+	REQUIRE(RelationStatisticsHelper::EstimateGroupCardinality(aggregate.children[0].write(), input, {0, 1, 2},
+	                                                           extractor) == stats->cardinality);
 	// Both UNION arms prove b=c=d. Only the first proves a=b, so remove that merge and preserve (c,d), (b,c).
 	auto partial = PlanStatisticsQuery(connection, "SELECT x a,y b,z c,z d FROM "
 	                                               "(SELECT x,y,y z FROM (SELECT k x,k y FROM alias_domains)) "
 	                                               "UNION ALL SELECT k+1,b,c,c FROM "
 	                                               "(SELECT k,k b,k c FROM alias_domains)");
 	RelationProperties properties(DistinctnessPropagation::UNARY_OPERATORS_AND_JOINS);
-	auto common = properties.GetColumnAliases(*partial, {0, 1, 2, 3});
+	auto common = properties.GetColumnAliases(partial.write(), {0, 1, 2, 3});
 	REQUIRE(common.size() == 2);
 	REQUIRE(common[0].representative == 2);
 	REQUIRE(common[0].alias == 3);
@@ -4713,7 +4713,8 @@ TEST_CASE("Grouping aliases preserve ordered domain reductions", "[optimizer][re
 	auto joined = PlanStatisticsQuery(connection, "WITH r AS MATERIALIZED (SELECT k x,k y FROM alias_domains) "
 	                                              "SELECT a.k,r.x,r.y FROM alias_domains a JOIN r ON a.k=r.x");
 	auto joined_stats = CreateStats(joined->GetColumnBindings(), {4, 4, 2}, 100);
-	REQUIRE(RelationStatisticsHelper::EstimateGroupCardinality(*joined, joined_stats, {0, 1, 2}, extractor) == 2);
+	REQUIRE(RelationStatisticsHelper::EstimateGroupCardinality(joined.write(), joined_stats, {0, 1, 2}, extractor) ==
+	        2);
 	connection.Rollback();
 }
 
@@ -4778,7 +4779,7 @@ TEST_CASE("Standalone joins inside CTE definitions retain the caller snapshot", 
 	CreateStatisticsJoinTables(connection);
 	connection.BeginTransaction();
 	auto definition = PlanStatisticsQuery(connection, "SELECT a.x,b.y FROM stats_a a JOIN stats_b b USING(k)");
-	SetStatisticsTestCardinalities(*definition);
+	SetStatisticsTestCardinalities(definition.write());
 	auto cte_index = TableIndex(10000);
 	auto first = make_uniq<LogicalCTERef>(TableIndex(10001), cte_index,
 	                                      vector<LogicalType> {LogicalType::INTEGER, LogicalType::INTEGER},
@@ -4792,14 +4793,14 @@ TEST_CASE("Standalone joins inside CTE definitions retain the caller snapshot", 
 	RelationStatsExtractor extractor(*connection.context, [&](TableIndex index) -> optional_ptr<LogicalOperator> {
 		REQUIRE(index == cte_index);
 		lookups++;
-		return *definition;
+		return definition.write();
 	});
 	MemoryStream before;
 	BinarySerializer::Serialize(*definition, before);
 	auto stats = extractor.Extract(union_op);
 	REQUIRE(stats);
 	REQUIRE(stats->cardinality > 100000);
-	auto definition_stats = extractor.Extract(*definition);
+	auto definition_stats = extractor.Extract(definition.write());
 	REQUIRE(definition_stats);
 	REQUIRE(stats->cardinality == 2 * definition_stats->cardinality);
 	REQUIRE(lookups == 2);
@@ -4819,7 +4820,7 @@ TEST_CASE("Standalone joins retain projected and repeated output bindings", "[op
 		CAPTURE(type);
 		auto plan =
 		    PlanStatisticsQuery(connection, string("SELECT * FROM stats_a a ") + type + " stats_b b ON a.k=b.k");
-		auto &join = plan->children[0]->Cast<LogicalComparisonJoin>();
+		auto &join = plan.write().children[0].write().Cast<LogicalComparisonJoin>();
 		RelationStatsExtractor original(*connection.context);
 		auto full = original.Extract(join);
 		REQUIRE(full);
@@ -4996,7 +4997,7 @@ static void SummarizeDomainTestPlan(LogicalOperator &root, DomainAnalysis &analy
 	vector<reference<LogicalOperator>> operators {root};
 	for (idx_t index = 0; index < operators.size(); index++) {
 		for (auto &child : operators[index].get().children) {
-			operators.push_back(*child);
+			operators.push_back(child.write());
 		}
 	}
 	for (auto entry = operators.rbegin(); entry != operators.rend(); ++entry) {
@@ -5020,9 +5021,9 @@ TEST_CASE("Domain restriction choices use shared grouping aliases", "[optimizer]
 		    connection, string("SELECT p.x,p.y,sum(p.v) FROM (SELECT k x,k y,v FROM alias_input) p SEMI JOIN "
 		                       "(SELECT k x,k y FROM ") +
 		                    keys + ") q ON p.x=q.x AND p.y=q.y GROUP BY p.x,p.y");
-		auto &aggregate = plan->children[0]->Cast<LogicalAggregate>();
+		auto &aggregate = plan.write().children[0].write().Cast<LogicalAggregate>();
 		// Keep cost decisions independent of distinct-statistics sampling.
-		vector<reference<LogicalOperator>> operators {*plan};
+		vector<reference<LogicalOperator>> operators {plan.write()};
 		for (idx_t index = 0; index < operators.size(); index++) {
 			auto &op = operators[index].get();
 			if (op.type == LogicalOperatorType::LOGICAL_GET) {
@@ -5043,11 +5044,11 @@ TEST_CASE("Domain restriction choices use shared grouping aliases", "[optimizer]
 				get.bind_data = std::move(provider->bind_data);
 			}
 			for (auto &child : op.children) {
-				operators.push_back(*child);
+				operators.push_back(child.write());
 			}
 		}
 		DomainAnalysis analysis(*connection.context);
-		SummarizeDomainTestPlan(*plan, analysis);
+		SummarizeDomainTestPlan(plan.write(), analysis);
 		DomainRestriction restriction(analysis, aggregate,
 		                              {ExpressionType::COMPARE_EQUAL, ExpressionType::COMPARE_EQUAL});
 		REQUIRE(restriction.GetJoin());
@@ -5076,10 +5077,10 @@ TEST_CASE("Domain costing retains join predicate estimates", "[optimizer][relati
 		CAPTURE(query);
 		auto plan = PlanStatisticsQuery(connection, query);
 		RelationStatsExtractor extractor(*connection.context);
-		auto expected = extractor.Extract(*plan);
+		auto expected = extractor.Extract(plan.write());
 		REQUIRE(expected);
 		DomainAnalysis analysis(*connection.context);
-		SummarizeDomainTestPlan(*plan, analysis);
+		SummarizeDomainTestPlan(plan.write(), analysis);
 		auto actual = analysis.Stats(*plan);
 		REQUIRE(actual);
 		REQUIRE(actual->cardinality.GetDouble() == Approx(expected->cardinality.GetDouble()));
@@ -5095,13 +5096,13 @@ TEST_CASE("Domain join estimates reuse scans and bound overlapping work", "[opti
 		CAPTURE(depth);
 		auto scan = CreateCardinalityProvider(100, 100);
 		auto calls = scan->bind_data->Cast<CardinalityProviderData>().calls;
-		unique_ptr<LogicalOperator> plan = std::move(scan);
+		LogicalOperatorPtr plan = std::move(scan);
 		for (idx_t index = 0; index < depth; index++) {
 			plan =
 			    make_uniq<LogicalCrossProduct>(std::move(plan), make_uniq<LogicalDummyScan>(TableIndex(100 + index)));
 		}
 		DomainAnalysis analysis(*connection.context);
-		SummarizeDomainTestPlan(*plan, analysis);
+		SummarizeDomainTestPlan(plan.write(), analysis);
 		REQUIRE(*calls == 0);
 		auto stats = analysis.Stats(*plan);
 		if (depth <= 31) {
@@ -5111,16 +5112,16 @@ TEST_CASE("Domain join estimates reuse scans and bound overlapping work", "[opti
 			REQUIRE_FALSE(stats);
 		}
 		REQUIRE(*calls == 1);
-		vector<reference<LogicalOperator>> operators {*plan};
+		vector<reference<LogicalOperator>> operators {plan.write()};
 		for (idx_t index = 0; index < operators.size(); index++) {
 			auto &op = operators[index].get();
 			analysis.Stats(op);
 			for (auto &child : op.children) {
-				operators.push_back(*child);
+				operators.push_back(child.write());
 			}
 		}
-		analysis.Invalidate(*plan);
-		analysis.Refresh(*plan);
+		analysis.Invalidate(plan.write());
+		analysis.Refresh(plan.write());
 		auto refreshed = analysis.Stats(*plan);
 		REQUIRE(bool(refreshed) == bool(stats));
 		REQUIRE(*calls == 1);
@@ -5142,9 +5143,9 @@ TEST_CASE("Deferred domain estimates retain CTE grouping evidence",
 		                                       "SELECT * EXCLUDE(v),first(v) FROM (") +
 		                                    projection + ") q GROUP BY ALL) SELECT * FROM b");
 		DomainAnalysis analysis(*connection.context);
-		analysis.Initialize(*plan);
-		analysis.Refresh(*plan);
-		vector<reference<LogicalOperator>> operators {*plan};
+		analysis.Initialize(plan.write());
+		analysis.Refresh(plan.write());
+		vector<reference<LogicalOperator>> operators {plan.write()};
 		optional_ptr<LogicalAggregate> aggregate;
 		for (idx_t index = 0; index < operators.size(); index++) {
 			auto &op = operators[index].get();
@@ -5156,7 +5157,7 @@ TEST_CASE("Deferred domain estimates retain CTE grouping evidence",
 				aggregate = op.Cast<LogicalAggregate>();
 			}
 			for (auto &child : op.children) {
-				operators.push_back(*child);
+				operators.push_back(child.write());
 			}
 		}
 		REQUIRE(aggregate);
@@ -5224,7 +5225,7 @@ TEST_CASE("Domain binding lookup preserves the first occurrence", "[optimizer][r
 		CountingScan(TableIndex table, idx_t &calls) : LogicalDummyScan(table), calls(calls) {
 		}
 
-		vector<ColumnBinding> GetColumnBindings() override {
+		vector<ColumnBinding> GetColumnBindings() const override {
 			calls++;
 			return GenerateColumnBindings(table_index, types.size());
 		}
@@ -5247,8 +5248,8 @@ TEST_CASE("Domain binding lookup preserves the first occurrence", "[optimizer][r
 		LogicalComparisonJoin comparison(test.type);
 		comparison.children.push_back(make_uniq<CountingScan>(TableIndex(40), left_reads));
 		comparison.children.push_back(make_uniq<CountingScan>(TableIndex(41), right_reads));
-		comparison.children[0]->types = {LogicalType::INTEGER, LogicalType::VARCHAR};
-		comparison.children[1]->types = {LogicalType::BOOLEAN, LogicalType::BIGINT};
+		comparison.children[0].write().types = {LogicalType::INTEGER, LogicalType::VARCHAR};
+		comparison.children[1].write().types = {LogicalType::BOOLEAN, LogicalType::BIGINT};
 		comparison.left_projection_map = {ProjectionIndex(1), ProjectionIndex(0)};
 		comparison.right_projection_map = {ProjectionIndex(1), ProjectionIndex(0), ProjectionIndex(1)};
 		comparison.mark_index = TableIndex(42);
@@ -5307,7 +5308,7 @@ TEST_CASE("Domain scan discovery shares source estimates for converging keys", "
 			return bind_data->template Cast<CardinalityProviderData>().table;
 		};
 		auto &original_scan = *scan;
-		unique_ptr<LogicalOperator> chain = std::move(scan);
+		LogicalOperatorPtr chain = std::move(scan);
 		for (idx_t depth = 0; depth < width; depth++) {
 			auto join = make_uniq<LogicalComparisonJoin>(JoinType::INNER);
 			join->children.push_back(std::move(chain));
@@ -5333,9 +5334,9 @@ TEST_CASE("Domain scan discovery shares source estimates for converging keys", "
 		}
 		join->children.push_back(std::move(left));
 		join->children.push_back(std::move(chain));
-		unique_ptr<LogicalOperator> plan = std::move(join);
+		LogicalOperatorPtr plan = std::move(join);
 		DomainAnalysis analysis(*connection.context);
-		SummarizeDomainTestPlan(*plan, analysis);
+		SummarizeDomainTestPlan(plan.write(), analysis);
 		REQUIRE(analysis.Stats(original_scan));
 		auto before = *calls;
 		DomainScanSourceFinder finder(*connection.context, analysis, plan);
@@ -5809,7 +5810,7 @@ TEST_CASE("Tuple restriction costing removes only common alias dimensions", "[op
 	}
 	auto plan = PlanStatisticsQuery(connection, "SELECT * FROM (" + input_query + ") i SEMI JOIN (" + key_query +
 	                                                ") d ON " + conditions);
-	auto &restriction = plan->children[0]->Cast<LogicalComparisonJoin>();
+	auto &restriction = plan.write().children[0].write().Cast<LogicalComparisonJoin>();
 	vector<idx_t> totals(restriction.conditions.size(), 4);
 	auto input = CreateStats(restriction.children[0]->GetColumnBindings(), totals, 100);
 	auto keys = CreateStats(restriction.children[1]->GetColumnBindings(), totals, 100);

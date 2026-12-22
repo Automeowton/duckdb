@@ -115,7 +115,7 @@ struct CompositeTargetCapture : OptimizerExtensionInfo {
 			};
 		}
 		for (auto &child : op.children) {
-			Before(*child);
+			Before(child.write());
 		}
 	}
 
@@ -133,7 +133,7 @@ struct CompositeTargetCapture : OptimizerExtensionInfo {
 			}
 		}
 		for (auto &child : op.children) {
-			After(*child);
+			After(child.write());
 		}
 	}
 };
@@ -156,13 +156,13 @@ TEST_CASE("Composite targets require complete same-row provenance and reader acc
 	auto capture = make_shared_ptr<CompositeTargetCapture>();
 	OptimizerExtension extension;
 	extension.optimizer_info = capture;
-	extension.pre_optimize_function = [](OptimizerExtensionInput &input, unique_ptr<LogicalOperator> &plan) {
-		static_cast<CompositeTargetCapture &>(*input.info).Before(*plan);
+	extension.pre_optimize_function = [](OptimizerExtensionInput &input, LogicalOperatorPtr &plan) {
+		static_cast<CompositeTargetCapture &>(*input.info).Before(plan.write());
 	};
-	extension.optimize_function = [](OptimizerExtensionInput &input, unique_ptr<LogicalOperator> &plan) {
+	extension.optimize_function = [](OptimizerExtensionInput &input, LogicalOperatorPtr &plan) {
 		auto &capture = static_cast<CompositeTargetCapture &>(*input.info);
 		capture.composite = capture.per_key = 0;
-		capture.After(*plan);
+		capture.After(plan.write());
 	};
 	OptimizerExtension::Register(DBConfig::GetConfig(*con.context), std::move(extension));
 	REQUIRE_NO_FAIL(con.Query("CREATE TABLE tuple_probe AS SELECT i%32 a, (i//32)%32 b FROM range(8192) r(i)"));

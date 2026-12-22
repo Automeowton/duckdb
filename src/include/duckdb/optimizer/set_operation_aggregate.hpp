@@ -9,6 +9,7 @@
 #pragma once
 
 #include "duckdb/optimizer/optimizer.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -23,14 +24,14 @@ public:
 	//! Without use_aggregate every set operation becomes the join
 	SetOperationAggregate(Optimizer &optimizer, bool use_aggregate);
 
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr op);
 
 private:
 	bool CanUseAggregate(LogicalSetOperation &setop);
 	bool FewGroupsOfManyRows(LogicalSetOperation &setop);
 	bool OneSideMuchSmaller(LogicalSetOperation &setop);
-	unique_ptr<LogicalOperator> CreateAggregate(LogicalSetOperation &setop);
-	unique_ptr<LogicalOperator> AddSideMarkers(unique_ptr<LogicalOperator> child, bool is_left);
+	LogicalOperatorPtr CreateAggregate(LogicalSetOperation &setop);
+	LogicalOperatorPtr AddSideMarkers(LogicalOperatorPtr child, bool is_left);
 
 	Optimizer &optimizer;
 	bool use_aggregate;

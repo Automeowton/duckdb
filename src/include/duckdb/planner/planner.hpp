@@ -31,7 +31,7 @@ public:
 	explicit Planner(ClientContext &context, PlanningMode mode = PlanningMode::FULL);
 
 public:
-	unique_ptr<LogicalOperator> plan;
+	LogicalOperatorPtr plan;
 	vector<Identifier> names;
 	vector<LogicalType> types;
 	identifier_map_t<BoundParameterData> parameter_data;
@@ -52,7 +52,7 @@ public:
 	void CreatePlan(unique_ptr<SQLStatement> statement);
 	//! Apply the execution planner's optimizer policy, including mandatory rewrites.
 	void Optimize();
-	static void VerifyPlan(ClientContext &context, unique_ptr<LogicalOperator> &op,
+	static void VerifyPlan(ClientContext &context, LogicalOperatorPtr &op,
 	                       optional_ptr<bound_parameter_map_t> map = nullptr);
 
 private:

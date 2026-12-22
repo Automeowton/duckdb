@@ -31,7 +31,7 @@ vector<TableIndex> LogicalInsert::GetTableIndex() const {
 	return vector<TableIndex> {table_index};
 }
 
-vector<ColumnBinding> LogicalInsert::GetColumnBindings() {
+vector<ColumnBinding> LogicalInsert::GetColumnBindings() const {
 	if (return_chunk) {
 		return GenerateColumnBindings(table_index, table.GetTypes().size());
 	}

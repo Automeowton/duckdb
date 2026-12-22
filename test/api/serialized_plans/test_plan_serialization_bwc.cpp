@@ -198,7 +198,7 @@ TEST_CASE("Test specific serialized plans", "[.][serialization]") {
 		auto deserialized_plan = LogicalOperator::Deserialize(deserializer);
 		deserializer.End();
 
-		deserialized_plan->ResolveOperatorTypes();
+		deserialized_plan.write().ResolveOperatorTypes();
 
 		auto deserialized_results = con.Query(make_uniq<LogicalPlanStatement>(std::move(deserialized_plan)));
 		REQUIRE_NO_FAIL(*deserialized_results);
@@ -220,7 +220,7 @@ TEST_CASE("Test specific serialized plans", "[.][serialization]") {
 			Optimizer optimizer(*planner.binder, *con.context);
 			expected_plan = optimizer.Optimize(std::move(expected_plan));
 		}
-		expected_plan->ResolveOperatorTypes();
+		expected_plan.write().ResolveOperatorTypes();
 		auto expected_results = con.Query(target_stmt);
 		REQUIRE_NO_FAIL(*expected_results);
 
@@ -255,7 +255,7 @@ TEST_CASE("Test specific serialized plans", "[.][serialization]") {
 		auto roundtrip_plan = LogicalOperator::Deserialize(roundtrip_deserializer);
 		roundtrip_deserializer.End();
 
-		roundtrip_plan->ResolveOperatorTypes();
+		roundtrip_plan.write().ResolveOperatorTypes();
 		auto roundtrip_results = con.Query(make_uniq<LogicalPlanStatement>(std::move(roundtrip_plan)));
 		REQUIRE_NO_FAIL(*roundtrip_results);
 
@@ -281,7 +281,7 @@ void test_deserialization(const string &file_location) {
 		auto deserialized_plan = LogicalOperator::Deserialize(deserializer);
 		deserializer.End();
 
-		deserialized_plan->ResolveOperatorTypes();
+		deserialized_plan.write().ResolveOperatorTypes();
 		auto deserialized_results = con.Query(make_uniq<LogicalPlanStatement>(std::move(deserialized_plan)));
 		REQUIRE_NO_FAIL(*deserialized_results);
 
@@ -290,7 +290,7 @@ void test_deserialization(const string &file_location) {
 		Planner planner(*con.context);
 		planner.CreatePlan(std::move(p.statements[0]));
 		auto expected_plan = std::move(planner.plan);
-		expected_plan->ResolveOperatorTypes();
+		expected_plan.write().ResolveOperatorTypes();
 		auto expected_results = con.Query(query);
 		REQUIRE_NO_FAIL(*expected_results);
 

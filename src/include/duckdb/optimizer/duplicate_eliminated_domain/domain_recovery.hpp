@@ -8,6 +8,7 @@
 #pragma once
 
 #include "duckdb/optimizer/duplicate_eliminated_domain/domain_restriction.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -23,14 +24,14 @@ private:
 public:
 	static optional<DomainRecovery> Match(DomainAnalysis &analysis, LogicalComparisonJoin &outer);
 	DomainChoice Choose() const;
-	void Apply(Optimizer &optimizer, unique_ptr<LogicalOperator> &op, const DomainChoice &choice,
+	void Apply(Optimizer &optimizer, LogicalOperatorPtr &op, const DomainChoice &choice,
 	           BindingReplacementGraph &replacements);
 
 private:
 	bool MatchOuterKeys(const vector<ColumnBinding> &source_keys);
 	void MatchAggregateRestriction();
 	optional<double> RecoverySavings(const ReleasedDomainWork &released) const;
-	unique_ptr<LogicalOperator> SpliceJoin(unique_ptr<LogicalOperator> &op, const BindingReplacementGraph &keys);
+	LogicalOperatorPtr SpliceJoin(LogicalOperatorPtr &op, const BindingReplacementGraph &keys);
 	void PassOuterColumns(vector<ColumnBinding> bindings, const BindingReplacementGraph &keys);
 
 private:

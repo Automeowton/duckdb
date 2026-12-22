@@ -83,10 +83,10 @@ TEST_CASE("Aggregate statistics are propagated without changing the aggregate", 
 	parser.ParseQuery("SELECT sum(i) FROM callback_inputs");
 	Planner planner(*con.context);
 	planner.CreatePlan(std::move(parser.statements[0]));
-	optional_ptr<LogicalOperator> node = *planner.plan;
+	optional_ptr<LogicalOperator> node = planner.plan.write();
 	while (node->type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY) {
 		REQUIRE(node->children.size() == 1);
-		node = *node->children[0];
+		node = node->children[0].write();
 	}
 	auto &aggregate_ptr = node->Cast<LogicalAggregate>().expressions[0];
 	auto &aggregate = aggregate_ptr->Cast<BoundAggregateExpression>();

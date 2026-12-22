@@ -131,10 +131,9 @@ void Binder::ExpandDefaultInValuesList(InsertQueryNode &node, TableCatalogEntry 
 	}
 }
 
-unique_ptr<LogicalOperator> Binder::ResolveInputProjection(LogicalInsert &insert,
-                                                           const IndexVector<idx_t, PhysicalIndex> &column_index_map,
-                                                           unique_ptr<LogicalOperator> root,
-                                                           const vector<LogicalType> &source_types) {
+LogicalOperatorPtr Binder::ResolveInputProjection(LogicalInsert &insert,
+                                                  const IndexVector<idx_t, PhysicalIndex> &column_index_map,
+                                                  LogicalOperatorPtr root, const vector<LogicalType> &source_types) {
 	auto &table = insert.table;
 	auto source_bindings = root->GetColumnBindings();
 	auto select_list = vector<ExpressionPtr>::WithCapacity(table.GetColumns().PhysicalColumnCount());
@@ -179,7 +178,7 @@ unique_ptr<LogicalOperator> Binder::ResolveInputProjection(LogicalInsert &insert
 				child = child_projection.expressions[column_ref.Binding().column_index];
 			});
 		}
-		root = std::move(child_projection.children[0]);
+		root = std::move(root.write().children[0]);
 	}
 
 	auto projection = make_uniq<LogicalProjection>(GenerateTableIndex(), std::move(select_list));
@@ -793,7 +792,7 @@ BoundStatement Binder::BindNode(InsertQueryNode &node) {
 	ExpandDefaultInValuesList(node, table, values_list, named_column_map);
 
 	// parse select statement and add to logical plan
-	unique_ptr<LogicalOperator> root;
+	LogicalOperatorPtr root;
 	if (node.select_statement) {
 		if (node.column_order == InsertColumnOrder::INSERT_BY_POSITION) {
 			auto select_binder = Binder::CreateBinder(context, this);
@@ -827,7 +826,7 @@ BoundStatement Binder::BindNode(InsertQueryNode &node) {
 		insert->return_chunk = true;
 		auto insert_table_index = GenerateTableIndex();
 		insert->table_index = insert_table_index;
-		unique_ptr<LogicalOperator> index_as_logicaloperator = std::move(insert);
+		LogicalOperatorPtr index_as_logicaloperator = std::move(insert);
 
 		return BindReturning(std::move(node.returning_list), table,
 		                     node.table_ref ? node.table_ref->alias : Identifier(), insert_table_index,

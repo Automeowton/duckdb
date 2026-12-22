@@ -17,12 +17,23 @@ BoundOrderByNode::BoundOrderByNode(OrderType type, OrderByNullType null_order, E
     : type(type), null_order(null_order), expression(std::move(expression)), stats(std::move(stats)) {
 }
 
-BoundOrderByNode BoundOrderByNode::Copy() const {
-	if (stats) {
-		return BoundOrderByNode(type, null_order, expression, stats->ToUnique());
-	} else {
-		return BoundOrderByNode(type, null_order, expression);
+BoundOrderByNode::BoundOrderByNode(const BoundOrderByNode &other)
+    : type(other.type), null_order(other.null_order), expression(other.expression),
+      stats(other.stats ? other.stats->ToUnique() : nullptr) {
+}
+
+BoundOrderByNode &BoundOrderByNode::operator=(const BoundOrderByNode &other) {
+	if (this != &other) {
+		type = other.type;
+		null_order = other.null_order;
+		expression = other.expression;
+		stats = other.stats ? other.stats->ToUnique() : nullptr;
 	}
+	return *this;
+}
+
+BoundOrderByNode BoundOrderByNode::Copy() const {
+	return BoundOrderByNode(*this);
 }
 
 bool BoundOrderByNode::Equals(const BoundOrderByNode &other) const {

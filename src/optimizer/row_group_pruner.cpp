@@ -15,9 +15,9 @@ namespace duckdb {
 RowGroupPruner::RowGroupPruner(ClientContext &context_p) : context(context_p) {
 }
 
-unique_ptr<LogicalOperator> RowGroupPruner::Optimize(unique_ptr<LogicalOperator> op) {
-	if (!TryOptimize(*op)) {
-		for (auto &child : op->children) {
+LogicalOperatorPtr RowGroupPruner::Optimize(LogicalOperatorPtr op) {
+	if (!TryOptimize(op.write())) {
+		for (auto &child : op.write().children) {
 			child = Optimize(std::move(child));
 		}
 	}
@@ -59,7 +59,7 @@ bool RowGroupPruner::TryOptimize(LogicalOperator &op) const {
 			row_offset.SetInvalid();
 			break;
 		}
-		current_op = *current_op.get().children[0];
+		current_op = current_op.get().children[0].write();
 	}
 
 	ColumnIndex column_index;
@@ -111,10 +111,10 @@ void RowGroupPruner::GetLimitAndOffset(const LogicalLimit &logical_limit, option
 	}
 }
 
-optional_ptr<LogicalOrder> RowGroupPruner::FindLogicalOrder(const LogicalLimit &logical_limit) const {
-	reference<LogicalOperator> current_op = *logical_limit.children[0];
+optional_ptr<LogicalOrder> RowGroupPruner::FindLogicalOrder(LogicalLimit &logical_limit) const {
+	reference<LogicalOperator> current_op = logical_limit.children[0].write();
 	while (current_op.get().type == LogicalOperatorType::LOGICAL_PROJECTION) {
-		current_op = *current_op.get().children[0];
+		current_op = current_op.get().children[0].write();
 	}
 
 	if (current_op.get().type != LogicalOperatorType::LOGICAL_ORDER_BY) {
@@ -135,8 +135,7 @@ optional_ptr<LogicalOrder> RowGroupPruner::FindLogicalOrder(const LogicalLimit &
 	return logical_order;
 }
 
-optional_ptr<LogicalGet> RowGroupPruner::FindLogicalGet(const LogicalOrder &logical_order,
-                                                        ColumnIndex &column_index) const {
+optional_ptr<LogicalGet> RowGroupPruner::FindLogicalGet(LogicalOrder &logical_order, ColumnIndex &column_index) const {
 	const auto &primary_order = logical_order.orders[0];
 	auto &colref = primary_order.expression->Cast<BoundColumnRefExpression>();
 
@@ -145,7 +144,7 @@ optional_ptr<LogicalGet> RowGroupPruner::FindLogicalGet(const LogicalOrder &logi
 	vector<JoinFilterPushdownBinding> columns;
 	columns.push_back(std::move(column));
 	vector<PushdownFilterTarget> pushdown_targets;
-	JoinFilterPushdownOptimizer::GetPushdownFilterTargets(*logical_order.children[0], columns, pushdown_targets);
+	JoinFilterPushdownOptimizer::GetPushdownFilterTargets(logical_order.children[0].write(), columns, pushdown_targets);
 
 	if (pushdown_targets.size() != 1 || pushdown_targets[0].columns.size() != 1) {
 		return nullptr;

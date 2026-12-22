@@ -61,7 +61,7 @@ static void StageVolatileExpression(ExpressionPtr &expr, TableIndex projection_i
 }
 
 void AggregateRewriteHelper::StageVolatileAggregateInputs(Optimizer &optimizer, LogicalAggregate &aggr,
-                                                          unique_ptr<LogicalOperator> &child) {
+                                                          LogicalOperatorPtr &child) {
 	// Branching rewrites must not multiply the evaluation of volatile aggregate inputs.
 	bool has_volatile_input = false;
 	for (auto &group : aggr.groups) {
@@ -109,11 +109,11 @@ void AggregateRewriteHelper::StageVolatileAggregateInputs(Optimizer &optimizer, 
 	child = std::move(projection);
 }
 
-unique_ptr<LogicalOperator> AggregateRewriteHelper::CreateCTERef(Optimizer &optimizer, TableIndex cte_index,
-                                                                 const vector<LogicalType> &input_types,
-                                                                 const vector<Identifier> &input_names,
-                                                                 const vector<ColumnBinding> &input_bindings,
-                                                                 column_binding_map_t<ColumnBinding> &replacement_map) {
+LogicalOperatorPtr AggregateRewriteHelper::CreateCTERef(Optimizer &optimizer, TableIndex cte_index,
+                                                        const vector<LogicalType> &input_types,
+                                                        const vector<Identifier> &input_names,
+                                                        const vector<ColumnBinding> &input_bindings,
+                                                        column_binding_map_t<ColumnBinding> &replacement_map) {
 	auto cte_ref_index = optimizer.binder.GenerateTableIndex();
 	for (idx_t col_idx = 0; col_idx < input_bindings.size(); col_idx++) {
 		replacement_map[input_bindings[col_idx]] = ColumnBinding(cte_ref_index, ProjectionIndex(col_idx));

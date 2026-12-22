@@ -57,7 +57,7 @@ vector<ExpressionPtr> FilterPushdown::ExtractBarrierFilters() {
 	return result;
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::Rewrite(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::Rewrite(LogicalOperatorPtr op) {
 	D_ASSERT(!combiner.HasFilters());
 	if (!BarrierCanPassThrough(op->type)) {
 		// this operator can remove rows - barred expressions must be evaluated on top of it instead of below it
@@ -87,7 +87,7 @@ unique_ptr<LogicalOperator> FilterPushdown::Rewrite(unique_ptr<LogicalOperator> 
 		return PushdownSetOperation(std::move(op));
 	case LogicalOperatorType::LOGICAL_ORDER_BY:
 		// we can just push directly through these operations without any rewriting
-		RewriteChild(*op, 0);
+		RewriteChild(op.write(), 0);
 		return op;
 	case LogicalOperatorType::LOGICAL_RECURSIVE_CTE:
 		return PushdownRecursiveCTE(std::move(op));
@@ -112,7 +112,7 @@ ClientContext &FilterPushdown::GetContext() {
 	return optimizer.GetContext();
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownJoin(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushdownJoin(LogicalOperatorPtr op) {
 	D_ASSERT(op->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN ||
 	         op->type == LogicalOperatorType::LOGICAL_ASOF_JOIN || op->type == LogicalOperatorType::LOGICAL_ANY_JOIN ||
 	         op->type == LogicalOperatorType::LOGICAL_DELIM_JOIN);
@@ -133,8 +133,8 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownJoin(unique_ptr<LogicalOpera
 	}
 
 	unordered_set<TableIndex> left_bindings, right_bindings;
-	LogicalJoin::GetTableReferences(*op->children[0], left_bindings);
-	LogicalJoin::GetTableReferences(*op->children[1], right_bindings);
+	LogicalJoin::GetTableReferences(op.write().children[0].write(), left_bindings);
+	LogicalJoin::GetTableReferences(op.write().children[1].write(), right_bindings);
 
 	// every branch keeps the join's projection maps on the operator it returns: the join itself when it survives,
 	// the re-created join in PushdownInnerJoin, or a filter carrying the map when a side replaces the join
@@ -194,8 +194,7 @@ void FilterPushdown::GenerateFilters() {
 	});
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::AddLogicalFilter(unique_ptr<LogicalOperator> op,
-                                                             vector<ExpressionPtr> expressions) {
+LogicalOperatorPtr FilterPushdown::AddLogicalFilter(LogicalOperatorPtr op, vector<ExpressionPtr> expressions) {
 	if (expressions.empty()) {
 		// No left expressions, so needn't to add an extra filter operator.
 		return op;
@@ -221,7 +220,7 @@ unique_ptr<LogicalOperator> FilterPushdown::AddLogicalFilter(unique_ptr<LogicalO
 	return std::move(filter);
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushFinalFilters(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushFinalFilters(LogicalOperatorPtr op) {
 	vector<ExpressionPtr> expressions;
 	for (auto &f : filters) {
 		expressions.push_back(std::move(f->filter));
@@ -230,7 +229,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushFinalFilters(unique_ptr<LogicalO
 	return AddLogicalFilter(std::move(op), std::move(expressions));
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushFiltersIntoDelimJoin(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::PushFiltersIntoDelimJoin(LogicalOperatorPtr op) {
 	for (idx_t i = 0; i < filters.size(); i++) {
 		auto &f = *filters[i];
 		for (idx_t child_idx = 0; child_idx < op->children.size(); child_idx++) {
@@ -264,7 +263,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushFiltersIntoDelimJoin(unique_ptr<
 
 			// push the filter into the child.
 			pushdown.GenerateFilters();
-			pushdown.RewriteChild(*op, child_idx);
+			pushdown.RewriteChild(op.write(), child_idx);
 
 			// Don't push same filter again
 			filters.erase_at(i);
@@ -275,11 +274,11 @@ unique_ptr<LogicalOperator> FilterPushdown::PushFiltersIntoDelimJoin(unique_ptr<
 	return op;
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::FinishPushdown(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPushdown::FinishPushdown(LogicalOperatorPtr op) {
 	// unhandled type, first perform filter pushdown in its children
 	for (idx_t child_idx = 0; child_idx < op->children.size(); child_idx++) {
 		auto pushdown = CreateChildPushdown();
-		pushdown.RewriteChild(*op, child_idx);
+		pushdown.RewriteChild(op.write(), child_idx);
 	}
 	// now push any existing filters
 	return PushFinalFilters(std::move(op));

@@ -14,7 +14,7 @@
 
 namespace duckdb {
 
-PartitionedExecution::PartitionedExecution(Optimizer &optimizer_p, unique_ptr<LogicalOperator> &root_p)
+PartitionedExecution::PartitionedExecution(Optimizer &optimizer_p, LogicalOperatorPtr &root_p)
     : optimizer(optimizer_p), root(root_p),
       num_threads(TaskScheduler::GetScheduler(optimizer.context).NumberOfThreads()) {
 }
@@ -108,7 +108,7 @@ static optional_ptr<LogicalGet> PartitionedExecutionTraceColumns(LogicalOperator
 		return nullptr; // Can't handle more than one child (yet)
 	}
 
-	reference<LogicalOperator> child_ref(*op.children[0]);
+	reference<LogicalOperator> child_ref(op.children[0].write());
 	while (child_ref.get().type != LogicalOperatorType::LOGICAL_GET) {
 		switch (child_ref.get().type) {
 		case LogicalOperatorType::LOGICAL_PROJECTION: {
@@ -130,7 +130,7 @@ static optional_ptr<LogicalGet> PartitionedExecutionTraceColumns(LogicalOperator
 		default:
 			return nullptr; // Unsupported for partition pass-through
 		}
-		child_ref = *child_ref.get().children[0];
+		child_ref = child_ref.get().children[0].write();
 	}
 
 	D_ASSERT(child_ref.get().type == LogicalOperatorType::LOGICAL_GET);
@@ -459,14 +459,13 @@ ExpressionType PartitionedExecutionGetExpressionType(PartitionedExecutionStatsTy
 	}
 }
 
-void PartitionedExecutionSplitPipeline(Optimizer &optimizer, unique_ptr<LogicalOperator> &root,
-                                       unique_ptr<LogicalOperator> &op,
+void PartitionedExecutionSplitPipeline(Optimizer &optimizer, LogicalOperatorPtr &root, LogicalOperatorPtr &op,
                                        const vector<PartitionedExecutionColumn> &columns, const idx_t &range_col_idx,
                                        const vector<PartitionedExecutionRange> &ranges) {
-	vector<unique_ptr<LogicalOperator>> children;
+	vector<LogicalOperatorPtr> children;
 	for (const auto &range : ranges) {
 		LogicalOperatorDeepCopy deep_copy(optimizer.binder, nullptr);
-		unique_ptr<LogicalOperator> copy;
+		LogicalOperatorPtr copy;
 		try {
 			copy = deep_copy.DeepCopy(op);
 		} catch (NotImplementedException &) {
@@ -475,17 +474,17 @@ void PartitionedExecutionSplitPipeline(Optimizer &optimizer, unique_ptr<LogicalO
 
 		// Do this again for the copied plan so we can get the new column bindings
 		vector<PartitionedExecutionColumn> copy_columns;
-		if (!PartitionedExecutionGetColumns(*copy, copy_columns) || copy_columns.empty()) {
+		if (!PartitionedExecutionGetColumns(copy.write(), copy_columns) || copy_columns.empty()) {
 			throw InternalException("PartitionedExecutionSplitPipeline failed");
 		}
 
 		// Create filter operator
-		unique_ptr<LogicalOperator> filter = make_uniq<LogicalFilter>();
+		LogicalOperatorPtr filter = make_uniq<LogicalFilter>();
 		const auto &column = copy_columns[columns[range_col_idx].original_idx];
 
 		// Create lower bound filter
 		if (!range.min.IsNull()) {
-			filter->expressions.emplace_back(BoundComparisonExpression::Create(
+			filter.write().expressions.emplace_back(BoundComparisonExpression::Create(
 			    ExpressionType::COMPARE_GREATERTHANOREQUALTO,
 			    make_uniq<BoundColumnRefExpression>(range.min.type(), column.column_binding),
 			    make_uniq<BoundConstantExpression>(range.min)));
@@ -493,24 +492,24 @@ void PartitionedExecutionSplitPipeline(Optimizer &optimizer, unique_ptr<LogicalO
 
 		// Create upper bound filter
 		if (!range.max.IsNull()) {
-			filter->expressions.emplace_back(BoundComparisonExpression::Create(
+			filter.write().expressions.emplace_back(BoundComparisonExpression::Create(
 			    ExpressionType::COMPARE_LESSTHAN,
 			    make_uniq<BoundColumnRefExpression>(range.max.type(), column.column_binding),
 			    make_uniq<BoundConstantExpression>(range.max)));
 		}
 
 		// Add the filter under the operator
-		filter->children.emplace_back(std::move(copy->children[0]));
-		copy->children[0] = std::move(filter);
+		filter.write().children.emplace_back(std::move(copy.write().children[0]));
+		copy.write().children[0] = std::move(filter);
 
 		// Now push it down
 		FilterPushdown filter_pushdown(optimizer);
 		copy = filter_pushdown.Rewrite(std::move(copy));
 
 		// Add cardinality estimates for these GETs
-		reference<LogicalOperator> get = *copy;
+		reference<LogicalOperator> get = copy.write();
 		while (!get.get().children.empty()) {
-			get = *get.get().children[0];
+			get = get.get().children[0].write();
 		}
 
 		if (get.get().type == LogicalOperatorType::LOGICAL_EMPTY_RESULT) {
@@ -539,31 +538,31 @@ void PartitionedExecutionSplitPipeline(Optimizer &optimizer, unique_ptr<LogicalO
 	for (idx_t col_idx = 0; col_idx < old_bindings.size(); col_idx++) {
 		replacer.replacement_bindings.emplace_back(old_bindings[col_idx], new_bindings[col_idx]);
 	}
-	replacer.stop_operator = op.get();
-	replacer.VisitOperator(*root);
+	replacer.stop_operator = op.get_mut();
+	replacer.VisitOperator(root.write());
 }
 
-void PartitionedExecution::Optimize(unique_ptr<LogicalOperator> &op) {
-	for (auto &child : op->children) {
+void PartitionedExecution::Optimize(LogicalOperatorPtr &op) {
+	for (auto &child : op.write().children) {
 		Optimize(child); // Depth-first
 	}
 
-	if (op->EstimateCardinality(optimizer.context) < PartitionedExecutionConfig::MINIMUM_RESULT_CARDINALITY) {
+	if (op.write().EstimateCardinality(optimizer.context) < PartitionedExecutionConfig::MINIMUM_RESULT_CARDINALITY) {
 		return; // Too small
 	}
 
 	vector<PartitionedExecutionColumn> columns;
-	if (!PartitionedExecutionGetColumns(*op, columns) || columns.empty()) {
+	if (!PartitionedExecutionGetColumns(op.write(), columns) || columns.empty()) {
 		return; // Unable to get partition columns from this operator
 	}
 
-	optional_ptr<LogicalGet> get = PartitionedExecutionTraceColumns(*op, columns);
+	optional_ptr<LogicalGet> get = PartitionedExecutionTraceColumns(op.write(), columns);
 	if (!get || columns.empty()) {
 		return; // Unable to trace any binding down to scan
 	}
 
 	// Check global stats first before getting partition stats
-	PartitionedExecutionHandleGlobalStats(optimizer, *op, *get, columns);
+	PartitionedExecutionHandleGlobalStats(optimizer, op.write(), *get, columns);
 	if (columns.empty()) {
 		return; // Stats don't allow for the optimization
 	}
@@ -581,7 +580,8 @@ void PartitionedExecution::Optimize(unique_ptr<LogicalOperator> &op) {
 		return; // Can't split 0 or 1 partitions
 	}
 
-	const auto &[range_col_idx, ranges] = PartitionedExecutionComputeRanges(*op, columns, partition_stats, num_threads);
+	const auto &[range_col_idx, ranges] =
+	    PartitionedExecutionComputeRanges(op.write(), columns, partition_stats, num_threads);
 	if (ranges.size() < 2) {
 		return; // Unable to compute useful ranges
 	}

@@ -151,7 +151,7 @@ optional<TupleDomainRestrictionEstimate> DomainCostModel::EstimateRestriction(co
 		if (!column.IsValid()) {
 			return {};
 		}
-		auto groups = RelationStatisticsHelper::EstimateGroupCardinality(*restriction.children[0], *restricted,
+		auto groups = RelationStatisticsHelper::EstimateGroupCardinality(restriction.children[0].write(), *restricted,
 		                                                                 {column.GetIndex()}, extractor);
 		return TupleDomainRestrictionEstimate {restricted->cardinality.GetDouble(), groups.GetDouble()};
 	}
@@ -159,7 +159,7 @@ optional<TupleDomainRestrictionEstimate> DomainCostModel::EstimateRestriction(co
 }
 
 DomainChoice DomainCostModel::ChooseInsertion(LogicalComparisonJoin &restriction, const RelationStats &keys) {
-	auto input = extractor.Extract(*aggregate.children[0]);
+	auto input = extractor.Extract(aggregate.children[0].write());
 	auto groups = extractor.Extract(aggregate);
 	if (!input || !groups) {
 		return {};
@@ -173,7 +173,7 @@ DomainChoice DomainCostModel::ChooseInsertion(LogicalComparisonJoin &restriction
 		return {};
 	}
 	// A SEMI restriction preserves aliases and cannot add groups to the original input.
-	auto group_count = RelationStatisticsHelper::EstimateGroupCardinality(*aggregate.children[0], *restricted,
+	auto group_count = RelationStatisticsHelper::EstimateGroupCardinality(aggregate.children[0].write(), *restricted,
 	                                                                      {column.GetIndex()}, extractor);
 	auto input_rows = input->cardinality.GetDouble();
 	auto restricted_rows = restricted->cardinality.GetDouble();
@@ -213,8 +213,8 @@ public:
 
 optional<DomainCostModel::RestrictionCost> DomainCostModel::CostRestriction(const DomainRestriction &existing) {
 	auto &restriction = *existing.GetJoin();
-	auto input = extractor.Extract(*restriction.children[0]);
-	auto keys = extractor.Extract(*restriction.children[1]);
+	auto input = extractor.Extract(restriction.children[0].write());
+	auto keys = extractor.Extract(restriction.children[1].write());
 	if (!input || !keys) {
 		return {};
 	}
@@ -266,7 +266,7 @@ DomainChoice DomainCostModel::ChooseReplacement(const DomainRestriction &existin
 	if (restricted) {
 		ConsiderRestrictionWork(
 		    cost,
-		    EstimateAggregateWork(*existing.GetJoin()->children[0], *restricted, cost.group_bindings) +
+		    EstimateAggregateWork(existing.GetJoin()->children[0].write(), *restricted, cost.group_bindings) +
 		        EstimateSemiJoinWork(cost.input_rows, restricted->cardinality.GetDouble(), key_rows) + producer_work,
 		    RestrictionAction::REPLACE, choice);
 	} else if (containment == DomainKeyContainment::EXACT) {
@@ -281,7 +281,7 @@ void DomainCostModel::ConsiderRemoval(const DomainRestriction &existing, Restric
 		// Charge NULL filters without taking credit for rows they remove.
 		ConsiderRestrictionWork(
 		    cost,
-		    EstimateAggregateWork(*existing.GetJoin()->children[0], cost.input, cost.group_bindings) +
+		    EstimateAggregateWork(existing.GetJoin()->children[0].write(), cost.input, cost.group_bindings) +
 		        static_cast<double>(existing.NullFilterCount()) * cost.input_rows,
 		    RestrictionAction::REMOVE, choice);
 	}

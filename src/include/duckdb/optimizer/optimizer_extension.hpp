@@ -29,8 +29,8 @@ struct OptimizerExtensionInput {
 	optional_ptr<OptimizerExtensionInfo> info;
 };
 
-typedef void (*optimize_function_t)(OptimizerExtensionInput &input, unique_ptr<LogicalOperator> &plan);
-typedef void (*pre_optimize_function_t)(OptimizerExtensionInput &input, unique_ptr<LogicalOperator> &plan);
+typedef void (*optimize_function_t)(OptimizerExtensionInput &input, LogicalOperatorPtr &plan);
+typedef void (*pre_optimize_function_t)(OptimizerExtensionInput &input, LogicalOperatorPtr &plan);
 
 class OptimizerExtension {
 public:

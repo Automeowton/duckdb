@@ -68,11 +68,13 @@ optional<TableColumnOrigin> ColumnOriginHelper::GetTableColumnOrigin(LogicalOper
 		if (projection.children.size() != 1 || output_idx >= projection.expressions.size()) {
 			return nullopt;
 		}
-		auto child_idx = allow_filtered
-		                     ? GetInvertibleReferenceIndex(*projection.expressions[output_idx], *projection.children[0])
-		                     : GetDirectReferenceIndex(*projection.expressions[output_idx], *projection.children[0]);
-		return child_idx.IsValid() ? GetTableColumnOrigin(*projection.children[0], child_idx.GetIndex(), allow_filtered)
-		                           : nullopt;
+		auto child_idx =
+		    allow_filtered
+		        ? GetInvertibleReferenceIndex(*projection.expressions[output_idx], projection.children[0].write())
+		        : GetDirectReferenceIndex(*projection.expressions[output_idx], projection.children[0].write());
+		return child_idx.IsValid()
+		           ? GetTableColumnOrigin(projection.children[0].write(), child_idx.GetIndex(), allow_filtered)
+		           : nullopt;
 	}
 	if (op.type == LogicalOperatorType::LOGICAL_FILTER) {
 		if (!allow_filtered) {
@@ -88,7 +90,7 @@ optional<TableColumnOrigin> ColumnOriginHelper::GetTableColumnOrigin(LogicalOper
 			}
 			output_idx = filter.projection_map[output_idx].GetIndex();
 		}
-		return GetTableColumnOrigin(*filter.children[0], output_idx, allow_filtered);
+		return GetTableColumnOrigin(filter.children[0].write(), output_idx, allow_filtered);
 	}
 	if (op.type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		if (!allow_filtered) {
@@ -99,7 +101,8 @@ optional<TableColumnOrigin> ColumnOriginHelper::GetTableColumnOrigin(LogicalOper
 			auto bindings = child->GetColumnBindings();
 			auto entry = std::find(bindings.begin(), bindings.end(), binding);
 			if (entry != bindings.end()) {
-				return GetTableColumnOrigin(*child, NumericCast<idx_t>(entry - bindings.begin()), allow_filtered);
+				return GetTableColumnOrigin(child.write(), NumericCast<idx_t>(entry - bindings.begin()),
+				                            allow_filtered);
 			}
 		}
 		return nullopt;
@@ -140,7 +143,7 @@ vector<optional<TableColumnOrigin>> ColumnOriginHelper::GetTableColumnOrigins(Lo
 				index = optional_idx();
 			}
 		}
-		input = projection.children[0].get();
+		input = projection.children[0].get_mut();
 	}
 	if (input->type != LogicalOperatorType::LOGICAL_GET) {
 		return {};

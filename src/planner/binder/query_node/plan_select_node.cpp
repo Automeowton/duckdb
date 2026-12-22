@@ -17,14 +17,14 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> Binder::PlanFilter(ExpressionPtr condition, unique_ptr<LogicalOperator> root) {
+LogicalOperatorPtr Binder::PlanFilter(ExpressionPtr condition, LogicalOperatorPtr root) {
 	PlanSubqueries(condition, root);
 	auto filter = make_uniq<LogicalFilter>(std::move(condition));
 	filter->AddChild(std::move(root));
 	return std::move(filter);
 }
 
-bool Binder::DebugAggregateStateExportVerify(BoundSelectNode &statement, unique_ptr<LogicalOperator> &root) {
+bool Binder::DebugAggregateStateExportVerify(BoundSelectNode &statement, LogicalOperatorPtr &root) {
 	if (!Settings::Get<DebugVerifyAggregateStateExportSetting>(context)) {
 		return false;
 	}
@@ -138,13 +138,13 @@ bool Binder::DebugAggregateStateExportVerify(BoundSelectNode &statement, unique_
 	return true;
 }
 
-static idx_t PlanRowPresence(Binder &binder, LogicalOperator &root, unique_ptr<LogicalOperator> &input,
+static idx_t PlanRowPresence(Binder &binder, LogicalOperator &root, LogicalOperatorPtr &input,
                              const reference_map_t<LogicalOperator, ColumnBinding> &row_presence) {
 	idx_t found = 0;
-	for (auto &child : input->children) {
+	for (auto &child : input.write().children) {
 		found += PlanRowPresence(binder, root, child, row_presence);
 	}
-	auto marker = row_presence.find(*input);
+	auto marker = row_presence.find(input.write());
 	if (marker == row_presence.end()) {
 		return found;
 	}
@@ -168,7 +168,7 @@ static idx_t PlanRowPresence(Binder &binder, LogicalOperator &root, unique_ptr<L
 	return found + 1;
 }
 
-unique_ptr<LogicalOperator> Binder::CreatePlan(BoundSelectNode &statement) {
+LogicalOperatorPtr Binder::CreatePlan(BoundSelectNode &statement) {
 	D_ASSERT(statement.from_table.plan);
 	if (IsBindingTrySubquery()) {
 		// record the indexes of this node, so TRY can be lowered onto exactly this node's projection
@@ -298,8 +298,8 @@ unique_ptr<LogicalOperator> Binder::CreatePlan(BoundSelectNode &statement) {
 	}
 	if (!statement.row_presence.empty()) {
 		idx_t found = 0;
-		for (auto &child : root->children) {
-			found += PlanRowPresence(*this, *root, child, statement.row_presence);
+		for (auto &child : root.write().children) {
+			found += PlanRowPresence(*this, root.write(), child, statement.row_presence);
 		}
 		if (found != statement.row_presence.size()) {
 			throw InternalException("Could not locate all inputs for qualified COUNT in the completed plan");

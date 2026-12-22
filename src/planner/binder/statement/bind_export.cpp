@@ -210,8 +210,8 @@ static unique_ptr<QueryNode> CreateSelectStatement(CopyStatement &stmt, child_li
 	return std::move(statement);
 }
 
-unique_ptr<LogicalOperator> Binder::UnionOperators(vector<unique_ptr<LogicalOperator>> nodes, idx_t column_count,
-                                                   TableIndex table_index) {
+LogicalOperatorPtr Binder::UnionOperators(vector<LogicalOperatorPtr> nodes, idx_t column_count,
+                                          TableIndex table_index) {
 	if (nodes.empty()) {
 		return nullptr;
 	}
@@ -288,7 +288,7 @@ BoundStatement Binder::Bind(ExportStatement &stmt) {
 	auto exported_tables = make_uniq<BoundExportData>();
 
 	unordered_set<string> table_name_index;
-	vector<unique_ptr<LogicalOperator>> export_nodes;
+	vector<LogicalOperatorPtr> export_nodes;
 	for (auto &t : tables) {
 		auto &table = t.get().Cast<TableCatalogEntry>();
 		auto info = make_uniq<CopyInfo>();

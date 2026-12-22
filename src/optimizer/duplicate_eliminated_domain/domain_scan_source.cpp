@@ -8,11 +8,11 @@
 namespace duckdb {
 
 DomainScanSourceFinder::DomainScanSourceFinder(ClientContext &context_p, const DomainAnalysis &analysis_p,
-                                               const unique_ptr<LogicalOperator> &definition_p)
+                                               const LogicalOperatorPtr &definition_p)
     : context(context_p), analysis(analysis_p), definition(definition_p) {
 }
 
-const DomainScanSourceFinder::JoinSources &DomainScanSourceFinder::GetJoinSources(LogicalComparisonJoin &join) {
+const DomainScanSourceFinder::JoinSources &DomainScanSourceFinder::GetJoinSources(const LogicalComparisonJoin &join) {
 	auto entry = join_sources.find(join);
 	if (entry != join_sources.end()) {
 		return entry->second;

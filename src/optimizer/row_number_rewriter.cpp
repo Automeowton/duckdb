@@ -64,23 +64,22 @@ bool RowNumberRewriter::CanOptimize(LogicalOperator &op) {
 	return true;
 }
 
-unique_ptr<LogicalOperator> RowNumberRewriter::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr RowNumberRewriter::Optimize(LogicalOperatorPtr op) {
 	BindingReplacementGraph replacements;
 	op = RewritePlan(std::move(op), replacements);
 
 	if (!replacements.Empty()) {
 		ColumnBindingReplacer replacer(replacements);
-		replacer.VisitOperator(*op);
+		replacer.VisitOperator(op.write());
 	}
 
 	return op;
 }
 
-unique_ptr<LogicalOperator> RowNumberRewriter::RewriteGet(unique_ptr<LogicalOperator> op,
-                                                          BindingReplacementGraph &replacements) {
-	auto &window = op->Cast<LogicalWindow>();
+LogicalOperatorPtr RowNumberRewriter::RewriteGet(LogicalOperatorPtr op, BindingReplacementGraph &replacements) {
+	auto &window = op.write().Cast<LogicalWindow>();
 	auto &child = window.children[0];
-	auto &get = child->Cast<LogicalGet>();
+	auto &get = child.write().Cast<LogicalGet>();
 
 	// Add virtual row_number column to the LogicalGet
 	auto proj_index = get.AddColumnId(COLUMN_IDENTIFIER_ROW_NUMBER);
@@ -95,14 +94,13 @@ unique_ptr<LogicalOperator> RowNumberRewriter::RewriteGet(unique_ptr<LogicalOper
 	return std::move(window.children[0]);
 }
 
-unique_ptr<LogicalOperator> RowNumberRewriter::RewritePlan(unique_ptr<LogicalOperator> op,
-                                                           BindingReplacementGraph &replacements) {
-	if (CanOptimize(*op)) {
+LogicalOperatorPtr RowNumberRewriter::RewritePlan(LogicalOperatorPtr op, BindingReplacementGraph &replacements) {
+	if (CanOptimize(op.write())) {
 		return RewriteGet(std::move(op), replacements);
 	}
 
 	// Recurse into children
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		child = RewritePlan(std::move(child), replacements);
 	}
 	return op;

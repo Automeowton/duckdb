@@ -8,8 +8,7 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> FilterPullup::ReturnConstraints(unique_ptr<LogicalOperator> op,
-                                                            vector<ExpressionPtr> constraints) {
+LogicalOperatorPtr FilterPullup::ReturnConstraints(LogicalOperatorPtr op, vector<ExpressionPtr> constraints) {
 	FilterCombiner::DeduplicateFilters(constraints);
 	if (!can_pullup) {
 		return GeneratePullupFilter(std::move(op), constraints);
@@ -20,7 +19,7 @@ unique_ptr<LogicalOperator> FilterPullup::ReturnConstraints(unique_ptr<LogicalOp
 	return op;
 }
 
-unique_ptr<LogicalOperator> FilterPullup::PullupWindow(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPullup::PullupWindow(LogicalOperatorPtr op) {
 	if (!can_pullup || op->expressions.empty()) {
 		return FinishPullup(std::move(op));
 	}
@@ -53,7 +52,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupWindow(unique_ptr<LogicalOperato
 		return FinishPullup(std::move(op));
 	}
 	FilterPullup child_pullup(context, true);
-	op->children[0] = child_pullup.Rewrite(std::move(op->children[0]));
+	op.write().children[0] = child_pullup.Rewrite(std::move(op.write().children[0]));
 	vector<ExpressionPtr> constraints;
 	for (auto &filter : child_pullup.filters_expr_pullup) {
 		if (FilterCombiner::IsKeyConstraint(*filter, keys)) {
@@ -61,7 +60,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupWindow(unique_ptr<LogicalOperato
 		}
 	}
 	// Keep partition membership and the rows evaluated by window arguments and frames unchanged.
-	op->children[0] = GeneratePullupFilter(std::move(op->children[0]), child_pullup.filters_expr_pullup);
+	op.write().children[0] = GeneratePullupFilter(std::move(op.write().children[0]), child_pullup.filters_expr_pullup);
 	return ReturnConstraints(std::move(op), std::move(constraints));
 }
 
@@ -85,7 +84,7 @@ static void RewriteGroupConstraint(Expression &filter, TableIndex group_index,
 	});
 }
 
-unique_ptr<LogicalOperator> FilterPullup::PullupAggregate(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr FilterPullup::PullupAggregate(LogicalOperatorPtr op) {
 	auto &aggregate = op->Cast<LogicalAggregate>();
 	if (!can_pullup || aggregate.groups.empty()) {
 		return FinishPullup(std::move(op));
@@ -116,7 +115,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupAggregate(unique_ptr<LogicalOper
 		return FinishPullup(std::move(op));
 	}
 	FilterPullup child_pullup(context, true);
-	op->children[0] = child_pullup.Rewrite(std::move(op->children[0]));
+	op.write().children[0] = child_pullup.Rewrite(std::move(op.write().children[0]));
 	vector<ExpressionPtr> constraints;
 	for (auto &filter : child_pullup.filters_expr_pullup) {
 		if (!FilterCombiner::IsKeyConstraint(*filter, keys)) {
@@ -127,7 +126,7 @@ unique_ptr<LogicalOperator> FilterPullup::PullupAggregate(unique_ptr<LogicalOper
 		RewriteGroupConstraint(*copy, aggregate.group_index, outputs);
 		constraints.push_back(std::move(copy));
 	}
-	op->children[0] = GeneratePullupFilter(std::move(op->children[0]), child_pullup.filters_expr_pullup);
+	op.write().children[0] = GeneratePullupFilter(std::move(op.write().children[0]), child_pullup.filters_expr_pullup);
 	return ReturnConstraints(std::move(op), std::move(constraints));
 }
 

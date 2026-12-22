@@ -9,6 +9,7 @@
 #pragma once
 
 #include "duckdb/optimizer/column_binding_replacer.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -18,10 +19,10 @@ public:
 	EmptyResultPullup() {
 	}
 
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr op);
 
 private:
-	unique_ptr<LogicalOperator> PullUpEmptyJoinChildren(unique_ptr<LogicalOperator> op);
+	LogicalOperatorPtr PullUpEmptyJoinChildren(LogicalOperatorPtr op);
 };
 
 } // namespace duckdb

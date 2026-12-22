@@ -17,7 +17,7 @@ JoinBuildProperties JoinBuildProperties::Extract(LogicalOperator &op) {
 		break;
 	}
 	for (auto &child : op.children) {
-		auto properties = Extract(*child);
+		auto properties = Extract(child.write());
 		result.correlation_sensitive |= properties.correlation_sensitive;
 		result.repeatable &= properties.repeatable;
 	}

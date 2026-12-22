@@ -17,12 +17,12 @@ LogicalLimit::LogicalLimit(BoundLimitNode limit_val, BoundLimitNode offset_val)
       offset_val(std::move(offset_val)) {
 }
 
-vector<ColumnBinding> LogicalLimit::GetColumnBindings() {
+vector<ColumnBinding> LogicalLimit::GetColumnBindings() const {
 	return children[0]->GetColumnBindings();
 }
 
 idx_t LogicalLimit::EstimateCardinality(ClientContext &context) {
-	auto child_cardinality = children[0]->EstimateCardinality(context);
+	auto child_cardinality = children[0].write().EstimateCardinality(context);
 	switch (limit_val.Type()) {
 	case LimitNodeType::CONSTANT_VALUE:
 		if (limit_val.GetConstantValue() < child_cardinality) {
@@ -52,11 +52,10 @@ void LogicalLimit::WarnUnorderedOffset(ClientContext &context) {
 	                   "preserve_insertion_order=false. Add an ORDER BY to make the result deterministic.");
 }
 
-unique_ptr<LogicalOperator> LogicalLimit::CreatePartitionedLimit(Binder &binder, const BoundLimitNode &limit_val,
-                                                                 const BoundLimitNode &offset_val,
-                                                                 vector<ExpressionPtr> partitions,
-                                                                 vector<BoundOrderByNode> orders,
-                                                                 unique_ptr<LogicalOperator> child) {
+LogicalOperatorPtr LogicalLimit::CreatePartitionedLimit(Binder &binder, const BoundLimitNode &limit_val,
+                                                        const BoundLimitNode &offset_val,
+                                                        vector<ExpressionPtr> partitions,
+                                                        vector<BoundOrderByNode> orders, LogicalOperatorPtr child) {
 	auto child_column_count = child->GetColumnBindings().size();
 
 	auto window_index = binder.GenerateTableIndex();

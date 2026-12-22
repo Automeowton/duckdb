@@ -58,7 +58,7 @@ struct AggregateRewriteSet {
 };
 
 struct BranchResult {
-	unique_ptr<LogicalOperator> plan;
+	LogicalOperatorPtr plan;
 	TableIndex table_index;
 	vector<idx_t> aggregate_indices;
 };
@@ -163,12 +163,10 @@ CreateFinalAggregate(const LogicalAggregate &aggr, const BoundAggregateExpressio
 	return result;
 }
 
-static unique_ptr<LogicalOperator> CreateProjection(Optimizer &optimizer, unique_ptr<LogicalOperator> child,
-                                                    TableIndex child_group_index, TableIndex child_aggregate_index,
-                                                    const vector<ExpressionPtr> &groups,
-                                                    const vector<ExpressionPtr> &aggregates,
-                                                    const vector<idx_t> &aggregate_indices,
-                                                    TableIndex &projection_index) {
+static LogicalOperatorPtr CreateProjection(Optimizer &optimizer, LogicalOperatorPtr child, TableIndex child_group_index,
+                                           TableIndex child_aggregate_index, const vector<ExpressionPtr> &groups,
+                                           const vector<ExpressionPtr> &aggregates,
+                                           const vector<idx_t> &aggregate_indices, TableIndex &projection_index) {
 	vector<ExpressionPtr> projection_expressions;
 	projection_expressions.reserve(groups.size() + aggregate_indices.size());
 	for (idx_t group_idx = 0; group_idx < groups.size(); group_idx++) {
@@ -187,7 +185,7 @@ static unique_ptr<LogicalOperator> CreateProjection(Optimizer &optimizer, unique
 }
 
 static BranchResult CreateDistinctBranch(Optimizer &optimizer, LogicalAggregate &aggr, const DistinctAggregateSet &set,
-                                         unique_ptr<LogicalOperator> input,
+                                         LogicalOperatorPtr input,
                                          const column_binding_map_t<ColumnBinding> &input_replacements) {
 	const idx_t group_count = aggr.groups.size();
 	auto &source_aggregate = aggr.expressions[set.source_index]->Cast<BoundAggregateExpression>();
@@ -350,7 +348,7 @@ static bool TryMergeRewrite(AggregateRewriteSet &target, idx_t source_index, Agg
 }
 
 static BranchResult CreateRewriteBranch(Optimizer &optimizer, LogicalAggregate &aggr, AggregateRewriteSet &set,
-                                        unique_ptr<LogicalOperator> input,
+                                        LogicalOperatorPtr input,
                                         const column_binding_map_t<ColumnBinding> &input_replacements) {
 	if (set.plan->stages.empty() || set.plan->result_stage >= set.plan->stages.size()) {
 		throw InternalException("Invalid aggregate rewrite plan");
@@ -406,7 +404,7 @@ static BranchResult CreateRewriteBranch(Optimizer &optimizer, LogicalAggregate &
 		}
 	}
 
-	input->ResolveOperatorTypes();
+	input.write().ResolveOperatorTypes();
 	auto input_types = input->types;
 	auto input_bindings = input->GetColumnBindings();
 	auto input_names = AggregateRewriteHelper::GenerateColumnNames("__aggregate_rewrite_input", input_types.size());
@@ -417,7 +415,7 @@ static BranchResult CreateRewriteBranch(Optimizer &optimizer, LogicalAggregate &
 	}
 
 	struct StageOutput {
-		unique_ptr<LogicalOperator> plan;
+		LogicalOperatorPtr plan;
 		vector<LogicalType> types;
 		vector<Identifier> names;
 		vector<ColumnBinding> bindings;
@@ -427,7 +425,7 @@ static BranchResult CreateRewriteBranch(Optimizer &optimizer, LogicalAggregate &
 
 	for (idx_t stage_idx = 0; stage_idx < set.plan->stages.size(); stage_idx++) {
 		auto &stage = set.plan->stages[stage_idx];
-		vector<unique_ptr<LogicalOperator>> sources;
+		vector<LogicalOperatorPtr> sources;
 		vector<vector<ColumnBinding>> source_groups;
 		for (auto &source : stage.sources) {
 			column_binding_map_t<ColumnBinding> replacements;
@@ -469,7 +467,7 @@ static BranchResult CreateRewriteBranch(Optimizer &optimizer, LogicalAggregate &
 			}
 		}
 
-		unique_ptr<LogicalOperator> current = std::move(sources[0]);
+		LogicalOperatorPtr current = std::move(sources[0]);
 		if (sources.size() > 1) {
 			D_ASSERT(source_groups.size() == sources.size());
 			if (aggr.groups.empty()) {
@@ -522,7 +520,7 @@ static BranchResult CreateRewriteBranch(Optimizer &optimizer, LogicalAggregate &
 
 	auto &final_output = outputs[set.plan->result_stage];
 	column_binding_map_t<ColumnBinding> final_replacements;
-	unique_ptr<LogicalOperator> current;
+	LogicalOperatorPtr current;
 	vector<ColumnBinding> final_bindings;
 	if (final_output.cte_index.IsValid()) {
 		current = AggregateRewriteHelper::CreateCTERef(optimizer, TableIndex(final_output.cte_index.GetIndex()),
@@ -576,7 +574,7 @@ static BranchResult CreateRewriteBranch(Optimizer &optimizer, LogicalAggregate &
 }
 
 static BranchResult CreateRegularBranch(Optimizer &optimizer, LogicalAggregate &aggr,
-                                        const vector<idx_t> &aggregate_indices, unique_ptr<LogicalOperator> input,
+                                        const vector<idx_t> &aggregate_indices, LogicalOperatorPtr input,
                                         const column_binding_map_t<ColumnBinding> &input_replacements) {
 	vector<ExpressionPtr> regular_groups;
 	regular_groups.reserve(aggr.groups.size());
@@ -608,9 +606,8 @@ static BranchResult CreateRegularBranch(Optimizer &optimizer, LogicalAggregate &
 	return result;
 }
 
-static unique_ptr<LogicalOperator> JoinBranches(const vector<BranchResult> &branches,
-                                                vector<unique_ptr<LogicalOperator>> branch_plans,
-                                                const vector<ExpressionPtr> &groups) {
+static LogicalOperatorPtr JoinBranches(const vector<BranchResult> &branches, vector<LogicalOperatorPtr> branch_plans,
+                                       const vector<ExpressionPtr> &groups) {
 	D_ASSERT(!branch_plans.empty());
 	if (groups.empty()) {
 		// Ungrouped aggregate branches each produce one row, including for empty inputs.
@@ -685,11 +682,11 @@ bool MultiStageAggregateRewriter::ShouldRewrite(const BoundAggregateExpression &
 	return aggregate.Function().GetRewriteCostCallback()(cost_input);
 }
 
-bool MultiStageAggregateRewriter::TryRewrite(unique_ptr<LogicalOperator> &op) {
+bool MultiStageAggregateRewriter::TryRewrite(LogicalOperatorPtr &op) {
 	if (op->type != LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY || op->children.size() != 1) {
 		return false;
 	}
-	auto &aggr = op->Cast<LogicalAggregate>();
+	auto &aggr = op.write().Cast<LogicalAggregate>();
 	if (aggr.grouping_sets.size() > 1 || aggr.expressions.empty()) {
 		return false;
 	}
@@ -740,7 +737,7 @@ bool MultiStageAggregateRewriter::TryRewrite(unique_ptr<LogicalOperator> &op) {
 		return false;
 	}
 
-	AggregateRewriteHelper::StageVolatileAggregateInputs(optimizer, aggr, op->children[0]);
+	AggregateRewriteHelper::StageVolatileAggregateInputs(optimizer, aggr, op.write().children[0]);
 	AggregateFilterExtractor filter_extractor(optimizer, aggr);
 
 	vector<DistinctAggregateSet> distinct_sets;
@@ -809,21 +806,21 @@ bool MultiStageAggregateRewriter::TryRewrite(unique_ptr<LogicalOperator> &op) {
 	vector<ColumnBinding> input_bindings;
 	TableIndex cte_index;
 	if (needs_cte) {
-		op->children[0]->ResolveOperatorTypes();
+		op.write().children[0].write().ResolveOperatorTypes();
 		input_types = op->children[0]->types;
 		input_names = AggregateRewriteHelper::GenerateColumnNames("__aggregate_input", input_types.size());
 		input_bindings = op->children[0]->GetColumnBindings();
 		cte_index = optimizer.binder.GenerateTableIndex();
-		op->children[0] =
-		    LogicalProjection::CreateIdentity(optimizer.binder.GenerateTableIndex(), std::move(op->children[0]));
+		op.write().children[0] =
+		    LogicalProjection::CreateIdentity(optimizer.binder.GenerateTableIndex(), std::move(op.write().children[0]));
 	}
 
 	vector<BranchResult> branches;
-	vector<unique_ptr<LogicalOperator>> branch_plans;
+	vector<LogicalOperatorPtr> branch_plans;
 	auto CreateBranchInput = [&](column_binding_map_t<ColumnBinding> &input_replacements, ExpressionPtr input_filter) {
-		unique_ptr<LogicalOperator> input;
+		LogicalOperatorPtr input;
 		if (!needs_cte) {
-			input = std::move(op->children[0]);
+			input = std::move(op.write().children[0]);
 		} else {
 			input = AggregateRewriteHelper::CreateCTERef(optimizer, cte_index, input_types, input_names, input_bindings,
 			                                             input_replacements);
@@ -894,31 +891,30 @@ bool MultiStageAggregateRewriter::TryRewrite(unique_ptr<LogicalOperator> &op) {
 		    final_projection_index, ProjectionIndex(aggr.groups.size() + aggr.expressions.size() + grouping_idx));
 	}
 
-	unique_ptr<LogicalOperator> result =
-	    make_uniq<LogicalProjection>(final_projection_index, std::move(projection_expressions));
-	result->children.push_back(std::move(joined));
+	LogicalOperatorPtr result = make_uniq<LogicalProjection>(final_projection_index, std::move(projection_expressions));
+	result.write().children.push_back(std::move(joined));
 	if (aggr.has_estimated_cardinality) {
-		result->SetEstimatedCardinality(aggr.estimated_cardinality);
+		result.write().SetEstimatedCardinality(aggr.estimated_cardinality);
 	}
 
 	if (needs_cte) {
 		// DEFAULT keeps the shared input eligible for direct streaming fan-out during CTE planning.
 		auto cte_name = Identifier(StringUtil::Format("__aggregate_cte_%llu", cte_index.index));
 		result = make_uniq<LogicalMaterializedCTE>(std::move(cte_name), cte_index, input_types.size(),
-		                                           std::move(op->children[0]), std::move(result),
+		                                           std::move(op.write().children[0]), std::move(result),
 		                                           CTEMaterialize::CTE_MATERIALIZE_DEFAULT);
 		if (aggr.has_estimated_cardinality) {
-			result->SetEstimatedCardinality(aggr.estimated_cardinality);
+			result.write().SetEstimatedCardinality(aggr.estimated_cardinality);
 		}
 	}
 
-	result->ResolveOperatorTypes();
+	result.write().ResolveOperatorTypes();
 	op = std::move(result);
 	changed = true;
 	return true;
 }
 
-void MultiStageAggregateRewriter::VisitOperator(unique_ptr<LogicalOperator> &op) {
+void MultiStageAggregateRewriter::VisitOperator(LogicalOperatorPtr &op) {
 	LogicalOperatorVisitor::VisitOperator(op);
 	TryRewrite(op);
 }

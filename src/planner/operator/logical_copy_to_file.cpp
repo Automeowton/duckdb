@@ -81,7 +81,7 @@ void LogicalCopyToFile::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault(228, "query_types", query_types);
 }
 
-unique_ptr<LogicalOperator> LogicalCopyToFile::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalCopyToFile::Deserialize(Deserializer &deserializer) {
 	auto file_path = deserializer.ReadProperty<string>(200, "file_path");
 	auto use_tmp_file = deserializer.ReadProperty<bool>(201, "use_tmp_file");
 	auto filename_pattern = deserializer.ReadProperty<FilenamePattern>(202, "filename_pattern");
@@ -179,7 +179,7 @@ unique_ptr<LogicalOperator> LogicalCopyToFile::Deserialize(Deserializer &deseria
 	return std::move(result);
 }
 
-vector<ColumnBinding> LogicalCopyToFile::GetColumnBindings() {
+vector<ColumnBinding> LogicalCopyToFile::GetColumnBindings() const {
 	idx_t return_column_count = GetCopyFunctionReturnLogicalTypes(return_type).size();
 	vector<ColumnBinding> result;
 	for (auto return_col_idx : ProjectionIndex::GetIndexes(return_column_count)) {

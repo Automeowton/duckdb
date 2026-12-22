@@ -27,6 +27,7 @@ public:
 
 public:
 	LogicalAggregate(TableIndex group_index, TableIndex aggregate_index, vector<ExpressionPtr> select_list);
+	LogicalAggregate(const LogicalAggregate &other);
 
 	//! The table index for the groups of the LogicalAggregate
 	TableIndex group_index;
@@ -50,10 +51,13 @@ public:
 public:
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
 
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalAggregate>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 	idx_t EstimateCardinality(ClientContext &context) override;
 	vector<TableIndex> GetTableIndex() const override;
 	string GetName() const override;

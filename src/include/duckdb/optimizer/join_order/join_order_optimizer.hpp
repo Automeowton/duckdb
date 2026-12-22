@@ -32,7 +32,7 @@ public:
 
 	JoinOrderOptimizer CreateChildOptimizer();
 	//! Perform join reordering inside a plan
-	unique_ptr<LogicalOperator> Optimize(unique_ptr<LogicalOperator> plan, optional_ptr<RelationStats> stats = nullptr);
+	LogicalOperatorPtr Optimize(LogicalOperatorPtr plan, optional_ptr<RelationStats> stats = nullptr);
 	//! Materialized CTE statistics and borrowed definitions visible to this join-order scope.
 	void AddMaterializedCTEStats(TableIndex index, RelationStats &&stats,
 	                             optional_ptr<LogicalOperator> definition = nullptr);

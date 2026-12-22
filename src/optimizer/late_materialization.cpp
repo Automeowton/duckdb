@@ -25,14 +25,14 @@ LateMaterialization::LateMaterialization(Optimizer &optimizer) : optimizer(optim
 	max_row_count = Settings::Get<LateMaterializationMaxRowsSetting>(optimizer.context);
 }
 
-vector<ColumnBinding> LateMaterialization::ConstructRHS(unique_ptr<LogicalOperator> &op) {
+vector<ColumnBinding> LateMaterialization::ConstructRHS(LogicalOperatorPtr &op) {
 	// traverse down until we reach the LogicalGet
 	vector<reference<LogicalOperator>> stack;
-	reference<LogicalOperator> child = *op->children[0];
+	reference<LogicalOperator> child = op.write().children[0].write();
 	while (child.get().type != LogicalOperatorType::LOGICAL_GET) {
 		stack.push_back(child);
 		D_ASSERT(child.get().children.size() == 1);
-		child = *child.get().children[0];
+		child = child.get().children[0].write();
 	}
 	// we have reached the logical get - now we need to push the row-id column (if it is not yet projected out)
 	auto &get = child.get().Cast<LogicalGet>();
@@ -103,7 +103,7 @@ void LateMaterialization::ReplaceTopLevelTableIndex(LogicalOperator &root, Table
 			for (auto &order : top_n.orders) {
 				ReplaceTableReferences(order.expression, new_index);
 			}
-			current_op = *op.children[0];
+			current_op = op.children[0].write();
 			break;
 		}
 		case LogicalOperatorType::LOGICAL_FILTER:
@@ -113,7 +113,7 @@ void LateMaterialization::ReplaceTopLevelTableIndex(LogicalOperator &root, Table
 			for (auto &expr : op.expressions) {
 				ReplaceTableReferences(expr, new_index);
 			}
-			current_op = *op.children[0];
+			current_op = op.children[0].write();
 			break;
 		}
 		default:
@@ -159,7 +159,7 @@ void LateMaterialization::ReplaceExpressionReferences(LogicalOperator &next_op, 
 	});
 }
 
-bool LateMaterialization::TryLateMaterialization(unique_ptr<LogicalOperator> &op) {
+bool LateMaterialization::TryLateMaterialization(LogicalOperatorPtr &op) {
 	// check if we can benefit from late materialization
 	// we need to see how many columns we require in the pipeline versus how many columns we emit in the scan
 	// for example, in a query like SELECT * FROM tbl ORDER BY ts LIMIT 5, the top-n only needs the "ts" column
@@ -170,8 +170,8 @@ bool LateMaterialization::TryLateMaterialization(unique_ptr<LogicalOperator> &op
 	// visit the expressions for each operator in the chain
 	vector<reference<LogicalOperator>> source_operators;
 
-	VisitOperatorExpressions(*op);
-	reference<LogicalOperator> child = *op->children[0];
+	VisitOperatorExpressions(op.write());
+	reference<LogicalOperator> child = op.write().children[0].write();
 	while (child.get().type != LogicalOperatorType::LOGICAL_GET) {
 		switch (child.get().type) {
 		case LogicalOperatorType::LOGICAL_PROJECTION: {
@@ -200,14 +200,14 @@ bool LateMaterialization::TryLateMaterialization(unique_ptr<LogicalOperator> &op
 				VisitExpression(&proj.expressions[col_idx]);
 			}
 			// continue into child
-			child = *child.get().children[0];
+			child = child.get().children[0].write();
 			break;
 		}
 		case LogicalOperatorType::LOGICAL_FILTER: {
 			// visit filter expressions - we need these columns
 			VisitOperatorExpressions(child.get());
 			// continue into child
-			child = *child.get().children[0];
+			child = child.get().children[0].write();
 			break;
 		}
 		default:
@@ -326,7 +326,7 @@ bool LateMaterialization::TryLateMaterialization(unique_ptr<LogicalOperator> &op
 	for (auto &rhs_binding : rhs_bindings) {
 		rhs_binding.table_index = rhs_table_index;
 	}
-	ReplaceTopLevelTableIndex(*op, rhs_table_index);
+	ReplaceTopLevelTableIndex(op.write(), rhs_table_index);
 	if (rhs_bindings.size() != lhs_bindings.size()) {
 		throw InternalException("Mismatch in late materialization binding sizes");
 	}
@@ -404,12 +404,12 @@ bool LateMaterialization::OptimizeLargeLimit(LogicalLimit &limit, idx_t limit_va
 		return false;
 	}
 	// we only support large limits if they are directly below the source
-	reference<LogicalOperator> current_op = *limit.children[0];
+	reference<LogicalOperator> current_op = limit.children[0].write();
 	while (current_op.get().type != LogicalOperatorType::LOGICAL_GET) {
 		if (current_op.get().type != LogicalOperatorType::LOGICAL_PROJECTION) {
 			return false;
 		}
-		current_op = *current_op.get().children[0];
+		current_op = current_op.get().children[0].write();
 	}
 	// if there are any filters we shouldn't do large limit optimization
 	auto &get = current_op.get().Cast<LogicalGet>();
@@ -419,10 +419,10 @@ bool LateMaterialization::OptimizeLargeLimit(LogicalLimit &limit, idx_t limit_va
 	return true;
 }
 
-unique_ptr<LogicalOperator> LateMaterialization::Optimize(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr LateMaterialization::Optimize(LogicalOperatorPtr op) {
 	switch (op->type) {
 	case LogicalOperatorType::LOGICAL_LIMIT: {
-		auto &limit = op->Cast<LogicalLimit>();
+		auto &limit = op.write().Cast<LogicalLimit>();
 		if (limit.limit_val.Type() != LimitNodeType::CONSTANT_VALUE) {
 			break;
 		}
@@ -473,7 +473,7 @@ unique_ptr<LogicalOperator> LateMaterialization::Optimize(unique_ptr<LogicalOper
 	default:
 		break;
 	}
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		child = Optimize(std::move(child));
 	}
 	return op;

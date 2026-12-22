@@ -15,7 +15,7 @@ static unique_ptr<SQLExportExtensionOperator> LeafExtension(const string &name, 
 
 static PlanExportResult ExportExtensionProjection(SQLExportExtensionOperator &op, LogicalPlanSQLExportContext &context,
                                                   const LogicalPlanVerificationPath &path) {
-	auto child = context.ExportChild(*op.children[0], LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
+	auto child = context.ExportChild(op.children[0].write(), LogicalPlanSQLExportHelpers::PlanChildPath(path, 0));
 	if (child.HasError()) {
 		return PlanExportResult::Failure(child.GetIssues());
 	}
@@ -92,7 +92,7 @@ TEST_CASE("Extension SQL reconstruction owns its result and preserves positional
 		auto result = LogicalPlanSQLExporter::Export(*connection.context, *plan);
 		REQUIRE(result.IsSuccess());
 		owned = std::move(result.GetValue());
-		plan->children[0]->Cast<LogicalExpressionGet>().expressions[0][0] =
+		plan->children[0].write().Cast<LogicalExpressionGet>().expressions[0][0] =
 		    make_uniq<BoundDefaultExpression>(LogicalType::INTEGER);
 		auto failure = LogicalPlanSQLExporter::Export(*connection.context, *plan);
 		RequireLogicalPlanExportIssue(

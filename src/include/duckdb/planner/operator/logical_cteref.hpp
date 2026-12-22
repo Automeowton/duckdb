@@ -45,11 +45,14 @@ public:
 
 public:
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
-	vector<ColumnBinding> GetColumnBindings() override {
+	vector<ColumnBinding> GetColumnBindings() const override {
 		return GenerateColumnBindings(table_index, chunk_types.size());
 	}
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalCTERef>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 	vector<TableIndex> GetTableIndex() const override;
 	string GetName() const override;
 

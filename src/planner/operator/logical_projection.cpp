@@ -9,9 +9,8 @@ LogicalProjection::LogicalProjection(TableIndex table_index, vector<ExpressionPt
     : LogicalOperator(LogicalOperatorType::LOGICAL_PROJECTION, std::move(select_list)), table_index(table_index) {
 }
 
-unique_ptr<LogicalProjection> LogicalProjection::CreateIdentity(TableIndex table_index,
-                                                                unique_ptr<LogicalOperator> child) {
-	child->ResolveOperatorTypes();
+unique_ptr<LogicalProjection> LogicalProjection::CreateIdentity(TableIndex table_index, LogicalOperatorPtr child) {
+	child.write().ResolveOperatorTypes();
 	auto bindings = child->GetColumnBindings();
 	vector<ExpressionPtr> expressions;
 	expressions.reserve(bindings.size());
@@ -23,7 +22,7 @@ unique_ptr<LogicalProjection> LogicalProjection::CreateIdentity(TableIndex table
 	return projection;
 }
 
-vector<ColumnBinding> LogicalProjection::GetColumnBindings() {
+vector<ColumnBinding> LogicalProjection::GetColumnBindings() const {
 	return GenerateColumnBindings(table_index, expressions.size());
 }
 

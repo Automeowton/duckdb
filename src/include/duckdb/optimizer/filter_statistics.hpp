@@ -9,6 +9,7 @@
 #pragma once
 
 #include "duckdb/common/common.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -20,7 +21,7 @@ public:
 	explicit FilterStatisticsOptimizer(Optimizer &optimizer);
 
 	//! Simplify filters and report whether their bindings changed enough to warrant another pushdown.
-	bool Optimize(unique_ptr<LogicalOperator> &plan);
+	bool Optimize(LogicalOperatorPtr &plan);
 
 private:
 	bool HasMultiBindingFilter(const LogicalOperator &op) const;

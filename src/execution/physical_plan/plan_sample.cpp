@@ -20,11 +20,11 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlan(LogicalSample &op) {
 	// BEFORE calling CreatePlan (which consumes the child).
 	idx_t child_cardinality = 0;
 	if (op.sample_options->method == SampleMethod::SYSTEM_SAMPLE && !op.sample_options->is_percentage) {
-		auto &first_child = *op.children[0];
+		auto &first_child = op.children[0].write();
 		child_cardinality = first_child.EstimateCardinality(context);
 	}
 
-	auto &plan = CreatePlanRecursive(*op.children[0]);
+	auto &plan = CreatePlanRecursive(op.children[0].write());
 	if (!op.sample_options->seed.IsValid()) {
 		auto &random_engine = RandomEngine::Get(context);
 		op.sample_options->SetSeed(random_engine.NextSeed32());

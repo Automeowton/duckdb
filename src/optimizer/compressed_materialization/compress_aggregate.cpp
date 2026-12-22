@@ -5,8 +5,8 @@
 
 namespace duckdb {
 
-void CompressedMaterialization::CompressAggregate(unique_ptr<LogicalOperator> &op, optional_idx input_max_cardinality) {
-	auto &aggregate = op->Cast<LogicalAggregate>();
+void CompressedMaterialization::CompressAggregate(LogicalOperatorPtr &op, optional_idx input_max_cardinality) {
+	auto &aggregate = op.write().Cast<LogicalAggregate>();
 	auto &groups = aggregate.groups;
 	column_binding_set_t group_binding_set;
 	for (const auto &group : groups) {
@@ -100,7 +100,7 @@ void CompressedMaterialization::CompressAggregate(unique_ptr<LogicalOperator> &o
 	}
 
 	// Create info for compression
-	CompressedMaterializationInfo info(*op, {0}, referenced_bindings);
+	CompressedMaterializationInfo info(op.write(), {0}, referenced_bindings);
 
 	// Columns that the aggregate does not read cannot be referenced above it, so leave them uncompressed
 	column_binding_set_t used_bindings;
@@ -146,13 +146,13 @@ void CompressedMaterialization::CompressAggregate(unique_ptr<LogicalOperator> &o
 	UpdateAggregateStats(op);
 }
 
-void CompressedMaterialization::UpdateAggregateStats(unique_ptr<LogicalOperator> &op) {
+void CompressedMaterialization::UpdateAggregateStats(LogicalOperatorPtr &op) {
 	if (op->type != LogicalOperatorType::LOGICAL_PROJECTION) {
 		return;
 	}
 
 	// Update aggregate group stats if compressed
-	auto &compressed_aggregate = op->children[0]->Cast<LogicalAggregate>();
+	auto &compressed_aggregate = op.write().children[0].write().Cast<LogicalAggregate>();
 	auto &groups = compressed_aggregate.groups;
 	auto &group_stats = compressed_aggregate.group_stats;
 

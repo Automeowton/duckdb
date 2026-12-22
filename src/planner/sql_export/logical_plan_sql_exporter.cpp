@@ -35,7 +35,7 @@ static LogicalPlanVerificationIssue UnsupportedOperator(const LogicalPlanVerific
 	                                   "The logical operator does not have a SQL AST representation in this exporter");
 }
 
-static optional<Value> ConstantSQLInput(const Expression &expression, LogicalOperator &input,
+static optional<Value> ConstantSQLInput(const Expression &expression, const LogicalOperator &input,
                                         const LogicalPlanSQLExportContext &context) {
 	if (expression.GetExpressionClass() == ExpressionClass::BOUND_CONSTANT) {
 		return expression.Cast<BoundConstantExpression>().GetValue();
@@ -430,7 +430,7 @@ LogicalPlanSQLExporter::ExportWithSources(ClientContext &context, LogicalOperato
 			replaced = true;
 		}
 		for (auto &child : op.children) {
-			visit(*child, replaced);
+			visit(child.write(), replaced);
 		}
 	};
 	visit(root, false);

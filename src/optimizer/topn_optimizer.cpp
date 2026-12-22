@@ -33,7 +33,7 @@ bool TopN::CanOptimize(LogicalOperator &op, optional_ptr<ClientContext> context)
 			return false;
 		}
 
-		auto child_op = op.children[0].get();
+		auto child_op = op.children[0].get_mut();
 		if (context) {
 			// estimate child cardinality if the context is available
 			child_op->EstimateCardinality(*context);
@@ -52,7 +52,7 @@ bool TopN::CanOptimize(LogicalOperator &op, optional_ptr<ClientContext> context)
 
 		while (child_op->type == LogicalOperatorType::LOGICAL_PROJECTION) {
 			D_ASSERT(!child_op->children.empty());
-			child_op = child_op->children[0].get();
+			child_op = child_op->children[0].get_mut();
 		}
 
 		return child_op->type == LogicalOperatorType::LOGICAL_ORDER_BY;
@@ -161,30 +161,30 @@ void TopN::PushdownDynamicFilters(LogicalTopN &op) {
 		    op.orders.size() == 1 ? ExpressionType::COMPARE_GREATERTHAN : ExpressionType::COMPARE_GREATERTHANOREQUALTO;
 	}
 	// put the filter into the Top-N clause
-	op.dynamic_filter =
-	    PushDynamicFilterIntoScans(context, *op.children[0], colref.Binding(), type, nulls_first, comparison_type);
+	op.dynamic_filter = PushDynamicFilterIntoScans(context, op.children[0].write(), colref.Binding(), type, nulls_first,
+	                                               comparison_type);
 }
 
-unique_ptr<LogicalOperator> TopN::Optimize(unique_ptr<LogicalOperator> op) {
-	if (CanOptimize(*op, &context)) {
-		vector<unique_ptr<LogicalOperator>> projections;
+LogicalOperatorPtr TopN::Optimize(LogicalOperatorPtr op) {
+	if (CanOptimize(op.write(), &context)) {
+		vector<LogicalOperatorPtr> projections;
 
 		// traverse operator tree and collect all projection nodes until we reach
 		// the order by operator
 
-		auto child = std::move(op->children[0]);
+		auto child = std::move(op.write().children[0]);
 		// collect all projections until we get to the order by
 		while (child->type == LogicalOperatorType::LOGICAL_PROJECTION) {
 			D_ASSERT(!child->children.empty());
-			auto tmp = std::move(child->children[0]);
+			auto tmp = std::move(child.write().children[0]);
 			projections.push_back(std::move(child));
 			child = std::move(tmp);
 		}
 		D_ASSERT(child->type == LogicalOperatorType::LOGICAL_ORDER_BY);
-		auto &order_by = child->Cast<LogicalOrder>();
+		auto &order_by = child.write().Cast<LogicalOrder>();
 
 		// Move order by operator into children of limit operator
-		op->children[0] = std::move(child);
+		op.write().children[0] = std::move(child);
 
 		auto &limit = op->Cast<LogicalLimit>();
 		auto limit_val = limit.limit_val.GetConstantValue();
@@ -205,16 +205,16 @@ unique_ptr<LogicalOperator> TopN::Optimize(unique_ptr<LogicalOperator> op) {
 		// reconstruct all projection nodes above limit operator
 		while (!projections.empty()) {
 			auto node = std::move(projections.back());
-			node->children[0] = std::move(op);
+			node.write().children[0] = std::move(op);
 			op = std::move(node);
 			projections.pop_back();
 		}
 	}
 	if (op->type == LogicalOperatorType::LOGICAL_TOP_N) {
-		PushdownDynamicFilters(op->Cast<LogicalTopN>());
+		PushdownDynamicFilters(op.write().Cast<LogicalTopN>());
 	}
 
-	for (auto &child : op->children) {
+	for (auto &child : op.write().children) {
 		child = Optimize(std::move(child));
 	}
 	return op;

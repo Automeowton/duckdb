@@ -234,6 +234,14 @@ static unique_ptr<TableFilter> SerializeExpressionToLegacyFilter(const Expressio
 	return make_uniq<ExpressionFilter>(std::move(normalized_expr));
 }
 
+TableFilterSet::TableFilterSet(const TableFilterSet &other) : column_filter_count(other.column_filter_count) {
+	filters.reserve(other.filters.size());
+	for (const auto &entry : other.filters) {
+		const auto &filter = ExpressionFilter::GetExpressionFilter(*entry, "TableFilterSet copy");
+		filters.push_back(make_uniq<ExpressionFilter>(filter.expr, filter.column_indexes));
+	}
+}
+
 TableFilterSet::TableFilterSet(TableFilterSet &&other) noexcept {
 	*this = std::move(other);
 }

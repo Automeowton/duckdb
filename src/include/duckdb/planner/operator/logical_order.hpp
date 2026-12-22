@@ -30,14 +30,17 @@ public:
 	vector<ProjectionIndex> projection_map;
 
 public:
-	vector<ColumnBinding> GetColumnBindings() override;
+	vector<ColumnBinding> GetColumnBindings() const override;
 
 	bool HasProjectionMap() const override {
 		return !projection_map.empty();
 	}
 
+	unique_ptr<LogicalOperator> Copy() const override {
+		return make_uniq<LogicalOrder>(*this);
+	}
 	void Serialize(Serializer &serializer) const override;
-	static unique_ptr<LogicalOperator> Deserialize(Deserializer &deserializer);
+	static LogicalOperatorPtr Deserialize(Deserializer &deserializer);
 
 	InsertionOrderPreservingMap<string> ParamsToString() const override;
 

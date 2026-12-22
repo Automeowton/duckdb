@@ -21,20 +21,20 @@ Deliminator::Deliminator(ClientContext &context_p) : context(context_p) {
 }
 
 struct JoinWithDelimGet {
-	JoinWithDelimGet(unique_ptr<LogicalOperator> &join_p, idx_t depth_p) : join(join_p), depth(depth_p) {
+	JoinWithDelimGet(LogicalOperatorPtr &join_p, idx_t depth_p) : join(join_p), depth(depth_p) {
 	}
-	reference<unique_ptr<LogicalOperator>> join;
+	reference<LogicalOperatorPtr> join;
 	idx_t depth;
 };
 
 struct DelimCandidate {
 public:
-	explicit DelimCandidate(unique_ptr<LogicalOperator> &op, LogicalComparisonJoin &delim_join)
+	explicit DelimCandidate(LogicalOperatorPtr &op, LogicalComparisonJoin &delim_join)
 	    : op(op), delim_join(delim_join), delim_get_count(0) {
 	}
 
 public:
-	unique_ptr<LogicalOperator> &op;
+	LogicalOperatorPtr &op;
 	LogicalComparisonJoin &delim_join;
 	vector<JoinWithDelimGet> joins;
 	idx_t delim_get_count;
@@ -53,8 +53,8 @@ static bool IsEqualityJoinCondition(const JoinCondition &cond) {
 	}
 }
 
-unique_ptr<LogicalOperator> Deliminator::Optimize(unique_ptr<LogicalOperator> op) {
-	root = op;
+LogicalOperatorPtr Deliminator::Optimize(LogicalOperatorPtr op) {
+	root = op.get_mut();
 
 	vector<DelimCandidate> candidates;
 	FindCandidates(op, candidates);
@@ -100,8 +100,8 @@ unique_ptr<LogicalOperator> Deliminator::Optimize(unique_ptr<LogicalOperator> op
 	return op;
 }
 
-void Deliminator::FindCandidates(unique_ptr<LogicalOperator> &op, vector<DelimCandidate> &candidates) {
-	for (auto &child : op->children) {
+void Deliminator::FindCandidates(LogicalOperatorPtr &op, vector<DelimCandidate> &candidates) {
+	for (auto &child : op.write().children) {
 		FindCandidates(child, candidates);
 	}
 
@@ -109,11 +109,11 @@ void Deliminator::FindCandidates(unique_ptr<LogicalOperator> &op, vector<DelimCa
 		return;
 	}
 
-	candidates.emplace_back(op, op->Cast<LogicalComparisonJoin>());
+	candidates.emplace_back(op, op.write().Cast<LogicalComparisonJoin>());
 	auto &candidate = candidates.back();
 
 	// DelimGets are in the RHS
-	FindJoinWithDelimGet(op->children[1], candidate);
+	FindJoinWithDelimGet(op.write().children[1], candidate);
 }
 
 bool Deliminator::HasSelection(const LogicalOperator &op) {
@@ -158,19 +158,19 @@ static bool OperatorIsDelimGet(LogicalOperator &op) {
 	return false;
 }
 
-void Deliminator::FindJoinWithDelimGet(unique_ptr<LogicalOperator> &op, DelimCandidate &candidate, idx_t depth) {
+void Deliminator::FindJoinWithDelimGet(LogicalOperatorPtr &op, DelimCandidate &candidate, idx_t depth) {
 	if (op->type == LogicalOperatorType::LOGICAL_DELIM_JOIN) {
-		FindJoinWithDelimGet(op->children[0], candidate, depth + 1);
+		FindJoinWithDelimGet(op.write().children[0], candidate, depth + 1);
 	} else if (op->type == LogicalOperatorType::LOGICAL_DELIM_GET) {
 		candidate.delim_get_count++;
 	} else {
-		for (auto &child : op->children) {
+		for (auto &child : op.write().children) {
 			FindJoinWithDelimGet(child, candidate, depth + 1);
 		}
 	}
 
 	if (op->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN &&
-	    (OperatorIsDelimGet(*op->children[0]) || OperatorIsDelimGet(*op->children[1]))) {
+	    (OperatorIsDelimGet(op.write().children[0].write()) || OperatorIsDelimGet(op.write().children[1].write()))) {
 		candidate.joins.emplace_back(op, depth);
 	}
 }
@@ -186,20 +186,20 @@ static bool ChildJoinTypeCanBeDeliminated(JoinType &join_type) {
 }
 
 bool Deliminator::RemoveJoinWithDelimGet(LogicalComparisonJoin &delim_join, const idx_t delim_get_count,
-                                         unique_ptr<LogicalOperator> &join, bool &all_equality_conditions) {
-	auto &comparison_join = join->Cast<LogicalComparisonJoin>();
+                                         LogicalOperatorPtr &join, bool &all_equality_conditions) {
+	auto &comparison_join = join.write().Cast<LogicalComparisonJoin>();
 	if (!ChildJoinTypeCanBeDeliminated(comparison_join.join_type)) {
 		return false;
 	}
 
 	// Get the index (left or right) of the DelimGet side of the join
-	const idx_t delim_idx = OperatorIsDelimGet(*join->children[0]) ? 0 : 1;
+	const idx_t delim_idx = OperatorIsDelimGet(join.write().children[0].write()) ? 0 : 1;
 
 	// Get the filter (if any)
 	optional_ptr<LogicalFilter> filter;
 	vector<ExpressionPtr> filter_expressions;
 	if (join->children[delim_idx]->type == LogicalOperatorType::LOGICAL_FILTER) {
-		filter = &join->children[delim_idx]->Cast<LogicalFilter>();
+		filter = &join.write().children[delim_idx].write().Cast<LogicalFilter>();
 		for (auto &expr : filter->expressions) {
 			filter_expressions.emplace_back(expr);
 		}
@@ -243,7 +243,7 @@ bool Deliminator::RemoveJoinWithDelimGet(LogicalComparisonJoin &delim_join, cons
 		return false;
 	}
 
-	unique_ptr<LogicalOperator> replacement_op = std::move(comparison_join.children[1 - delim_idx]);
+	LogicalOperatorPtr replacement_op = std::move(comparison_join.children[1 - delim_idx]);
 	if (!filter_expressions.empty()) { // Create filter if necessary
 		auto new_filter = make_uniq<LogicalFilter>();
 		new_filter->expressions = std::move(filter_expressions);
@@ -285,7 +285,7 @@ bool FindAndReplaceBindings(vector<ColumnBinding> &traced_bindings, const vector
 }
 
 bool Deliminator::RemoveInequalityJoinWithDelimGet(LogicalComparisonJoin &delim_join, const idx_t delim_get_count,
-                                                   unique_ptr<LogicalOperator> &join,
+                                                   LogicalOperatorPtr &join,
                                                    const vector<ReplacementBinding> &replacement_bindings) {
 	auto &comparison_join = join->Cast<LogicalComparisonJoin>();
 	auto &delim_conditions = delim_join.conditions;
@@ -319,7 +319,7 @@ bool Deliminator::RemoveInequalityJoinWithDelimGet(LogicalComparisonJoin &delim_
 	}
 
 	// Now we trace down the bindings to the join (for now, we only trace it through a few operators)
-	reference<LogicalOperator> current_op = *delim_join.children[1];
+	reference<LogicalOperator> current_op = delim_join.children[1].write();
 	while (&current_op.get() != join.get()) {
 		if (current_op.get().children.size() != 1) {
 			return false;
@@ -337,11 +337,11 @@ bool Deliminator::RemoveInequalityJoinWithDelimGet(LogicalComparisonJoin &delim_
 		default:
 			return false;
 		}
-		current_op = *current_op.get().children[0];
+		current_op = current_op.get().children[0].write();
 	}
 
 	// Get the index (left or right) of the DelimGet side of the join
-	const idx_t delim_idx = OperatorIsDelimGet(*join->children[0]) ? 0 : 1;
+	const idx_t delim_idx = OperatorIsDelimGet(join.write().children[0].write()) ? 0 : 1;
 
 	vector<JoinCondition> rewritten_conditions;
 	rewritten_conditions.reserve(delim_conditions.size());
@@ -369,7 +369,7 @@ bool Deliminator::RemoveInequalityJoinWithDelimGet(LogicalComparisonJoin &delim_
 				auto original_join_comparison = join_condition.GetComparisonType(); // Save original for later check
 				if (delim_join.join_type == JoinType::MARK &&
 				    original_join_comparison == ExpressionType::COMPARE_NOTEQUAL) {
-					if (!nullability.IsNotNull(*delim_join.children[0], delim_condition.GetLHS())) {
+					if (!nullability.IsNotNull(delim_join.children[0].write(), delim_condition.GetLHS())) {
 						return false;
 					}
 				}
@@ -440,7 +440,7 @@ void Deliminator::TrySwitchSingleToLeft(LogicalComparisonJoin &delim_join) {
 	}
 
 	// Each LHS row finds at most one RHS row: the join cannot fail, and LEFT is equivalent
-	if (!LogicalAggregate::KeysAreUnique(*delim_join.children[1], std::move(join_bindings))) {
+	if (!LogicalAggregate::KeysAreUnique(delim_join.children[1].write(), std::move(join_bindings))) {
 		return;
 	}
 	delim_join.join_type = JoinType::LEFT;

@@ -25,15 +25,15 @@ struct JoinFilterHookTest : OptimizerExtensionInfo {
 			}
 		}
 		for (auto &child : op.children) {
-			Inspect(*child, info);
+			Inspect(child.write(), info);
 		}
 	}
 
-	static void Optimize(OptimizerExtensionInput &input, unique_ptr<LogicalOperator> &plan) {
+	static void Optimize(OptimizerExtensionInput &input, LogicalOperatorPtr &plan) {
 		auto &info = static_cast<JoinFilterHookTest &>(*input.info);
 		info.join_filters = 0;
 		info.cte_alternatives = 0;
-		Inspect(*plan, info);
+		Inspect(plan.write(), info);
 	}
 };
 

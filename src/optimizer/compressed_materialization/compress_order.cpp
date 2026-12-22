@@ -4,7 +4,7 @@
 
 namespace duckdb {
 
-void CompressedMaterialization::CompressOrder(unique_ptr<LogicalOperator> &op) {
+void CompressedMaterialization::CompressOrder(LogicalOperatorPtr &op) {
 	auto &order = op->Cast<LogicalOrder>();
 
 	// Find all bindings referenced by non-colref expressions in the order nodes
@@ -23,7 +23,7 @@ void CompressedMaterialization::CompressOrder(unique_ptr<LogicalOperator> &op) {
 	}
 
 	// Create info for compression
-	CompressedMaterializationInfo info(*op, {0}, referenced_bindings);
+	CompressedMaterializationInfo info(op.write(), {0}, referenced_bindings);
 
 	// Create binding mapping
 	const auto bindings = order.GetColumnBindings();
@@ -41,13 +41,13 @@ void CompressedMaterialization::CompressOrder(unique_ptr<LogicalOperator> &op) {
 	UpdateOrderStats(op);
 }
 
-void CompressedMaterialization::UpdateOrderStats(unique_ptr<LogicalOperator> &op) {
+void CompressedMaterialization::UpdateOrderStats(LogicalOperatorPtr &op) {
 	if (op->type != LogicalOperatorType::LOGICAL_PROJECTION) {
 		return;
 	}
 
 	// Update order stats if compressed
-	auto &compressed_order = op->children[0]->Cast<LogicalOrder>();
+	auto &compressed_order = op.write().children[0].write().Cast<LogicalOrder>();
 	for (idx_t order_node_idx = 0; order_node_idx < compressed_order.orders.size(); order_node_idx++) {
 		auto &bound_order = compressed_order.orders[order_node_idx];
 		auto &order_expression = *bound_order.expression;

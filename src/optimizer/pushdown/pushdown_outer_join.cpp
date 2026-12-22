@@ -101,7 +101,7 @@ static bool ExprIsFunctionOnlyOf(const Expression &expr, const expression_set_t 
 //! the left and right table respectively, then pushdown `P(l)` to the left
 //! table, `P(r)` to the right table, and remove the original filter.
 static void PushDownFiltersOnCoalescedEqualJoinKeys(vector<unique_ptr<Filter>> &filters,
-                                                    vector<JoinCondition> &join_conditions,
+                                                    const vector<JoinCondition> &join_conditions,
                                                     const std::function<void(ExpressionPtr filter)> &pushdown_left,
                                                     const std::function<void(ExpressionPtr filter)> &pushdown_right) {
 	// Generate set of all possible coalesced join keys expressions to later
@@ -236,9 +236,8 @@ static void PushDownComparisonFilters(vector<unique_ptr<Filter>> &filters, const
 	}
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownOuterJoin(unique_ptr<LogicalOperator> op,
-                                                              unordered_set<TableIndex> &left_bindings,
-                                                              unordered_set<TableIndex> &right_bindings) {
+LogicalOperatorPtr FilterPushdown::PushdownOuterJoin(LogicalOperatorPtr op, unordered_set<TableIndex> &left_bindings,
+                                                     unordered_set<TableIndex> &right_bindings) {
 	if (filters.empty() || (op->type != LogicalOperatorType::LOGICAL_COMPARISON_JOIN &&
 	                        op->type != LogicalOperatorType::LOGICAL_ANY_JOIN)) {
 		return FinishPushdown(std::move(op));
@@ -246,7 +245,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownOuterJoin(unique_ptr<Logical
 
 	D_ASSERT(op->Cast<LogicalJoin>().join_type == JoinType::OUTER);
 
-	const bool can_split = CanSplitOuterJoinFilters(*op, filters);
+	const bool can_split = CanSplitOuterJoinFilters(op.write(), filters);
 	vector<ExpressionPtr> left_filters, right_filters;
 	if (op->type == LogicalOperatorType::LOGICAL_COMPARISON_JOIN) {
 		auto &join = op->Cast<LogicalComparisonJoin>();
@@ -258,8 +257,8 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownOuterJoin(unique_ptr<Logical
 		PushDownComparisonFilters(filters, left_bindings, left_filters);
 		PushDownComparisonFilters(filters, right_bindings, right_filters);
 	}
-	op->children[0] = AddLogicalFilter(std::move(op->children[0]), std::move(left_filters));
-	op->children[1] = AddLogicalFilter(std::move(op->children[1]), std::move(right_filters));
+	op.write().children[0] = AddLogicalFilter(std::move(op.write().children[0]), std::move(left_filters));
+	op.write().children[1] = AddLogicalFilter(std::move(op.write().children[1]), std::move(right_filters));
 	return FinishPushdown(std::move(op));
 }
 

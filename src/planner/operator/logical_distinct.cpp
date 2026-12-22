@@ -11,6 +11,11 @@ LogicalDistinct::LogicalDistinct(vector<ExpressionPtr> targets, DistinctType dis
       distinct_targets(std::move(targets)) {
 }
 
+LogicalDistinct::LogicalDistinct(const LogicalDistinct &other)
+    : LogicalOperator(other), distinct_type(other.distinct_type), distinct_targets(other.distinct_targets),
+      order_by(other.order_by ? other.order_by->Copy() : nullptr) {
+}
+
 InsertionOrderPreservingMap<string> LogicalDistinct::ParamsToString() const {
 	auto result = LogicalOperator::ParamsToString();
 	if (!distinct_targets.empty()) {

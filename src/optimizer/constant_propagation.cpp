@@ -147,7 +147,7 @@ ConstantPropagation::ConstantMap ConstantPropagation::GetOutputConstants(Logical
 ConstantPropagation::ConstantMap ConstantPropagation::Propagate(LogicalOperator &op) {
 	ConstantMap constants;
 	for (auto &child : op.children) {
-		auto child_constants = Propagate(*child);
+		auto child_constants = Propagate(child.write());
 		constants.insert(child_constants.begin(), child_constants.end());
 	}
 	if (!CanPropagateConstants(op)) {

@@ -14,14 +14,14 @@ namespace duckdb {
 
 void LogicalOperator::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty<LogicalOperatorType>(100, "type", type);
-	serializer.WritePropertyWithDefault<vector<unique_ptr<LogicalOperator>>>(101, "children", children);
+	serializer.WritePropertyWithDefault<vector<LogicalOperatorPtr>>(101, "children", children);
 }
 
-unique_ptr<LogicalOperator> LogicalOperator::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalOperator::Deserialize(Deserializer &deserializer) {
 	auto type = deserializer.ReadProperty<LogicalOperatorType>(100, "type");
-	auto children = deserializer.ReadPropertyWithDefault<vector<unique_ptr<LogicalOperator>>>(101, "children");
+	auto children = deserializer.ReadPropertyWithDefault<vector<LogicalOperatorPtr>>(101, "children");
 	deserializer.Set<LogicalOperatorType>(type);
-	unique_ptr<LogicalOperator> result;
+	LogicalOperatorPtr result;
 	switch (type) {
 	case LogicalOperatorType::LOGICAL_AGGREGATE_AND_GROUP_BY:
 		result = LogicalAggregate::Deserialize(deserializer);
@@ -207,11 +207,11 @@ unique_ptr<LogicalOperator> LogicalOperator::Deserialize(Deserializer &deseriali
 		throw SerializationException("Unsupported type for deserialization of LogicalOperator!");
 	}
 	deserializer.Unset<LogicalOperatorType>();
-	result->children = std::move(children);
+	result.write().children = std::move(children);
 	if (type == LogicalOperatorType::LOGICAL_UPDATE) {
-		LogicalUpdate::RewriteInPlaceUpdates(*result);
+		LogicalUpdate::RewriteInPlaceUpdates(result.write());
 	} else if (type == LogicalOperatorType::LOGICAL_GET) {
-		auto &get = result->Cast<LogicalGet>();
+		auto &get = result.write().Cast<LogicalGet>();
 		if (!get.RebindTableFilters(deserializer.Get<ClientContext &>())) {
 			throw SerializationException("Table function %s rejected a serialized multi-column row filter", get.function.GetName());
 		}
@@ -284,7 +284,7 @@ void LogicalAggregate::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<bool>(208, "preserve_input_order", preserve_input_order, false);
 }
 
-unique_ptr<LogicalOperator> LogicalAggregate::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalAggregate::Deserialize(Deserializer &deserializer) {
 	auto expressions = deserializer.ReadPropertyWithDefault<vector<ExpressionPtr>>(200, "expressions");
 	auto group_index = deserializer.ReadPropertyWithDefault<TableIndex>(201, "group_index");
 	auto aggregate_index = deserializer.ReadPropertyWithDefault<TableIndex>(202, "aggregate_index");
@@ -303,7 +303,7 @@ void LogicalAlter::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<unique_ptr<AlterInfo>>(200, "info", info);
 }
 
-unique_ptr<LogicalOperator> LogicalAlter::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalAlter::Deserialize(Deserializer &deserializer) {
 	auto info = deserializer.ReadPropertyWithDefault<unique_ptr<ParseInfo>>(200, "info");
 	auto result = duckdb::unique_ptr<LogicalAlter>(new LogicalAlter(std::move(info)));
 	return std::move(result);
@@ -318,7 +318,7 @@ void LogicalAnyJoin::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<ExpressionPtr>(204, "condition", condition);
 }
 
-unique_ptr<LogicalOperator> LogicalAnyJoin::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalAnyJoin::Deserialize(Deserializer &deserializer) {
 	auto join_type = deserializer.ReadProperty<JoinType>(200, "join_type");
 	auto result = duckdb::unique_ptr<LogicalAnyJoin>(new LogicalAnyJoin(join_type));
 	deserializer.ReadPropertyWithDefault<TableIndex>(201, "mark_index", result->mark_index);
@@ -333,7 +333,7 @@ void LogicalAttach::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<unique_ptr<AttachInfo>>(200, "info", info);
 }
 
-unique_ptr<LogicalOperator> LogicalAttach::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalAttach::Deserialize(Deserializer &deserializer) {
 	auto info = deserializer.ReadPropertyWithDefault<unique_ptr<ParseInfo>>(200, "info");
 	auto result = duckdb::unique_ptr<LogicalAttach>(new LogicalAttach(std::move(info)));
 	return std::move(result);
@@ -349,7 +349,7 @@ void LogicalCTERef::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<bool>(205, "is_recurring", is_recurring);
 }
 
-unique_ptr<LogicalOperator> LogicalCTERef::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalCTERef::Deserialize(Deserializer &deserializer) {
 	auto table_index = deserializer.ReadPropertyWithDefault<TableIndex>(200, "table_index");
 	auto cte_index = deserializer.ReadPropertyWithDefault<TableIndex>(201, "cte_index");
 	auto chunk_types = deserializer.ReadPropertyWithDefault<vector<LogicalType>>(202, "chunk_types");
@@ -373,7 +373,7 @@ void LogicalComparisonJoin::Serialize(Serializer &serializer) const {
 	/* [Deleted] (ExpressionPtr) "predicate" */
 }
 
-unique_ptr<LogicalOperator> LogicalComparisonJoin::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalComparisonJoin::Deserialize(Deserializer &deserializer) {
 	auto join_type = deserializer.ReadProperty<JoinType>(200, "join_type");
 	auto result = duckdb::unique_ptr<LogicalComparisonJoin>(new LogicalComparisonJoin(join_type, deserializer.Get<LogicalOperatorType>()));
 	deserializer.ReadPropertyWithDefault<TableIndex>(201, "mark_index", result->mark_index);
@@ -395,7 +395,7 @@ void LogicalConnect::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<unique_ptr<ConnectInfo>>(200, "info", info);
 }
 
-unique_ptr<LogicalOperator> LogicalConnect::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalConnect::Deserialize(Deserializer &deserializer) {
 	auto info = deserializer.ReadPropertyWithDefault<unique_ptr<ParseInfo>>(200, "info");
 	auto result = duckdb::unique_ptr<LogicalConnect>(new LogicalConnect(std::move(info)));
 	return std::move(result);
@@ -406,7 +406,7 @@ void LogicalCopyDatabase::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<unique_ptr<CopyDatabaseInfo>>(200, "info", info);
 }
 
-unique_ptr<LogicalOperator> LogicalCopyDatabase::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalCopyDatabase::Deserialize(Deserializer &deserializer) {
 	auto info = deserializer.ReadPropertyWithDefault<unique_ptr<ParseInfo>>(200, "info");
 	auto result = duckdb::unique_ptr<LogicalCopyDatabase>(new LogicalCopyDatabase(std::move(info)));
 	return std::move(result);
@@ -417,7 +417,7 @@ void LogicalCreate::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<unique_ptr<CreateInfo>>(200, "info", info);
 }
 
-unique_ptr<LogicalOperator> LogicalCreate::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalCreate::Deserialize(Deserializer &deserializer) {
 	auto info = deserializer.ReadPropertyWithDefault<unique_ptr<CreateInfo>>(200, "info");
 	auto result = duckdb::unique_ptr<LogicalCreate>(new LogicalCreate(deserializer.Get<LogicalOperatorType>(), deserializer.Get<ClientContext &>(), std::move(info)));
 	return std::move(result);
@@ -430,7 +430,7 @@ void LogicalCreateIndex::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<unique_ptr<AlterTableInfo>>(202, "alter_table_info", alter_table_info);
 }
 
-unique_ptr<LogicalOperator> LogicalCreateIndex::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalCreateIndex::Deserialize(Deserializer &deserializer) {
 	auto info = deserializer.ReadPropertyWithDefault<unique_ptr<CreateInfo>>(200, "info");
 	auto unbound_expressions = deserializer.ReadPropertyWithDefault<vector<ExpressionPtr>>(201, "unbound_expressions");
 	auto alter_table_info = deserializer.ReadPropertyWithDefault<unique_ptr<ParseInfo>>(202, "alter_table_info");
@@ -443,7 +443,7 @@ void LogicalCreateTable::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<unique_ptr<CreateInfo>>(200, "info", info->base);
 }
 
-unique_ptr<LogicalOperator> LogicalCreateTable::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalCreateTable::Deserialize(Deserializer &deserializer) {
 	auto info = deserializer.ReadPropertyWithDefault<unique_ptr<CreateInfo>>(200, "info");
 	auto result = duckdb::unique_ptr<LogicalCreateTable>(new LogicalCreateTable(deserializer.Get<ClientContext &>(), std::move(info)));
 	return std::move(result);
@@ -453,7 +453,7 @@ void LogicalCrossProduct::Serialize(Serializer &serializer) const {
 	LogicalOperator::Serialize(serializer);
 }
 
-unique_ptr<LogicalOperator> LogicalCrossProduct::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalCrossProduct::Deserialize(Deserializer &deserializer) {
 	auto result = duckdb::unique_ptr<LogicalCrossProduct>(new LogicalCrossProduct());
 	return std::move(result);
 }
@@ -467,7 +467,7 @@ void LogicalDelete::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<vector<idx_t>>(204, "return_columns", return_columns);
 }
 
-unique_ptr<LogicalOperator> LogicalDelete::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalDelete::Deserialize(Deserializer &deserializer) {
 	auto table_info = deserializer.ReadPropertyWithDefault<unique_ptr<CreateInfo>>(200, "table_info");
 	auto result = duckdb::unique_ptr<LogicalDelete>(new LogicalDelete(deserializer.Get<ClientContext &>(), table_info));
 	deserializer.ReadPropertyWithDefault<TableIndex>(201, "table_index", result->table_index);
@@ -483,7 +483,7 @@ void LogicalDelimGet::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<vector<LogicalType>>(201, "chunk_types", chunk_types);
 }
 
-unique_ptr<LogicalOperator> LogicalDelimGet::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalDelimGet::Deserialize(Deserializer &deserializer) {
 	auto table_index = deserializer.ReadPropertyWithDefault<TableIndex>(200, "table_index");
 	auto chunk_types = deserializer.ReadPropertyWithDefault<vector<LogicalType>>(201, "chunk_types");
 	auto result = duckdb::unique_ptr<LogicalDelimGet>(new LogicalDelimGet(table_index, std::move(chunk_types)));
@@ -495,7 +495,7 @@ void LogicalDetach::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<unique_ptr<DetachInfo>>(200, "info", info);
 }
 
-unique_ptr<LogicalOperator> LogicalDetach::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalDetach::Deserialize(Deserializer &deserializer) {
 	auto info = deserializer.ReadPropertyWithDefault<unique_ptr<ParseInfo>>(200, "info");
 	auto result = duckdb::unique_ptr<LogicalDetach>(new LogicalDetach(std::move(info)));
 	return std::move(result);
@@ -506,7 +506,7 @@ void LogicalDisconnect::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<unique_ptr<DisconnectInfo>>(200, "info", info);
 }
 
-unique_ptr<LogicalOperator> LogicalDisconnect::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalDisconnect::Deserialize(Deserializer &deserializer) {
 	auto info = deserializer.ReadPropertyWithDefault<unique_ptr<ParseInfo>>(200, "info");
 	auto result = duckdb::unique_ptr<LogicalDisconnect>(new LogicalDisconnect(std::move(info)));
 	return std::move(result);
@@ -519,7 +519,7 @@ void LogicalDistinct::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<unique_ptr<BoundOrderModifier>>(202, "order_by", order_by);
 }
 
-unique_ptr<LogicalOperator> LogicalDistinct::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalDistinct::Deserialize(Deserializer &deserializer) {
 	auto distinct_type = deserializer.ReadProperty<DistinctType>(200, "distinct_type");
 	auto distinct_targets = deserializer.ReadPropertyWithDefault<vector<ExpressionPtr>>(201, "distinct_targets");
 	auto result = duckdb::unique_ptr<LogicalDistinct>(new LogicalDistinct(std::move(distinct_targets), distinct_type));
@@ -532,7 +532,7 @@ void LogicalDrop::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<unique_ptr<DropInfo>>(200, "info", info);
 }
 
-unique_ptr<LogicalOperator> LogicalDrop::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalDrop::Deserialize(Deserializer &deserializer) {
 	auto info = deserializer.ReadPropertyWithDefault<unique_ptr<ParseInfo>>(200, "info");
 	auto result = duckdb::unique_ptr<LogicalDrop>(new LogicalDrop(std::move(info)));
 	return std::move(result);
@@ -543,7 +543,7 @@ void LogicalDummyScan::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<TableIndex>(200, "table_index", table_index);
 }
 
-unique_ptr<LogicalOperator> LogicalDummyScan::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalDummyScan::Deserialize(Deserializer &deserializer) {
 	auto table_index = deserializer.ReadPropertyWithDefault<TableIndex>(200, "table_index");
 	auto result = duckdb::unique_ptr<LogicalDummyScan>(new LogicalDummyScan(table_index));
 	return std::move(result);
@@ -555,7 +555,7 @@ void LogicalEmptyResult::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<vector<ColumnBinding>>(201, "bindings", bindings);
 }
 
-unique_ptr<LogicalOperator> LogicalEmptyResult::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalEmptyResult::Deserialize(Deserializer &deserializer) {
 	auto result = duckdb::unique_ptr<LogicalEmptyResult>(new LogicalEmptyResult());
 	deserializer.ReadPropertyWithDefault<vector<LogicalType>>(200, "return_types", result->return_types);
 	deserializer.ReadPropertyWithDefault<vector<ColumnBinding>>(201, "bindings", result->bindings);
@@ -571,7 +571,7 @@ void LogicalExplain::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<vector<Identifier>>(204, "sql_output_names", sql_output_names, vector<Identifier>());
 }
 
-unique_ptr<LogicalOperator> LogicalExplain::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalExplain::Deserialize(Deserializer &deserializer) {
 	auto explain_type = deserializer.ReadProperty<ExplainType>(200, "explain_type");
 	auto result = duckdb::unique_ptr<LogicalExplain>(new LogicalExplain(explain_type));
 	deserializer.ReadPropertyWithDefault<string>(201, "physical_plan", result->physical_plan);
@@ -587,7 +587,7 @@ void LogicalExport::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<unique_ptr<BoundExportData>>(201, "exported_tables", exported_tables);
 }
 
-unique_ptr<LogicalOperator> LogicalExport::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalExport::Deserialize(Deserializer &deserializer) {
 	auto copy_info = deserializer.ReadPropertyWithDefault<unique_ptr<ParseInfo>>(200, "copy_info");
 	auto exported_tables = deserializer.ReadPropertyWithDefault<unique_ptr<ParseInfo>>(201, "exported_tables");
 	auto result = duckdb::unique_ptr<LogicalExport>(new LogicalExport(deserializer.Get<ClientContext &>(), std::move(copy_info), std::move(exported_tables)));
@@ -601,7 +601,7 @@ void LogicalExpressionGet::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<vector<vector<ExpressionPtr>>>(202, "expressions", expressions);
 }
 
-unique_ptr<LogicalOperator> LogicalExpressionGet::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalExpressionGet::Deserialize(Deserializer &deserializer) {
 	auto table_index = deserializer.ReadPropertyWithDefault<TableIndex>(200, "table_index");
 	auto expr_types = deserializer.ReadPropertyWithDefault<vector<LogicalType>>(201, "expr_types");
 	auto expressions = deserializer.ReadPropertyWithDefault<vector<vector<ExpressionPtr>>>(202, "expressions");
@@ -614,7 +614,7 @@ void LogicalExternalResource::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty<BoundExternalResource>(200, "data", data);
 }
 
-unique_ptr<LogicalOperator> LogicalExternalResource::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalExternalResource::Deserialize(Deserializer &deserializer) {
 	auto data = deserializer.ReadProperty<BoundExternalResource>(200, "data");
 	auto result = duckdb::unique_ptr<LogicalExternalResource>(new LogicalExternalResource(data));
 	return std::move(result);
@@ -626,7 +626,7 @@ void LogicalFilter::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<vector<ProjectionIndex>>(201, "projection_map", projection_map);
 }
 
-unique_ptr<LogicalOperator> LogicalFilter::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalFilter::Deserialize(Deserializer &deserializer) {
 	auto result = duckdb::unique_ptr<LogicalFilter>(new LogicalFilter());
 	deserializer.ReadPropertyWithDefault<vector<ExpressionPtr>>(200, "expressions", result->expressions);
 	deserializer.ReadPropertyWithDefault<vector<ProjectionIndex>>(201, "projection_map", result->projection_map);
@@ -660,7 +660,7 @@ void LogicalInsert::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<bool>(218, "update_is_del_and_insert", on_conflict_info.update_is_del_and_insert, false);
 }
 
-unique_ptr<LogicalOperator> LogicalInsert::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalInsert::Deserialize(Deserializer &deserializer) {
 	auto table_info = deserializer.ReadPropertyWithDefault<unique_ptr<CreateInfo>>(200, "table_info");
 	auto result = duckdb::unique_ptr<LogicalInsert>(new LogicalInsert(deserializer.Get<ClientContext &>(), std::move(table_info)));
 	deserializer.ReadPropertyWithDefault<vector<vector<ExpressionPtr>>>(201, "insert_values", result->insert_values);
@@ -691,7 +691,7 @@ void LogicalLimit::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<optional_idx>(202, "unpruned_offset", unpruned_offset, optional_idx());
 }
 
-unique_ptr<LogicalOperator> LogicalLimit::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalLimit::Deserialize(Deserializer &deserializer) {
 	auto limit_val = deserializer.ReadProperty<BoundLimitNode>(200, "limit_val");
 	auto offset_val = deserializer.ReadProperty<BoundLimitNode>(201, "offset_val");
 	auto result = duckdb::unique_ptr<LogicalLimit>(new LogicalLimit(std::move(limit_val), std::move(offset_val)));
@@ -704,7 +704,7 @@ void LogicalLoad::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<unique_ptr<LoadInfo>>(200, "info", info);
 }
 
-unique_ptr<LogicalOperator> LogicalLoad::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalLoad::Deserialize(Deserializer &deserializer) {
 	auto info = deserializer.ReadPropertyWithDefault<unique_ptr<ParseInfo>>(200, "info");
 	auto result = duckdb::unique_ptr<LogicalLoad>(new LogicalLoad(std::move(info)));
 	return std::move(result);
@@ -718,7 +718,7 @@ void LogicalMaterializedCTE::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<CTEMaterialize>(203, "materialize", materialize, CTEMaterialize::CTE_MATERIALIZE_DEFAULT);
 }
 
-unique_ptr<LogicalOperator> LogicalMaterializedCTE::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalMaterializedCTE::Deserialize(Deserializer &deserializer) {
 	auto result = duckdb::unique_ptr<LogicalMaterializedCTE>(new LogicalMaterializedCTE());
 	deserializer.ReadPropertyWithDefault<TableIndex>(200, "table_index", result->table_index);
 	deserializer.ReadPropertyWithDefault<idx_t>(201, "column_count", result->column_count);
@@ -739,7 +739,7 @@ void LogicalMergeInto::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<vector<idx_t>>(207, "delete_return_columns", delete_return_columns);
 }
 
-unique_ptr<LogicalOperator> LogicalMergeInto::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalMergeInto::Deserialize(Deserializer &deserializer) {
 	auto table_info = deserializer.ReadPropertyWithDefault<unique_ptr<CreateInfo>>(200, "table_info");
 	auto result = duckdb::unique_ptr<LogicalMergeInto>(new LogicalMergeInto(deserializer.Get<ClientContext &>(), table_info));
 	deserializer.ReadPropertyWithDefault<TableIndex>(201, "table_index", result->table_index);
@@ -758,7 +758,7 @@ void LogicalOrder::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<vector<ProjectionIndex>>(201, "projections", projection_map);
 }
 
-unique_ptr<LogicalOperator> LogicalOrder::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalOrder::Deserialize(Deserializer &deserializer) {
 	auto orders = deserializer.ReadPropertyWithDefault<vector<BoundOrderByNode>>(200, "orders");
 	auto result = duckdb::unique_ptr<LogicalOrder>(new LogicalOrder(std::move(orders)));
 	deserializer.ReadPropertyWithDefault<vector<ProjectionIndex>>(201, "projections", result->projection_map);
@@ -771,7 +771,7 @@ void LogicalPivot::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty<BoundPivotInfo>(201, "bound_pivot", bound_pivot);
 }
 
-unique_ptr<LogicalOperator> LogicalPivot::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalPivot::Deserialize(Deserializer &deserializer) {
 	auto result = duckdb::unique_ptr<LogicalPivot>(new LogicalPivot());
 	deserializer.ReadPropertyWithDefault<TableIndex>(200, "pivot_index", result->pivot_index);
 	deserializer.ReadProperty<BoundPivotInfo>(201, "bound_pivot", result->bound_pivot);
@@ -782,7 +782,7 @@ void LogicalPositionalJoin::Serialize(Serializer &serializer) const {
 	LogicalOperator::Serialize(serializer);
 }
 
-unique_ptr<LogicalOperator> LogicalPositionalJoin::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalPositionalJoin::Deserialize(Deserializer &deserializer) {
 	auto result = duckdb::unique_ptr<LogicalPositionalJoin>(new LogicalPositionalJoin());
 	return std::move(result);
 }
@@ -793,7 +793,7 @@ void LogicalProjection::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<vector<ExpressionPtr>>(201, "expressions", expressions);
 }
 
-unique_ptr<LogicalOperator> LogicalProjection::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalProjection::Deserialize(Deserializer &deserializer) {
 	auto table_index = deserializer.ReadPropertyWithDefault<TableIndex>(200, "table_index");
 	auto expressions = deserializer.ReadPropertyWithDefault<vector<ExpressionPtr>>(201, "expressions");
 	auto result = duckdb::unique_ptr<LogicalProjection>(new LogicalProjection(table_index, std::move(expressions)));
@@ -812,7 +812,7 @@ void LogicalRecursiveCTE::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<vector<LogicalType>>(207, "internal_types", internal_types);
 }
 
-unique_ptr<LogicalOperator> LogicalRecursiveCTE::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalRecursiveCTE::Deserialize(Deserializer &deserializer) {
 	auto result = duckdb::unique_ptr<LogicalRecursiveCTE>(new LogicalRecursiveCTE());
 	deserializer.ReadPropertyWithDefault<bool>(200, "union_all", result->union_all);
 	deserializer.ReadPropertyWithDefault<Identifier>(201, "ctename", result->ctename);
@@ -831,7 +831,7 @@ void LogicalReset::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty<SetScope>(201, "scope", scope);
 }
 
-unique_ptr<LogicalOperator> LogicalReset::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalReset::Deserialize(Deserializer &deserializer) {
 	auto name = deserializer.ReadPropertyWithDefault<Identifier>(200, "name");
 	auto scope = deserializer.ReadProperty<SetScope>(201, "scope");
 	auto result = duckdb::unique_ptr<LogicalReset>(new LogicalReset(std::move(name), scope));
@@ -843,7 +843,7 @@ void LogicalSample::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<unique_ptr<SampleOptions>>(200, "sample_options", sample_options);
 }
 
-unique_ptr<LogicalOperator> LogicalSample::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalSample::Deserialize(Deserializer &deserializer) {
 	auto result = duckdb::unique_ptr<LogicalSample>(new LogicalSample());
 	deserializer.ReadPropertyWithDefault<unique_ptr<SampleOptions>>(200, "sample_options", result->sample_options);
 	return std::move(result);
@@ -864,7 +864,7 @@ void LogicalSecureView::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<vector<ExpressionPtr>>(210, "source_filters", source_filters);
 }
 
-unique_ptr<LogicalOperator> LogicalSecureView::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalSecureView::Deserialize(Deserializer &deserializer) {
 	auto result = duckdb::unique_ptr<LogicalSecureView>(new LogicalSecureView());
 	deserializer.ReadPropertyWithDefault<string>(200, "view_name", result->view_name);
 	deserializer.ReadPropertyWithDefault<vector<string>>(201, "pushed_filters", result->pushed_filters);
@@ -887,7 +887,7 @@ void LogicalSet::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty<SetScope>(202, "scope", scope);
 }
 
-unique_ptr<LogicalOperator> LogicalSet::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalSet::Deserialize(Deserializer &deserializer) {
 	auto name = deserializer.ReadPropertyWithDefault<Identifier>(200, "name");
 	auto value = deserializer.ReadProperty<Value>(201, "value");
 	auto scope = deserializer.ReadProperty<SetScope>(202, "scope");
@@ -905,7 +905,7 @@ void LogicalSetOperation::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<idx_t>(205, "correlated_column_count", correlated_column_count, 0);
 }
 
-unique_ptr<LogicalOperator> LogicalSetOperation::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalSetOperation::Deserialize(Deserializer &deserializer) {
 	auto table_index = deserializer.ReadPropertyWithDefault<TableIndex>(200, "table_index");
 	auto column_count = deserializer.ReadPropertyWithDefault<idx_t>(201, "column_count");
 	auto setop_all = deserializer.ReadPropertyWithExplicitDefault<bool>(202, "setop_all", true);
@@ -922,7 +922,7 @@ void LogicalTopKeyFilter::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<idx_t>(201, "limit", limit);
 }
 
-unique_ptr<LogicalOperator> LogicalTopKeyFilter::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalTopKeyFilter::Deserialize(Deserializer &deserializer) {
 	auto orders = deserializer.ReadPropertyWithDefault<vector<BoundOrderByNode>>(200, "orders");
 	auto limit = deserializer.ReadPropertyWithDefault<idx_t>(201, "limit");
 	auto result = duckdb::unique_ptr<LogicalTopKeyFilter>(new LogicalTopKeyFilter(std::move(orders), limit));
@@ -937,7 +937,7 @@ void LogicalTopN::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<optional_idx>(203, "unpruned_offset", unpruned_offset, optional_idx());
 }
 
-unique_ptr<LogicalOperator> LogicalTopN::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalTopN::Deserialize(Deserializer &deserializer) {
 	auto orders = deserializer.ReadPropertyWithDefault<vector<BoundOrderByNode>>(200, "orders");
 	auto limit = deserializer.ReadPropertyWithDefault<idx_t>(201, "limit");
 	auto offset = deserializer.ReadPropertyWithDefault<idx_t>(202, "offset");
@@ -951,7 +951,7 @@ void LogicalTransaction::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<unique_ptr<TransactionInfo>>(200, "info", info);
 }
 
-unique_ptr<LogicalOperator> LogicalTransaction::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalTransaction::Deserialize(Deserializer &deserializer) {
 	auto info = deserializer.ReadPropertyWithDefault<unique_ptr<ParseInfo>>(200, "info");
 	auto result = duckdb::unique_ptr<LogicalTransaction>(new LogicalTransaction(std::move(info)));
 	return std::move(result);
@@ -963,7 +963,7 @@ void LogicalUnnest::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<vector<ExpressionPtr>>(201, "expressions", expressions);
 }
 
-unique_ptr<LogicalOperator> LogicalUnnest::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalUnnest::Deserialize(Deserializer &deserializer) {
 	auto unnest_index = deserializer.ReadPropertyWithDefault<TableIndex>(200, "unnest_index");
 	auto result = duckdb::unique_ptr<LogicalUnnest>(new LogicalUnnest(unnest_index));
 	deserializer.ReadPropertyWithDefault<vector<ExpressionPtr>>(201, "expressions", result->expressions);
@@ -983,7 +983,7 @@ void LogicalUpdate::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<vector<idx_t>>(208, "old_row_columns", old_row_columns);
 }
 
-unique_ptr<LogicalOperator> LogicalUpdate::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalUpdate::Deserialize(Deserializer &deserializer) {
 	auto table_info = deserializer.ReadPropertyWithDefault<unique_ptr<CreateInfo>>(200, "table_info");
 	auto result = duckdb::unique_ptr<LogicalUpdate>(new LogicalUpdate(deserializer.Get<ClientContext &>(), table_info));
 	deserializer.ReadPropertyWithDefault<TableIndex>(201, "table_index", result->table_index);
@@ -1004,7 +1004,7 @@ void LogicalWindow::Serialize(Serializer &serializer) const {
 	serializer.WritePropertyWithDefault<optional_idx>(202, "partition_limit", partition_limit, optional_idx());
 }
 
-unique_ptr<LogicalOperator> LogicalWindow::Deserialize(Deserializer &deserializer) {
+LogicalOperatorPtr LogicalWindow::Deserialize(Deserializer &deserializer) {
 	auto window_index = deserializer.ReadPropertyWithDefault<TableIndex>(200, "window_index");
 	auto expressions = deserializer.ReadPropertyWithDefault<vector<ExpressionPtr>>(201, "expressions");
 	auto partition_limit = deserializer.ReadPropertyWithExplicitDefault<optional_idx>(202, "partition_limit", optional_idx());

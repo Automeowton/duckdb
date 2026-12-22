@@ -12,6 +12,7 @@
 #include "duckdb/planner/column_binding_map.hpp"
 #include "duckdb/storage/statistics/base_statistics.hpp"
 #include "duckdb/planner/expression_ptr.hpp"
+#include "duckdb/planner/logical_operator_ptr.hpp"
 
 namespace duckdb {
 
@@ -110,22 +111,21 @@ private:
 
 public:
 	CompressedMaterialization(Optimizer &optimizer, LogicalOperator &root,
-	                          const vector<reference<unique_ptr<LogicalOperator>>> &ancestors,
-	                          statistics_map_t &statistics_map);
+	                          const vector<reference<LogicalOperatorPtr>> &ancestors, statistics_map_t &statistics_map);
 
 	//! Compress an operator after statistics propagation has resolved its input and output types.
-	void Compress(unique_ptr<LogicalOperator> &op, optional_idx input_max_cardinality = optional_idx());
+	void Compress(LogicalOperatorPtr &op, optional_idx input_max_cardinality = optional_idx());
 
 private:
 	//! Compress materializing operators
-	void CompressAggregate(unique_ptr<LogicalOperator> &op, optional_idx input_max_cardinality);
-	void CompressComparisonJoin(unique_ptr<LogicalOperator> &op);
-	void CompressOrder(unique_ptr<LogicalOperator> &op);
+	void CompressAggregate(LogicalOperatorPtr &op, optional_idx input_max_cardinality);
+	void CompressComparisonJoin(LogicalOperatorPtr &op);
+	void CompressOrder(LogicalOperatorPtr &op);
 
 	//! Update statistics after compressing
-	void UpdateAggregateStats(unique_ptr<LogicalOperator> &op);
-	void UpdateComparisonJoinStats(unique_ptr<LogicalOperator> &op);
-	void UpdateOrderStats(unique_ptr<LogicalOperator> &op);
+	void UpdateAggregateStats(LogicalOperatorPtr &op);
+	void UpdateComparisonJoinStats(LogicalOperatorPtr &op);
+	void UpdateOrderStats(LogicalOperatorPtr &op);
 
 	//! Adds bindings referenced in expression to referenced_bindings
 	static void GetReferencedBindings(const Expression &expression, column_binding_set_t &referenced_bindings);
@@ -137,13 +137,12 @@ private:
 	optional_ptr<BaseStatistics> GetVariantWrapperStats(const Expression &expr);
 
 	//! Create (de)compress projections around the operator
-	void CreateProjections(unique_ptr<LogicalOperator> &op, CompressedMaterializationInfo &info);
+	void CreateProjections(LogicalOperatorPtr &op, CompressedMaterializationInfo &info);
 	bool TryCompressChild(CompressedMaterializationInfo &info, const CMChildInfo &child_info,
 	                      vector<unique_ptr<CompressExpression>> &compress_expressions);
-	void CreateCompressProjection(unique_ptr<LogicalOperator> &child_op,
-	                              vector<unique_ptr<CompressExpression>> compress_exprs,
+	void CreateCompressProjection(LogicalOperatorPtr &child_op, vector<unique_ptr<CompressExpression>> compress_exprs,
 	                              CompressedMaterializationInfo &info, CMChildInfo &child_info);
-	void CreateDecompressProjection(unique_ptr<LogicalOperator> &op, CompressedMaterializationInfo &info);
+	void CreateDecompressProjection(LogicalOperatorPtr &op, CompressedMaterializationInfo &info);
 	//! Rebind references to compressed bindings, which can only occur in the ancestors of the compressed operator
 	void RebindAncestors(ColumnBindingReplacer &replacer);
 	ExpressionPtr CreateRestoreExpression(ExpressionPtr input, const CMBindingInfo &binding_info,
@@ -183,7 +182,7 @@ private:
 	//! The root of the query plan
 	optional_ptr<LogicalOperator> root;
 	//! The chain of operators from the root down to the operator being compressed
-	const vector<reference<unique_ptr<LogicalOperator>>> &ancestors;
+	const vector<reference<LogicalOperatorPtr>> &ancestors;
 	//! The map of ColumnBinding -> statistics for the various nodes
 	statistics_map_t &statistics_map;
 };

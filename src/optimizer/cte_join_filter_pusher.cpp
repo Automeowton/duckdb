@@ -18,7 +18,7 @@ namespace duckdb {
 
 static bool CanAffordCTEJoinSource(ClientContext &context, LogicalOperator &op, CardinalityValue target_cardinality) {
 	if (op.type == LogicalOperatorType::LOGICAL_FILTER || op.type == LogicalOperatorType::LOGICAL_PROJECTION) {
-		return op.children.size() == 1 && CanAffordCTEJoinSource(context, *op.children[0], target_cardinality);
+		return op.children.size() == 1 && CanAffordCTEJoinSource(context, op.children[0].write(), target_cardinality);
 	}
 	if (op.type != LogicalOperatorType::LOGICAL_GET || !op.children.empty()) {
 		return false;
@@ -46,9 +46,9 @@ void CTEJoinFilterPusher::FindCandidates(LogicalOperator &op) {
 		auto info = make_uniq<MaterializedCTEInfo>(op, cte_info_map.size());
 		auto &cte_info = *info;
 		cte_info_map.insert(cte.table_index, std::move(info));
-		FindCandidates(*op.children[0]);
+		FindCandidates(op.children[0].write());
 		cte_info.consumer_begin = cte_info_map.size();
-		FindCandidates(*op.children[1]);
+		FindCandidates(op.children[1].write());
 		cte_info.consumer_end = cte_info_map.size();
 		return;
 	}
@@ -61,7 +61,7 @@ void CTEJoinFilterPusher::FindCandidates(LogicalOperator &op) {
 		return;
 	}
 	for (auto &child : op.children) {
-		FindCandidates(*child);
+		FindCandidates(child.write());
 	}
 }
 
@@ -110,9 +110,9 @@ void CTEJoinFilterPusher::Optimize(LogicalOperator &op) {
 		auto &cte = info.materialized_cte.Cast<LogicalMaterializedCTE>();
 		RelationStatsExtractor extractor(optimizer.context, [&](TableIndex index) -> optional_ptr<LogicalOperator> {
 			auto entry = cte_info_map.find(index);
-			return entry == cte_info_map.end() ? nullptr : entry->second->materialized_cte.children[0].get();
+			return entry == cte_info_map.end() ? nullptr : entry->second->materialized_cte.children[0].get_mut();
 		});
-		auto target_stats = extractor.Extract(*cte.children[0]);
+		auto target_stats = extractor.Extract(cte.children[0].write());
 		if (!target_stats || target_stats->cardinality == 0) {
 			continue;
 		}
@@ -127,7 +127,7 @@ void CTEJoinFilterPusher::Optimize(LogicalOperator &op) {
 			optional_ptr<const RelationStats> source_stats;
 			if (filter.source_parent) {
 				// A copyable source subtree only reads base tables, so it is valid in any CTE definition.
-				auto &source = *filter.source_parent->children[filter.source_child];
+				auto &source = filter.source_parent->children[filter.source_child].write();
 				if (!CanAffordCTEJoinSource(optimizer.context, source, target_stats->cardinality)) {
 					continue;
 				}
@@ -139,8 +139,8 @@ void CTEJoinFilterPusher::Optimize(LogicalOperator &op) {
 				}
 				auto &source_cte = source_entry->second->materialized_cte;
 				auto cached = restricted_stats.find(filter.source);
-				source_stats =
-				    cached == restricted_stats.end() ? extractor.Extract(*source_cte.children[0]) : &cached->second;
+				source_stats = cached == restricted_stats.end() ? extractor.Extract(source_cte.children[0].write())
+				                                                : &cached->second;
 			}
 			// The hash build should be small relative to the input being restricted.
 			if (!source_stats || source_stats->cardinality > target_stats->cardinality * MAX_SOURCE_RATIO) {
@@ -179,7 +179,7 @@ void CTEJoinFilterPusher::Optimize(LogicalOperator &op) {
 		if (!best) {
 			continue;
 		}
-		unique_ptr<LogicalOperator> source_plan;
+		LogicalOperatorPtr source_plan;
 		if (best->source_parent) {
 			LogicalOperatorDeepCopy deep_copy(optimizer.binder, parameter_data);
 			try {
@@ -189,7 +189,7 @@ void CTEJoinFilterPusher::Optimize(LogicalOperator &op) {
 			}
 		} else {
 			auto &source_cte = cte_info_map[best->source]->materialized_cte;
-			source_cte.children[0]->ResolveOperatorTypes();
+			source_cte.children[0].write().ResolveOperatorTypes();
 			auto &cte_types = source_cte.children[0]->types;
 			vector<Identifier> names;
 			for (idx_t i = 0; i < cte_types.size(); i++) {
@@ -198,11 +198,11 @@ void CTEJoinFilterPusher::Optimize(LogicalOperator &op) {
 			source_plan = make_uniq<LogicalCTERef>(optimizer.binder.GenerateTableIndex(), best->source, cte_types,
 			                                       std::move(names));
 		}
-		source_plan->ResolveOperatorTypes();
+		source_plan.write().ResolveOperatorTypes();
 		auto &source_types = source_plan->types;
 		auto source_bindings = source_plan->GetColumnBindings();
 		auto target_bindings = cte.children[0]->GetColumnBindings();
-		cte.children[0]->ResolveOperatorTypes();
+		cte.children[0].write().ResolveOperatorTypes();
 		auto join = make_uniq<LogicalComparisonJoin>(JoinType::SEMI);
 		for (idx_t i = 0; i < best->comparisons.size(); i++) {
 			auto source_col = best->source_keys[i].column.GetIndex();
@@ -222,7 +222,7 @@ void CTEJoinFilterPusher::Optimize(LogicalOperator &op) {
 		join->children.push_back(std::move(source_plan));
 		// SEMI insertion preserves the CTE definitions; only its new reader changes the inventory.
 		if (!best->source_parent) {
-			cte_info_map[best->source]->references.push_back(join->children[1]->Cast<LogicalCTERef>());
+			cte_info_map[best->source]->references.push_back(join->children[1].write().Cast<LogicalCTERef>());
 		}
 		cte.children[0] = std::move(join);
 	}

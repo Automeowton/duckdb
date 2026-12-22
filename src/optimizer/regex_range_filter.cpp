@@ -17,9 +17,9 @@
 
 namespace duckdb {
 
-unique_ptr<LogicalOperator> RegexRangeFilter::Rewrite(unique_ptr<LogicalOperator> op) {
+LogicalOperatorPtr RegexRangeFilter::Rewrite(LogicalOperatorPtr op) {
 	for (idx_t child_idx = 0; child_idx < op->children.size(); child_idx++) {
-		op->children[child_idx] = Rewrite(std::move(op->children[child_idx]));
+		op.write().children[child_idx] = Rewrite(std::move(op.write().children[child_idx]));
 	}
 
 	if (op->type != LogicalOperatorType::LOGICAL_FILTER) {
@@ -56,9 +56,9 @@ unique_ptr<LogicalOperator> RegexRangeFilter::Rewrite(unique_ptr<LogicalOperator
 	}
 
 	if (!new_filter->expressions.empty()) {
-		new_filter->children = std::move(op->children);
-		op->children.clear();
-		op->children.push_back(std::move(new_filter));
+		new_filter->children = std::move(op.write().children);
+		op.write().children.clear();
+		op.write().children.push_back(std::move(new_filter));
 	}
 
 	return op;

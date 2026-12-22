@@ -30,7 +30,7 @@ PhysicalOperator &DuckCatalog::PlanDelete(ClientContext &context, PhysicalPlanGe
 }
 
 PhysicalOperator &Catalog::PlanDelete(ClientContext &context, PhysicalPlanGenerator &planner, LogicalDelete &op) {
-	auto &plan = planner.CreatePlan(*op.children[0]);
+	auto &plan = planner.CreatePlan(op.children[0].write());
 	return PlanDelete(context, planner, op, plan);
 }
 

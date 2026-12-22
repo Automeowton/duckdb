@@ -79,7 +79,7 @@ void CTEFilterInfo::Collect(LogicalOperator &op, optional_ptr<LogicalOperator> p
 		}
 	}
 	for (auto &child : op.children) {
-		Collect(*child, op, ctes);
+		Collect(child.write(), op, ctes);
 	}
 }
 
@@ -132,10 +132,10 @@ static bool FindRecursiveColumnSource(LogicalOperator &op, RecursiveColumnSource
 		return op.children.empty() && !get.extra_info.sample_options && get.GetTable();
 	}
 	case LogicalOperatorType::LOGICAL_FILTER:
-		return FindRecursiveColumnSource(*op.children[0], source);
+		return FindRecursiveColumnSource(op.children[0].write(), source);
 	case LogicalOperatorType::LOGICAL_PROJECTION: {
 		auto &proj = op.Cast<LogicalProjection>();
-		if (!FindRecursiveColumnSource(*proj.children[0], source)) {
+		if (!FindRecursiveColumnSource(proj.children[0].write(), source)) {
 			return false;
 		}
 		column_binding_map_t<ProjectionIndex> projected;
@@ -154,8 +154,8 @@ static bool FindRecursiveColumnSource(LogicalOperator &op, RecursiveColumnSource
 	case LogicalOperatorType::LOGICAL_MATERIALIZED_CTE: {
 		auto &cte = op.Cast<LogicalMaterializedCTE>();
 		RecursiveColumnSource producer;
-		if (!FindRecursiveColumnSource(*cte.children[1], source) || source.cte_index != cte.table_index ||
-		    !FindRecursiveColumnSource(*cte.children[0], producer)) {
+		if (!FindRecursiveColumnSource(cte.children[1].write(), source) || source.cte_index != cte.table_index ||
+		    !FindRecursiveColumnSource(cte.children[0].write(), producer)) {
 			return false;
 		}
 		auto outputs = cte.children[0]->GetColumnBindings();
@@ -186,7 +186,7 @@ static bool FindRecursiveColumnSource(LogicalOperator &op, RecursiveColumnSource
 	}
 	for (idx_t i = 0; i < op.children.size(); i++) {
 		RecursiveColumnSource child;
-		if (!FindRecursiveColumnSource(*op.children[i], child)) {
+		if (!FindRecursiveColumnSource(op.children[i].write(), child)) {
 			return false;
 		}
 		if (child.cte_index.IsValid()) {
@@ -207,9 +207,9 @@ vector<bool> CTEFilterInfo::GetInvariantRecursiveColumns(LogicalRecursiveCTE &ct
 	}
 	// Restricting the seed could eliminate the last reader of an external, possibly volatile CTE.
 	RecursiveColumnSource source;
-	auto &step = *cte.children[1];
+	auto &step = cte.children[1].write();
 	if (!FindRecursiveColumnSource(step, source) || source.cte_index != cte.table_index || source.columns.empty() ||
-	    !LogicalSubtreeIsRepeatable(*cte.children[0]) || HasExternalCTEReferences(*cte.children[0])) {
+	    !LogicalSubtreeIsRepeatable(cte.children[0].write()) || HasExternalCTEReferences(*cte.children[0])) {
 		return {};
 	}
 	// An output is invariant only if the recursive step forwards the same input position.

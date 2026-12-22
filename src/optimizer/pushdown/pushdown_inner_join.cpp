@@ -29,10 +29,9 @@ static bool HasComputedEqualityKey(const LogicalOperator &op) {
 	return false;
 }
 
-unique_ptr<LogicalOperator> FilterPushdown::PushdownInnerJoin(unique_ptr<LogicalOperator> op,
-                                                              unordered_set<TableIndex> &left_bindings,
-                                                              unordered_set<TableIndex> &right_bindings) {
-	auto &join = op->Cast<LogicalJoin>();
+LogicalOperatorPtr FilterPushdown::PushdownInnerJoin(LogicalOperatorPtr op, unordered_set<TableIndex> &left_bindings,
+                                                     unordered_set<TableIndex> &right_bindings) {
+	auto &join = op.write().Cast<LogicalJoin>();
 	D_ASSERT(join.join_type == JoinType::INNER);
 	if (op->type == LogicalOperatorType::LOGICAL_DELIM_JOIN) {
 		op = PushFiltersIntoDelimJoin(std::move(op));
@@ -74,7 +73,8 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownInnerJoin(unique_ptr<Logical
 	auto left_bindings_before = op->children[0]->GetColumnBindings();
 	auto right_bindings_before = op->children[1]->GetColumnBindings();
 	// turn the inner join into a cross product
-	auto cross_product = make_uniq<LogicalCrossProduct>(std::move(op->children[0]), std::move(op->children[1]));
+	auto cross_product =
+	    make_uniq<LogicalCrossProduct>(std::move(op.write().children[0]), std::move(op.write().children[1]));
 
 	// preserve the estimated cardinality of the operator
 	if (op->has_estimated_cardinality) {
@@ -89,7 +89,7 @@ unique_ptr<LogicalOperator> FilterPushdown::PushdownInnerJoin(unique_ptr<Logical
 	switch (result->type) {
 	case LogicalOperatorType::LOGICAL_COMPARISON_JOIN:
 	case LogicalOperatorType::LOGICAL_ANY_JOIN: {
-		auto &result_join = result->Cast<LogicalJoin>();
+		auto &result_join = result.write().Cast<LogicalJoin>();
 		result_join.left_projection_map = std::move(join.left_projection_map);
 		result_join.right_projection_map = std::move(join.right_projection_map);
 		LogicalOperatorVisitor::RemapProjectionMap(result_join.left_projection_map, left_bindings_before,
