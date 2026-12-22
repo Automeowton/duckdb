@@ -12,6 +12,15 @@ namespace duckdb {
 
 namespace {
 
+static void PropagateLambdaProperties(BoundScalarFunction &function, const Expression &lambda_expr) {
+	if (lambda_expr.IsVolatile()) {
+		function.SetVolatile();
+	}
+	if (lambda_expr.CanThrow()) {
+		function.SetFallible();
+	}
+}
+
 //! Versions before v2.1.0 read the lambda from the bind data, later versions only from the children of the function
 void LambdaInvokeSerialize(Serializer &serializer, const optional_ptr<const FunctionData>,
                            const BoundScalarFunction &) {
@@ -22,12 +31,19 @@ void LambdaInvokeSerialize(Serializer &serializer, const optional_ptr<const Func
 	serializer.WritePropertyWithDefault<optional_ptr<const Expression>>(101, "lambda_expr", lambda);
 }
 
-unique_ptr<FunctionData> LambdaInvokeDeserialize(Deserializer &deserializer, BoundScalarFunction &) {
+unique_ptr<FunctionData> LambdaInvokeDeserialize(Deserializer &deserializer, BoundScalarFunction &function) {
 	auto legacy_lambda = deserializer.ReadPropertyWithExplicitDefault<unique_ptr<Expression>>(101, "lambda_expr",
 	                                                                                          unique_ptr<Expression>());
+	optional_ptr<const BoundLambdaExpression> lambda;
 	if (legacy_lambda) {
 		// written for a version before v2.1.0: this holds the body to execute, which belongs to the lambda child
+		lambda = legacy_lambda->Cast<BoundLambdaExpression>();
 		LegacyLambda::Get(deserializer.GetSerializationData()).deserialized = std::move(legacy_lambda);
+	} else {
+		lambda = LambdaFunctions::GetLambda(deserializer.Get<const const_expression_list_t &>());
+	}
+	if (lambda) {
+		PropagateLambdaProperties(function, *lambda->LambdaExpr());
 	}
 	return nullptr;
 }
@@ -98,6 +114,7 @@ unique_ptr<FunctionData> LambdaInvokeBind(BindScalarFunctionInput &input) {
 	}
 
 	bound_function.SetReturnType(bound_lambda_expr.LambdaExpr()->GetReturnType());
+	PropagateLambdaProperties(bound_function, *bound_lambda_expr.LambdaExpr());
 	// the lambda stays a child of the function, which executes its body
 	return nullptr;
 }

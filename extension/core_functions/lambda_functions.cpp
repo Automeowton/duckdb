@@ -246,6 +246,7 @@ void ListLambdaBindData::Serialize(Serializer &serializer, const optional_ptr<co
 }
 
 static unique_ptr<FunctionData> DeserializeListLambdaBindData(Deserializer &deserializer,
+                                                              BoundScalarFunction &bound_function,
                                                               const idx_t accumulator_count) {
 	auto return_type = deserializer.ReadProperty<LogicalType>(100, "return_type");
 	auto legacy_lambda_expr = deserializer.ReadPropertyWithExplicitDefault<unique_ptr<Expression>>(
@@ -253,22 +254,32 @@ static unique_ptr<FunctionData> DeserializeListLambdaBindData(Deserializer &dese
 	auto has_index = deserializer.ReadProperty<bool>(102, "has_index");
 	auto has_initial = deserializer.ReadPropertyWithExplicitDefault<bool>(103, "has_initial", false);
 
+	optional_ptr<const Expression> lambda_expr;
 	if (legacy_lambda_expr) {
 		// written for a version before v2.1.0: this is the body to execute, which belongs to the lambda child
+		lambda_expr = legacy_lambda_expr.get();
 		// the parameters of the lambda are the element, an accumulator for list_reduce, and optionally the index
 		const idx_t parameter_count = 1 + accumulator_count + (has_index ? 1 : 0);
 		LegacyLambda::Get(deserializer.GetSerializationData()).deserialized = make_uniq<BoundLambdaExpression>(
 		    ExpressionType::LAMBDA, LogicalType::LAMBDA, std::move(legacy_lambda_expr), parameter_count);
+	} else if (!LambdaFunctions::IsNullList(bound_function)) {
+		auto lambda = LambdaFunctions::GetLambda(deserializer.Get<const const_expression_list_t &>());
+		lambda_expr = lambda ? lambda->LambdaExpr().get() : nullptr;
+	}
+	if (lambda_expr && lambda_expr->IsVolatile()) {
+		bound_function.SetVolatile();
 	}
 	return make_uniq<ListLambdaBindData>(return_type, has_index, has_initial);
 }
 
-unique_ptr<FunctionData> ListLambdaBindData::Deserialize(Deserializer &deserializer, BoundScalarFunction &) {
-	return DeserializeListLambdaBindData(deserializer, 0);
+unique_ptr<FunctionData> ListLambdaBindData::Deserialize(Deserializer &deserializer,
+                                                         BoundScalarFunction &bound_function) {
+	return DeserializeListLambdaBindData(deserializer, bound_function, 0);
 }
 
-unique_ptr<FunctionData> ListLambdaBindData::DeserializeReduce(Deserializer &deserializer, BoundScalarFunction &) {
-	return DeserializeListLambdaBindData(deserializer, 1);
+unique_ptr<FunctionData> ListLambdaBindData::DeserializeReduce(Deserializer &deserializer,
+                                                               BoundScalarFunction &bound_function) {
+	return DeserializeListLambdaBindData(deserializer, bound_function, 1);
 }
 
 //===--------------------------------------------------------------------===//
@@ -423,6 +434,11 @@ unique_ptr<FunctionData> LambdaFunctions::ListLambdaBind(ClientContext &context,
 	}
 
 	// the bound lambda expression stays a child of the function, which executes its body
+	auto &bound_lambda_expr = arguments[LIST_LAMBDA_INDEX]->Cast<BoundLambdaExpression>();
+	if (bound_lambda_expr.LambdaExpr()->IsVolatile()) {
+		bound_function.SetVolatile();
+	}
+
 	return make_uniq<ListLambdaBindData>(bound_function.GetReturnType(), has_index);
 }
 

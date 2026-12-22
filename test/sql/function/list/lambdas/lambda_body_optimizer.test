@@ -92,11 +92,27 @@ SELECT count(DISTINCT u) FROM (SELECT unnest(flatten(list_transform([1, 2], lamb
 ----
 100
 
+# the same for invoke and list_reduce
+query II
+SELECT count(DISTINCT invoke(lambda x: random(), 1)), count(DISTINCT invoke(lambda x: x + random(), 1)) FROM range(100);
+----
+100	100
+
+query II
+SELECT count(DISTINCT list_reduce([1, 2], lambda acc, x: acc + random())), count(DISTINCT list_reduce([1, 2], lambda acc, x: acc + random(), 0.0)) FROM range(100);
+----
+100	100
+
 # two calls with the same volatile body are two calls
 query I
 SELECT count(*) FROM (SELECT list_transform([1], lambda x: random()) r1, list_transform([1], lambda x: random()) r2 FROM range(100)) WHERE r1 = r2;
 ----
 0
+
+query II
+SELECT count(*) FILTER (i1 = i2), count(*) FILTER (r1 = r2) FROM (SELECT invoke(lambda x: random(), 1) i1, invoke(lambda x: random(), 1) i2, list_reduce([1, 2], lambda acc, x: acc + random()) r1, list_reduce([1, 2], lambda acc, x: acc + random()) r2 FROM range(100));
+----
+0	0
 
 # two occurrences of a volatile function in one body are two calls
 query I
@@ -143,6 +159,11 @@ query I
 SELECT list_transform(l, lambda x: list_reduce(NULL, lambda acc, y: acc + y + x)) FROM t WHERE a = 1;
 ----
 [NULL, NULL, NULL]
+
+query II
+SELECT list_filter(NULL, lambda x: random() > 2), list_reduce(NULL, lambda acc, x: acc + random()) FROM t WHERE a = 1;
+----
+NULL	NULL
 
 # a NULL list and a lambda that captures: a column, the parameter of an outer lambda, and in a list comprehension
 query III

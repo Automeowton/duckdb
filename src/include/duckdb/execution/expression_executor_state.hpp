@@ -83,8 +83,6 @@ public:
 	ErrorData init_error;
 	//! The buffers of all-constant arguments, which can be shared with the input and have to get their size back
 	vector<buffer_ptr<VectorBuffer>> constant_argument_buffers;
-	//! Whether the expression is volatile, in which case it is executed for every row, also if its input is constant
-	const bool is_volatile;
 
 private:
 	//! The column index of the "unary" input column that may be a dictionary vector
