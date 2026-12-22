@@ -18,12 +18,11 @@ LogicalOperatorPtr LogicalOperatorDeepCopy::DeepCopy(const LogicalOperatorPtr &o
 	return copy;
 }
 
-//! Scans are bound again, as two scans cannot share bind data or a collection that only one of them can own.
+//! Scans are bound again, as two scans cannot share bind data.
 //! The operators that modify a table do not support a copy of one operator.
 static bool RequiresSerializedCopy(const LogicalOperator &op) {
 	switch (op.type) {
 	case LogicalOperatorType::LOGICAL_GET:
-	case LogicalOperatorType::LOGICAL_CHUNK_GET:
 	case LogicalOperatorType::LOGICAL_INSERT:
 	case LogicalOperatorType::LOGICAL_DELETE:
 	case LogicalOperatorType::LOGICAL_UPDATE:

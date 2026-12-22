@@ -607,7 +607,7 @@ void DomainAnalysis::SummarizeStructure(LogicalOperator &op, DomainInput &result
 		break;
 	case LogicalOperatorType::LOGICAL_CHUNK_GET: {
 		auto &get = op.Cast<LogicalColumnDataGet>();
-		if (get.collection.get_owned_unique()) {
+		if (get.owns_collection) {
 			result.fixed_rows = get.collection->Count();
 		}
 		break;

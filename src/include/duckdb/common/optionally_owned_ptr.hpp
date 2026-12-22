@@ -67,6 +67,12 @@ public:
 	const shared_ptr<T> &get_owned_shared() const {
 		return owned_shared;
 	}
+	//! Turns the unique ownership of the object into shared ownership
+	void share_owned() { // NOLINT: mimic std casing
+		if (owned) {
+			owned_shared = shared_ptr<T>(std::move(owned));
+		}
+	}
 	//! Returns a pointer to the same object that shares its ownership. The object must not be owned uniquely
 	optionally_owned_ptr<T> share() const { // NOLINT: mimic std casing
 		D_ASSERT(!owned);

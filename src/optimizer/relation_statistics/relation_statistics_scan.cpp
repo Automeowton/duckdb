@@ -863,7 +863,7 @@ RelationStats RelationStatisticsHelper::ExtractColumnDataGetStats(const LogicalC
 	RelationStats result;
 	result.cardinality = column_data_get.collection->Count();
 	// Borrowed or shared collections can be populated after planning.
-	if (column_data_get.collection.get_owned_unique()) {
+	if (column_data_get.owns_collection) {
 		result.max_cardinality = optional_idx(column_data_get.collection->Count());
 	}
 	result.table_name = Identifier(column_data_get.GetName());
@@ -871,7 +871,7 @@ RelationStats RelationStatisticsHelper::ExtractColumnDataGetStats(const LogicalC
 	for (auto &binding : column_data_get.GetColumnBindings()) {
 		result.columns.emplace_back(binding, DistinctCount(result.cardinality, DistinctCountSource::CARDINALITY),
 		                            Identifier("column_data"));
-		if (column_data_get.collection.get_owned_unique()) {
+		if (column_data_get.owns_collection) {
 			result.columns.back().semi_anti_join_domain_evidence.TightenDomainBound(
 			    column_data_get.collection->Count());
 		}

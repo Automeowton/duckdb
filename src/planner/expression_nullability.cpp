@@ -224,7 +224,7 @@ bool NotNullExpressionAnalyzer::IsNotNull(const LogicalOperator &op, const Expre
 		}
 		auto &get = op.Cast<LogicalColumnDataGet>();
 		// Borrowed collections can be populated after planning.
-		if (binding.table_index != get.table_index || !get.collection.get_owned_unique() ||
+		if (binding.table_index != get.table_index || !get.owns_collection ||
 		    binding.column_index.GetIndex() >= get.GetColumnIds().size()) {
 			return false;
 		}
