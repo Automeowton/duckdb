@@ -8,6 +8,7 @@
 #include "duckdb/planner/bind_context.hpp"
 #include "duckdb/planner/bound_query_node.hpp"
 #include "duckdb/planner/expression/bound_columnref_expression.hpp"
+#include "duckdb/planner/expression/bound_lambda_expression.hpp"
 #include "duckdb/planner/expression/bound_lambdaref_expression.hpp"
 #include "duckdb/parser/parsed_expression_iterator.hpp"
 
@@ -363,19 +364,10 @@ static unique_ptr<Expression> ReferenceLambdaParameter(vector<LambdaBinding> &la
 	// the parameter of an enclosing lambda: capture the reference with which the next lambda out reads it
 	D_ASSERT(lambda_idx > lambda_ref.LambdaIndex());
 	auto capture = ReferenceLambdaParameter(lambda_bindings, lambda_idx - 1, lambda_ref);
-	auto &captures = lambda_binding.captures;
-	idx_t capture_idx = 0;
-	for (; capture_idx < captures.size(); capture_idx++) {
-		if (Expression::Equals(*captures[capture_idx], *capture)) {
-			break;
-		}
-	}
-	auto result = make_uniq<BoundLambdaRefExpression>(lambda_ref.GetName(), capture->GetReturnType(),
-	                                                  LambdaRefKind::CAPTURE, capture_idx);
-	if (capture_idx == captures.size()) {
-		captures.push_back(std::move(capture));
-	}
-	return std::move(result);
+	auto return_type = capture->GetReturnType();
+	auto capture_idx = BoundLambdaExpression::AddCapture(lambda_binding.captures, std::move(capture));
+	return make_uniq<BoundLambdaRefExpression>(lambda_ref.GetName(), std::move(return_type), LambdaRefKind::CAPTURE,
+	                                           capture_idx);
 }
 
 BindResult LambdaBinding::Bind(vector<LambdaBinding> &lambda_bindings, const LambdaRefExpression &lambda_ref) {
