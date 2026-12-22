@@ -80,6 +80,7 @@ struct LambdaInvokeState final : public FunctionLocalState {
 		}
 
 		auto executor = make_uniq<ExpressionExecutor>(state.GetContext(), *bound_lambda_expr.LambdaExpr());
+		executor->SetLambdaParameterCount(parameter_count);
 		return make_uniq<LambdaInvokeState>(std::move(executor), input_types, parameter_count);
 	}
 };
