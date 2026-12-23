@@ -216,7 +216,8 @@ bool ReplaceKey(unique_ptr<Expression> &expr, const Expression &key, const Expre
 		return true;
 	}
 	bool replaced = false;
-	ExpressionIterator::EnumerateChildren(
+	// the body of a lambda cannot read the hoisted key
+	ExpressionIterator::EnumerateChildrenSkipLambdaBody(
 	    *expr, [&](unique_ptr<Expression> &child) { replaced = ReplaceKey(child, key, ref) || replaced; });
 	return replaced;
 }

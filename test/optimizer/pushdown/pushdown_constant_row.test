@@ -188,6 +188,12 @@ WHERE CAST(t.s AS INTEGER) + p.k = 8;
 0
 
 # A lambda is foldable by its owning function, but has no scalar value of its own.
+# The expression rewriter replaces these invokes by the body of their lambda: without it they stay
+foreach optimizers 'statistics_propagation' 'statistics_propagation,expression_rewriter'
+
+statement ok
+SET disabled_optimizers TO {optimizers};
+
 query I
 SELECT invoke(lambda x: x + 1, i) FROM range(3) t(i);
 ----
@@ -201,6 +207,11 @@ SELECT invoke(lambda x: x + p.k, i) FROM range(3) t(i), (SELECT 1 AS k) p;
 1
 2
 3
+
+endloop
+
+statement ok
+SET disabled_optimizers TO 'statistics_propagation';
 
 query I
 SELECT list_transform([i], lambda x: x + p.k) FROM range(3) t(i), (SELECT 1 AS k) p;

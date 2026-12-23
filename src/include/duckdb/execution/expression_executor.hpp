@@ -109,12 +109,20 @@ public:
 		SetChunk(&chunk);
 	}
 
+	//! Makes this the executor of the body of a lambda with that many parameters. The chunk that it executes on is then
+	//! the input chunk of the body, which holds the parameters in reverse order, followed by the captures
+	void SetLambdaParameterCount(idx_t parameter_count) {
+		lambda_parameter_count = parameter_count;
+	}
+
 	DUCKDB_API vector<unique_ptr<ExpressionExecutorState>> &GetStates();
 
 protected:
 	void Initialize(const Expression &expr, ExpressionExecutorState &state);
 
 	static unique_ptr<ExpressionState> InitializeState(const BoundReferenceExpression &expr,
+	                                                   ExpressionExecutorState &state);
+	static unique_ptr<ExpressionState> InitializeState(const BoundLambdaRefExpression &expr,
 	                                                   ExpressionExecutorState &state);
 	static unique_ptr<ExpressionState> InitializeState(const BoundCaseExpression &expr, ExpressionExecutorState &state);
 	static unique_ptr<ExpressionState> InitializeState(const BoundConjunctionExpression &expr,
@@ -156,6 +164,8 @@ protected:
 	                         idx_t count, Vector &values, optional_ptr<Vector> error_flags);
 	void Execute(const BoundReferenceExpression &expr, ExpressionState *state, const SelectionVector *sel, idx_t count,
 	             Vector &result);
+	void Execute(const BoundLambdaRefExpression &expr, ExpressionState *state, const SelectionVector *sel, idx_t count,
+	             Vector &result);
 
 	//! Execute the (boolean-returning) expression and generate a selection vector with all entries that are "true" in
 	//! the result
@@ -182,5 +192,7 @@ private:
 	vector<unique_ptr<ExpressionExecutorState>> states;
 	//! The vector verification (debug setting)
 	DebugVectorVerification debug_vector_verification = DebugVectorVerification::NONE;
+	//! The number of parameters of the lambda, if this executes the body of one
+	optional_idx lambda_parameter_count;
 };
 } // namespace duckdb

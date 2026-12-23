@@ -17,11 +17,21 @@ namespace duckdb {
 
 class ExpressionIterator {
 public:
+	//! Enumerates the children of an expression. For a lambda these are its captures and its body. The body runs on
+	//! the parameters and captures of the lambda: a pass may rewrite it in place, but may not move a part of it out
+	//! or replace it by a reference to something outside of the lambda - see EnumerateChildrenSkipLambdaBody
 	static void EnumerateChildren(const Expression &expression,
 	                              const std::function<void(const Expression &child)> &callback);
 	static void EnumerateChildren(Expression &expression, const std::function<void(Expression &child)> &callback);
 	static void EnumerateChildren(Expression &expression,
 	                              const std::function<void(unique_ptr<Expression> &child)> &callback);
+
+	//! EnumerateChildren without the body of a lambda. For passes that move expressions to another operator, replace
+	//! them by column references, or follow the BoundLambdaRefExpressions of one lambda
+	static void EnumerateChildrenSkipLambdaBody(const Expression &expression,
+	                                            const std::function<void(const Expression &child)> &callback);
+	static void EnumerateChildrenSkipLambdaBody(Expression &expression,
+	                                            const std::function<void(unique_ptr<Expression> &child)> &callback);
 
 	static void EnumerateExpression(unique_ptr<Expression> &expr,
 	                                const std::function<void(Expression &child)> &callback);
@@ -60,6 +70,11 @@ public:
 	static void VisitExpression(const Expression &expr, const std::function<void(const T &child)> &callback) {
 		VisitExpressionClass(expr, T::TYPE, [&](const Expression &child) { callback(child.Cast<T>()); });
 	}
+
+private:
+	static void EnumerateChildrenInternal(Expression &expression,
+	                                      const std::function<void(unique_ptr<Expression> &child)> &callback,
+	                                      bool enumerate_lambda_body);
 };
 
 } // namespace duckdb

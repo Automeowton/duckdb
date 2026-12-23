@@ -288,6 +288,8 @@ bool LogicalOperatorVisitor::VisitExpressionReplacement(unique_ptr<Expression> *
 		result = VisitReplace(expr.Cast<BoundParameterExpression>(), expression);
 		break;
 	case ExpressionClass::BOUND_CASE_OPERAND:
+	case ExpressionClass::BOUND_LAMBDA_REF:
+		// these only occur within a CASE and within the body of a lambda, and are not replaced on their own
 		break;
 	case ExpressionClass::BOUND_REF:
 		result = VisitReplace(expr.Cast<BoundReferenceExpression>(), expression);

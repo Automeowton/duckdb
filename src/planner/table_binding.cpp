@@ -8,6 +8,7 @@
 #include "duckdb/planner/bind_context.hpp"
 #include "duckdb/planner/bound_query_node.hpp"
 #include "duckdb/planner/expression/bound_columnref_expression.hpp"
+#include "duckdb/planner/expression/bound_lambda_expression.hpp"
 #include "duckdb/planner/expression/bound_lambdaref_expression.hpp"
 #include "duckdb/parser/parsed_expression_iterator.hpp"
 
@@ -343,14 +344,35 @@ BindResult DummyBinding::Bind(const ColumnRefExpression &colref, idx_t depth) {
 	    make_uniq<BoundColumnRefExpression>(Identifier(colref.GetName()), types[column_index], binding, depth));
 }
 
-BindResult DummyBinding::Bind(const LambdaRefExpression &lambdaref, idx_t depth) {
-	column_t column_index;
-	if (!TryGetBindingIndex(Identifier(lambdaref.GetName()), column_index)) {
-		throw InternalException("Column %s not found in bindings", lambdaref.GetName());
+LambdaBinding::LambdaBinding(vector<LogicalType> types, vector<Identifier> names, string dummy_name)
+    : DummyBinding(std::move(types), std::move(names), std::move(dummy_name)) {
+}
+
+//! Returns the reference with which the body of the lambda at lambda_idx reads a parameter of that lambda, or of a
+//! lambda that encloses it
+static unique_ptr<Expression> ReferenceLambdaParameter(vector<LambdaBinding> &lambda_bindings, const idx_t lambda_idx,
+                                                       const LambdaRefExpression &lambda_ref) {
+	auto &lambda_binding = lambda_bindings[lambda_idx];
+	if (lambda_idx == lambda_ref.LambdaIndex()) {
+		column_t column_index;
+		if (!lambda_binding.TryGetBindingIndex(Identifier(lambda_ref.GetName()), column_index)) {
+			throw InternalException("Column %s not found in bindings", lambda_ref.GetName());
+		}
+		return make_uniq<BoundLambdaRefExpression>(lambda_ref.GetName(), lambda_binding.GetColumnTypes()[column_index],
+		                                           LambdaRefKind::PARAMETER, column_index);
 	}
-	ColumnBinding binding(index, ProjectionIndex(column_index));
-	return BindResult(make_uniq<BoundLambdaRefExpression>(lambdaref.GetName(), types[column_index], binding,
-	                                                      lambdaref.LambdaIndex(), depth));
+	// the parameter of an enclosing lambda: capture the reference with which the next lambda out reads it
+	D_ASSERT(lambda_idx > lambda_ref.LambdaIndex());
+	auto capture = ReferenceLambdaParameter(lambda_bindings, lambda_idx - 1, lambda_ref);
+	auto return_type = capture->GetReturnType();
+	auto capture_idx = BoundLambdaExpression::AddCapture(lambda_binding.captures, std::move(capture));
+	return make_uniq<BoundLambdaRefExpression>(lambda_ref.GetName(), std::move(return_type), LambdaRefKind::CAPTURE,
+	                                           capture_idx);
+}
+
+BindResult LambdaBinding::Bind(vector<LambdaBinding> &lambda_bindings, const LambdaRefExpression &lambda_ref) {
+	D_ASSERT(lambda_ref.LambdaIndex() < lambda_bindings.size());
+	return BindResult(ReferenceLambdaParameter(lambda_bindings, lambda_bindings.size() - 1, lambda_ref));
 }
 
 unique_ptr<ParsedExpression> DummyBinding::ParamToArg(const ColumnRefExpression &colref) {

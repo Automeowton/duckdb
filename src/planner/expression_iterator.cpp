@@ -17,6 +17,22 @@ void ExpressionIterator::EnumerateChildren(Expression &expr, const std::function
 
 void ExpressionIterator::EnumerateChildren(Expression &expr,
                                            const std::function<void(unique_ptr<Expression> &child)> &callback) {
+	EnumerateChildrenInternal(expr, callback, true);
+}
+
+void ExpressionIterator::EnumerateChildrenSkipLambdaBody(const Expression &expr,
+                                                         const std::function<void(const Expression &child)> &callback) {
+	EnumerateChildrenInternal((Expression &)expr, [&](unique_ptr<Expression> &child) { callback(*child); }, false);
+}
+
+void ExpressionIterator::EnumerateChildrenSkipLambdaBody(
+    Expression &expr, const std::function<void(unique_ptr<Expression> &child)> &callback) {
+	EnumerateChildrenInternal(expr, callback, false);
+}
+
+void ExpressionIterator::EnumerateChildrenInternal(Expression &expr,
+                                                   const std::function<void(unique_ptr<Expression> &child)> &callback,
+                                                   const bool enumerate_lambda_body) {
 	switch (expr.GetExpressionClass()) {
 	case ExpressionClass::BOUND_AGGREGATE: {
 		auto &aggr_expr = expr.Cast<BoundAggregateExpression>();
@@ -104,13 +120,14 @@ void ExpressionIterator::EnumerateChildren(Expression &expr,
 		break;
 	}
 	case ExpressionClass::BOUND_LAMBDA: {
-		// only the captures are evaluated in the enclosing scope.
-		// TODO: enumerate the lambda body here. That would give volatility, CanThrow and Hash for free,
-		// but the body's BoundReferenceExpressions index the lambda's own input chunk rather than the
-		// outer one, so every pass that rewrites references must first be shown to leave them alone.
+		// the captures are evaluated in the scope of the lambda itself. The body is evaluated on the input chunk of
+		// the lambda: it holds no column references, and its BoundLambdaRefExpressions are relative to this lambda
 		auto &lambda_expr = expr.Cast<BoundLambdaExpression>();
 		for (auto &capture : lambda_expr.CapturesMutable()) {
 			callback(capture);
+		}
+		if (enumerate_lambda_body) {
+			callback(lambda_expr.LambdaExprMutable());
 		}
 		break;
 	}

@@ -52,6 +52,12 @@ EXECUTE v6([1, 2, 3], 1, True)
 ----
 [2, 3]
 
+# The optimizer replaces the invokes below by the body of their lambda: without the expression rewriter they stay
+foreach rewriter '' 'expression_rewriter'
+
+statement ok
+SET disabled_optimizers={rewriter}
+
 # Repeated nested lambdas with changing captures, indices, and regex state.
 statement ok
 PREPARE nested_regex AS
@@ -91,3 +97,8 @@ query I
 EXECUTE nested_try(['bad', '4', NULL])
 ----
 [NULL, 4, NULL]
+
+endloop
+
+statement ok
+RESET disabled_optimizers

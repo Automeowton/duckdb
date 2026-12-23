@@ -19,6 +19,7 @@ set(TEST_API_OBJECTS
     test_bind_statement.cpp
     test_bind_parsed_expression_immutable.cpp
     test_function_binding.cpp
+    test_lambda_builder.cpp
     test_monotone_preimage.cpp
     test_client_context_register_function.cpp
     test_compressed_file_reader.cpp

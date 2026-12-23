@@ -39,9 +39,10 @@ bool BaseSelectBinder::IsFunctionallyDependent(const unique_ptr<Expression> &exp
 	}
 
 	// The expression doesn't match any dependency, so check ALL children.
+	// The body of a lambda is a function of its parameters and its captures, so only the captures are checked
 	bool has_children = false;
 	bool are_dependent = true;
-	ExpressionIterator::EnumerateChildren(*expr, [&](unique_ptr<Expression> &child) {
+	ExpressionIterator::EnumerateChildrenSkipLambdaBody(*expr, [&](unique_ptr<Expression> &child) {
 		has_children = true;
 		are_dependent &= IsFunctionallyDependent(child, deps);
 	});

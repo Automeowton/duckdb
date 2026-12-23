@@ -1,0 +1,167 @@
+# name: test/optimizer/lambda_body_rewrite.test
+# description: The optimizer rewrites the body of a lambda, which is a child of its lambda expression
+# group: [optimizer]
+
+statement ok
+CREATE TABLE t AS SELECT [i, i + 1, i + 2] AS l, i AS a, ['abc', 'abd', 'xyz'] AS ls FROM range(1, 4) r(i);
+
+statement ok
+SET explain_output='optimized_only';
+
+# constant folding
+query II
+EXPLAIN SELECT list_transform(l, lambda x: x + (1 + 2)) FROM t;
+----
+logical_opt	<REGEX>:(?s).*lambda x: \(x \+ 3\).*
+
+# the argument is an expression that the lambda refers to twice: such an invoke is not replaced by its body
+query II
+EXPLAIN SELECT invoke(lambda x: x * x + (1 + 2), a + a) FROM t;
+----
+logical_opt	<REGEX>:(?s).*lambda x: \(\(x \* x\) \+ 3\).*
+
+# arithmetic simplification
+query II
+EXPLAIN SELECT list_transform(l, lambda x: x + 0) FROM t;
+----
+logical_opt	<REGEX>:(?s).*list_transform\(l, lambda x: x\).*
+
+query II
+EXPLAIN SELECT list_reduce(l, lambda acc, x: acc + x * 1) FROM t;
+----
+logical_opt	<REGEX>:(?s).*lambda acc, x: \(acc \+ x\).*
+
+# comparison simplification: the constant moves to the other side, and a comparison with NULL is NULL
+query II
+EXPLAIN SELECT list_filter(l, lambda x: x + 1 = 3) FROM t;
+----
+logical_opt	<REGEX>:(?s).*lambda x: \(x = 2\).*
+
+query II
+EXPLAIN SELECT list_transform(l, lambda x: x = NULL) FROM t;
+----
+logical_opt	<REGEX>:(?s).*lambda x: NULL::BOOLEAN.*
+
+query II
+EXPLAIN SELECT list_filter(l, lambda x: NOT (x > 2)) FROM t;
+----
+logical_opt	<REGEX>:(?s).*lambda x: \(x <= 2\).*
+
+# conjunction simplification
+query II
+EXPLAIN SELECT list_filter(l, lambda x: x > 2 AND true) FROM t;
+----
+logical_opt	<REGEX>:(?s).*lambda x: \(x > 2\).*
+
+query II
+EXPLAIN SELECT list_filter(l, lambda x: x > 2 OR x > a OR false) FROM t;
+----
+logical_opt	<REGEX>:(?s).*lambda x: \(\(x > 2\) OR \(x > a\)\).*
+
+# CASE simplification
+query II
+EXPLAIN SELECT list_transform(l, lambda x: CASE WHEN 1 = 1 THEN x ELSE x + 1 END) FROM t;
+----
+logical_opt	<REGEX>:(?s).*list_transform\(l, lambda x: x\).*
+
+# LIKE optimizations
+query II
+EXPLAIN SELECT list_filter(ls, lambda e: e LIKE 'ab%') FROM t;
+----
+logical_opt	<REGEX>:(?s).*lambda e: prefix\(e, 'ab'\).*
+
+query II
+EXPLAIN SELECT list_filter(ls, lambda e: e LIKE '%b%') FROM t;
+----
+logical_opt	<REGEX>:(?s).*lambda e: contains\(e, 'b'\).*
+
+# a nested lambda call that is constant folds inside the body of the outer lambda
+query II
+EXPLAIN SELECT list_transform(l, lambda x: list_transform([1, 2], lambda y: y + 1)) FROM t;
+----
+logical_opt	<REGEX>:(?s).*list_transform\(l, lambda x: \[2, 3\]\).*
+
+# one that refers to the outer parameter does not, but its body is rewritten
+query II
+EXPLAIN SELECT list_transform(l, lambda x: list_transform([1, 2], lambda y: y + x + (1 + 1))) FROM t;
+----
+logical_opt	<REGEX>:(?s).*lambda x: list_transform\(\[1, 2\], lambda y: \(\(CAST\(y AS BIGINT\) \+ x\) \+ 2\)\).*
+
+# a list comprehension inside a body is rewritten into a filter and a transform
+query II
+EXPLAIN SELECT list_transform(l, lambda x: [y + x FOR y IN l IF y > x]) FROM t;
+----
+logical_opt	<REGEX>:(?s).*lambda x: list_apply\(list_filter\(l, lambda y: \(y > x\)\), lambda y: \(y \+ x\)\).*
+
+# a volatile body is not folded, also not inside another body
+query II
+EXPLAIN SELECT list_transform([1, 2, 3], lambda x: random()) FROM t;
+----
+logical_opt	<REGEX>:(?s).*list_transform\(\[1, 2, 3\], lambda x: random\(\)\).*
+
+query II
+EXPLAIN SELECT list_transform(l, lambda x: list_transform([1, 2], lambda y: random())) FROM t;
+----
+logical_opt	<REGEX>:(?s).*lambda x: list_transform\(\[1, 2\], lambda y: random\(\)\).*
+
+# and two calls with the same volatile body are not shared
+query II
+EXPLAIN SELECT list_transform([1, 2, 3], lambda x: random()), list_transform([1, 2, 3], lambda x: random()) FROM t;
+----
+logical_opt	<REGEX>:(?s).*random\(\).*random\(\).*
+
+# a subexpression that occurs twice in one body stays in the body: no projection can compute it
+query II
+EXPLAIN SELECT list_transform(l, lambda x: (x + a) * (x + a)) FROM t;
+----
+logical_opt	<REGEX>:(?s).*lambda x: \(\(x \+ a\) \* \(x \+ a\)\).*
+
+query II
+EXPLAIN SELECT list_transform(l, lambda x: (x + a) * (x + a)) FROM t;
+----
+logical_opt	<!REGEX>:(?s).*Projection.*Projection.*
+
+# the same lambda call twice is shared as a whole
+query II
+EXPLAIN SELECT list_transform(l, lambda x: x + a), list_transform(l, lambda x: x + a) FROM t;
+----
+logical_opt	<REGEX>:(?s).*#0, #0.*list_transform\(l, lambda x: \(x \+ a\)\).*
+
+query II
+EXPLAIN SELECT list_transform(l, lambda x: x + a), list_transform(l, lambda x: x + a) FROM t;
+----
+logical_opt	<!REGEX>:(?s).*list_transform.*list_transform.*
+
+# a large IN list in a body stays an IN list: no join can produce its result
+query II
+EXPLAIN SELECT a FROM t WHERE len(list_filter(l, lambda x: x IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10))) > 0;
+----
+logical_opt	<REGEX>:(?s).*lambda x: \(x IN \(1, 2, 3, 4, 5, 6, 7, 8, 9, 10\)\).*
+
+query II
+EXPLAIN SELECT a FROM t WHERE len(list_filter(l, lambda x: x IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10))) > 0;
+----
+logical_opt	<!REGEX>:(?s).*Join.*
+
+# a list function over a NULL list does not run its lambda: it folds to NULL, also with a volatile body
+query II
+EXPLAIN SELECT list_transform(NULL, lambda x: random()) FROM t;
+----
+logical_opt	<!REGEX>:(?s).*(list_transform|random).*
+
+query II
+EXPLAIN SELECT list_transform(l, lambda x: list_transform(NULL, lambda y: random())) FROM t;
+----
+logical_opt	<REGEX>:(?s).*list_transform\(l, lambda x: NULL\).*
+
+# constant arguments and a body without side effects fold the whole call
+query II
+EXPLAIN SELECT list_transform([1, 2, 3], lambda x: x + 1) FROM t;
+----
+logical_opt	<REGEX>:(?s).*Expressions: \[2, 3, 4\].*
+
+# a constant in a body that fails to fold stays in the body
+query II
+EXPLAIN SELECT list_transform(l, lambda x: CASE WHEN x > a THEN 'a'::INT ELSE x END) FROM t;
+----
+logical_opt	<REGEX>:(?s).*CAST\('a' AS INTEGER\).*

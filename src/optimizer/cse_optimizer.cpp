@@ -79,8 +79,10 @@ void CommonSubExpressionOptimizer::CountExpressions(Expression &expr, CSEReplace
 	case ExpressionClass::BOUND_PARAMETER:
 		return;
 	case ExpressionClass::BOUND_LAMBDA:
-		// a lambda has no value of its own, only its captures can be shared
-		ExpressionIterator::EnumerateChildren(expr, [&](Expression &child) { CountExpressions(child, state); });
+		// a lambda has no value of its own, only its captures can be shared. Its body is evaluated on the parameters
+		// of the lambda, so no part of it can be moved into the projection
+		ExpressionIterator::EnumerateChildrenSkipLambdaBody(
+		    expr, [&](unique_ptr<Expression> &child) { CountExpressions(*child, state); });
 		return;
 	default:
 		break;
@@ -186,7 +188,9 @@ void CommonSubExpressionOptimizer::PerformCSEReplacement(unique_ptr<Expression> 
 	if (expression_type == ExpressionType::OPERATOR_TRY || expression_type == ExpressionType::OPERATOR_HAS_ERROR) {
 		state.inside_try = true;
 	}
-	ExpressionIterator::EnumerateChildren(expr, [&](unique_ptr<Expression> &child) {
+	// the body of a lambda stays as it is: the common subexpressions were not counted in it, and the column references
+	// that replace them cannot be evaluated in it
+	ExpressionIterator::EnumerateChildrenSkipLambdaBody(expr, [&](unique_ptr<Expression> &child) {
 		state.at_kept_filter_root = IsKeptFilterRoot(state, expr, *child);
 		PerformCSEReplacement(child, state);
 	});

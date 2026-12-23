@@ -58,6 +58,7 @@ vector<unique_ptr<Rule>> ExpressionRewriter::CreateDefaultRules(ExpressionRewrit
 	rules.push_back(make_uniq<TimeStampComparison>(rewriter));
 	rules.push_back(make_uniq<PredicateFactoringRule>(rewriter));
 	rules.push_back(make_uniq<ListComprehensionRewriteRule>(rewriter));
+	rules.push_back(make_uniq<InvokeInliningRule>(rewriter));
 	rules.push_back(make_uniq<ContainsToInClauseRule>(rewriter));
 	rules.push_back(make_uniq<NotComparisonSimplificationRule>(rewriter));
 	rules.push_back(make_uniq<NotConjunctionSimplificationRule>(rewriter));
