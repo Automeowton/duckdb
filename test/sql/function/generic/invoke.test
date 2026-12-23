@@ -1,6 +1,21 @@
 # name: test/sql/function/generic/invoke.test
 # group: [generic]
 
+statement ok
+CREATE SEQUENCE invoke_cse_seq START 1
+
+statement ok
+CREATE SEQUENCE invoke_constant_seq START 1
+
+statement ok
+CREATE TABLE invoke_consistency_tbl(i INTEGER)
+
+# The optimizer replaces most of these calls by the body of their lambda: without the expression rewriter they stay
+foreach rewriter '' 'expression_rewriter'
+
+statement ok
+SET disabled_optimizers={rewriter}
+
 # Basic lambda invoke
 query I
 select invoke(lambda x: x * x, 2) as square_of_x
@@ -8,9 +23,6 @@ select invoke(lambda x: x * x, 2) as square_of_x
 4
 
 # Lambda volatility must be visible to common subexpression elimination.
-statement ok
-CREATE SEQUENCE invoke_cse_seq START 1
-
 query II
 SELECT count(*) FILTER (WHERE a = b), count(*)
 FROM (
@@ -23,9 +35,6 @@ FROM (
 0	10000
 
 # Volatile lambda bodies must not be constant-folded when all invoke arguments are constant.
-statement ok
-CREATE SEQUENCE invoke_constant_seq START 1
-
 query I
 SELECT count(DISTINCT invoke(lambda x: nextval('invoke_constant_seq'), 1)) FROM range(10000)
 ----
@@ -38,9 +47,6 @@ SELECT invoke(lambda x: error('expected'), 1)
 expected
 
 # CONSISTENT_WITHIN_QUERY lambda bodies cannot be part of persistent expressions such as index keys.
-statement ok
-CREATE TABLE invoke_consistency_tbl(i INTEGER)
-
 statement error
 CREATE INDEX invoke_consistency_idx ON invoke_consistency_tbl (invoke(lambda x: current_schema(), i))
 ----
@@ -146,6 +152,8 @@ SELECT * FROM range(0, 10) as r(i) WHERE invoke(lambda x: x, i % 2 == 0) ORDER B
 6
 8
 
+endloop
+
 # Stored invoke expressions should preserve lambda reference ordering across restarts.
 load {TEST_DIR}/invoke_storage.db
 
@@ -193,6 +201,11 @@ SELECT result FROM invoke_order_view
 123
 
 restart
+
+foreach rewriter '' 'expression_rewriter'
+
+statement ok
+SET disabled_optimizers={rewriter}
 
 query I
 SELECT result FROM invoke_order_view
@@ -261,3 +274,5 @@ statement error
 SELECT invoke(lambda x: x * 2, 9223372036854775807::BIGINT);
 ----
 Out of Range Error: Overflow in multiplication of INT64
+
+endloop

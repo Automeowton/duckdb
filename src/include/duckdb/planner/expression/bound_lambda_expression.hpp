@@ -65,6 +65,11 @@ public:
 	//! the body provides for them, in the order of the parameters
 	void VerifyParameterTypes(const vector<LogicalType> &parameter_types) const;
 
+	//! Returns a copy of the body with the arguments in place of the parameters and the captured expressions in place
+	//! of the captures, also in the captures of the lambdas in the body. The result does not refer to this lambda.
+	//! An argument is evaluated where its parameter is referred to: the caller decides whether that is the same
+	unique_ptr<Expression> Instantiate(const vector<const_reference<Expression>> &arguments) const;
+
 	const unique_ptr<Expression> &LambdaExpr() const {
 		return lambda_expr;
 	}

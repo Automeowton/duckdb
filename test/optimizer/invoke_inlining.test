@@ -1,0 +1,491 @@
+# name: test/optimizer/invoke_inlining.test
+# description: invoke is replaced by the body of its lambda if evaluating the arguments in the body is the same
+# group: [optimizer]
+
+statement ok
+CREATE TABLE t (i INT, j INT, s VARCHAR, l INT[]);
+
+statement ok
+INSERT INTO t VALUES (1, 10, '7', [1, 2, 3]), (2, 20, '8', [4, 5]), (3, NULL, NULL, []), (4, 40, '9', NULL);
+
+statement ok
+CREATE TABLE e (id INT, n INT, s VARCHAR);
+
+statement ok
+INSERT INTO e VALUES (1, 10, '10'), (2, 20, 'abc'), (3, NULL, NULL), (4, 40, '-5');
+
+statement ok
+SET explain_output='optimized_only';
+
+# a column takes the place of every reference to its parameter
+query II
+EXPLAIN SELECT invoke(lambda x: x + 1, i) FROM t;
+----
+logical_opt	<REGEX>:(?s).*[│:] i \+ 1 +│.*
+
+query II
+EXPLAIN SELECT invoke(lambda x, y: x * y + x, i, j) FROM t;
+----
+logical_opt	<REGEX>:(?s).*[│:] \(i \* j\) \+ i +│.*
+
+# and so does a constant
+query II
+EXPLAIN SELECT invoke(lambda x: x + x + i, 5) FROM t;
+----
+logical_opt	<REGEX>:(?s).*[│:] 10 \+ i +│.*
+
+# an expression takes the place of a single reference
+query II
+EXPLAIN SELECT invoke(lambda x: x * 2, i + j) FROM t;
+----
+logical_opt	<REGEX>:(?s).*[│:] \(i \+ j\) \* 2 +│.*
+
+# the captures are the columns that the body refers to
+query II
+EXPLAIN SELECT invoke(lambda x: x + j + j, i) FROM t;
+----
+logical_opt	<REGEX>:(?s).*[│:] \(i \+ j\) \+ j +│.*
+
+query IIIII
+SELECT invoke(lambda x: x + 1, i), invoke(lambda x, y: x * y + x, i, j), invoke(lambda x: x + x + i, 5), invoke(lambda x: x * 2, i + j), invoke(lambda x: x + j + j, i) FROM t ORDER BY i;
+----
+2	11	11	22	21
+3	42	12	44	42
+4	NULL	13	NULL	NULL
+5	164	14	88	84
+
+# an expression with more than one reference is evaluated once by invoke
+query II
+EXPLAIN SELECT invoke(lambda x: x + x, i + j) FROM t;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: \(x \+ x\), \(i \+ j\)\).*
+
+query I
+SELECT invoke(lambda x: x + x, i + j) FROM t ORDER BY i;
+----
+22
+44
+NULL
+88
+
+# a volatile argument is evaluated once for every row, whatever the body does with it
+query II
+EXPLAIN SELECT invoke(lambda x: x + x, random()) FROM t;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: \(x \+ x\), random\(\)\).*
+
+query II
+EXPLAIN SELECT invoke(lambda x: x + 1, random()) FROM t;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: \(x \+ 1\.0\), random\(\)\).*
+
+query II
+EXPLAIN SELECT invoke(lambda x: 1, random()) FROM t;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: 1, random\(\)\).*
+
+query I
+SELECT count(*) FROM (SELECT invoke(lambda x: [x, x], random()) AS r FROM range(1000)) WHERE r[1] = r[2];
+----
+1000
+
+statement ok
+CREATE SEQUENCE seq START 1;
+
+query II
+SELECT invoke(lambda x: x + x, nextval('seq')), invoke(lambda x: 0, nextval('seq')) FROM range(3);
+----
+2	0
+4	0
+6	0
+
+query I
+SELECT nextval('seq');
+----
+7
+
+# a volatile body is not an argument
+query II
+EXPLAIN SELECT invoke(lambda x: x + random(), i) FROM t;
+----
+logical_opt	<REGEX>:(?s).*[│:] CAST\(i AS DOUBLE\) \+ random\(\) +│.*
+
+# an argument that can throw raises its error for every row. The invoke stays if the body would not evaluate it for
+# every row: in a branch of a CASE
+query II
+EXPLAIN SELECT invoke(lambda x: CASE WHEN id > 2 THEN x ELSE 0 END, s::INT) FROM e;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: CASE.*
+
+statement error
+SELECT invoke(lambda x: CASE WHEN id > 2 THEN x ELSE 0 END, s::INT) FROM e;
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+# in an operand of a conjunction after the first
+query II
+EXPLAIN SELECT invoke(lambda x: n > 15 AND x > 0, s::INT) FROM e;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: .*, CAST\(s AS INTEGER\)\).*
+
+statement error
+SELECT invoke(lambda x: n > 15 AND x > 0, s::INT) FROM e WHERE id <> 2 OR id = 2;
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+statement error
+SELECT invoke(lambda x: n < 15 OR x > 0, s::INT) FROM e;
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+# in an argument of a COALESCE after the first
+query II
+EXPLAIN SELECT invoke(lambda x: coalesce(n, x), s::INT) FROM e;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: COALESCE\(n, x\), CAST\(s AS INTEGER\)\).*
+
+statement error
+SELECT invoke(lambda x: coalesce(n, x), s::INT) FROM e;
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+# in a TRY, which catches the error
+query II
+EXPLAIN SELECT invoke(lambda x: try(x), s::INT) FROM e;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: TRY\(x\), CAST\(s AS INTEGER\)\).*
+
+statement error
+SELECT invoke(lambda x: try(x), s::INT) FROM e;
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+# behind another argument of a function that returns NULL without evaluating the arguments that follow a NULL
+query II
+EXPLAIN SELECT invoke(lambda x: n + x, s::INT) FROM e;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: \(n \+ x\), CAST\(s AS INTEGER\)\).*
+
+statement error
+SELECT invoke(lambda x: n + x, s::INT) FROM (SELECT NULL::INT AS n, s FROM e);
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+# or not at all
+query II
+EXPLAIN SELECT invoke(lambda x: 42, s::INT) FROM e;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: 42, CAST\(s AS INTEGER\)\).*
+
+statement error
+SELECT invoke(lambda x: 42, s::INT) FROM e;
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+# the invoke also stays if the body would raise another error first
+query II
+EXPLAIN SELECT invoke(lambda x: [n::TINYINT, x], s::INT) FROM e;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: list_value.*
+
+statement error
+SELECT invoke(lambda x: [(n * 100)::TINYINT, x], s::INT) FROM e;
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+# or the error of an argument that follows it
+query II
+EXPLAIN SELECT invoke(lambda x, y: [y, x], s::INT, (n * 100)::TINYINT) FROM e;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x, y: list_value.*
+
+statement error
+SELECT invoke(lambda x, y: [y, x], s::INT, (n * 100)::TINYINT) FROM e;
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+# the body evaluates it for every row, in front of everything else that can throw
+query II
+EXPLAIN SELECT invoke(lambda x: x + n, s::INT) FROM e;
+----
+logical_opt	<REGEX>:(?s).*[│:] CAST\(s AS INTEGER\) \+ n +│.*
+
+query II
+EXPLAIN SELECT invoke(lambda x: [x, n::TINYINT], s::INT) FROM e;
+----
+logical_opt	<REGEX>:(?s).*[│:] list_value\(CAST\(s AS INTEGER\), CAST\(CAST\(n AS TINYINT\) AS INTEGER\)\) +│.*
+
+query II
+EXPLAIN SELECT invoke(lambda x, y: [x, y], s::INT, (n * 100)::TINYINT) FROM e;
+----
+logical_opt	<!REGEX>:(?s).*invoke.*
+
+statement error
+SELECT invoke(lambda x: x + n, s::INT) FROM e;
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+statement error
+SELECT invoke(lambda x: [x, (n * 100)::TINYINT], s::INT) FROM e;
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+statement error
+SELECT invoke(lambda x, y: [x, y], s::INT, (n * 100)::TINYINT) FROM e;
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+query II
+SELECT id, invoke(lambda x: x + n, s::INT) FROM e WHERE id <> 2 ORDER BY id;
+----
+1	20
+3	NULL
+4	35
+
+# a parameter that the body does not refer to
+query II
+EXPLAIN SELECT invoke(lambda x: 42, i) FROM t;
+----
+logical_opt	<REGEX>:(?s).*[│:] 42 +│.*
+
+query II
+EXPLAIN SELECT invoke(lambda x, y: y + 1, lower(s), i) FROM t;
+----
+logical_opt	<REGEX>:(?s).*[│:] i \+ 1 +│.*
+
+# an invoke in the body of another lambda: its arguments refer to the parameters of that lambda
+query II
+EXPLAIN SELECT list_transform(l, lambda e: invoke(lambda x: x + e + i, e)) FROM t;
+----
+logical_opt	<REGEX>:(?s).*list_transform\(l, lambda e: \(\(e \+ e\) \+ i\)\).*
+
+query II
+EXPLAIN SELECT list_transform(l, lambda e: invoke(lambda x: x + x, e + i)) FROM t;
+----
+logical_opt	<REGEX>:(?s).*list_transform\(l, lambda e: invoke\(lambda x: \(x \+ x\), \(e \+ i\)\)\).*
+
+query II
+SELECT list_transform(l, lambda e: invoke(lambda x: x + e + i, e)), list_transform(l, lambda e: invoke(lambda x: x + x, e + i)) FROM t ORDER BY i;
+----
+[3, 5, 7]	[4, 6, 8]
+[10, 12]	[12, 14]
+[]	[]
+NULL	NULL
+
+# a lambda in the body captures the parameter: the argument becomes its capture, which is evaluated once for every row
+query II
+EXPLAIN SELECT invoke(lambda x: list_transform(l, lambda e: e + x + x), i * j) FROM t;
+----
+logical_opt	<!REGEX>:(?s).*invoke.*
+
+query II
+EXPLAIN SELECT invoke(lambda x: list_transform(l, lambda e: e + x), s::INT) FROM t;
+----
+logical_opt	<!REGEX>:(?s).*invoke.*
+
+# unless it also refers to the parameter itself
+query II
+EXPLAIN SELECT invoke(lambda x: list_transform([x], lambda e: e + x), i * j) FROM t;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: list_transform.*
+
+query III
+SELECT invoke(lambda x: list_transform(l, lambda e: e + x + x), i * j), invoke(lambda x: list_transform(l, lambda e: e + x), s::INT), invoke(lambda x: list_transform([x], lambda e: e + x), i * j) FROM t ORDER BY i;
+----
+[21, 22, 23]	[8, 9, 10]	[20]
+[84, 85]	[12, 13]	[80]
+[]	[]	[NULL]
+NULL	NULL	[320]
+
+statement error
+SELECT invoke(lambda x: list_transform(l, lambda e: e + x), s::INT) FROM (SELECT NULL::INT[] AS l, s FROM e);
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+# an invoke in the body of an invoke
+query II
+EXPLAIN SELECT invoke(lambda x: invoke(lambda y: y + x, j), i) FROM t;
+----
+logical_opt	<REGEX>:(?s).*[│:] j \+ i +│.*
+
+query II
+EXPLAIN SELECT invoke(lambda x: invoke(lambda y: y + y + x, j * 2), i) FROM t;
+----
+logical_opt	<REGEX>:(?s).*[│:] invoke\(lambda y: \(\(y \+ y\) \+ x\), \(j \* 2\)\) +│.*
+
+query II
+SELECT invoke(lambda x: invoke(lambda y: y + x, j), i), invoke(lambda x: invoke(lambda y: y + y + x, j * 2), i) FROM t ORDER BY i;
+----
+11	41
+22	82
+NULL	NULL
+44	164
+
+# a list function in the body of an invoke in the body of a list function
+query II
+SELECT i, list_transform(l, lambda e: invoke(lambda x: list_transform(l, lambda z: z + x + e), e + i)) FROM t ORDER BY i;
+----
+1	[[4, 5, 6], [6, 7, 8], [8, 9, 10]]
+2	[[14, 15], [16, 17]]
+3	[]
+4	NULL
+
+# NULL arguments: the body runs on them
+query II
+EXPLAIN SELECT invoke(lambda x, y: coalesce(x, y), NULL, i), invoke(lambda x: x IS NULL, NULL::INT), invoke(lambda x, y: x + y, i, NULL) FROM t;
+----
+logical_opt	<!REGEX>:(?s).*invoke.*
+
+query IIII
+SELECT invoke(lambda x, y: coalesce(x, y), NULL, i), invoke(lambda x: x IS NULL, NULL::INT), invoke(lambda x, y: x + y, i, NULL), invoke(lambda x: x IS NULL, j) FROM t ORDER BY i;
+----
+1	true	NULL	false
+2	true	NULL	false
+3	true	NULL	true
+4	true	NULL	false
+
+# the result has the alias of the invoke, and a field of a struct keeps the name of the parameter
+query II
+EXPLAIN SELECT invoke(lambda x: x + 1, i) AS r, invoke(lambda x: struct_pack(x), i + 1), invoke(lambda x: {'p': x}, j) FROM t;
+----
+logical_opt	<REGEX>:(?s).*[│:] r,.*struct_pack\(x\),.*struct_pack\(p\) +│.*
+
+query III
+SELECT invoke(lambda x: x + 1, i) AS r, invoke(lambda x: struct_pack(x), i + 1), invoke(lambda x: {'p': x}, j) FROM t ORDER BY i;
+----
+2	{'x': 2}	{'p': 10}
+3	{'x': 3}	{'p': 20}
+4	{'x': 4}	{'p': NULL}
+5	{'x': 5}	{'p': 40}
+
+query I
+SELECT r FROM (SELECT invoke(lambda x: {'a': x, 'b': x + 1}, i) AS r FROM t) WHERE r.b = 3;
+----
+{'a': 2, 'b': 3}
+
+# a function that returns the name of an expression is not moved out of its lambda
+query II
+EXPLAIN SELECT invoke(lambda x: alias(x), i) FROM t;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: alias\(x\), i\).*
+
+query II
+SELECT invoke(lambda x: alias(x), i) AS r, invoke(lambda x: x, alias(i)) AS q FROM t LIMIT 1;
+----
+x	i
+
+# the parameters of a prepared statement
+statement ok
+PREPARE p AS SELECT invoke(lambda x: x + x, ?::INT), invoke(lambda x: x + x + i, ?), invoke(lambda x: x + x, ? + i) FROM t ORDER BY i;
+
+query III
+EXECUTE p(3, 4, 5);
+----
+6	9	12
+6	10	14
+6	11	16
+6	12	18
+
+query III
+EXECUTE p(NULL, 1, 2);
+----
+NULL	3	6
+NULL	4	8
+NULL	5	10
+NULL	6	12
+
+query II
+EXPLAIN EXECUTE p(3, 4, 5);
+----
+logical_opt	<REGEX>:(?s).*[│:] 6, .*[│:] 8 \+ i,.*[│:] invoke\(lambda x: \(x \+ x\), \(5 \+ i\)\),.*
+
+# in a filter
+query II
+EXPLAIN SELECT i FROM t WHERE invoke(lambda x: x > 2, i);
+----
+logical_opt	<!REGEX>:(?s).*invoke.*
+
+query I
+SELECT i FROM t WHERE invoke(lambda x: x > 2, i) ORDER BY i;
+----
+3
+4
+
+# the fields of a struct column are collated in place, a struct that is computed is evaluated once
+statement ok
+CREATE TABLE c AS SELECT i AS k, {'v': v, 'w': i} AS st, v FROM (VALUES (1, 'a' COLLATE NOCASE), (2, 'A'), (3, 'b'), (4, NULL)) v(i, v);
+
+query II
+EXPLAIN SELECT st = {'v': 'A', 'w': 2} FROM c;
+----
+logical_opt	<REGEX>:(?s).*CASE.*struct_pack\(nocase\(struct_extract_at\(st, 1\)\), struct_extract_at\(st, 2\)\).*
+
+query II
+EXPLAIN SELECT st = {'v': 'A', 'w': 2} FROM c;
+----
+logical_opt	<!REGEX>:(?s).*invoke.*
+
+query II
+EXPLAIN SELECT {'v': v, 'w': k} = {'v': 'A', 'w': 2} FROM c;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: .*, struct_pack\(v, w\)\).*
+
+query III
+SELECT k, st = {'v': 'A', 'w': 2}, {'v': v, 'w': k} = {'v': 'A', 'w': 2} FROM c ORDER BY k;
+----
+1	false	false
+2	true	true
+3	false	false
+4	false	false
+
+# an inlined plan round-trips through every plan layout that is still written, also where an argument has become the
+# capture of a lambda: versions before v2.1.0 read the captures as the trailing arguments of the function
+statement ok
+SET debug_verify_serializer=true;
+
+foreach version v1.0.0 v2.0.0 latest
+
+statement ok
+SET storage_compatibility_version='{version}';
+
+query IIII
+SELECT invoke(lambda x: x + 1, i), invoke(lambda x, y: x * y + x, i, j), invoke(lambda x: x + x, i + j), invoke(lambda x: x + n, s::INT) FROM t, (SELECT 1 AS n) ORDER BY i;
+----
+2	11	22	8
+3	42	44	9
+4	NULL	NULL	NULL
+5	164	88	10
+
+query III
+SELECT invoke(lambda x: list_transform(l, lambda e: e + x + x), i * j), invoke(lambda x: list_transform(l, lambda e: e + x), s::INT), invoke(lambda x: list_filter(l, lambda e, idx: e + idx > x), i + 2) FROM t ORDER BY i;
+----
+[21, 22, 23]	[8, 9, 10]	[2, 3]
+[84, 85]	[12, 13]	[4, 5]
+[]	[]	[]
+NULL	NULL	NULL
+
+query II
+SELECT i, list_transform(l, lambda e: invoke(lambda x: list_transform(l, lambda z: z + x + e), e + i)) FROM t ORDER BY i;
+----
+1	[[4, 5, 6], [6, 7, 8], [8, 9, 10]]
+2	[[14, 15], [16, 17]]
+3	[]
+4	NULL
+
+query II
+SELECT i, list_transform(l, lambda e: invoke(lambda x: list_reduce(l, lambda acc, z: acc + z + x, x), e * i)) FROM t ORDER BY i;
+----
+1	[10, 14, 18]
+2	[33, 39]
+3	[]
+4	NULL
+
+query III
+SELECT k, st = {'v': 'A', 'w': 2}, {'v': v, 'w': k} = {'v': 'A', 'w': 2} FROM c ORDER BY k;
+----
+1	false	false
+2	true	true
+3	false	false
+4	false	false
+
+endloop

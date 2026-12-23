@@ -3,11 +3,16 @@
 
 #include "duckdb/execution/expression_executor.hpp"
 #include "duckdb/function/builtin_function_lookup.hpp"
+#include "duckdb/optimizer/expression_rewriter.hpp"
+#include "duckdb/planner/expression/bound_cast_expression.hpp"
 #include "duckdb/planner/expression/bound_constant_expression.hpp"
 #include "duckdb/planner/expression/bound_function_expression.hpp"
 #include "duckdb/planner/expression/bound_lambda_expression.hpp"
 #include "duckdb/planner/expression/bound_lambdaref_expression.hpp"
 #include "duckdb/planner/expression/bound_reference_expression.hpp"
+#include "duckdb/planner/expression_iterator.hpp"
+#include "duckdb/planner/operator/logical_dummy_scan.hpp"
+#include "duckdb/planner/operator/logical_projection.hpp"
 
 using namespace duckdb;
 
@@ -71,6 +76,28 @@ struct LambdaBuilderTest {
 
 const BoundLambdaRefExpression &LambdaRef(const Expression &expr) {
 	return expr.Cast<BoundLambdaRefExpression>();
+}
+
+//! Whether an expression refers to a lambda around it: the references in the bodies of its own lambdas do not count
+bool HasFreeLambdaRef(const Expression &expr) {
+	if (expr.GetExpressionClass() == ExpressionClass::BOUND_LAMBDA_REF) {
+		return true;
+	}
+	bool result = false;
+	ExpressionIterator::EnumerateChildrenSkipLambdaBody(
+	    expr, [&](const Expression &child) { result = result || HasFreeLambdaRef(child); });
+	return result;
+}
+
+//! Runs the expression rewriter on a projection of the expression
+unique_ptr<Expression> Rewrite(ClientContext &context, unique_ptr<Expression> expr) {
+	vector<unique_ptr<Expression>> expressions;
+	expressions.push_back(std::move(expr));
+	LogicalProjection projection(TableIndex(1), std::move(expressions));
+	projection.children.push_back(make_uniq<LogicalDummyScan>(TableIndex(0)));
+	ExpressionRewriter rewriter(context);
+	rewriter.VisitOperator(projection);
+	return std::move(projection.expressions[0]);
 }
 
 } // namespace
@@ -350,5 +377,113 @@ TEST_CASE("Functions verify the parameter types of the lambda they are bound to"
 		});
 		REQUIRE_THROWS_WITH(test.BindList("list_transform", test.Column(LIST_COLUMN), std::move(lambda)),
 		                    Catch::Contains("A lambda with 3 parameters"));
+	}
+}
+
+TEST_CASE("A lambda is instantiated with arguments for its parameters", "[lambda_builder]") {
+	LambdaBuilderTest test;
+	// lambda a, b: list_transform(other, lambda y: y + a) || [a - b + d]
+	auto build_lambda = [&]() {
+		return BoundLambdaExpression::Build([&](LambdaBuilder &builder) {
+			auto a = builder.AddParameter(Identifier("a"), LogicalType::INTEGER);
+			auto b = builder.AddParameter(Identifier("b"), LogicalType::INTEGER);
+			auto d = builder.AddCapture(test.Column(D_COLUMN));
+			auto inner_lambda = BoundLambdaExpression::Build([&](LambdaBuilder &inner) {
+				auto y = inner.AddParameter(Identifier("y"), LogicalType::INTEGER);
+				return test.Call("+", std::move(y), inner.AddCapture(a->Copy()));
+			});
+			auto list = test.BindList("list_transform", builder.AddCapture(test.Column(OTHER_LIST_COLUMN)),
+			                          std::move(inner_lambda));
+			vector<unique_ptr<Expression>> values;
+			values.push_back(test.Call("+", test.Call("-", std::move(a), std::move(b)), std::move(d)));
+			return test.Call("list_concat", std::move(list), test.Bind("list_value", std::move(values)));
+		});
+	};
+	auto lambda = build_lambda();
+	REQUIRE(lambda->Captures().size() == 2);
+	REQUIRE(HasFreeLambdaRef(*lambda->LambdaExpr()));
+
+	auto c_plus_d = test.Call("+", test.Column(C_COLUMN), test.Column(D_COLUMN));
+	BoundConstantExpression seven(Value::INTEGER(7));
+	SECTION("the result has no reference to the lambda, and gives the result of invoke") {
+		auto body = lambda->Instantiate({*c_plus_d, seven});
+		REQUIRE(!HasFreeLambdaRef(*body));
+		REQUIRE(test.Execute(*body) == "[120, 130, 203]");
+		// the lambda is as it was
+		REQUIRE(lambda->ParameterCount() == 2);
+		REQUIRE(HasFreeLambdaRef(*lambda->LambdaExpr()));
+
+		vector<unique_ptr<Expression>> children;
+		children.push_back(std::move(lambda));
+		children.push_back(std::move(c_plus_d));
+		children.push_back(seven.Copy());
+		REQUIRE(test.Execute(*test.Bind("invoke", std::move(children))) == "[120, 130, 203]");
+	}
+	SECTION("the lambda in the body captures the argument") {
+		auto body = lambda->Instantiate({*c_plus_d, seven});
+		auto &list_transform = body->Cast<BoundFunctionExpression>().GetChildren()[0];
+		auto &inner_lambda = list_transform->Cast<BoundFunctionExpression>().GetChildren()[1];
+		auto &captures = inner_lambda->Cast<BoundLambdaExpression>().Captures();
+		REQUIRE(captures.size() == 1);
+		REQUIRE(Expression::Equals(*captures[0], *c_plus_d));
+	}
+	SECTION("the number and the types of the arguments have to match") {
+		REQUIRE_THROWS_WITH(lambda->Instantiate({seven}), Catch::Contains("is instantiated with 1 arguments"));
+		BoundConstantExpression text(Value("7"));
+		REQUIRE_THROWS_WITH(lambda->Instantiate({*c_plus_d, text}),
+		                    Catch::Contains("refers to parameter 1 as INTEGER"));
+	}
+}
+
+TEST_CASE("The rewriter inlines an invoke, unless that changes how often a capture is evaluated", "[lambda_builder]") {
+	LambdaBuilderTest test;
+	// invoke(lambda a: capture + a, c), or invoke(lambda a: capture + (capture + a), c)
+	auto build_invoke = [&](unique_ptr<Expression> captured, bool use_twice) {
+		auto lambda = BoundLambdaExpression::Build([&](LambdaBuilder &builder) {
+			auto a = builder.AddParameter(Identifier("a"), LogicalType::INTEGER);
+			auto capture = builder.AddCapture(std::move(captured));
+			auto capture_copy = capture->Copy();
+			auto result = test.Call("+", std::move(capture), std::move(a));
+			if (use_twice) {
+				result = test.Call("+", std::move(capture_copy), std::move(result));
+			}
+			return result;
+		});
+		vector<unique_ptr<Expression>> children;
+		children.push_back(std::move(lambda));
+		children.push_back(test.Column(C_COLUMN));
+		return unique_ptr<Expression>(test.Bind("invoke", std::move(children)));
+	};
+	auto is_invoke = [](const Expression &expr) {
+		return expr.GetExpressionClass() == ExpressionClass::BOUND_FUNCTION &&
+		       expr.Cast<BoundFunctionExpression>().Function().GetName().GetIdentifierName() == "invoke";
+	};
+	auto product = [&]() {
+		return test.Call("*", test.Column(C_COLUMN), test.Column(D_COLUMN));
+	};
+	SECTION("a capture that is used once") {
+		auto rewritten = Rewrite(test.context, build_invoke(product(), false));
+		REQUIRE(!is_invoke(*rewritten));
+		REQUIRE(!HasFreeLambdaRef(*rewritten));
+		REQUIRE(test.Execute(*rewritten) == "1010");
+	}
+	SECTION("a column that is used twice") {
+		auto rewritten = Rewrite(test.context, build_invoke(test.Column(D_COLUMN), true));
+		REQUIRE(!is_invoke(*rewritten));
+		REQUIRE(!HasFreeLambdaRef(*rewritten));
+		REQUIRE(test.Execute(*rewritten) == "210");
+	}
+	SECTION("a computed capture that is used twice stays in the invoke") {
+		auto rewritten = Rewrite(test.context, build_invoke(product(), true));
+		REQUIRE(is_invoke(*rewritten));
+		REQUIRE(test.Execute(*rewritten) == "2010");
+	}
+	SECTION("a volatile capture stays in the invoke") {
+		auto random = BoundCastExpression::AddCastToType(test.context, test.Bind("random", {}), LogicalType::INTEGER);
+		REQUIRE(random->IsVolatile());
+		auto rewritten = Rewrite(test.context, build_invoke(std::move(random), false));
+		REQUIRE(is_invoke(*rewritten));
+		auto result = test.Execute(*rewritten);
+		REQUIRE((result == "10" || result == "11"));
 	}
 }

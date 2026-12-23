@@ -4,6 +4,7 @@
 #include "duckdb/common/serializer/serializer.hpp"
 #include "duckdb/common/string_util.hpp"
 #include "duckdb/function/lambda_functions.hpp"
+#include "duckdb/planner/expression/bound_function_expression.hpp"
 #include "duckdb/planner/expression/bound_lambdaref_expression.hpp"
 #include "duckdb/planner/expression_iterator.hpp"
 
@@ -80,6 +81,57 @@ void BoundLambdaExpression::VerifyParameterTypes(const vector<LogicalType> &para
 		                        parameter_count, parameter_types.size());
 	}
 	VerifyLambdaParameterTypes(*lambda_expr, parameter_types);
+}
+
+//! Whether a function reads the names of its arguments, like struct_pack does for the names of its fields
+static bool ReadsArgumentNames(const Expression &expr) {
+	if (expr.GetExpressionClass() != ExpressionClass::BOUND_FUNCTION) {
+		return false;
+	}
+	auto &properties = expr.Cast<BoundFunctionExpression>().Function().GetProperties();
+	return properties.GetCaptureArgumentAliases() || properties.RequiresExpressionNames();
+}
+
+static void InstantiateLambdaReferences(unique_ptr<Expression> &expr, const BoundLambdaExpression &lambda,
+                                        const vector<const_reference<Expression>> &arguments, const bool keep_name) {
+	if (expr->GetExpressionClass() == ExpressionClass::BOUND_LAMBDA_REF) {
+		auto &lambda_ref = expr->Cast<BoundLambdaRefExpression>();
+		auto &captures = lambda.Captures();
+		const auto count = lambda_ref.IsParameter() ? arguments.size() : captures.size();
+		if (lambda_ref.Index() >= count) {
+			throw InternalException("Reference to %s %llu of a lambda with %llu of them",
+			                        lambda_ref.IsParameter() ? "parameter" : "capture", lambda_ref.Index(), count);
+		}
+		auto &source = lambda_ref.IsParameter() ? arguments[lambda_ref.Index()].get() : *captures[lambda_ref.Index()];
+		if (source.GetReturnType() != lambda_ref.GetReturnType()) {
+			throw InternalException("The body of a lambda refers to %s %llu as %s, but it stands for %s",
+			                        lambda_ref.IsParameter() ? "parameter" : "capture", lambda_ref.Index(),
+			                        lambda_ref.GetReturnType().ToString(), source.GetReturnType().ToString());
+		}
+		auto replacement = source.Copy();
+		if (keep_name && lambda_ref.HasAlias()) {
+			// the function around the reference has read this name, e.g. as the name of a field
+			replacement->SetAlias(lambda_ref.GetAlias());
+		}
+		// the references in the replacement are those of the scope around this lambda: they stay
+		expr = std::move(replacement);
+		return;
+	}
+	const bool reads_names = ReadsArgumentNames(*expr);
+	// a lambda in the body reads the references of this lambda in its captures, those in its body are its own
+	ExpressionIterator::EnumerateChildrenSkipLambdaBody(*expr, [&](unique_ptr<Expression> &child) {
+		InstantiateLambdaReferences(child, lambda, arguments, reads_names);
+	});
+}
+
+unique_ptr<Expression> BoundLambdaExpression::Instantiate(const vector<const_reference<Expression>> &arguments) const {
+	if (arguments.size() != parameter_count) {
+		throw InternalException("A lambda with %llu parameters is instantiated with %llu arguments", parameter_count,
+		                        arguments.size());
+	}
+	auto result = lambda_expr->Copy();
+	InstantiateLambdaReferences(result, *this, arguments, false);
+	return result;
 }
 
 BoundLambdaExpression::BoundLambdaExpression(ExpressionType type_p, LogicalType return_type_p,
