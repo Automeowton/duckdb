@@ -59,16 +59,23 @@ SELECT coalesce(invoke(lambda x: NULL::INT, s::VARIANT), 7) FROM t;
 ----
 7
 
-# The cast can also be in the body of a lambda
+# The cast can also be in the body of a lambda. The lambda refers twice to an argument that is not a column, so that
+# the optimizer does not replace the invoke by its body
 query II
-EXPLAIN SELECT coalesce(invoke(lambda x: CASE WHEN x::VARIANT IS NULL THEN NULL::INT END, s), 7) FROM t;
+EXPLAIN SELECT coalesce(invoke(lambda x: CASE WHEN x::VARIANT IS NULL OR x = '' THEN NULL::INT END, lower(s)), 7) FROM t;
 ----
 physical_plan	<REGEX>:.*invoke.*
 
 query II
-EXPLAIN SELECT invoke(lambda x: CASE WHEN x::VARIANT IS NULL THEN NULL::INT END, s) IS NULL FROM t;
+EXPLAIN SELECT invoke(lambda x: CASE WHEN x::VARIANT IS NULL OR x = '' THEN NULL::INT END, lower(s)) IS NULL FROM t;
 ----
 physical_plan	<REGEX>:.*invoke.*
+
+# The same once the body has taken the place of the invoke
+query II
+EXPLAIN SELECT coalesce(invoke(lambda x: CASE WHEN x::VARIANT IS NULL THEN NULL::INT END, s), 7) FROM t;
+----
+physical_plan	<REGEX>:.*COALESCE.*
 
 # An always-NULL child without one is dropped
 query II

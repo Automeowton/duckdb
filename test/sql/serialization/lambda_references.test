@@ -17,6 +17,13 @@ CREATE TABLE collated (k INT, c VARCHAR COLLATE NOCASE);
 statement ok
 INSERT INTO collated VALUES (1, 'a'), (2, 'A'), (3, 'b');
 
+# the optimizer replaces most invokes by the body of their lambda: without the expression rewriter they stay, also in
+# the plan that is serialized after the optimizer
+foreach rewriter '' 'expression_rewriter'
+
+statement ok
+SET disabled_optimizers={rewriter};
+
 # versions before v2.1.0 read the references as positions in the input chunk of the lambda body
 foreach version v1.0.0 v2.0.0 latest
 
@@ -116,3 +123,8 @@ SELECT k, [c] = ['A'], {'v': c, 'l': [c]} = {'v': 'B', 'l': ['b']}, list_transfo
 3	false	true	[true, false]
 
 endloop
+
+endloop
+
+statement ok
+RESET disabled_optimizers;

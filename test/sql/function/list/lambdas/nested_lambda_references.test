@@ -109,7 +109,12 @@ SELECT i, list_reduce(l, lambda acc, x: list_reduce([x, i], lambda acc2, y: acc2
 1	22
 2	19
 
-# invoke
+# invoke. The optimizer replaces these invokes by the body of their lambda: without the expression rewriter they stay
+foreach rewriter '' 'expression_rewriter'
+
+statement ok
+SET disabled_optimizers={rewriter};
+
 query II
 SELECT i, invoke(lambda x, y: list_transform(l, lambda e: invoke(lambda z: z + x + e + y, j)), i, i * 2) FROM t ORDER BY i;
 ----
@@ -117,6 +122,11 @@ SELECT i, invoke(lambda x, y: list_transform(l, lambda e: invoke(lambda z: z + x
 2	[30, 31]
 3	[]
 4	NULL
+
+endloop
+
+statement ok
+RESET disabled_optimizers;
 
 # prepared statement parameters, next to the parameter of an enclosing lambda and a column
 statement ok

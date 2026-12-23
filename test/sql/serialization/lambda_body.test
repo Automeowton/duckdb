@@ -11,6 +11,13 @@ CREATE TABLE t (i INT, s VARCHAR, l INT[]);
 statement ok
 INSERT INTO t VALUES (1, 'abcdef', [1, 2, 3]), (2, 'ghijkl', [4, 5]), (3, NULL, []), (4, 'mnopqr', NULL);
 
+# the optimizer replaces most invokes by the body of their lambda: without the expression rewriter they stay, also in
+# the plan that is serialized after the optimizer
+foreach rewriter '' 'expression_rewriter'
+
+statement ok
+SET disabled_optimizers={rewriter};
+
 # versions before v2.1.0 read the body from the bind data of the function, later versions from its lambda argument
 foreach version v1.0.0 v2.0.0 latest
 
@@ -87,3 +94,8 @@ SELECT i, list_transform(NULL, lambda x: x + 1), list_transform(NULL, lambda x: 
 4	NULL	NULL	NULL
 
 endloop
+
+endloop
+
+statement ok
+RESET disabled_optimizers;

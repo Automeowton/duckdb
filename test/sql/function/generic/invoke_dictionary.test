@@ -24,6 +24,10 @@ CHECKPOINT
 
 restart
 
+# the optimizer replaces most of these calls by the body of their lambda: without the expression rewriter they stay
+statement ok
+SET disabled_optimizers='expression_rewriter'
+
 # versions before v2.1.0 read the body, from which the function is marked as fallible, from the bind data of the function
 foreach verify_serializer false true
 
