@@ -11,6 +11,13 @@ CREATE TABLE t (i INT, j INT, s VARCHAR, l INT[]);
 statement ok
 INSERT INTO t VALUES (1, 10, 'a', [1, 2, 3]), (2, 20, 'b', [4, 5]), (3, 30, NULL, []), (4, 40, 'd', NULL);
 
+# the optimizer replaces most invokes by the body of their lambda: without the expression rewriter they stay, also in
+# the plan that is serialized after the optimizer
+foreach rewriter '' 'expression_rewriter'
+
+statement ok
+SET disabled_optimizers={rewriter};
+
 # v2.0.0 holds the captures as trailing arguments of the function, later versions hold them on the lambda
 foreach version v2.0.0 latest
 
@@ -145,6 +152,11 @@ SELECT i FROM t WHERE len(list_filter(l, lambda x: x > i)) > 1 ORDER BY i;
 2
 
 endloop
+
+endloop
+
+statement ok
+RESET disabled_optimizers;
 
 # a prepared statement parameter is captured like a column
 statement ok

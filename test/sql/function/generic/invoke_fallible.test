@@ -1,0 +1,211 @@
+# name: test/sql/function/generic/invoke_fallible.test
+# description: invoke can throw only if the body of its lambda or one of its arguments can throw
+# group: [generic]
+
+statement ok
+CREATE TABLE t AS SELECT i AS n, i::VARCHAR AS v, NULL::INT AS z FROM range(1000) r(i);
+
+statement ok
+CREATE TABLE e (id INT, s VARCHAR);
+
+statement ok
+INSERT INTO e VALUES (1, '10'), (2, 'abc'), (3, NULL), (4, '-5');
+
+statement ok
+SET explain_output='optimized_only';
+
+# the arguments are expressions that the lambdas refer to more than once: the optimizer does not replace these calls by
+# the body of their lambda
+
+# the cheaper operand of a conjunction moves in front of an invoke that cannot throw
+query II
+EXPLAIN SELECT invoke(lambda x: concat(x, x) LIKE '%1%2%', lower(v)) AND n > 5 FROM t;
+----
+logical_opt	<REGEX>:(?s).*\(n > 5\) AND invoke\(lambda x: \(concat\(x, x\) ~~ '%1%2%'\), lower\(v\)\).*
+
+query II
+EXPLAIN SELECT invoke(lambda x, y: concat(x, coalesce(x, y)) LIKE '%1%2%', lower(v), 'none') AND n > 5 FROM t;
+----
+logical_opt	<REGEX>:(?s).*\(n > 5\) AND invoke\(.*
+
+# the operands keep their order if the body can throw
+query II
+EXPLAIN SELECT invoke(lambda x: x::INT > 7 OR x::INT < 3, lower(v)) AND n > 5 FROM t;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: \(\(CAST\(x AS INTEGER\) > 7\) OR \(CAST\(x AS INTEGER\) < 3\)\), lower\(v\)\) AND \(n > 5\).*
+
+query II
+EXPLAIN SELECT invoke(lambda x: invoke(lambda y: y::INT > 7 OR y::INT < 3, lower(x)) OR x = '', lower(v)) AND n > 5 FROM t;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: \(invoke\(.*\) AND \(n > 5\).*
+
+# or if an argument can throw
+query II
+EXPLAIN SELECT invoke(lambda x: x > 7 OR x < 3, v::INT) AND n > 5 FROM t;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: \(\(x > 7\) OR \(x < 3\)\), CAST\(v AS INTEGER\)\) AND \(n > 5\).*
+
+# a comparison with a column that holds only NULLs is NULL, and an invoke that cannot throw does not have to run
+query II
+EXPLAIN SELECT invoke(lambda x: CASE WHEN x > 0 THEN x ELSE 0 END, n::BIGINT) = z FROM t;
+----
+logical_opt	<!REGEX>:(?s).*invoke\(.*
+
+query II
+EXPLAIN SELECT invoke(lambda x: x::INT + x::INT, lower(v)) = z FROM t;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: \(CAST\(x AS INTEGER\) \+ CAST\(x AS INTEGER\)\), lower\(v\)\) = z.*
+
+query II
+EXPLAIN SELECT invoke(lambda x: CASE WHEN x > 0 THEN x ELSE 0 END, v::INT) = z FROM t;
+----
+logical_opt	<REGEX>:(?s).*invoke\(lambda x: CASE.*END, CAST\(v AS INTEGER\)\) = z.*
+
+# the optimizer replaces most of the calls below by the body of their lambda: without the expression rewriter they stay
+foreach rewriter '' 'expression_rewriter'
+
+statement ok
+SET disabled_optimizers={rewriter};
+
+query II
+SELECT count(*) FILTER (invoke(lambda x: x, n) = z IS NULL), count(*) FILTER (invoke(lambda x: CASE WHEN x > 0 THEN x ELSE 0 END, n::BIGINT) = z IS NULL) FROM t;
+----
+1000	1000
+
+# the body runs for the rows that reach it, and throws its own error
+statement error
+SELECT invoke(lambda x: x::INT, s) FROM e;
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+statement error
+SELECT invoke(lambda x: x, s::INT) FROM e;
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+query II
+SELECT id, CASE WHEN s = 'abc' THEN -1 ELSE invoke(lambda x: x::INT, s) END FROM e ORDER BY id;
+----
+1	10
+2	-1
+3	NULL
+4	-5
+
+query II
+SELECT id, CASE WHEN s = 'abc' THEN -1 ELSE invoke(lambda x: x, s::INT) END FROM e ORDER BY id;
+----
+1	10
+2	-1
+3	NULL
+4	-5
+
+statement error
+SELECT id, CASE WHEN s = '10' THEN -1 ELSE invoke(lambda x: x::INT, s) END FROM e ORDER BY id;
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+query II
+SELECT id, CASE WHEN id > 0 THEN id ELSE invoke(lambda x: error('never'), id) END FROM e ORDER BY id;
+----
+1	1
+2	2
+3	3
+4	4
+
+statement error
+SELECT id, CASE WHEN id > 3 THEN id ELSE invoke(lambda x: error('reached'), id) END FROM e ORDER BY id;
+----
+Invalid Input Error: reached
+
+query II
+SELECT id, coalesce(id, invoke(lambda x: x::INT, s)) FROM e ORDER BY id;
+----
+1	1
+2	2
+3	3
+4	4
+
+# a condition in front of the invoke guards it
+query I
+SELECT id FROM e WHERE s <> 'abc' AND invoke(lambda x: x::INT > 0, s);
+----
+1
+
+query I
+SELECT id FROM e WHERE s <> 'abc' AND invoke(lambda x: x > 0, s::INT);
+----
+1
+
+query II
+SELECT id, TRY(invoke(lambda x: x::INT, s)) FROM e ORDER BY id;
+----
+1	10
+2	NULL
+3	NULL
+4	-5
+
+# an invoke that cannot throw over constant input, which is executed once for all rows
+query IIII
+SELECT invoke(lambda x: x IS NULL, NULL), invoke(lambda x: x IS NULL, 1), invoke(lambda x: coalesce(x, -1), NULL::INT), invoke(lambda x, y: coalesce(x, y), NULL, 7);
+----
+true	false	-1	7
+
+query IIII
+SELECT count(*), min(r), max(r), count(q) FROM (SELECT invoke(lambda x: coalesce(x, -1), NULL::INT) r, invoke(lambda x: x, NULL::INT) q FROM range(5000));
+----
+5000	-1	-1	0
+
+# and over the rows of a table
+query IIIIII
+SELECT id, invoke(lambda x, y: coalesce(x, y), NULL, id), invoke(lambda x: x IS NULL, s), invoke(lambda x: coalesce(x, 'none'), s), invoke(lambda x, y: x IS NOT DISTINCT FROM y, s, NULL), invoke(lambda x: x = 'abc', s) FROM e ORDER BY id;
+----
+1	1	false	10	false	false
+2	2	false	abc	false	true
+3	3	true	none	true	NULL
+4	4	false	-5	false	false
+
+# the plan round-trips through every layout that is still written: versions before v2.1.0 read the body, from which the
+# function is marked as fallible, from the bind data of the function, later versions from its lambda argument
+statement ok
+SET debug_verify_serializer=true;
+
+foreach version v1.0.0 v2.0.0 latest
+
+statement ok
+SET storage_compatibility_version='{version}';
+
+query IIIIII
+SELECT id, invoke(lambda x, y: coalesce(x, y), NULL, id), invoke(lambda x: x IS NULL, s), invoke(lambda x: coalesce(x, 'none'), s), invoke(lambda x, y: x IS NOT DISTINCT FROM y, s, NULL), invoke(lambda x: x = 'abc', s) FROM e ORDER BY id;
+----
+1	1	false	10	false	false
+2	2	false	abc	false	true
+3	3	true	none	true	NULL
+4	4	false	-5	false	false
+
+query II
+SELECT count(*) FILTER (invoke(lambda x: x LIKE '%1%2%', v) AND n > 5), count(*) FILTER (invoke(lambda x: x, n) = z IS NULL) FROM t;
+----
+28	1000
+
+# a body that can throw is still marked as such: its error is not reported as an internal error of invoke
+statement error
+SELECT invoke(lambda x: x::INT, s) FROM e;
+----
+Conversion Error: Could not convert string 'abc' to INT32
+
+statement error
+SELECT id, CASE WHEN id > 3 THEN id ELSE invoke(lambda x: error('reached'), id) END FROM e ORDER BY id;
+----
+Invalid Input Error: reached
+
+query III
+SELECT id, CASE WHEN s = 'abc' THEN -1 ELSE invoke(lambda x: x::INT, s) END, TRY(invoke(lambda x: x::INT + id, s)) FROM e ORDER BY id;
+----
+1	10	11
+2	-1	NULL
+3	NULL	NULL
+4	-5	-1
+
+endloop
+
+endloop

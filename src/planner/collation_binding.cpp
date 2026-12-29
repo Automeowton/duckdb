@@ -7,7 +7,7 @@
 #include "duckdb/planner/expression/bound_constant_expression.hpp"
 #include "duckdb/planner/expression/bound_lambda_expression.hpp"
 #include "duckdb/planner/expression/bound_operator_expression.hpp"
-#include "duckdb/planner/expression/bound_reference_expression.hpp"
+#include "duckdb/planner/expression/bound_lambdaref_expression.hpp"
 #include "duckdb/main/config.hpp"
 #include "duckdb/main/settings/sql.hpp"
 #include "duckdb/catalog/catalog.hpp"
@@ -198,10 +198,7 @@ static unique_ptr<Expression> ApplyCollationFunction(ClientContext &context, con
 //! Evaluates the source once. Returns false if no fields require collation.
 static bool PushStructCollation(ClientContext &context, unique_ptr<Expression> &source, const LogicalType &sql_type,
                                 CollationType type, const CollationBinding &binding) {
-	const Identifier lambda_parameter("x");
-	auto lambda_parameter_expr = make_uniq<BoundReferenceExpression>(lambda_parameter, sql_type, idx_t(0));
 	const bool is_tuple = sql_type.id() == LogicalTypeId::TUPLE;
-	vector<unique_ptr<Expression>> fields;
 	FunctionBinder function_binder(context);
 
 	auto &child_types = StructType::GetChildTypes(sql_type);
@@ -209,7 +206,9 @@ static bool PushStructCollation(ClientContext &context, unique_ptr<Expression> &
 	// fields per field
 	bool any_field_requires_collation = false;
 	for (auto &child_type : child_types) {
-		unique_ptr<Expression> field_ref = make_uniq<BoundReferenceExpression>(child_type.second, idx_t(0));
+		// a placeholder for a field: it is not part of a lambda, only its type matters
+		unique_ptr<Expression> field_ref =
+		    make_uniq<BoundLambdaRefExpression>(child_type.second, LambdaRefKind::PARAMETER, idx_t(0));
 		if (binding.PushCollation(context, field_ref, child_type.second, type)) {
 			any_field_requires_collation = true;
 			break;
@@ -219,36 +218,39 @@ static bool PushStructCollation(ClientContext &context, unique_ptr<Expression> &
 		return false;
 	}
 
-	bool requires_collation = false;
-	for (idx_t i = 0; i < child_types.size(); i++) {
-		vector<unique_ptr<Expression>> arguments;
-		arguments.push_back(lambda_parameter_expr->Copy());
-		arguments.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(NumericCast<int64_t>(i + 1))));
-		auto field = function_binder.BindScalarFunction(Identifier::DefaultSchema(),
-		                                                Identifier(is_tuple ? "struct_extract" : "struct_extract_at"),
-		                                                std::move(arguments));
-		// Wrap the extracted field in its collation functions, recursing into nested fields.
-		requires_collation |= binding.PushCollation(context, field, child_types[i].second, type);
-		// a STRUCT member is passed by name to struct_pack, also when that name is empty
-		field->SetAlias(is_tuple ? Identifier() : child_types[i].first.AsSet());
-		fields.push_back(std::move(field));
-	}
+	auto lambda = BoundLambdaExpression::Build([&](LambdaBuilder &builder) -> unique_ptr<Expression> {
+		auto parameter = builder.AddParameter(Identifier("x"), sql_type);
+		vector<unique_ptr<Expression>> fields;
+		bool requires_collation = false;
+		for (idx_t i = 0; i < child_types.size(); i++) {
+			vector<unique_ptr<Expression>> arguments;
+			arguments.push_back(parameter->Copy());
+			arguments.push_back(make_uniq<BoundConstantExpression>(Value::BIGINT(NumericCast<int64_t>(i + 1))));
+			auto field = function_binder.BindScalarFunction(
+			    Identifier::DefaultSchema(), Identifier(is_tuple ? "struct_extract" : "struct_extract_at"),
+			    std::move(arguments));
+			// Wrap the extracted field in its collation functions, recursing into nested fields.
+			requires_collation |= binding.PushCollation(context, field, child_types[i].second, type);
+			// a STRUCT member is passed by name to struct_pack, also when that name is empty
+			field->SetAlias(is_tuple ? Identifier() : child_types[i].first.AsSet());
+			fields.push_back(std::move(field));
+		}
+		if (!requires_collation) {
+			return nullptr;
+		}
 
-	if (!requires_collation) {
+		// Rebuild with the transformed field types, as the fields type can change
+		auto result = function_binder.BindScalarFunction(
+		    Identifier::DefaultSchema(), Identifier(is_tuple ? "row" : "struct_pack"), std::move(fields));
+		// A NULL struct must remain distinct from a struct containing only NULL fields.
+		auto is_null = make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_IS_NULL, LogicalType::BOOLEAN,
+		                                                  std::move(parameter));
+		auto null_result = make_uniq<BoundConstantExpression>(Value(result->GetReturnType()));
+		return make_uniq<BoundCaseExpression>(std::move(is_null), std::move(null_result), std::move(result));
+	});
+	if (!lambda) {
 		return false;
 	}
-
-	// Rebuild with the transformed field types, as the fields type can change
-	auto result = function_binder.BindScalarFunction(Identifier::DefaultSchema(),
-	                                                 Identifier(is_tuple ? "row" : "struct_pack"), std::move(fields));
-	// A NULL struct must remain distinct from a struct containing only NULL fields.
-	auto is_null = make_uniq<BoundOperatorExpression>(ExpressionType::OPERATOR_IS_NULL, LogicalType::BOOLEAN,
-	                                                  lambda_parameter_expr->Copy());
-	auto null_result = make_uniq<BoundConstantExpression>(Value(result->GetReturnType()));
-	auto body = make_uniq<BoundCaseExpression>(std::move(is_null), std::move(null_result), std::move(result));
-	auto lambda =
-	    make_uniq<BoundLambdaExpression>(ExpressionType::LAMBDA, LogicalType::LAMBDA, std::move(body), idx_t(1));
-	lambda->SetParameterNames({lambda_parameter});
 
 	// Invoke evaluates the source once, even when several fields need collations.
 	auto source_alias = source->GetAlias();
@@ -265,10 +267,15 @@ static bool PushStructCollation(ClientContext &context, unique_ptr<Expression> &
 //! available (i.e. the core_functions extension is not loaded).
 static bool PushNestedCollation(ClientContext &context, unique_ptr<Expression> &source, const LogicalType &child_type,
                                 CollationType type, const CollationBinding &binding) {
-	// build a lambda body that applies the collation to the lambda parameter (a reference to the child element)
-	const Identifier lambda_parameter("x");
-	unique_ptr<Expression> lambda_body = make_uniq<BoundReferenceExpression>(lambda_parameter, child_type, idx_t(0));
-	if (!binding.PushCollation(context, lambda_body, child_type, type)) {
+	// the lambda applies the collation to its parameter, which is an element of the list
+	auto bound_lambda = BoundLambdaExpression::Build([&](LambdaBuilder &builder) -> unique_ptr<Expression> {
+		auto lambda_body = builder.AddParameter(Identifier("x"), child_type);
+		if (!binding.PushCollation(context, lambda_body, child_type, type)) {
+			return nullptr;
+		}
+		return lambda_body;
+	});
+	if (!bound_lambda) {
 		// the child type does not require collation - nothing to push
 		return false;
 	}
@@ -282,9 +289,6 @@ static bool PushNestedCollation(ClientContext &context, unique_ptr<Expression> &
 		return false;
 	}
 
-	auto bound_lambda =
-	    make_uniq<BoundLambdaExpression>(ExpressionType::LAMBDA, LogicalType::LAMBDA, std::move(lambda_body), idx_t(1));
-	bound_lambda->SetParameterNames({lambda_parameter});
 	vector<unique_ptr<Expression>> children;
 	children.push_back(std::move(source));
 	children.push_back(std::move(bound_lambda));

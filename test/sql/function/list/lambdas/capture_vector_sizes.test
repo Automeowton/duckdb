@@ -29,6 +29,12 @@ FROM t POSITIONAL JOIN repeat(5, 4) r(c);
 0	[]	5
 NULL	NULL	5
 
+# the optimizer replaces these invokes by the body of their lambda: without the expression rewriter they stay
+foreach rewriter '' 'expression_rewriter'
+
+statement ok
+SET disabled_optimizers={rewriter};
+
 query IIII
 SELECT list_filter(l, lambda x: x > c), list_filter(l, lambda x, idx: x + idx > c - i), invoke(lambda x: x + c, i),
        invoke(lambda x, y: x + y + c + j, i, c)
@@ -38,6 +44,11 @@ FROM t POSITIONAL JOIN repeat(2, 4) r(c);
 [4, 5]	[4, 5]	4	26
 []	[]	5	37
 NULL	NULL	6	48
+
+endloop
+
+statement ok
+RESET disabled_optimizers;
 
 # lambdas that are evaluated for a selection of the rows
 query II
